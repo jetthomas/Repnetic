@@ -1,5 +1,6 @@
 # Runs every test, lint, format check and build on each push and pull request.
-# api-db runs the tests that need SQL Server (the #[ignore] ones), against a throwaway database
+# api-db runs the tests that need SQL Server (the #[ignore] ones: the API end to end in api_tests.rs,
+# rate limits, the only-admin rule) against a throwaway database
 name: CI
 
 on:
@@ -33,11 +34,13 @@ jobs:
           MSSQL_SA_PASSWORD: 'Ci-Only-Passw0rd!'
         ports:
           - 1433:1433
-    # The tests read these the way the API reads gym-api/.env. CI only: the container is thrown away
+    # The tests read DB_* the way the API reads gym-api/.env, and connect as gym_app, so row-level
+    # security and gym_app's grants are tested as production runs them. CI only: the container is thrown away
     env:
+      SA_PASSWORD: 'Ci-Only-Passw0rd!'
       DB_HOST: localhost
-      DB_USER: sa
-      DB_PASSWORD: 'Ci-Only-Passw0rd!'
+      DB_USER: gym_app
+      DB_PASSWORD: 'Ci-Only-App-Passw0rd!'
       DB_TRUST_CERT: 'true'
     defaults:
       run:
@@ -47,13 +50,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: gym-api
-      # The image has its own sqlcmd. SQL Server takes a few seconds to start, then gets the tables
+      # The image has its own sqlcmd. SQL Server takes a few seconds to start, then gets the tables,
+      # then security.sql's gym_app login (this run's password in place of its placeholder) and policy
       - name: Create the database
         run: |
-          sql="docker exec -i ${{ job.services.mssql.id }} /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P $DB_PASSWORD"
+          sql="docker exec -i ${{ job.services.mssql.id }} /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P $SA_PASSWORD"
           for i in $(seq 30); do $sql -Q "SELECT 1" > /dev/null && break; sleep 2; done
           $sql -Q "CREATE DATABASE Gym_App"
           $sql < sql/schema.sql
+          sed "s/<a long random password>/$DB_PASSWORD/" sql/security.sql | $sql
       - run: cargo test -- --ignored
 
   web:

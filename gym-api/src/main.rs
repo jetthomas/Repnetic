@@ -13,6 +13,10 @@ mod tokens;
 mod two_factor;
 mod workouts;
 
+// End to end, against a real SQL Server: cargo test -- --ignored
+#[cfg(test)]
+mod api_tests;
+
 use std::{env, net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
@@ -132,6 +136,86 @@ async fn init_db(state: &AppState) {
     }
 }
 
+// Every route, with the per-IP limit on the ones that check a password or send mail. main() serves it,
+// and so do the API tests (api_tests.rs), so they exercise exactly what members reach
+fn routes(state: Arc<AppState>) -> Router {
+    let limited = Router::new()
+        // runs a full Argon2 hash, so it needs a limit too
+        .route("/auth/register", post(register))
+        .route("/auth/login", post(login))
+        .route("/auth/2fa/verify", post(totp_verify))
+        .route("/auth/reset", post(reset_password))
+        .route("/auth/verify", post(verify_email))
+        .route("/auth/forgot", post(forgot_password))
+        // both check a password, so they share the login limit
+        .route("/auth/password", post(change_password))
+        .route("/auth/2fa/disable", post(totp_disable))
+        // checks a password, so it needs the same limit as login
+        .route("/auth/reactivate", post(reactivate_account))
+        // /auth/delete only deactivates (an older name); /auth/erase deletes for good
+        .route("/auth/delete", delete(delete_account))
+        .route("/auth/erase", delete(erase_account))
+        .route("/auth/2fa/setup", post(totp_setup))
+        .layer(middleware::from_fn_with_state(state.clone(), ip_limit));
+
+    Router::new()
+        .route("/health", get(|| async { "ok" }))
+        // Not per-IP limited: it checks no password and sends no mail, so it costs no more than any
+        // signed-in request. Limited, a gym's shared Wi-Fi ran out of tries and signed members out
+        .route("/auth/refresh", post(refresh))
+        .route("/auth/logout", post(logout))
+        .route("/account", get(get_profile))
+        .route("/account/avatar", put(put_avatar).delete(delete_avatar))
+        .route("/auth/2fa/confirm", post(totp_confirm))
+        .route("/admin/users", get(list_users))
+        .route("/admin/stats", get(admin_stats))
+        .route("/admin/users/{id}/admin", put(set_admin))
+        .route("/admin/users/{id}/reset-link", post(send_reset_link))
+        .route("/admin/users/{id}/reactivate", post(reactivate_user))
+        .route("/exercises", get(list_exercises))
+        .route("/admin/exercises", post(create_exercise))
+        .route("/workouts", get(list_workouts).post(create_workout))
+        .route("/me/muscles", get(muscle_sets))
+        .route("/me/export", get(export_data))
+        .route("/me/workout-days", get(workout_days))
+        .route("/me/exercises", post(create_my_exercise))
+        .route(
+            "/me/exercises/{id}",
+            put(update_my_exercise).delete(delete_my_exercise),
+        )
+        .route(
+            "/workouts/{id}",
+            get(get_workout).put(update_workout).delete(delete_workout),
+        )
+        .route("/exercises/{id}/last", get(last_sets))
+        .route("/exercises/{id}/best", get(best_lift))
+        .route("/routines", get(list_routines).post(create_routine))
+        .route("/routines/{id}", put(update_routine).delete(delete_routine))
+        .route(
+            "/admin/exercises/{id}",
+            put(update_exercise).delete(delete_exercise),
+        )
+        .route(
+            "/me/health",
+            get(get_health).put(put_health).delete(delete_health),
+        )
+        .route("/me/food", get(list_food).post(add_food))
+        .route("/me/food/recent", get(recent_food))
+        .route("/me/food/many", post(add_foods))
+        .route("/me/meals", get(list_saved_meals).post(create_saved_meal))
+        .route("/me/meals/{id}", delete(delete_saved_meal))
+        .route("/me/weights", get(list_weights).put(put_weight))
+        .route("/me/food/{id}", put(update_food).delete(delete_food))
+        .route("/billing/checkout", post(create_checkout))
+        .route("/billing/portal", post(create_portal))
+        .route("/billing/sync", post(sync_billing))
+        .route("/food/barcode/{code}", get(barcode_food))
+        .route("/exercises/{id}/progress", get(exercise_progress))
+        .route("/stripe/webhook", post(webhook))
+        .merge(limited)
+        .with_state(state)
+}
+
 #[tokio::main]
 async fn main() {
     // The API runs from gym-api/, where .env lives; the file is only read again to word the error
@@ -208,81 +292,7 @@ async fn main() {
             }
         }
     });
-    let limited = Router::new()
-        // runs a full Argon2 hash, so it needs a limit too
-        .route("/auth/register", post(register))
-        .route("/auth/login", post(login))
-        .route("/auth/2fa/verify", post(totp_verify))
-        .route("/auth/reset", post(reset_password))
-        .route("/auth/verify", post(verify_email))
-        .route("/auth/forgot", post(forgot_password))
-        // both check a password, so they share the login limit
-        .route("/auth/password", post(change_password))
-        .route("/auth/2fa/disable", post(totp_disable))
-        // checks a password, so it needs the same limit as login
-        .route("/auth/reactivate", post(reactivate_account))
-        // /auth/delete only deactivates (an older name); /auth/erase deletes for good
-        .route("/auth/delete", delete(delete_account))
-        .route("/auth/erase", delete(erase_account))
-        .route("/auth/2fa/setup", post(totp_setup))
-        .layer(middleware::from_fn_with_state(state.clone(), ip_limit));
-
-    let app = Router::new()
-        .route("/health", get(|| async { "ok" }))
-        // Not per-IP limited: it checks no password and sends no mail, so it costs no more than any
-        // signed-in request. Limited, a gym's shared Wi-Fi ran out of tries and signed members out
-        .route("/auth/refresh", post(refresh))
-        .route("/auth/logout", post(logout))
-        .route("/account", get(get_profile))
-        .route("/account/avatar", put(put_avatar).delete(delete_avatar))
-        .route("/auth/2fa/confirm", post(totp_confirm))
-        .route("/admin/users", get(list_users))
-        .route("/admin/stats", get(admin_stats))
-        .route("/admin/users/{id}/admin", put(set_admin))
-        .route("/admin/users/{id}/reset-link", post(send_reset_link))
-        .route("/admin/users/{id}/reactivate", post(reactivate_user))
-        .route("/exercises", get(list_exercises))
-        .route("/admin/exercises", post(create_exercise))
-        .route("/workouts", get(list_workouts).post(create_workout))
-        .route("/me/muscles", get(muscle_sets))
-        .route("/me/export", get(export_data))
-        .route("/me/workout-days", get(workout_days))
-        .route("/me/exercises", post(create_my_exercise))
-        .route(
-            "/me/exercises/{id}",
-            put(update_my_exercise).delete(delete_my_exercise),
-        )
-        .route(
-            "/workouts/{id}",
-            get(get_workout).put(update_workout).delete(delete_workout),
-        )
-        .route("/exercises/{id}/last", get(last_sets))
-        .route("/exercises/{id}/best", get(best_lift))
-        .route("/routines", get(list_routines).post(create_routine))
-        .route("/routines/{id}", put(update_routine).delete(delete_routine))
-        .route(
-            "/admin/exercises/{id}",
-            put(update_exercise).delete(delete_exercise),
-        )
-        .route(
-            "/me/health",
-            get(get_health).put(put_health).delete(delete_health),
-        )
-        .route("/me/food", get(list_food).post(add_food))
-        .route("/me/food/recent", get(recent_food))
-        .route("/me/food/many", post(add_foods))
-        .route("/me/meals", get(list_saved_meals).post(create_saved_meal))
-        .route("/me/meals/{id}", delete(delete_saved_meal))
-        .route("/me/weights", get(list_weights).put(put_weight))
-        .route("/me/food/{id}", put(update_food).delete(delete_food))
-        .route("/billing/checkout", post(create_checkout))
-        .route("/billing/portal", post(create_portal))
-        .route("/billing/sync", post(sync_billing))
-        .route("/food/barcode/{code}", get(barcode_food))
-        .route("/exercises/{id}/progress", get(exercise_progress))
-        .route("/stripe/webhook", post(webhook))
-        .merge(limited)
-        .with_state(state);
+    let app = routes(state);
 
     let addr = env_or("BIND_ADDR", "127.0.0.1:5080");
     let listener = tokio::net::TcpListener::bind(&addr)
