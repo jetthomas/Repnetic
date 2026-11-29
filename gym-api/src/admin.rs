@@ -11,8 +11,8 @@ use crate::extractors::AdminUser;
 use crate::models::{AdminFlag, DayCount, RangeQuery, UserSummary};
 use crate::nutrition::sane;
 use crate::state::{
-    ApiResult, AppState, GYM_TZ, all_rows, batch, col, internal, one_row, record, send_mail,
-    send_security_notice,
+    ApiResult, AppState, GYM_TZ, all_rows, bad_request, batch, col, internal, one_row, record,
+    send_mail, send_security_notice,
 };
 use crate::tokens::make_reset_token;
 
@@ -24,10 +24,7 @@ pub async fn set_admin(
 ) -> ApiResult<StatusCode> {
     // If nobody can remove their own access, the last admin always stays
     if user_id == admin_id && !body.is_admin {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "You can't remove your own admin access.".to_string(),
-        ));
+        return Err(bad_request("You can't remove your own admin access."));
     }
     // One transaction, so a removed admin is never saved without the event send_reset_link checks.
     // An early return closes the connection, which undoes it
@@ -184,7 +181,7 @@ pub async fn admin_stats(
     AdminUser(_, mut db): AdminUser,
     Query(q): Query<RangeQuery>,
 ) -> ApiResult<Json<Vec<DayCount>>> {
-    check_range(&q).map_err(|msg| (StatusCode::BAD_REQUEST, msg.to_string()))?;
+    check_range(&q).map_err(bad_request)?;
     let rows = all_rows(
         &mut db,
         // Days are counted in the gym's time zone, so an evening session isn't split across two UTC days.

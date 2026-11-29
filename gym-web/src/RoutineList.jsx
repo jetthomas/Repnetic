@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { deleteRoutine, getRoutines } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import { plannedDraft } from './Draft';
 import ErrorMsg from './ErrorMsg';
 import PlusLock from './PlusLock';
 import RoutineEditor from './RoutineEditor';
+import useLoad from './useLoad';
 
 // Free members keep this many routines; the API checks it too
 const FREE_ROUTINES = 3;
@@ -12,21 +13,13 @@ const FREE_ROUTINES = 3;
 // The Workout tab's routines, shown while no workout is running: start one in a tap, or make,
 // change and delete them. Starting lays out a new workout and hands it to `onStart`
 export default function RoutineList({ token, plus, onStart }) {
-  const [routines, setRoutines] = useState(null); // null = still loading
-  const [error, setError] = useState('');
+  const [error, setError] = useState(''); // a delete that failed
   const [editing, setEditing] = useState(null); // null = the list; {} = a new one; a routine = edit it
   const [deleting, setDeleting] = useState(null); // the routine awaiting a yes
   const [starting, setStarting] = useState(null); // the id of the routine being laid out
-  const [saved, setSaved] = useState(0); // goes up after each change, to load the list again
 
-  useEffect(() => {
-    getRoutines(token)
-      .then((list) => {
-        setRoutines(list);
-        setError('');
-      })
-      .catch((err) => setError(err.message));
-  }, [token, saved]);
+  // routines: undefined = still loading
+  const { data: routines, error: loadError, reload } = useLoad(() => getRoutines(token), [token]);
 
   async function start(routine) {
     setStarting(routine.id);
@@ -50,12 +43,13 @@ export default function RoutineList({ token, plus, onStart }) {
 
   function done() {
     setEditing(null);
-    setSaved((s) => s + 1);
+    reload();
   }
 
   async function remove() {
     const r = deleting;
     setDeleting(null);
+    setError('');
     try {
       await deleteRoutine(token, r.id);
       done();
@@ -104,8 +98,8 @@ export default function RoutineList({ token, plus, onStart }) {
           </button>
         )}
       </div>
-      <ErrorMsg>{error}</ErrorMsg>
-      {routines === null && !error && <p className="msg">Loading routines…</p>}
+      <ErrorMsg>{error || loadError}</ErrorMsg>
+      {routines === undefined && !loadError && <p className="msg">Loading routines…</p>}
       {routines?.length === 0 && (
         <p className="row-sub">
           None yet. Make one here, or open a past workout and save it as one.

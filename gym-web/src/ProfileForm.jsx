@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { deleteHealth, saveHealth } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
-import { decimal } from './numberInput';
+import { decimal, digits } from './numberInput';
 import targets from './targets';
 import { fromKg, toKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
@@ -129,12 +129,7 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
         </div>
         <div className="field span-2">
           <label htmlFor="own-target">Or set your own daily calories</label>
-          <input
-            id="own-target"
-            inputMode="numeric"
-            value={own}
-            onChange={(e) => /^\d*$/.test(e.target.value) && setOwn(e.target.value)}
-          />
+          <input id="own-target" inputMode="numeric" value={own} onChange={digits(setOwn)} />
         </div>
       </div>
       <div className="estimate" role="status">

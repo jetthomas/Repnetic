@@ -16,7 +16,8 @@ use crate::models::{
 use crate::nutrition::to_food;
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, Db, GYM_TZ, all_rows, batch, col, count_rows, internal, one_row, record, set_user,
+    ApiResult, Db, GYM_TZ, all_rows, bad_request, batch, col, count_rows, internal, one_row,
+    record, set_user,
 };
 
 // The user ID comes from the token (AuthUser), never from the request body
@@ -184,10 +185,7 @@ pub async fn check_exercises(
     )
     .await?;
     if known as usize != ids.len() {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "An exercise here is no longer in the library.".into(),
-        ));
+        return Err(bad_request("An exercise here is no longer in the library."));
     }
     Ok(())
 }
@@ -250,7 +248,7 @@ pub async fn create_workout(
     AuthUser(user_id, mut db): AuthUser,
     Json(w): Json<NewWorkout>,
 ) -> ApiResult<(StatusCode, Json<Workout>)> {
-    let name = check_workout(&w).map_err(|msg| (StatusCode::BAD_REQUEST, msg))?;
+    let name = check_workout(&w).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
     // A phone that never heard our answer sends the workout again: give it the one already saved.
     // Two copies arriving in the same instant: the unique index fails the second, which answers 500 and is retried
@@ -266,7 +264,7 @@ pub async fn create_workout(
     )
     .await?;
     if count >= 5000 {
-        return Err((StatusCode::BAD_REQUEST, "workout limit reached".into()));
+        return Err(bad_request("workout limit reached"));
     }
     check_exercises(&mut db, user_id, w.exercises.iter().map(|e| e.exercise_id)).await?;
 
@@ -311,7 +309,7 @@ pub async fn update_workout(
     Path(id): Path<i32>,
     Json(w): Json<NewWorkout>, // Json must be the last argument
 ) -> ApiResult<Json<Workout>> {
-    let name = check_workout(&w).map_err(|msg| (StatusCode::BAD_REQUEST, msg))?;
+    let name = check_workout(&w).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
     check_exercises(&mut db, user_id, w.exercises.iter().map(|e| e.exercise_id)).await?;
     // Same as create: an early return closes the connection, which undoes the transaction

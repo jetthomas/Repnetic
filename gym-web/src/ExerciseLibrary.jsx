@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   createExercise,
   createMyExercise,
@@ -13,6 +13,7 @@ import ErrorMsg from './ErrorMsg';
 import ExerciseForm from './ExerciseForm';
 import { ExerciseRows, ExerciseSearch } from './ExerciseSearch';
 import PlusLock from './PlusLock';
+import useLoad from './useLoad';
 
 // Free members add this many of their own; the API checks it too
 const FREE_OWN_EXERCISES = 5;
@@ -22,40 +23,30 @@ const FREE_OWN_EXERCISES = 5;
 export default function ExerciseLibrary({ token, mine = false, plus = false }) {
   const [q, setQ] = useState('');
   const [muscle, setMuscle] = useState('');
-  const [exercises, setExercises] = useState(null); // null = still loading
-  const [error, setError] = useState('');
+  const [error, setError] = useState(''); // a delete that failed
   const [editing, setEditing] = useState(null); // null = list; {} = new exercise; an exercise = edit it
   const [deleting, setDeleting] = useState(null); // the exercise awaiting a yes
-  const [saved, setSaved] = useState(0); // goes up after each change, to refetch the list
   // The shared library is long, so it starts hidden; searching or picking a muscle opens it
   const [open, setOpen] = useState(mine);
   const id = mine ? 'my-exercises' : 'exercises';
+
+  // The whole library once, searched here like the workout's picker; loaded again after each change
+  // The API sends the shared ones and the member's own together; each screen keeps its half.
+  // exercises: undefined = still loading
+  const {
+    data: exercises,
+    error: loadError,
+    reload,
+  } = useLoad(
+    () => getExercises(token).then((list) => list.filter((e) => e.mine === mine)),
+    [token, mine],
+  );
   // Ones already made stay editable; only adding another needs Plus
   const full = mine && !plus && exercises?.length >= FREE_OWN_EXERCISES;
 
-  // The whole library once, searched here like the workout's picker; loaded again after each change
-  useEffect(() => {
-    // An older, slower answer must not replace a newer one
-    let stale = false;
-    getExercises(token)
-      .then((list) => {
-        if (stale) return;
-        // The API sends the shared ones and the member's own together; each screen keeps its half
-        setExercises(list.filter((e) => e.mine === mine));
-        setError('');
-      })
-      .catch((err) => {
-        if (!stale) setError(err.message);
-      });
-    return () => {
-      stale = true;
-    };
-  }, [token, saved, mine]);
-
   function done() {
     setEditing(null);
-    // s + 1: a save and a delete finishing from the same render must both reload
-    setSaved((s) => s + 1);
+    reload();
   }
 
   async function handleDelete() {
@@ -63,6 +54,7 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
     setDeleting(null);
     // Back to the list first: its Delete button can't be pressed twice, and the list is where errors show
     setEditing(null);
+    setError('');
     try {
       await (mine ? deleteMyExercise : deleteExercise)(token, e.id);
       done();
@@ -149,9 +141,9 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
         />
       ) : (
         <>
-          <ErrorMsg>{error}</ErrorMsg>
+          <ErrorMsg>{error || loadError}</ErrorMsg>
           <div id={`${id}-results`} hidden={!open}>
-            {exercises === null && !error && <p className="msg">Loading exercises…</p>}
+            {exercises === undefined && !loadError && <p className="msg">Loading exercises…</p>}
             {mine && exercises?.length === 0 && (
               <p className="row-sub">You haven't added any yet.</p>
             )}

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fromKg, setKg, toKg, weightField } from './units.js';
+import fakeStorage from './fakeStorage.js';
+import { fromKg, saveWeightUnit, setKg, toKg, weightField, weightUnit } from './units.js';
 
 test('a weight typed in lb comes back as the same lb', () => {
   for (const lb of [45, 135, 137.5, 225, 2.5]) assert.equal(fromKg(toKg(lb, 'lb'), 'lb'), lb);
@@ -25,4 +26,13 @@ test('a weight from the API goes back exactly while it is left alone', () => {
   assert.equal(setKg(weightField(80, 'lb'), 'lb'), 80);
   assert.equal(setKg({ ...weightField(80, 'lb'), weight: '180' }, 'lb'), 81.647);
   assert.deepEqual(weightField(null, 'kg'), { weight: '', kg: null });
+});
+
+test('the unit picked on the Account screen is the one weights show in', () => {
+  fakeStorage();
+  assert.equal(weightUnit(), 'kg', 'kg until the member picks lb');
+  saveWeightUnit('lb');
+  assert.equal(weightUnit(), 'lb');
+  saveWeightUnit('kg');
+  assert.equal(weightUnit(), 'kg');
 });

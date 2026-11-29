@@ -5,51 +5,62 @@ import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, saveDraft } from './Draft';
 import ErrorMsg from './ErrorMsg';
 import MuscleCard from './MuscleCard';
-import { drop, reopen, useRefused, userIdOf, useWaiting } from './outbox';
+import { drop, onOutboxChange, reopen, useRefused, userIdOf, useWaiting } from './outbox';
 import { dayKey, duration, shortDate } from './week';
 import WeekCard from './WeekCard';
 import WorkoutCalendar from './WorkoutCalendar';
 import WorkoutCard from './WorkoutCard';
 import WorkoutDetail from './WorkoutDetail';
+import useLoad from './useLoad';
 import WorkoutScreen from './WorkoutScreen';
 
 // The member's home screen: this week, the last workout, and every workout before it
 export default function HomeScreen({ token, showCalories, showWorkout, onOpenCalories, plus }) {
   const [view, setView] = useState('home'); // 'home', 'active', or the id of a workout to show
-  const [workouts, setWorkouts] = useState(null); // History, a page of 200 at a time; null = still loading
-  const [more, setMore] = useState(false); // there may be older workouts than History shows
-  const [days, setDays] = useState(null); // when every workout started, for the streak
   const [editing, setEditing] = useState(null); // a saved workout open for editing
   const [repeat, setRepeat] = useState(null); // a new workout laid out by "Do this again"
-  const [error, setError] = useState('');
+  const [error, setError] = useState(''); // from Show older, or reopening a refused workout
   const waiting = useWaiting(token);
   const refused = useRefused(token);
   const [discarding, setDiscarding] = useState(false);
   const [calendar, setCalendar] = useState(false); // History as a month calendar instead of a list
   const [picked, setPicked] = useState(null); // the day tapped on the calendar, YYYY-MM-DD
 
-  // Reloads when the member comes back to this screen and when a waiting workout uploads
-  useEffect(() => {
-    if (view !== 'home') return;
-    getWorkouts(token)
-      .then((list) => {
-        setWorkouts(list);
-        setMore(list.length === 200);
-        setError('');
-      })
-      .catch((err) => setError(err.message));
-    // Every workout, not just History's first page; if it fails (an API not updated yet) that page will do
-    getWorkoutDays(token)
-      .then(setDays)
-      .catch(() => setDays(null));
-  }, [token, view, waiting]);
+  // Loads again when the member comes back to this screen.
+  // list: History, a page of 200 at a time; more: there may be older ones. days: when every
+  // workout started, for the streak, not just the first page's; null if that fails (an API not
+  // updated yet), and the page will do. undefined = still loading
+  const history = useLoad(
+    () =>
+      view === 'home'
+        ? Promise.all([getWorkouts(token), getWorkoutDays(token).catch(() => null)]).then(
+            ([list, days]) => ({ list, more: list.length === 200, days }),
+          )
+        : null,
+    [token, view],
+  );
+  // A waiting workout uploaded (or another started waiting): History changed, so load it again
+  const { reload } = history;
+  useEffect(() => onOutboxChange(reload), [reload]);
+  const workouts = history.data?.list;
+  const days = history.data?.days ?? null;
+
+  // Another view, or back home; a message about the last one doesn't follow
+  function show(next) {
+    setError('');
+    setView(next);
+  }
 
   async function showOlder() {
+    setError('');
     try {
       const page = await getWorkouts(token, workouts.length);
       // Merged by id: a workout saved meanwhile shifts the pages, which would repeat one
-      setWorkouts((list) => [...list, ...page.filter((p) => !list.some((w) => w.id === p.id))]);
-      setMore(page.length === 200);
+      history.setData((h) => ({
+        ...h,
+        list: [...h.list, ...page.filter((p) => !h.list.some((w) => w.id === p.id))],
+        more: page.length === 200,
+      }));
     } catch (err) {
       setError(err.message);
     }
@@ -75,7 +86,7 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
         : '';
       return { ...draft, past: true, minutes: String(minutes) };
     };
-    if (reopen(token, (draft) => saveDraft(me, asPast(draft)))) setView('active');
+    if (reopen(token, (draft) => saveDraft(me, asPast(draft)))) show('active');
     else setError("This one was saved by an older version of the app and can't be opened.");
   }
 
@@ -96,7 +107,7 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
         start={repeat ?? true}
         onDone={() => {
           setRepeat(null);
-          setView('home');
+          show('home');
         }}
       />
     );
@@ -107,11 +118,11 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
         token={token}
         plus={plus}
         id={view}
-        onBack={() => setView('home')}
+        onBack={() => show('home')}
         onEdit={setEditing}
         onRepeat={(draft) => {
           setRepeat(draft);
-          setView('active');
+          show('active');
         }}
       />
     );
@@ -162,8 +173,8 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
           onCancel={() => setDiscarding(false)}
         />
       )}
-      <ErrorMsg>{error}</ErrorMsg>
-      {workouts === null && !error && <p className="msg">Loading…</p>}
+      <ErrorMsg>{error || history.error}</ErrorMsg>
+      {workouts === undefined && !history.error && <p className="msg">Loading…</p>}
 
       {workouts && (
         <>
@@ -173,8 +184,8 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
               <WorkoutCard
                 token={token}
                 last={workouts[0]}
-                onStart={() => setView('active')}
-                onOpen={setView}
+                onStart={() => show('active')}
+                onOpen={show}
               />
             )}
             {showCalories && <CaloriesCard token={token} onOpen={onOpenCalories} />}
@@ -208,7 +219,7 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
                 )}
                 <div className="list">
                   {shown.map((w) => (
-                    <button className="row" type="button" key={w.id} onClick={() => setView(w.id)}>
+                    <button className="row" type="button" key={w.id} onClick={() => show(w.id)}>
                       <span className="row-text">
                         {w.name}
                         <span className="row-sub">{shortDate(w.date)}</span>
@@ -224,7 +235,7 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
                     </button>
                   ))}
                 </div>
-                {more && (
+                {history.data.more && (
                   <button className="link-btn" type="button" onClick={showOlder}>
                     Show older workouts
                   </button>

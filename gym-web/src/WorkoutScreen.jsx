@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { updateWorkout } from './api';
-import { Ring } from './CaloriesScreen';
 import ConfirmDialog from './ConfirmDialog';
 import {
   clearDraft,
@@ -10,33 +9,28 @@ import {
   loadDraft,
   newDraft,
   newPastDraft,
-  newSet,
   ownRest,
   restSeconds,
   rirShown,
   saveDraft,
-  setOwnRest,
   toLocalInput,
   workoutName,
 } from './Draft';
 import ErrorMsg from './ErrorMsg';
+import ExerciseCard from './ExerciseCard';
 import ExercisePicker from './ExercisePicker';
-import { Check, Dumbbell, Play, Timer } from './icons';
-import { decimal } from './numberInput';
+import { Dumbbell, Play } from './icons';
 import PlateSheet from './PlateSheet';
 import { flush, queue, userIdOf } from './outbox';
-import { isPr, stepKg, suggest } from './progression';
+import { isPr } from './progression';
+import RestBar from './RestBar';
 import { cancelRestEnd, restBuzz, scheduleRestEnd } from './restAlert';
 import RoutineList from './RoutineList';
-import { validSet } from './setLimits';
-import { nextType, setLabel, typeName } from './setTypes';
 import SupersetLink from './SupersetLink';
-import { supersetIds, withoutExercise } from './supersets';
-import { fromKg, setKg, weightField, weightUnit } from './units';
+import { withoutExercise } from './supersets';
+import { setKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
-
-// The rests an exercise's card offers, in seconds; short ones for curls and raises
-const REST_CHOICES = [30, 45, 60, 90, 120, 180, 240, 300];
+import { filled, newSet, suggestionFor, toWorkout, withSet } from './workout';
 
 // The workout in progress: one card per exercise, one row per set.
 // With no draft it waits for Start, or starts one from a routine. `start` begins at once: true for
@@ -59,10 +53,10 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   const [plateWeight, setPlateWeight] = useState(null);
   const [confirmingFinish, setConfirmingFinish] = useState(false);
   const showRir = rirShown();
-  const [removing, setRemoving] = useState(null); // the exercise waiting to be removed
+  // { index, lastSet }: the exercise waiting for a yes to remove it; lastSet when its only set's ×
+  // was tapped
+  const [removing, setRemoving] = useState(null);
   const [prNote, setPrNote] = useState(null); // { text, at }: the last PR, shown for a few seconds
-  // Goes up when an exercise's rest is picked: it's kept in localStorage, so this draws the cards again
-  const [, setRestPicks] = useState(0);
 
   useEffect(() => {
     // An edit lives only on this screen, so it never replaces a workout in progress
@@ -112,52 +106,15 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
 
   const unit = draft.unit;
 
-  // Plus: today's weight from last time's sets (progression.js). None while typing in a past workout
-  const suggestionFor = (e) =>
-    plus && !draft.past ? suggest(e.previous, e.targetReps, stepKg(e.equipment, unit)) : null;
-  // The line under an exercise's name that says why
-  const advice = (s) =>
-    s.up
-      ? `Try ${fromKg(s.kg, unit)} ${unit} today: you hit every rep last time.`
-      : `Stay at ${fromKg(s.kg, unit)} ${unit} today, and aim to hit every rep.`;
-  // What a working set aims for today: the weight Plus suggests, else the routine's; the routine's RIR
-  const target = (e, s) =>
-    s.type === 'warmup' ? {} : { kg: suggestionFor(e)?.kg ?? e.targetKg, rir: e.targetRir };
+  // What ExerciseCard and tick() need to work out a set's numbers (workout.js)
+  const optsFor = (e) => ({
+    unit,
+    showRir,
+    suggestion: suggestionFor(e, { plus, past: draft.past, unit }),
+  });
 
   function changeExercise(i, change) {
     setDraft((d) => ({ ...d, exercises: d.exercises.map((e, k) => (k === i ? change(e) : e)) }));
-  }
-
-  function changeSet(i, j, patch) {
-    changeExercise(i, (e) => ({
-      ...e,
-      sets: e.sets.map((s, k) => (k === j ? { ...s, ...patch } : s)),
-    }));
-  }
-
-  // Last time's set goes too, so the rows below keep their own "previous"
-  function removeSet(i, j) {
-    changeExercise(i, (e) => ({
-      ...e,
-      sets: e.sets.filter((_, k) => k !== j),
-      previous: e.previous.filter((_, k) => k !== j),
-    }));
-  }
-
-  // Each row becomes a left and a right row, or each pair goes back to one row.
-  // Locked once a set is ticked, so nothing logged is lost
-  function setUnilateral(i, on) {
-    const pair = (r) => [
-      { ...r, side: 'L' },
-      { ...r, side: 'R' },
-    ];
-    const single = (rows) => rows.filter((r) => r.side !== 'R').map((r) => ({ ...r, side: null }));
-    changeExercise(i, (e) => ({
-      ...e,
-      unilateral: on,
-      sets: on ? e.sets.flatMap(pair) : single(e.sets),
-      previous: on ? e.previous.flatMap(pair) : single(e.previous),
-    }));
   }
 
   async function addExercise(exercise) {
@@ -186,31 +143,18 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     }));
   }
 
-  // What ticking a set would log: what was typed, else today's target weight (above), else last
-  // time's numbers; reps fall back to last time's, then the routine's target; RIR to the routine's,
-  // only while RIR is shown. A weight from the server keeps its exact kg, so it's logged unchanged
-  // whatever unit shows it
-  function filled(exercise, j) {
-    const set = exercise.sets[j];
-    const prev = exercise.previous[j];
-    const goal = target(exercise, set);
-    const kg = goal.kg ?? prev?.weightKg;
-    const weight = set.weight !== '' ? { weight: set.weight } : weightField(kg, unit);
-    const reps = set.reps !== '' ? set.reps : String(prev?.reps ?? exercise.targetReps ?? '');
-    const rir = set.rir !== '' || !showRir ? set.rir : String(goal.rir ?? '');
-    return { ...weight, reps, rir };
-  }
-
   // A set as the PR check takes it: kg (exact, whatever unit shows it) and reps as numbers
   const asNumbers = (s) => ({ kg: setKg(s, unit), reps: Number(s.reps) });
 
-  function tick(i, j) {
+  // `at`: when it was tapped, read in the click handler (a render must not read the clock)
+  function tick(i, j, at) {
     const exercise = draft.exercises[i];
+    const changeSet = (patch) => changeExercise(i, (e) => withSet(e, j, patch));
     if (exercise.sets[j].done) {
-      changeSet(i, j, { done: false, pr: false });
+      changeSet({ done: false, pr: false });
       return;
     }
-    const set = filled(exercise, j);
+    const set = filled(exercise, j, optsFor(exercise));
     // A warm-up never counts, as the set ticked or as one to beat (isPr in progression.js)
     const others = exercise.sets
       .filter((s, k) => k !== j && s.done && s.type !== 'warmup')
@@ -219,18 +163,18 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
       exercise.sets[j].type !== 'warmup' &&
       isPr(asNumbers(set), others, exercise.best, exercise.bestReps);
     // doneAt: the workout's length runs to its last ticked set, not to when Finish is tapped
-    changeSet(i, j, { ...set, done: true, doneAt: Date.now(), pr });
+    changeSet({ ...set, done: true, doneAt: at, pr });
     if (pr) {
       // A pull-up's PR is its reps; "0 kg × 12" would read oddly
       const what =
         setKg(set, unit) === 0 ? `${set.reps} reps` : `${set.weight} ${unit} × ${set.reps}`;
-      setPrNote({ text: `New PR · ${exercise.name} ${what}`, at: Date.now() });
+      setPrNote({ text: `New PR · ${exercise.name} ${what}`, at });
     }
     // A workout typed in afterwards has no rests to time. In a superset, the rest comes after its
     // last exercise: straight on to the next one until then. The exercise's own rest, else the default
     if (draft.past || exercise.withNext) return;
-    setRestFrom(Date.now());
-    setRestEnds(Date.now() + (ownRest(exercise.id) || restSeconds()) * 1000);
+    setRestFrom(at);
+    setRestEnds(at + (ownRest(exercise.id) || restSeconds()) * 1000);
   }
 
   function removeExercise(i) {
@@ -242,55 +186,16 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     .filter((s) => !s.done && (s.weight !== '' || s.reps !== '')).length;
 
   function finish(checked = false) {
-    const ids = supersetIds(draft.exercises);
-    const exercises = draft.exercises
-      .map((e, i) => ({
-        superset: ids[i],
-        exerciseId: e.id,
-        sets: e.sets
-          .filter((s) => s.done)
-          .map((s) => ({
-            weightKg: setKg(s, unit),
-            reps: Number(s.reps),
-            rir: s.rir === '' ? null : Number(s.rir),
-            side: s.side ?? null,
-            type: s.type ?? null,
-          })),
-      }))
-      .filter((e) => e.sets.length > 0)
-      // Worked out after dropping exercises with nothing ticked, which may have been in a superset
-      .map(({ superset, ...e }, k, kept) => ({
-        ...e,
-        supersetWithNext: kept[k + 1]?.superset === superset,
-      }));
     // Typed but not ticked sets would be lost, so ask first, whether or not others are ticked
     if (unticked > 0 && !checked) {
       setConfirmingFinish(true);
       return;
     }
-    if (exercises.length === 0) {
+    const workout = toWorkout(draft, unit);
+    if (workout.exercises.length === 0) {
       setMessage('Tick at least one set before finishing.');
       return;
     }
-    // Sets ticked before this change have no doneAt; they count as now
-    const lastTick = Math.max(
-      ...draft.exercises.flatMap((e) =>
-        e.sets.filter((s) => s.done).map((s) => s.doneAt ?? Date.now()),
-      ),
-    );
-    // Typed in afterwards: the minutes given, or unknown when blank. Live: up to the last ticked set
-    const seconds = draft.past
-      ? draft.minutes && Number(draft.minutes) * 60
-      : Math.round((lastTick - draft.startedAt) / 1000);
-    const workout = {
-      name: draft.name.trim() || 'Workout',
-      date: new Date(draft.startedAt).toISOString(),
-      // Always sent, '' when blank: on an edit that clears them, where leaving it out would keep them
-      notes: draft.notes.trim(),
-      // The API allows up to a day
-      durationSec: seconds ? Math.min(86400, seconds) : null,
-      exercises,
-    };
     if (draft.editingId) {
       // Straight to the server, not the outbox: it changes a saved workout, so it needs signal
       saving.run(async () => {
@@ -365,201 +270,22 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
       {draft.exercises.map((e, i) => (
         // Exercises are only added at the end or removed, and the same one can be added twice
         <Fragment key={i}>
-          <section className="card" aria-label={e.name}>
-            <div className="exercise-head">
-              <h2 className="card-title">{e.name}</h2>
-              {e.equipment !== 'barbell' && (
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={!!e.unilateral}
-                    disabled={e.sets.some((s) => s.done)}
-                    onChange={(ev) => setUnilateral(i, ev.target.checked)}
-                  />
-                  Unilateral
-                </label>
-              )}
-              {e.equipment === 'barbell' && (
-                <button
-                  className="ghost-btn"
-                  type="button"
-                  aria-label={`Plates for ${e.name}`}
-                  // The next set to do, or the last once all are ticked; the sheet takes any weight
-                  onClick={() => {
-                    const j = e.sets.findIndex((s) => !s.done);
-                    const k = j === -1 ? e.sets.length - 1 : j;
-                    setPlateWeight(k >= 0 ? filled(e, k).weight : '');
-                  }}
-                >
-                  Plates
-                </button>
-              )}
-              <button
-                className="ghost-btn danger"
-                type="button"
-                aria-label={`Remove ${e.name}`}
-                // Only asks when it would throw away ticked sets
-                onClick={() => (e.sets.some((s) => s.done) ? setRemoving(i) : removeExercise(i))}
-              >
-                Remove
-              </button>
-            </div>
-            {/* A typed-in workout has no rests to time */}
-            {!draft.past && (
-              <label className="rest-pick">
-                Rest
-                <select
-                  className="role-select"
-                  aria-label={`Rest after ${e.name}`}
-                  value={ownRest(e.id)}
-                  onChange={(ev) => {
-                    setOwnRest(e.id, Number(ev.target.value));
-                    setRestPicks((n) => n + 1);
-                  }}
-                >
-                  <option value={0}>Default ({clock(restSeconds() * 1000)})</option>
-                  {REST_CHOICES.map((s) => (
-                    <option key={s} value={s}>
-                      {clock(s * 1000)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {suggestionFor(e) && <p className="row-sub">{advice(suggestionFor(e))}</p>}
-            <table className="set-table">
-              <thead>
-                <tr>
-                  <th scope="col">Set</th>
-                  <th scope="col">Previous</th>
-                  <th scope="col">{unit}</th>
-                  <th scope="col">Reps</th>
-                  {showRir && <th scope="col">RIR</th>}
-                  <th scope="col">
-                    <span className="visually-hidden">Done</span>
-                  </th>
-                  <th scope="col">
-                    <span className="visually-hidden">Remove</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {e.sets.map((s, j) => {
-                  const prev = e.previous[j];
-                  const prevWeight = prev ? fromKg(prev.weightKg, unit) : '';
-                  // The grey hint in the weight box: today's target for a working set, else last time's
-                  const goal = target(e, s);
-                  const ready = filled(e, j);
-                  const label = setLabel(e.sets, j);
-                  return (
-                    <tr
-                      key={j}
-                      className={[s.done && 'done', s.pr && 'pr'].filter(Boolean).join(' ')}
-                    >
-                      <th scope="row">
-                        {/* One tap steps the set through normal, warm-up, drop and failure */}
-                        <button
-                          className={`set-type ${s.type ?? ''}`}
-                          type="button"
-                          aria-label={`Set ${label}: ${typeName(s.type)}. Change set type`}
-                          onClick={() => changeSet(i, j, { type: nextType(s.type) })}
-                        >
-                          {label}
-                        </button>
-                      </th>
-                      <td className="prev">{prev ? `${prevWeight}\u00a0× ${prev.reps}` : '–'}</td>
-                      <td className="weight">
-                        <input
-                          inputMode="decimal"
-                          enterKeyHint="next"
-                          aria-label={`Set ${label} weight in ${unit}`}
-                          placeholder={goal.kg != null ? fromKg(goal.kg, unit) : prevWeight}
-                          value={s.weight}
-                          readOnly={s.done}
-                          onChange={decimal((v) => changeSet(i, j, { weight: v }))}
-                        />
-                      </td>
-                      <td>
-                        <input
-                          inputMode="numeric"
-                          enterKeyHint="next"
-                          aria-label={`Set ${label} reps`}
-                          placeholder={prev?.reps ?? e.targetReps ?? ''}
-                          value={s.reps}
-                          readOnly={s.done}
-                          onChange={(ev) =>
-                            /^\d*$/.test(ev.target.value) &&
-                            changeSet(i, j, { reps: ev.target.value })
-                          }
-                        />
-                      </td>
-                      {showRir && (
-                        <td>
-                          <input
-                            inputMode="numeric"
-                            enterKeyHint="next"
-                            aria-label={`Set ${label} reps in reserve`}
-                            placeholder={goal.rir ?? ''}
-                            value={s.rir}
-                            readOnly={s.done}
-                            onChange={(ev) =>
-                              /^(10|\d)?$/.test(ev.target.value) &&
-                              changeSet(i, j, { rir: ev.target.value })
-                            }
-                          />
-                        </td>
-                      )}
-                      <td>
-                        <button
-                          className="tick"
-                          type="button"
-                          aria-pressed={s.done}
-                          aria-label={`Set ${label} done`}
-                          // Nothing to log until there's a weight and at least 1 rep
-                          disabled={!s.done && !validSet(ready)}
-                          onClick={() => tick(i, j)}
-                        >
-                          <Check size={18} />
-                        </button>
-                      </td>
-                      <td>
-                        <button
-                          className="remove-set"
-                          type="button"
-                          aria-label={`Remove set ${label}`}
-                          // The card's Remove takes the whole exercise
-                          disabled={e.sets.length === 1}
-                          onClick={() => removeSet(i, j)}
-                        >
-                          ×
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            <button
-              className="add-btn"
-              type="button"
-              onClick={() =>
-                changeExercise(i, (x) => ({
-                  ...x,
-                  sets: [
-                    ...x.sets,
-                    ...(x.unilateral
-                      ? [
-                          { ...newSet(), side: 'L' },
-                          { ...newSet(), side: 'R' },
-                        ]
-                      : [newSet()]),
-                  ],
-                }))
-              }
-            >
-              + Add set
-            </button>
-          </section>
+          <ExerciseCard
+            exercise={e}
+            unit={unit}
+            showRir={showRir}
+            past={draft.past}
+            suggestion={optsFor(e).suggestion}
+            onChange={(change) => changeExercise(i, change)}
+            onTick={(j) => tick(i, j, Date.now())}
+            onPlates={setPlateWeight}
+            // Only asks when it would throw away ticked sets
+            onRemove={() =>
+              e.sets.some((s) => s.done) ? setRemoving({ index: i }) : removeExercise(i)
+            }
+            // Always asks: the member may only have meant to clear that set
+            onRemoveLastSet={() => setRemoving({ index: i, lastSet: true })}
+          />
           {i < draft.exercises.length - 1 && (
             <SupersetLink
               on={!!e.withNext}
@@ -619,36 +345,12 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
         {prNote?.text}
       </p>
       {rest > 0 && (
-        <div className="rest-bar">
-          <Timer size={18} />
-          {/* Phones show this ring, emptying as the rest runs down, in place of the icon and the time.
-              ±15 s moves restEnds, so the share left stays right */}
-          <Ring value={rest} max={restEnds - restFrom} />
-          <span className="rest-label">Rest</span>
-          <span className="rest-time" role="timer" aria-label="Rest time left">
-            {clock(rest)}
-          </span>
-          {/* Dropping below zero just ends the rest, like Skip */}
-          <button
-            className="rest-btn"
-            type="button"
-            aria-label="15 seconds less"
-            onClick={() => setRestEnds(restEnds - 15000)}
-          >
-            −15s
-          </button>
-          <button
-            className="rest-btn"
-            type="button"
-            aria-label="15 seconds more"
-            onClick={() => setRestEnds(restEnds + 15000)}
-          >
-            +15s
-          </button>
-          <button className="rest-btn" type="button" onClick={() => setRestEnds(0)}>
-            Skip
-          </button>
-        </div>
+        <RestBar
+          left={rest}
+          total={restEnds - restFrom}
+          onMove={(ms) => setRestEnds(restEnds + ms)}
+          onSkip={() => setRestEnds(0)}
+        />
       )}
       {picking && (
         <ExercisePicker token={token} onPick={addExercise} onClose={() => setPicking(false)} />
@@ -670,12 +372,16 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
       )}
       {removing !== null && (
         <ConfirmDialog
-          title={`Remove ${draft.exercises[removing].name}?`}
-          body="Its ticked sets are removed too."
-          confirmLabel="Remove"
+          title={`Remove ${draft.exercises[removing.index].name}?`}
+          body={
+            removing.lastSet
+              ? 'This is its only set, so removing it removes the whole exercise from this workout.'
+              : 'Its ticked sets are removed too.'
+          }
+          confirmLabel={removing.lastSet ? 'Remove exercise' : 'Remove'}
           danger
           onConfirm={() => {
-            removeExercise(removing);
+            removeExercise(removing.index);
             setRemoving(null);
           }}
           onCancel={() => setRemoving(null)}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   addFood,
   addFoods,
@@ -12,16 +12,20 @@ import {
 import BarcodeScanner from './BarcodeScanner';
 import ErrorMsg from './ErrorMsg';
 import { forGrams, total } from './meals';
+import { decimal, digits } from './numberInput';
 import UpgradeDialog from './UpgradeDialog';
 import useModal from './useModal';
 import useSubmit from './useSubmit';
+import useLoad from './useLoad';
 
 // Adds one food to a meal (type it in, or tap a saved one or one logged before), or edits `food`,
 // one already logged
 export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, food }) {
   const ref = useModal();
-  const [recent, setRecent] = useState([]);
-  const [saved, setSaved] = useState([]); // My foods: saved meals, and single foods kept with the tick box
+  // Shortcuts: the form works without them, so a failure just leaves them out
+  const recent = useLoad(() => getRecentFood(token), [token]).data ?? [];
+  // My foods: saved meals, and single foods kept with the tick box
+  const { data: saved = [], setData: setSaved } = useLoad(() => getSavedMeals(token), [token]);
   const [keep, setKeep] = useState(false); // "Save to My foods"
   const kept = useRef(false); // already saved, so a retry after the add failed doesn't save it twice
   const [scanning, setScanning] = useState(false);
@@ -29,31 +33,23 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
   const { loading, message, run } = useSubmit();
   const [name, setName] = useState(food?.name ?? '');
   const [kcal, setKcal] = useState(food ? String(food.kcal) : '');
-  const [protein, setProtein] = useState(food ? String(Math.round(food.proteinG)) : '');
-  const [carbs, setCarbs] = useState(food ? String(Math.round(food.carbsG)) : '');
-  const [fat, setFat] = useState(food ? String(Math.round(food.fatG)) : '');
+  const [protein, setProtein] = useState(food ? String(food.proteinG) : '');
+  const [carbs, setCarbs] = useState(food ? String(food.carbsG) : '');
+  const [fat, setFat] = useState(food ? String(food.fatG) : '');
   const [kcalTyped, setKcalTyped] = useState(Boolean(food));
   // A scanned food as the API gives it, per 100 g, so its grams can be changed; null = not scanned
   const [per100, setPer100] = useState(null);
   const [grams, setGrams] = useState('100');
 
   const setMacro = (set, field) =>
-    digits((value) => {
+    decimal((value) => {
       set(value);
       if (kcalTyped) return;
       const g = { protein, carbs, fat, [field]: value };
       const total = 4 * Number(g.protein) + 4 * Number(g.carbs) + 9 * Number(g.fat);
-      setKcal(total ? String(total) : '');
+      // Whole calories: the API takes kcal as a whole number
+      setKcal(total ? String(Math.round(total)) : '');
     });
-  useEffect(() => {
-    // The list is a shortcut; the form works without it
-    getRecentFood(token)
-      .then(setRecent)
-      .catch(() => {});
-    getSavedMeals(token)
-      .then(setSaved)
-      .catch(() => {});
-  }, [token]);
 
   function add(f, keepIt = false) {
     run(async () => {
@@ -118,7 +114,6 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
     });
   }
 
-  const digits = (set) => (e) => /^\d*$/.test(e.target.value) && set(e.target.value);
   const macros = [
     ['food-protein', 'Protein (g)', protein, setProtein, 'protein'],
     ['food-carbs', 'Carbs (g)', carbs, setCarbs, 'carbs'],
@@ -174,7 +169,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
             {macros.map(([id, label, value, set, field]) => (
               <div className="field" key={id}>
                 <label htmlFor={id}>{label}</label>
-                <input id={id} inputMode="numeric" value={value} onChange={setMacro(set, field)} />
+                <input id={id} inputMode="decimal" value={value} onChange={setMacro(set, field)} />
               </div>
             ))}
           </div>

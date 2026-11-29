@@ -1,22 +1,18 @@
-import { useEffect, useState } from 'react';
 import { getMuscles } from './api';
 import { Meter } from './CaloriesScreen';
 import ErrorMsg from './ErrorMsg';
 import { WEEKLY_TARGET, weeklySets } from './muscles';
 import PlusLock from './PlusLock';
+import useLoad from './useLoad';
 
 // Plus: working sets per muscle against WEEKLY_TARGET. The last 7 days rather than Monday to now,
 // so on any day the numbers are a whole week's, not close to 0 every Monday
 export default function WeeklySets({ token, plus }) {
-  const [rows, setRows] = useState(null); // null = still loading
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!plus) return;
-    getMuscles(token, 7)
-      .then((list) => setRows(weeklySets(list)))
-      .catch(() => setError("Couldn't load your sets. Check your signal and try again."));
-  }, [token, plus]);
+  // rows: undefined = still loading
+  const { data: rows, error } = useLoad(
+    () => (plus ? getMuscles(token, 7).then(weeklySets) : null),
+    [token, plus],
+  );
 
   return (
     <section className="card" aria-labelledby="weekly-title">
@@ -28,7 +24,7 @@ export default function WeeklySets({ token, plus }) {
         week is where most lifters grow best.
       </p>
       {!plus && <PlusLock token={token} feature="Weekly sets against a target" />}
-      <ErrorMsg>{error}</ErrorMsg>
+      <ErrorMsg>{error && "Couldn't load your sets. Check your signal and try again."}</ErrorMsg>
       {plus && !rows && !error && <p className="msg">Loading…</p>}
       {rows && (
         <dl className="bar-list">

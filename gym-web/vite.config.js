@@ -6,6 +6,12 @@ export default defineConfig({
   // Lists every built file, so the service worker can keep them all on install.
   // Not the default .vite/ folder: static servers often hide dot folders
   build: { manifest: 'asset-manifest.json' },
+  // Vitest runs the component tests (*.test.jsx) in a fake browser; node --test runs the *.test.js ones
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.jsx'],
+    setupFiles: ['vitest.setup.js'],
+  },
   server: {
     allowedHosts: ['.trycloudflare.com'],
     proxy: {

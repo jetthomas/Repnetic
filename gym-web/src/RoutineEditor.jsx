@@ -1,12 +1,15 @@
 import { Fragment, useState } from 'react';
 import { createRoutine, updateRoutine } from './api';
 import ErrorMsg from './ErrorMsg';
+import { loadLibrary } from './exerciseCache';
 import ExercisePicker from './ExercisePicker';
 import { decimal } from './numberInput';
 import { rirShown } from './Draft';
+import { suggestFor } from './routineSuggestions';
 import SupersetLink from './SupersetLink';
 import { withoutExercise } from './supersets';
 import { setKg, weightField, weightUnit } from './units';
+import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 
 // Makes a routine, or changes `routine`: a name, and exercises in order, each with how many sets
@@ -29,6 +32,21 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
   );
   const [picking, setPicking] = useState(false);
   const { loading, message, run } = useSubmit();
+  // The library, for what to suggest next (routineSuggestions.js); none without it, quietly
+  const { data: library } = useLoad(() => loadLibrary(token), [token]);
+  const { day, suggestions } = library
+    ? suggestFor(
+        items.map((it) => it.exerciseId),
+        library,
+      )
+    : { suggestions: [] };
+
+  function add(exercise) {
+    setItems([
+      ...items,
+      { exerciseId: exercise.id, name: exercise.name, sets: '3', reps: '', weight: '', rir: '' },
+    ]);
+  }
 
   const change = (i, patch) => setItems(items.map((it, k) => (k === i ? { ...it, ...patch } : it)));
   // Whole numbers only, up to `max` digits; the API checks the range
@@ -133,6 +151,30 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
         <button className="add-btn" type="button" onClick={() => setPicking(true)}>
           + Add exercise
         </button>
+        {suggestions.length > 0 && (
+          <>
+            <h3 className="group-title">{day ? `Suggested for a ${day} day` : 'Suggested next'}</h3>
+            <div className="group">
+              {suggestions.map(({ exercise, why }) => (
+                <button
+                  className="row"
+                  type="button"
+                  key={exercise.id}
+                  aria-label={`Add ${exercise.name}, for ${why.toLowerCase()}`}
+                  onClick={() => add(exercise)}
+                >
+                  <span className="row-text">
+                    {exercise.name}
+                    <span className="row-sub">{why}</span>
+                  </span>
+                  <span className="suggest-add" aria-hidden="true">
+                    + Add
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <ErrorMsg>{message}</ErrorMsg>
         <button className="login-btn" type="submit" disabled={loading}>
           {loading ? 'Saving…' : routine ? 'Save changes' : 'Save routine'}
@@ -150,10 +192,7 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
         <ExercisePicker
           token={token}
           onPick={(e) => {
-            setItems([
-              ...items,
-              { exerciseId: e.id, name: e.name, sets: '3', reps: '', weight: '', rir: '' },
-            ]);
+            add(e);
             setPicking(false);
           }}
           onClose={() => setPicking(false)}

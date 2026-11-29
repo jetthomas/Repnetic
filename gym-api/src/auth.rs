@@ -19,8 +19,9 @@ use crate::passwords::{
     valid_email,
 };
 use crate::state::{
-    ApiResult, AppState, Db, client_ip, col, connect, count_rows, internal, last_visit, may_mail,
-    one_row, record, send_mail, send_security_notice, send_verify_mail, set_user,
+    ApiResult, AppState, Db, bad_request, client_ip, col, connect, count_rows, internal,
+    last_visit, may_mail, one_row, record, send_mail, send_security_notice, send_verify_mail,
+    set_user,
 };
 use crate::tokens::{
     CLEAR_REFRESH, cookie, make_challenge, make_self_reset_token, make_token, read_token,
@@ -35,28 +36,20 @@ pub async fn register(
     let first_name = c.first_name.trim();
     let last_name = c.last_name.trim();
     if first_name.is_empty() || last_name.is_empty() {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "First and last name are required.".into(),
-        ));
+        return Err(bad_request("First and last name are required."));
     }
     if !fits(first_name, 100) || !fits(last_name, 100) {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "Names must be 100 characters or fewer.".into(),
-        ));
+        return Err(bad_request("Names must be 100 characters or fewer."));
     }
     if !plain(first_name, false) || !plain(last_name, false) {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "Names can't contain hidden or control characters.".into(),
+        return Err(bad_request(
+            "Names can't contain hidden or control characters.",
         ));
     }
     if !valid_email(&c.email) || !fits(&c.email, 256) {
-        return Err((StatusCode::BAD_REQUEST, "Invalid email address.".into()));
+        return Err(bad_request("Invalid email address."));
     }
-    check_password(&c.password, &[&c.email, first_name, last_name])
-        .map_err(|msg| (StatusCode::BAD_REQUEST, msg))?;
+    check_password(&c.password, &[&c.email, first_name, last_name]).map_err(bad_request)?;
     let hash = hash_password(c.password.clone()).await?;
     let email = c.email.to_lowercase();
     let mut db = connect(&state).await.map_err(internal)?;
@@ -215,12 +208,7 @@ pub async fn reset_password(
     State(state): State<Arc<AppState>>,
     Json(r): Json<ResetRequest>,
 ) -> ApiResult<StatusCode> {
-    let invalid = || {
-        (
-            StatusCode::BAD_REQUEST,
-            "This reset link is invalid or has expired.".to_string(),
-        )
-    };
+    let invalid = || bad_request("This reset link is invalid or has expired.");
     let mut peek = Validation::default();
     peek.insecure_disable_signature_validation();
     let unverified =
@@ -236,7 +224,7 @@ pub async fn reset_password(
     .ok_or_else(invalid)?;
     let stored: &str = col(&row, "PasswordHash")?;
     let by_admin = reset_kind(&r.token, &state.jwt_secret, stored).ok_or_else(invalid)?;
-    check_password(&r.password, &own_words(&row)).map_err(|msg| (StatusCode::BAD_REQUEST, msg))?;
+    check_password(&r.password, &own_words(&row)).map_err(bad_request)?;
     let email: &str = col(&row, "Email")?;
 
     // A self-service reset must not get around 2FA, so it needs the current code
@@ -274,12 +262,7 @@ pub async fn verify_email(
     State(state): State<Arc<AppState>>,
     Json(r): Json<TokenRequest>,
 ) -> ApiResult<StatusCode> {
-    let invalid = || {
-        (
-            StatusCode::BAD_REQUEST,
-            "This link is invalid or has expired.".to_string(),
-        )
-    };
+    let invalid = || bad_request("This link is invalid or has expired.");
     let (id, _) = read_token(&r.token, &verify_key(&state.jwt_secret)).ok_or_else(invalid)?;
     let mut db = connect(&state).await.map_err(internal)?;
     db.execute(
@@ -350,9 +333,8 @@ pub fn check_avatar(image: &str) -> ApiResult<()> {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='));
     if !jpeg {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "That picture can't be used. Try another photo.".into(),
+        return Err(bad_request(
+            "That picture can't be used. Try another photo.",
         ));
     }
     Ok(())
@@ -443,10 +425,7 @@ pub async fn erase_account(
 
 // 400 for a wrong current password, not 401: the frontend reads 401 as "session expired"
 fn wrong_password() -> (StatusCode, String) {
-    (
-        StatusCode::BAD_REQUEST,
-        "Your current password is wrong.".to_string(),
-    )
+    bad_request("Your current password is wrong.")
 }
 // Checks the signed-in member's current password before a security change. Returns their row,
 // which has every column those changes read, so callers don't query the user twice
@@ -481,7 +460,7 @@ pub async fn change_password(
     Json(r): Json<PasswordChange>,
 ) -> ApiResult<Response> {
     let row = require_password(&mut db, user_id, r.current).await?;
-    check_password(&r.new, &own_words(&row)).map_err(|msg| (StatusCode::BAD_REQUEST, msg))?;
+    check_password(&r.new, &own_words(&row)).map_err(bad_request)?;
     let hash = hash_password(r.new).await?;
     // Signs out every other device; this one gets a new token below
     let new_version: i32 = one_row(

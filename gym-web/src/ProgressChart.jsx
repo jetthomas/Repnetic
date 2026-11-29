@@ -1,19 +1,16 @@
-import { useEffect, useState } from 'react';
 import { getProgress } from './api';
 import BarChart from './BarChart';
 import ErrorMsg from './ErrorMsg';
 import { fromKg, weightUnit } from './units';
+import useLoad from './useLoad';
 
 // Plus: an exercise's best estimated one-rep max in each workout that had it, oldest first
 export default function ProgressChart({ token, exerciseId }) {
-  const [points, setPoints] = useState(null); // null = still loading
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    getProgress(token, exerciseId)
-      .then(setPoints)
-      .catch((err) => setError(err.message));
-  }, [token, exerciseId]);
+  // points: undefined = still loading
+  const { data: points, error } = useLoad(
+    () => getProgress(token, exerciseId),
+    [token, exerciseId],
+  );
 
   if (error) return <ErrorMsg>{error}</ErrorMsg>;
   if (!points) return <p className="msg">Loading…</p>;

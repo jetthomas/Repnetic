@@ -1,4 +1,4 @@
-import { addDays } from './week.js';
+import { addDays, dayKey } from './week.js';
 
 // One { label, value } per day from `from` to `to` (YYYY-MM-DD, both included), with 0 for days the API left out
 export default function perDay(rows, kind, from, to) {
@@ -15,3 +15,24 @@ export default function perDay(rows, kind, from, to) {
   }
   return out;
 }
+
+// The last `n` days, ending today, as YYYY-MM-DD
+export function lastDays(n) {
+  const to = dayKey(new Date());
+  return { from: addDays(to, 1 - n), to };
+}
+
+export const total = (data) => data.reduce((s, d) => s + d.value, 0);
+
+// Logins and failed logins per day over `range` ({ from, to }): the Activity page's charts, and
+// the Admin tiles' totals
+export const loginCharts = (stats, { from, to }) => [
+  { title: 'Logins per day', data: perDay(stats, 'login', from, to) },
+  // Orange normally; a day over 20 turns red
+  {
+    title: 'Failed logins per day',
+    data: perDay(stats, 'login_failed', from, to),
+    tone: 'warn',
+    alertAt: 20,
+  },
+];

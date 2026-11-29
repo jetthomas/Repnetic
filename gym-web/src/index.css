@@ -1099,6 +1099,14 @@ form > .hint:first-child {
   border-top: 1px solid var(--border);
 }
 
+/* "+ Add" at the end of a suggested exercise's row (RoutineEditor) */
+.suggest-add {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
 .row-text {
   display: flex;
   flex-direction: column;
@@ -1901,6 +1909,13 @@ span.role-select {
   overscroll-behavior: contain;
 }
 
+/* While any pop-up is open (every one opens with showModal, useModal.js), the page behind it stays
+   put. overscroll-behavior stops a scroll carrying on from the pop-up, but iPhones still scroll the
+   page when the dimmed backdrop is dragged. The pop-up itself still scrolls: it's in the top layer */
+html:has(dialog:modal) {
+  overflow: hidden;
+}
+
 /* Dims the page behind, so the dialog reads as the only task */
 .sheet::backdrop {
   background: rgba(0, 0, 0, 0.6);
@@ -2441,7 +2456,7 @@ html:has(.rest-bar) {
     padding-left: 8px;
   }
 
-  /* The ring takes the place of the timer icon and the time, to save room */
+  /* The ring takes the place of the timer icon, to save room */
   .rest-bar .ring {
     display: block;
   }
@@ -2450,8 +2465,9 @@ html:has(.rest-bar) {
     display: none;
   }
 
-  /* Hidden, not removed: a screen reader still reads the time */
-  .rest-time {
+  /* Ring and countdown already say "rest", so the word goes to make room for the time.
+     Hidden, not removed: a screen reader still reads it */
+  .rest-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -3502,10 +3518,64 @@ html:has(.rest-bar) {
 .scanner {
   margin-block: 12px;
 }
+/* Lens buttons under the picture, like a phone's camera app: in the app's tab track, the open lens
+   a white pill like the open tab. Under it, not on it: the wide, short picture is all barcode */
+.lens-picker {
+  display: flex;
+  gap: 2px;
+  width: fit-content;
+  margin: 10px auto 0;
+  padding: 4px;
+  background: #111111;
+  border: 1px solid #262626;
+  border-radius: 999px;
+}
+
+.lens-btn {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+
+.lens-btn[aria-pressed='true'] {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.lens-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .lens-btn:not([aria-pressed='true']):hover {
+    background: rgb(255 255 255 / 0.15);
+  }
+}
+
+/* A touch needs the full 44px */
+@media (pointer: coarse) {
+  .lens-btn {
+    min-height: 44px;
+  }
+}
+
+/* Wide and short, the shape of a barcode: no room wasted above and below it */
 .scanner-video {
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 2 / 1;
   object-fit: cover;
   border-radius: 12px;
   background: #000;

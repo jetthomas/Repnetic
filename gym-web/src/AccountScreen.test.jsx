@@ -1,0 +1,127 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
+import AccountScreen from './AccountScreen';
+import { eraseAccount } from './api';
+import { restSeconds, rirShown } from './Draft';
+import { keepExercises, keptExercises } from './exerciseCache';
+import { weightUnit } from './units';
+
+vi.mock('./api', () => ({ eraseAccount: vi.fn(() => Promise.resolve()) }));
+
+const token = `x.${btoa(JSON.stringify({ sub: '7' }))}.y`;
+const profile = (o = {}) => ({
+  firstName: 'Ana',
+  lastName: 'Lima',
+  email: 'ana@x.com',
+  membershipEndsAt: '2026-12-31T00:00:00Z',
+  ...o,
+});
+function renderAccount(props = {}) {
+  const callbacks = {
+    onOpen: vi.fn(),
+    onTabChanged: vi.fn(),
+    onSignedOut: vi.fn(),
+  };
+  render(
+    <AccountScreen
+      token={token}
+      isAdmin={false}
+      has2fa={false}
+      plus={false}
+      profile={profile()}
+      tabs={{ workout: true, calories: true }}
+      onProfileChanged={vi.fn()}
+      onTokenChanged={vi.fn()}
+      onLogOut={vi.fn()}
+      {...callbacks}
+      {...props}
+    />,
+  );
+  return callbacks;
+}
+const button = (name) => screen.queryByRole('button', { name });
+
+test.each([
+  ['an admin', { isAdmin: true, plus: true }, 'Included free for admins.', []],
+  // Paid up: Purchased, and a link to manage it
+  [
+    'a paid member',
+    { plus: true, status: 'active' },
+    /^Paid until/,
+    ['Purchased', 'Manage membership'],
+  ],
+  [
+    'a trial',
+    { plus: true, status: 'trialing' },
+    /^Free trial until/,
+    ['Purchased', 'Manage membership'],
+  ],
+  [
+    'a failed payment',
+    { plus: true, status: 'past_due' },
+    'Your last payment failed. Update your card to keep Plus.',
+    ['Manage membership'],
+  ],
+  ['a free member', { plus: false }, /^Barcode scanner/, ['Upgrade']],
+  ['a cancelled member', { plus: false, status: 'canceled' }, /^Barcode scanner/, ['Upgrade']],
+  [
+    'a paused membership',
+    { plus: false, status: 'paused' },
+    /^Barcode scanner/,
+    ['Manage membership'],
+  ],
+])('the Plus card for %s', (_, { status, ...props }, line, actions) => {
+  renderAccount({ ...props, profile: profile({ membershipStatus: status }) });
+  expect(screen.getByText(line)).toBeTruthy();
+  for (const name of ['Purchased', 'Upgrade', 'Manage membership']) {
+    expect(button(name) !== null, name).toBe(actions.includes(name));
+  }
+});
+
+test('preferences are saved where the workout screen reads them', () => {
+  renderAccount();
+  fireEvent.change(screen.getByLabelText('Weight unit'), { target: { value: 'lb' } });
+  expect(weightUnit()).toBe('lb');
+  fireEvent.change(screen.getByLabelText(/^Default rest/), { target: { value: '120' } });
+  expect(restSeconds()).toBe(120);
+  fireEvent.click(screen.getByRole('switch', { name: /^Show RIR on sets/ }));
+  expect(rirShown()).toBe(true);
+});
+
+test('the tab switches tell App, which keeps them', () => {
+  const app = renderAccount();
+  fireEvent.click(screen.getByRole('switch', { name: /^Calories tab/ }));
+  expect(app.onTabChanged).toHaveBeenLastCalledWith('calories', false);
+  fireEvent.click(screen.getByRole('switch', { name: /^Workout tab/ }));
+  expect(app.onTabChanged).toHaveBeenLastCalledWith('workout', false);
+});
+
+test('the Your data rows open their pages, and admins also get Manage users', () => {
+  const app = renderAccount({ isAdmin: true });
+  fireEvent.click(button(/^My exercises/));
+  fireEvent.click(button(/^Progress/));
+  fireEvent.click(button(/^Import workouts/));
+  fireEvent.click(button(/^Manage users/));
+  expect(app.onOpen.mock.calls.map((c) => c[0])).toEqual([
+    'exercises',
+    'progress',
+    'import',
+    'admin',
+  ]);
+});
+
+test('members other than admins have no Manage users row', () => {
+  renderAccount();
+  expect(button(/^Manage users/)).toBeNull();
+});
+
+test('deleting the account leaves none of it on this phone, the exercise library included', async () => {
+  keepExercises('7', [{ id: 1, name: 'Squat' }]);
+  const app = renderAccount();
+  fireEvent.click(button('Delete'));
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
+  fireEvent.click(button('Delete account forever'));
+  await waitFor(() => expect(app.onSignedOut).toHaveBeenCalled());
+  expect(eraseAccount).toHaveBeenCalledWith(token, 'secret');
+  expect(keptExercises('7')).toBeNull();
+});

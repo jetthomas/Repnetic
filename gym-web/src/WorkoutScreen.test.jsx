@@ -1,0 +1,108 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { createWorkout } from './api';
+import WorkoutScreen from './WorkoutScreen';
+
+vi.mock('./api', () => ({ createWorkout: vi.fn(() => Promise.resolve({})) }));
+
+const token = `x.${btoa(JSON.stringify({ sub: '7' }))}.y`;
+const START = Date.UTC(2026, 10, 30, 9, 0);
+const set = (o = {}) => ({ weight: '', reps: '', rir: '', done: false, ...o });
+const draft = (sets) => ({
+  clientId: 'c1',
+  name: 'Push day',
+  notes: '',
+  startedAt: START,
+  unit: 'kg',
+  exercises: [
+    {
+      id: 1,
+      name: 'Bench press',
+      equipment: 'barbell',
+      previous: [{ weightKg: 80, reps: 8 }],
+      best: 80,
+      bestReps: 8,
+      sets,
+    },
+  ],
+});
+const open = (sets = [set(), set()]) => {
+  localStorage.setItem('workout-draft-7', JSON.stringify(draft(sets)));
+  const onDone = vi.fn();
+  render(<WorkoutScreen token={token} onDone={onDone} />);
+  return onDone;
+};
+const tap = (name) => fireEvent.click(screen.getByRole('button', { name }));
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(START + 10 * 60_000);
+});
+afterEach(() => vi.useRealTimers());
+
+test('ticking a set starts the rest; +15s moves it and Skip ends it', () => {
+  open();
+  tap('Set 1 done');
+  const timer = () => screen.queryByRole('timer', { name: 'Rest time left' });
+  expect(timer().textContent).toBe('1:30', 'the default rest');
+  tap('15 seconds more');
+  expect(timer().textContent).toBe('1:45');
+  tap('Skip');
+  expect(timer()).toBeNull();
+});
+
+test('a set beating the best before shows a PR', () => {
+  open();
+  fireEvent.change(screen.getByLabelText('Set 1 weight in kg'), { target: { value: '85' } });
+  tap('Set 1 done');
+  expect(screen.getByRole('status', { name: '' }).textContent).toBe(
+    'New PR · Bench press 85 kg × 8',
+  );
+});
+
+test('Finish sends the ticked sets, timed to the last tick, and leaves the workout screen', async () => {
+  const onDone = open();
+  tap('Set 1 done');
+  tap('Finish');
+  expect(onDone).toHaveBeenCalled();
+  expect(localStorage.getItem('workout-draft-7')).toBeNull();
+  await waitFor(() => expect(createWorkout).toHaveBeenCalled());
+  expect(createWorkout.mock.calls[0][1]).toMatchObject({
+    clientId: 'c1',
+    name: 'Push day',
+    durationSec: 600,
+    exercises: [
+      {
+        exerciseId: 1,
+        supersetWithNext: false,
+        sets: [{ weightKg: 80, reps: 8, rir: null }],
+      },
+    ],
+  });
+});
+
+test('Finish asks first when sets have numbers but no tick, and says so when nothing is ticked', () => {
+  const onDone = open();
+  tap('Finish');
+  expect(screen.getByText('Tick at least one set before finishing.')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Set 2 reps'), { target: { value: '6' } });
+  tap('Finish');
+  expect(screen.getByText('Finish with unticked sets?')).toBeTruthy();
+  expect(onDone).not.toHaveBeenCalled();
+});
+
+test("the × on an exercise's only set warns that it removes the exercise, then does on a yes", () => {
+  open([set({ weight: '80', reps: '8' })]);
+  tap('Remove set 1');
+  expect(screen.getByText('Remove Bench press?')).toBeTruthy();
+  expect(
+    screen.getByText(
+      'This is its only set, so removing it removes the whole exercise from this workout.',
+    ),
+  ).toBeTruthy();
+  tap('Cancel');
+  expect(screen.getByRole('region', { name: 'Bench press' })).toBeTruthy();
+  tap('Remove set 1');
+  tap('Remove exercise');
+  expect(screen.queryByRole('region', { name: 'Bench press' })).toBeNull();
+});

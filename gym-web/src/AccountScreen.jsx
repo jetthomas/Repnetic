@@ -2,8 +2,16 @@ import { useEffect, useState } from 'react';
 import { deleteAccount, deleteAvatar, eraseAccount, getExport, openPortal, putAvatar } from './api';
 import { toAvatar } from './avatar';
 import ChangePasswordForm from './ChangePasswordForm';
-import { clearDraft, clock, restSeconds as savedRestSeconds, rirShown } from './Draft';
+import {
+  clearDraft,
+  clock,
+  restSeconds as savedRestSeconds,
+  rirShown,
+  saveRestSeconds,
+  saveRirShown,
+} from './Draft';
 import ErrorMsg from './ErrorMsg';
+import { forgetExercises } from './exerciseCache';
 import toCsv from './exportCsv';
 import { Check, ChevronRight, LogOut } from './icons';
 import UpgradeDialog from './UpgradeDialog';
@@ -13,7 +21,7 @@ import TwoFactorDisable from './TwoFactorDisable';
 import TwoFactorSetup from './TwoFactorSetup';
 import { forget, userIdOf, useWaiting } from './outbox';
 import saveFile from './saveFile';
-import { weightUnit } from './units';
+import { saveWeightUnit, weightUnit } from './units';
 import useSubmit from './useSubmit';
 import { dayKey } from './week';
 
@@ -27,14 +35,9 @@ export default function AccountScreen({
   profile, // null until App has loaded it
   onProfileChanged,
   onTokenChanged,
-  onManageUsers,
-  onViewProgress,
-  onMyExercises,
-  onImport,
-  showCalories,
-  onShowCaloriesChanged,
-  showWorkout,
-  onShowWorkoutChanged,
+  onOpen, // opens another page: 'admin', 'progress', 'exercises' or 'import'
+  tabs, // { workout, calories }: whether each tab shows
+  onTabChanged, // (tab, on)
   onLogOut,
   onSignedOut,
 }) {
@@ -71,15 +74,13 @@ export default function AccountScreen({
         month: 'short',
       })
     : '';
-  const plusLine = isAdmin
-    ? 'Included free for admins.'
-    : status === 'past_due'
-      ? 'Your last payment failed. Update your card to keep Plus.'
-      : status === 'trialing'
-        ? `Free trial until ${until}`
-        : plus
-          ? `Paid until ${until}`
-          : 'Barcode scanner, progress charts, weekly sets against a target and a year of muscle history.';
+  function plusLine() {
+    if (isAdmin) return 'Included free for admins.';
+    if (status === 'past_due') return 'Your last payment failed. Update your card to keep Plus.';
+    if (status === 'trialing') return `Free trial until ${until}`;
+    if (plus) return `Paid until ${until}`;
+    return 'Barcode scanner, progress charts, weekly sets against a target and a year of muscle history.';
+  }
 
   // Sends the browser to Stripe's Customer Portal to change card or cancel
   function manage() {
@@ -104,7 +105,7 @@ export default function AccountScreen({
         const me = userIdOf(token);
         clearDraft(me);
         forget(token);
-        localStorage.removeItem(`exercises-${me}`);
+        forgetExercises(me);
         onSignedOut('Your account and all its data are deleted.');
       } else {
         await deleteAccount(token, deletePassword);
@@ -125,6 +126,51 @@ export default function AccountScreen({
       );
     });
   }
+
+  const manageButton = (className) => (
+    <button className={className} type="button" disabled={billing.loading} onClick={manage}>
+      {billing.loading ? 'Opening…' : 'Manage membership'}
+    </button>
+  );
+
+  // Purchased, Upgrade, or (a membership past_due, paused...) Manage; nothing for admins
+  function plusButton() {
+    if (isAdmin || !profile) return null;
+    if (purchased) {
+      return (
+        <button className="pill-btn filled" type="button" disabled>
+          <Check size={16} />
+          Purchased
+        </button>
+      );
+    }
+    if (canJoin) {
+      return (
+        <button className="pill-btn filled" type="button" onClick={() => setUpgrading(true)}>
+          Upgrade
+        </button>
+      );
+    }
+    return manageButton('outline-btn');
+  }
+
+  // A row with an on/off switch, kept on this device
+  const switchRow = (id, label, sub, checked, onChange) => (
+    <div className="row static">
+      <label className="row-text" htmlFor={id}>
+        {label}
+        <span className="row-sub">{sub}</span>
+      </label>
+      <input
+        id={id}
+        type="checkbox"
+        className="switch"
+        role="switch"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+    </div>
+  );
 
   // A row that opens a page of its own, with a chevron to say so
   const pageRow = (label, sub, onClick) => (
@@ -220,44 +266,11 @@ export default function AccountScreen({
               <h2 id="plus-title" className="section-title">
                 BarMetric Plus
               </h2>
-              <p className="row-sub">{plusLine}</p>
-              {purchased && (
-                <button
-                  className="link-btn inline"
-                  type="button"
-                  disabled={billing.loading}
-                  onClick={manage}
-                >
-                  {billing.loading ? 'Opening…' : 'Manage membership'}
-                </button>
-              )}
+              <p className="row-sub">{plusLine()}</p>
+              {purchased && manageButton('link-btn inline')}
               <ErrorMsg>{billing.message}</ErrorMsg>
             </div>
-            {!isAdmin &&
-              profile &&
-              (purchased ? (
-                <button className="pill-btn filled" type="button" disabled>
-                  <Check size={16} />
-                  Purchased
-                </button>
-              ) : canJoin ? (
-                <button
-                  className="pill-btn filled"
-                  type="button"
-                  onClick={() => setUpgrading(true)}
-                >
-                  Upgrade
-                </button>
-              ) : (
-                <button
-                  className="outline-btn"
-                  type="button"
-                  disabled={billing.loading}
-                  onClick={manage}
-                >
-                  {billing.loading ? 'Opening…' : 'Manage membership'}
-                </button>
-              ))}
+            {plusButton()}
           </section>
           {upgrading && <UpgradeDialog token={token} onClose={() => setUpgrading(false)} />}
 
@@ -346,7 +359,7 @@ export default function AccountScreen({
                   value={unit}
                   onChange={(e) => {
                     setUnit(e.target.value);
-                    localStorage.setItem('weight-unit', e.target.value);
+                    saveWeightUnit(e.target.value);
                   }}
                 >
                   <option value="kg">kg</option>
@@ -364,7 +377,7 @@ export default function AccountScreen({
                   value={restSeconds}
                   onChange={(e) => {
                     setRestSeconds(e.target.value);
-                    localStorage.setItem('rest-seconds', e.target.value);
+                    saveRestSeconds(e.target.value);
                   }}
                 >
                   {[60, 90, 120, 180, 240, 300].map((s) => (
@@ -374,51 +387,30 @@ export default function AccountScreen({
                   ))}
                 </select>
               </div>
-              <div className="row static">
-                <label className="row-text" htmlFor="show-rir">
-                  Show RIR on sets
-                  <span className="row-sub">How many more reps you could have done</span>
-                </label>
-                <input
-                  id="show-rir"
-                  type="checkbox"
-                  className="switch"
-                  role="switch"
-                  checked={showRir}
-                  onChange={(e) => {
-                    setShowRir(e.target.checked);
-                    localStorage.setItem('show-rir', e.target.checked ? '1' : '0');
-                  }}
-                />
-              </div>
-              <div className="row static">
-                <label className="row-text" htmlFor="show-workout">
-                  Workout tab
-                  <span className="row-sub">Past workouts stay in History either way</span>
-                </label>
-                <input
-                  id="show-workout"
-                  type="checkbox"
-                  className="switch"
-                  role="switch"
-                  checked={showWorkout}
-                  onChange={(e) => onShowWorkoutChanged(e.target.checked)}
-                />
-              </div>
-              <div className="row static">
-                <label className="row-text" htmlFor="show-calories">
-                  Calories tab
-                  <span className="row-sub">Your entries are kept either way</span>
-                </label>
-                <input
-                  id="show-calories"
-                  type="checkbox"
-                  className="switch"
-                  role="switch"
-                  checked={showCalories}
-                  onChange={(e) => onShowCaloriesChanged(e.target.checked)}
-                />
-              </div>
+              {switchRow(
+                'show-rir',
+                'Show RIR on sets',
+                'How many more reps you could have done',
+                showRir,
+                (on) => {
+                  setShowRir(on);
+                  saveRirShown(on);
+                },
+              )}
+              {switchRow(
+                'show-workout',
+                'Workout tab',
+                'Past workouts stay in History either way',
+                tabs.workout,
+                (on) => onTabChanged('workout', on),
+              )}
+              {switchRow(
+                'show-calories',
+                'Calories tab',
+                'Your entries are kept either way',
+                tabs.calories,
+                (on) => onTabChanged('calories', on),
+              )}
             </div>
           </section>
 
@@ -427,9 +419,9 @@ export default function AccountScreen({
               Your data
             </h2>
             <div className="group">
-              {pageRow('My exercises', 'Ones the library is missing', onMyExercises)}
-              {pageRow('Progress', 'Muscles trained, and sets this week', onViewProgress)}
-              {pageRow('Import workouts', "From another app's CSV export", onImport)}
+              {pageRow('My exercises', 'Ones the library is missing', () => onOpen('exercises'))}
+              {pageRow('Progress', 'Muscles trained, and sets this week', () => onOpen('progress'))}
+              {pageRow('Import workouts', "From another app's CSV export", () => onOpen('import'))}
               <div className="row static">
                 <span className="row-text">
                   Export data
@@ -456,10 +448,8 @@ export default function AccountScreen({
                 Admin
               </h2>
               <div className="group">
-                {pageRow(
-                  'Manage users',
-                  'Members, reset links and the exercise library',
-                  onManageUsers,
+                {pageRow('Manage users', 'Members, reset links and the exercise library', () =>
+                  onOpen('admin'),
                 )}
               </div>
             </section>

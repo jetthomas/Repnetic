@@ -1,0 +1,217 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  filled,
+  newSet,
+  pair,
+  suggestionFor,
+  target,
+  toWorkout,
+  withNewSet,
+  withoutSet,
+  withSet,
+  withUnilateral,
+} from './workout.js';
+
+const set = (o = {}) => ({ weight: '', reps: '', rir: '', done: false, ...o });
+const exercise = (o = {}) => ({
+  id: 1,
+  name: 'Bench press',
+  equipment: 'barbell',
+  previous: [],
+  sets: [set()],
+  ...o,
+});
+const START = Date.UTC(2026, 10, 30, 9, 0);
+const draft = (exercises, o = {}) => ({
+  name: ' Push day ',
+  notes: '',
+  startedAt: START,
+  exercises,
+  ...o,
+});
+const ticked = (weight, reps, o = {}) => set({ weight, reps, done: true, ...o });
+
+test('a unilateral row becomes a left and a right row, keeping the rest of it', () => {
+  assert.deepEqual(pair({ reps: '8', type: 'warmup' }), [
+    { reps: '8', type: 'warmup', side: 'L' },
+    { reps: '8', type: 'warmup', side: 'R' },
+  ]);
+});
+
+test('Plus suggests a weight from last time, but not for a past workout or a free member', () => {
+  const e = exercise({ previous: [{ weightKg: 60, reps: 8 }], targetReps: 8 });
+  assert.deepEqual(suggestionFor(e, { plus: true, past: false, unit: 'kg' }), {
+    kg: 62.5,
+    up: true,
+  });
+  assert.equal(suggestionFor(e, { plus: true, past: true, unit: 'kg' }), null);
+  assert.equal(suggestionFor(e, { plus: false, past: false, unit: 'kg' }), null);
+});
+
+test('a working set aims for the suggestion, else the routine; a warm-up aims for nothing', () => {
+  const e = exercise({ targetKg: 50, targetRir: 2 });
+  assert.deepEqual(target(e, set(), { kg: 62.5 }), { kg: 62.5, rir: 2 });
+  assert.deepEqual(target(e, set(), null), { kg: 50, rir: 2 });
+  assert.deepEqual(target(e, set({ type: 'warmup' }), { kg: 62.5 }), {});
+});
+
+test('ticking logs what was typed, else the target, else last time', () => {
+  const e = exercise({
+    previous: [{ weightKg: 60, reps: 8 }],
+    sets: [set({ weight: '70', reps: '5' }), set()],
+    targetReps: 10,
+  });
+  const opts = { unit: 'kg', showRir: false, suggestion: null };
+  assert.deepEqual(filled(e, 0, opts), { weight: '70', reps: '5', rir: '' });
+  // Nothing typed and no target: last time's weight (its exact kg kept), and its reps
+  assert.deepEqual(filled({ ...e, sets: [set()] }, 0, opts), {
+    weight: '60',
+    kg: 60,
+    reps: '8',
+    rir: '',
+  });
+  // No last time for row 2: the routine's reps
+  assert.equal(filled(e, 1, opts).reps, '10');
+  // Today's target beats last time's weight
+  assert.equal(
+    filled({ ...e, sets: [set()] }, 0, { ...opts, suggestion: { kg: 62.5 } }).weight,
+    '62.5',
+  );
+});
+
+test("the routine's RIR is only filled in while RIR is shown", () => {
+  const e = exercise({ sets: [set({ weight: '60', reps: '8' })], targetRir: 2 });
+  assert.equal(filled(e, 0, { unit: 'kg', showRir: true, suggestion: null }).rir, '2');
+  assert.equal(filled(e, 0, { unit: 'kg', showRir: false, suggestion: null }).rir, '');
+});
+
+test('only ticked sets are sent, and exercises with none ticked are left out', () => {
+  const w = toWorkout(
+    draft([
+      exercise({ sets: [ticked('60', '8', { doneAt: START + 60_000 }), set({ weight: '60' })] }),
+      exercise({ id: 2, sets: [set({ weight: '20', reps: '10' })] }),
+    ]),
+    'kg',
+  );
+  assert.equal(w.name, 'Push day');
+  assert.equal(w.date, '2026-11-30T09:00:00.000Z');
+  assert.deepEqual(w.exercises, [
+    {
+      exerciseId: 1,
+      supersetWithNext: false,
+      sets: [{ weightKg: 60, reps: 8, rir: null, side: null, type: null }],
+    },
+  ]);
+  assert.equal(w.durationSec, 60, 'up to the last ticked set');
+});
+
+test('a superset is worked out after dropping exercises with nothing ticked', () => {
+  // A, B and C linked; B has nothing ticked, so A and C stay a superset
+  const w = toWorkout(
+    draft([
+      exercise({ id: 1, withNext: true, sets: [ticked('60', '8')] }),
+      exercise({ id: 2, withNext: true }),
+      exercise({ id: 3, sets: [ticked('20', '12')] }),
+    ]),
+    'kg',
+    START + 1000,
+  );
+  assert.deepEqual(
+    w.exercises.map((e) => [e.exerciseId, e.supersetWithNext]),
+    [
+      [1, true],
+      [3, false],
+    ],
+  );
+});
+
+test('a weight shown in lb is sent in kg, and RIR, side and type go along', () => {
+  const w = toWorkout(
+    draft([exercise({ sets: [ticked('135', '5', { rir: '2', side: 'L', type: 'drop' })] })]),
+    'lb',
+    START + 1000,
+  );
+  assert.deepEqual(w.exercises[0].sets[0], {
+    weightKg: 61.235,
+    reps: 5,
+    rir: 2,
+    side: 'L',
+    type: 'drop',
+  });
+});
+
+test('how long it took: the minutes given for a past workout, capped at a day', () => {
+  const one = [exercise({ sets: [ticked('60', '8')] })];
+  assert.equal(toWorkout(draft(one, { past: true, minutes: '45' }), 'kg').durationSec, 2700);
+  assert.equal(toWorkout(draft(one, { past: true, minutes: '' }), 'kg').durationSec, null);
+  assert.equal(toWorkout(draft(one, { past: true, minutes: '2000' }), 'kg').durationSec, 86400);
+  // Nothing ticked: no length, rather than a nonsense one
+  assert.equal(toWorkout(draft([exercise()]), 'kg').durationSec, null);
+  assert.equal(toWorkout(draft(one, { name: '  ' }), 'kg', START).name, 'Workout');
+});
+
+test('changing one set leaves the others alone', () => {
+  const e = exercise({ sets: [set({ reps: '5' }), set({ reps: '6' })] });
+  assert.deepEqual(
+    withSet(e, 1, { reps: '8', done: true }).sets.map((s) => [s.reps, s.done]),
+    [
+      ['5', false],
+      ['8', true],
+    ],
+  );
+  assert.equal(e.sets[1].reps, '6', 'the draft itself is not changed');
+});
+
+test('Add set adds one row, or a left and a right row for a unilateral exercise', () => {
+  assert.deepEqual(withNewSet(exercise()).sets, [newSet(), newSet()]);
+  const sides = withNewSet(exercise({ unilateral: true, sets: [] })).sets.map((s) => s.side);
+  assert.deepEqual(sides, ['L', 'R']);
+});
+
+test("removing a set takes last time's set in that row with it", () => {
+  const e = exercise({
+    sets: [set({ reps: '1' }), set({ reps: '2' }), set({ reps: '3' })],
+    previous: [{ reps: 10 }, { reps: 20 }, { reps: 30 }],
+  });
+  const left = withoutSet(e, 1);
+  assert.deepEqual(
+    left.sets.map((s) => s.reps),
+    ['1', '3'],
+  );
+  assert.deepEqual(
+    left.previous.map((p) => p.reps),
+    [10, 30],
+  );
+});
+
+test('unilateral splits each row into left and right, and back again', () => {
+  const e = exercise({
+    sets: [set({ reps: '8', type: 'warmup' }), set({ reps: '6' })],
+    previous: [{ reps: 8, weightKg: 10 }],
+  });
+  const split = withUnilateral(e, true);
+  assert.equal(split.unilateral, true);
+  assert.deepEqual(
+    split.sets.map((s) => [s.side, s.reps, s.type]),
+    [
+      ['L', '8', 'warmup'],
+      ['R', '8', 'warmup'],
+      ['L', '6', undefined],
+      ['R', '6', undefined],
+    ],
+  );
+  assert.deepEqual(
+    split.previous.map((p) => p.side),
+    ['L', 'R'],
+  );
+  const back = withUnilateral(split, false);
+  assert.deepEqual(
+    back.sets.map((s) => [s.side, s.reps]),
+    [
+      [null, '8'],
+      [null, '6'],
+    ],
+  );
+  assert.equal(back.previous.length, 1);
+});

@@ -1,16 +1,19 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drop, flush, forget, queue, reopen } from './outbox.js';
+import fakeStorage from './fakeStorage.js';
+import {
+  drop,
+  flush,
+  forget,
+  onOutboxChange,
+  queue,
+  rememberUser,
+  reopen,
+  userIdOf,
+} from './outbox.js';
 
 // Just enough of the browser for outbox.js: a localStorage and a window to send events on
-const store = new Map();
-Object.defineProperty(globalThis, 'localStorage', {
-  configurable: true,
-  value: {
-    getItem: (k) => store.get(k) ?? null,
-    setItem: (k, v) => store.set(k, String(v)),
-  },
-});
+const store = fakeStorage();
 globalThis.window = new EventTarget();
 
 const failWith = (status) => async () => {
@@ -155,4 +158,23 @@ test('offline, a workout is queued for the saved member and waits for a real log
   assert.equal(sent, false);
   await flush(token, async () => {});
   assert.deepEqual(waiting(), []);
+});
+
+test('remembers who stayed logged in, for opening with no signal, and forgets them', () => {
+  assert.equal(userIdOf(null), null);
+  rememberUser(tokenFor('42'));
+  assert.equal(userIdOf(null), '42');
+  rememberUser(null);
+  assert.equal(userIdOf(null), null);
+});
+
+test('onOutboxChange hears each change until it is stopped', () => {
+  let heard = 0;
+  const stop = onOutboxChange(() => (heard += 1));
+  queue(token, workout('a'));
+  forget(token);
+  assert.equal(heard, 2);
+  stop();
+  queue(token, workout('b'));
+  assert.equal(heard, 2);
 });

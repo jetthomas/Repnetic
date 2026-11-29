@@ -10,16 +10,70 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDateTime, Utc};
 use serde_json::Value;
+use tiberius::Row;
 
 use crate::extractors::{AuthUser, PLUS_STATUSES};
 use crate::models::RedirectUrl;
-use crate::state::{ApiResult, AppState, col, connect, internal, one_row};
+use crate::state::{ApiResult, AppState, Db, col, connect, internal, one_row};
 use crate::stripe;
 
 // A new Checkout only makes sense with no subscription, or one that has fully ended.
 // Anything else (active, past_due, paused...) is changed in the Customer Portal instead
 pub fn can_join(status: Option<&str>) -> bool {
     matches!(status, None | Some("canceled" | "incomplete_expired"))
+}
+
+fn already_joined() -> (StatusCode, String) {
+    (
+        StatusCode::CONFLICT,
+        "You already have Plus. Use Manage membership to change it.".to_string(),
+    )
+}
+
+// The member's Stripe customer id: one per member, made the first time they join and reused
+// after that. `row` is their Users row (Email, StripeCustomerId)
+async fn stripe_customer(
+    state: &AppState,
+    db: &mut Db,
+    row: &Row,
+    user_id: i32,
+) -> ApiResult<String> {
+    if let Some(id) = row.get::<&str, _>("StripeCustomerId") {
+        // MembershipStatus waits on the webhook; Stripe already knows about a payment made seconds ago,
+        // so a member who taps Upgrade again before the webhook lands isn't charged twice
+        let subs = stripe::get(
+            state,
+            "subscriptions",
+            &[("customer", id), ("status", "all"), ("limit", "10")],
+        )
+        .await?;
+        let subs = subs["data"].as_array().map_or(&[][..], Vec::as_slice);
+        if !can_join(best_subscription(subs).0) {
+            return Err(already_joined());
+        }
+        return Ok(id.to_string());
+    }
+    let email: &str = col(row, "Email")?;
+    let user = user_id.to_string();
+    // The Idempotency-Key makes a double tap return the same customer, not a second one
+    let made = stripe::post(
+        state,
+        "customers",
+        &[("email", email), ("metadata[user_id]", &user)],
+        Some(&format!("gymapp-customer-{user_id}")),
+    )
+    .await?;
+    let id = made["id"]
+        .as_str()
+        .ok_or_else(|| internal("customer has no id"))?
+        .to_string();
+    db.execute(
+        "UPDATE dbo.Users SET StripeCustomerId = @P1 WHERE Id = @P2",
+        &[&id.as_str(), &user_id],
+    )
+    .await
+    .map_err(internal)?;
+    Ok(id)
 }
 
 // Starts a Checkout Session and returns the address of Stripe's payment page
@@ -37,56 +91,10 @@ pub async fn create_checkout(
     if col::<bool>(&row, "IsAdmin")? {
         return Err((StatusCode::CONFLICT, "Admins get Plus for free.".into()));
     }
-    let already = || {
-        (
-            StatusCode::CONFLICT,
-            "You already have Plus. Use Manage membership to change it.".to_string(),
-        )
-    };
     if !can_join(row.get("MembershipStatus")) {
-        return Err(already());
+        return Err(already_joined());
     }
-    // One Stripe customer per member, made the first time they join and reused after that
-    let customer = match row.get::<&str, _>("StripeCustomerId") {
-        Some(id) => {
-            // MembershipStatus waits on the webhook; Stripe already knows about a payment made seconds ago,
-            // so a member who taps Upgrade again before the webhook lands isn't charged twice
-            let subs = stripe::get(
-                &state,
-                "subscriptions",
-                &[("customer", id), ("status", "all"), ("limit", "10")],
-            )
-            .await?;
-            let subs = subs["data"].as_array().map_or(&[][..], Vec::as_slice);
-            if !can_join(best_subscription(subs).0) {
-                return Err(already());
-            }
-            id.to_string()
-        }
-        None => {
-            let email: &str = col(&row, "Email")?;
-            let user = user_id.to_string();
-            // The Idempotency-Key makes a double tap return the same customer, not a second one
-            let made = stripe::post(
-                &state,
-                "customers",
-                &[("email", email), ("metadata[user_id]", &user)],
-                Some(&format!("gymapp-customer-{user_id}")),
-            )
-            .await?;
-            let id = made["id"]
-                .as_str()
-                .ok_or_else(|| internal("customer has no id"))?
-                .to_string();
-            db.execute(
-                "UPDATE dbo.Users SET StripeCustomerId = @P1 WHERE Id = @P2",
-                &[&id.as_str(), &user_id],
-            )
-            .await
-            .map_err(internal)?;
-            id
-        }
-    };
+    let customer = stripe_customer(&state, &mut db, &row, user_id).await?;
     // A payment page from an earlier tap stays open for 24 hours, and paying it as well would start a
     // second subscription, so close any still open first. Stripe refuses to close one paid meanwhile,
     // which stops this checkout too: they've just joined

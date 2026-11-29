@@ -5,7 +5,9 @@ use axum::{Json, extract::Path, http::StatusCode};
 use crate::extractors::{AuthUser, Member};
 use crate::models::{NewRoutine, Routine, RoutineExercise};
 use crate::passwords::{fits, plain};
-use crate::state::{ApiResult, Db, all_rows, batch, col, count_rows, internal, one_row, set_user};
+use crate::state::{
+    ApiResult, Db, all_rows, bad_request, batch, col, count_rows, internal, one_row, set_user,
+};
 use crate::workouts::check_exercises;
 
 // Free members keep this many; Plus members up to MAX_ROUTINES, a cap so one account can't fill the disk
@@ -113,7 +115,7 @@ pub async fn create_routine(
     Member(user_id, plus, mut db): Member,
     Json(r): Json<NewRoutine>,
 ) -> ApiResult<StatusCode> {
-    let name = check_routine(&r).map_err(|msg| (StatusCode::BAD_REQUEST, msg))?;
+    let name = check_routine(&r).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
     let count = count_rows(
         &mut db,
@@ -128,10 +130,7 @@ pub async fn create_routine(
         ));
     }
     if count >= MAX_ROUTINES {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "You can keep up to 100 routines.".into(),
-        ));
+        return Err(bad_request("You can keep up to 100 routines."));
     }
     check_exercises(&mut db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
@@ -155,7 +154,7 @@ pub async fn update_routine(
     Path(id): Path<i32>,
     Json(r): Json<NewRoutine>, // Json must be the last argument
 ) -> ApiResult<StatusCode> {
-    let name = check_routine(&r).map_err(|msg| (StatusCode::BAD_REQUEST, msg))?;
+    let name = check_routine(&r).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
     check_exercises(&mut db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
     // Same as create: an early return closes the connection, which undoes the transaction

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { getMuscles } from './api';
 import { MUSCLES } from './muscles';
 import ErrorMsg from './ErrorMsg';
 import PlusLock from './PlusLock';
+import useLoad from './useLoad';
 
 // One half of each figure (x <= 100), as polygons per muscle; Figure draws each one again mirrored at x = 200 - x
 // prettier-ignore
@@ -110,26 +111,19 @@ const RANGES = [7, 30, 90, 365];
 // A front and back body, each muscle shaded by how many sets hit it in the chosen number of days
 export default function MuscleMap({ token, plus }) {
   const [days, setDays] = useState(30);
-  const [sets, setSets] = useState(null); // { chest: 24, ... }; null = still loading
   const [hovered, setHovered] = useState(null); // the muscle under the pointer
-  const [error, setError] = useState('');
+  // { chest: 24, ... }; undefined = still loading. useLoad keeps a year's sets arriving after a
+  // switch to 7 days from replacing them
+  const { data: sets, error } = useLoad(
+    () =>
+      getMuscles(token, days).then((rows) =>
+        Object.fromEntries(rows.map((r) => [r.muscle, r.sets])),
+      ),
+    [token, days],
+  );
 
-  useEffect(() => {
-    // An older, slower answer must not replace a newer one: a year's sets arriving after a switch to 7 days
-    let stale = false;
-    getMuscles(token, days)
-      .then((rows) => {
-        if (!stale) setSets(Object.fromEntries(rows.map((r) => [r.muscle, r.sets])));
-      })
-      .catch(() => {
-        if (!stale) setError("Couldn't load your progress. Check your signal and try again.");
-      });
-    return () => {
-      stale = true;
-    };
-  }, [token, days]);
-
-  if (error) return <ErrorMsg>{error}</ErrorMsg>;
+  if (error)
+    return <ErrorMsg>Couldn't load your progress. Check your signal and try again.</ErrorMsg>;
   if (!sets) return <p className="msg">Loading…</p>;
   const trained = MUSCLES.filter((m) => sets[m] > 0).sort((a, b) => sets[b] - sets[a]);
   const untrained = MUSCLES.filter((m) => !sets[m]);

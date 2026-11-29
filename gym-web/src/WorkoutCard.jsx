@@ -1,22 +1,15 @@
-import { useEffect, useState } from 'react';
 import { getWorkout } from './api';
 import { loadDraft } from './Draft';
 import { Play } from './icons';
 import { userIdOf } from './outbox';
 import { duration, shortDate } from './week';
+import useLoad from './useLoad';
 
 // The last workout and what was in it; a workout planner would show today's plan here instead
 export default function WorkoutCard({ token, last, onStart, onOpen }) {
-  const [detail, setDetail] = useState(null);
   const id = last?.id;
-
-  useEffect(() => {
-    if (!id) return;
-    // Without this the card still shows the name and set count
-    getWorkout(token, id)
-      .then(setDetail)
-      .catch(() => {});
-  }, [token, id]);
+  // Without this the card still shows the name and set count, so a failure is left out
+  const { data: detail } = useLoad(() => (id ? getWorkout(token, id) : null), [token, id]);
 
   // Ignores the exercises of a workout that's no longer the last one
   const exercises = id && detail?.id === id ? detail.exercises : null;
