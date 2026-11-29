@@ -87,6 +87,20 @@ pub async fn create_checkout(
             id
         }
     };
+    // A payment page from an earlier tap stays open for 24 hours, and paying it as well would start a
+    // second subscription, so close any still open first. Stripe refuses to close one paid meanwhile,
+    // which stops this checkout too: they've just joined
+    let open = stripe::get(
+        &state,
+        "checkout/sessions",
+        &[("customer", &customer), ("status", "open"), ("limit", "10")],
+    )
+    .await?;
+    for s in open["data"].as_array().into_iter().flatten() {
+        if let Some(id) = s["id"].as_str() {
+            stripe::post(&state, &format!("checkout/sessions/{id}/expire"), &[], None).await?;
+        }
+    }
     let success_url = format!("{}/?membership=done", state.frontend_url);
     let cancel_url = format!("{}/?membership=cancelled", state.frontend_url);
     // No payment_method_types: Stripe picks the methods to offer from your Dashboard settings

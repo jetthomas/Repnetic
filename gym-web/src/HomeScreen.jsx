@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { getWorkoutDays, getWorkouts } from './api';
 import CaloriesCard from './CaloriesCard';
 import ConfirmDialog from './ConfirmDialog';
+import { loadDraft, saveDraft } from './Draft';
 import ErrorMsg from './ErrorMsg';
 import MuscleCard from './MuscleCard';
-import { drop, useRefused, useWaiting } from './outbox';
+import { drop, reopen, useRefused, userIdOf, useWaiting } from './outbox';
 import { dayKey, duration, shortDate } from './week';
 import WeekCard from './WeekCard';
 import WorkoutCalendar from './WorkoutCalendar';
@@ -52,6 +53,18 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
     } catch (err) {
       setError(err.message);
     }
+  }
+
+  // A refused workout back on the workout screen, to fix (e.g. take out an exercise that was
+  // deleted while it waited) and finish again, instead of losing every set in it
+  function openRefused() {
+    const me = userIdOf(token);
+    if (loadDraft(me)) {
+      setError('Finish or discard the workout in progress first, then open this one.');
+      return;
+    }
+    if (reopen(token, (draft) => saveDraft(me, draft))) setView('active');
+    else setError("This one was saved by an older version of the app and can't be opened.");
   }
 
   // History's rows: every workout loaded, or on the calendar only the day picked
@@ -115,9 +128,14 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
       )}
       <ErrorMsg>{refused && `A workout couldn't be saved: ${refused}`}</ErrorMsg>
       {refused && (
-        <button className="link-btn danger" type="button" onClick={() => setDiscarding(true)}>
-          Discard it
-        </button>
+        <>
+          <button className="link-btn" type="button" onClick={openRefused}>
+            Open it to fix
+          </button>
+          <button className="link-btn danger" type="button" onClick={() => setDiscarding(true)}>
+            Discard it
+          </button>
+        </>
       )}
       {discarding && (
         <ConfirmDialog

@@ -29,9 +29,10 @@ function write(items) {
 
 const mine = (token) => read().filter((i) => i.userId === userIdOf(token));
 
-// Each save is tagged with who made it, so a shared phone can't upload it to someone else's account
-export function queue(token, workout) {
-  write([...read(), { userId: userIdOf(token), workout }]);
+// Each save is tagged with who made it, so a shared phone can't upload it to someone else's account.
+// `draft` is the workout as the workout screen had it, so a refused one can be reopened there (reopen)
+export function queue(token, workout, draft) {
+  write([...read(), { userId: userIdOf(token), workout, draft }]);
 }
 
 let flushing = false;
@@ -81,6 +82,24 @@ async function sendWaiting(token, send) {
 export function drop(token) {
   const me = userIdOf(token);
   write(read().filter((i) => !(i.error && i.userId === me)));
+}
+
+// Hands this member's first refused workout to `save` (which makes it the workout in progress again,
+// to fix and finish) and only then takes it out of the outbox, so it's never lost in between.
+// False when there's none, or it was queued before drafts were kept with it
+export function reopen(token, save) {
+  const me = userIdOf(token);
+  const item = read().find((i) => i.error && i.userId === me);
+  if (!item?.draft) return false;
+  save(item.draft);
+  write(read().filter((i) => i.workout.clientId !== item.workout.clientId));
+  return true;
+}
+
+// Deletes everything this member has waiting, for when their account is deleted
+export function forget(token) {
+  const me = userIdOf(token);
+  write(read().filter((i) => i.userId !== me));
 }
 
 const subscribe = (onChange) => {

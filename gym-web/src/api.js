@@ -8,7 +8,7 @@ let onSessionExpired = () => {};
 export const setOnSessionExpired = (fn) => {
   onSessionExpired = fn;
 };
-async function request(path, { method = 'GET', body, token } = {}) {
+async function request(path, { method = 'GET', body, token, timeout = 20_000 } = {}) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -20,7 +20,7 @@ async function request(path, { method = 'GET', body, token } = {}) {
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       // Weak gym signal can leave a request hanging for minutes; give up so it can be tried again
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(timeout),
     });
   } catch {
     // fetch only throws when the server can't be reached at all (or took too long)
@@ -82,12 +82,15 @@ export const forgotPassword = (email) =>
 // The whole library; the screens search it themselves (ExerciseSearch.jsx)
 export const getExercises = (token) => request('/exercises', { token });
 
-// The sets from the last time the member did this exercise
+// The sets from the last time the member did this exercise. A short wait: adding an exercise waits
+// on it, and the workout carries on without it
 export const getLastSets = (token, exerciseId) =>
-  request(`/exercises/${exerciseId}/last`, { token });
+  request(`/exercises/${exerciseId}/last`, { token, timeout: 4000 });
 
-// { e1rmKg }: the member's best estimated one-rep max on it so far, null if never done; for PRs
-export const getBest = (token, exerciseId) => request(`/exercises/${exerciseId}/best`, { token });
+// { e1rmKg }: the member's best estimated one-rep max on it so far, null if never done; for PRs.
+// The same short wait as getLastSets
+export const getBest = (token, exerciseId) =>
+  request(`/exercises/${exerciseId}/best`, { token, timeout: 4000 });
 
 // The member's routines: [{ id, name, exercises: [{ exerciseId, name, equipment, sets, reps, weightKg, rir }] }]
 export const getRoutines = (token) => request('/routines', { token });

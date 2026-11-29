@@ -1,6 +1,6 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drop, flush, queue } from './outbox.js';
+import { drop, flush, forget, queue, reopen } from './outbox.js';
 
 // Just enough of the browser for outbox.js: a localStorage and a window to send events on
 const store = new Map();
@@ -107,6 +107,41 @@ test("discarding removes only this member's refused workouts", async () => {
   assert.deepEqual(
     waiting().map((i) => i.workout.clientId),
     ['b', 'c'],
+  );
+});
+
+// An exercise deleted while the workout waited: the member reopens it to fix, rather than lose it all
+test('a refused workout reopens as its draft and leaves the outbox', async () => {
+  queue(token, workout('a'), { clientId: 'a', name: 'Push' });
+  queue(token, workout('b'), { clientId: 'b', name: 'Pull' });
+  await flush(token, async (_, w) => {
+    if (w.clientId === 'a')
+      throw Object.assign(new Error('no longer in the library'), { status: 400 });
+    throw new Error('no signal');
+  });
+  let saved = null;
+  assert.equal(
+    reopen(token, (d) => (saved = d)),
+    true,
+  );
+  assert.deepEqual(saved, { clientId: 'a', name: 'Push' });
+  assert.deepEqual(
+    waiting().map((i) => i.workout.clientId),
+    ['b'],
+  );
+  assert.equal(
+    reopen(token, () => assert.fail('nothing left to reopen')),
+    false,
+  );
+});
+
+test("deleting an account forgets only that member's waiting workouts", () => {
+  queue(token, workout('a'));
+  queue(tokenFor('8'), workout('b'));
+  forget(token);
+  assert.deepEqual(
+    waiting().map((i) => i.workout.clientId),
+    ['b'],
   );
 });
 

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { login, verify2fa } from './api';
-import CodeInput from './CodeInput';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
 import PasswordInput from './PasswordInput';
+import TotpField from './TotpField';
 import useSubmit from './useSubmit';
 
 export default function LoginForm({
@@ -21,7 +21,6 @@ export default function LoginForm({
   const { loading, message, setMessage, run } = useSubmit();
   const [deactivated, setDeactivated] = useState(false);
   const [remember, setRemember] = useState(true);
-  const [useRecovery, setUseRecovery] = useState(false);
 
   function handleLogin(event) {
     event.preventDefault();
@@ -77,30 +76,7 @@ export default function LoginForm({
       <div className="login-page">
         <form key="code" className="login-card" onSubmit={handleCode}>
           <h1>Enter your code</h1>
-          <div className="field">
-            {useRecovery ? (
-              <>
-                <label htmlFor="code">Recovery code</label>
-                <input
-                  id="code"
-                  className="code-input"
-                  autoComplete="off"
-                  spellCheck={false}
-                  minLength={11}
-                  maxLength={11}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''))}
-                  required
-                  autoFocus
-                />
-              </>
-            ) : (
-              <>
-                <label htmlFor="code">6-digit code from your authenticator app</label>
-                <CodeInput id="code" value={code} onChange={setCode} autoFocus />
-              </>
-            )}
-          </div>
+          <TotpField id="code" value={code} onChange={setCode} autoFocus />
           <ErrorMsg>{message}</ErrorMsg>
           <button className="login-btn" type="submit" disabled={loading}>
             {loading ? 'Checking…' : 'Enter code'}
@@ -109,22 +85,9 @@ export default function LoginForm({
             className="link-btn"
             type="button"
             onClick={() => {
-              setUseRecovery(!useRecovery);
-              setCode('');
-              setMessage('');
-            }}
-            disabled={loading}
-          >
-            {useRecovery ? 'Use a code from your app' : 'Use a recovery code'}
-          </button>
-          <button
-            className="link-btn"
-            type="button"
-            onClick={() => {
               setChallenge(null);
               setCode('');
               setMessage('');
-              setUseRecovery(false);
             }}
             disabled={loading}
           >

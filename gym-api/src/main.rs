@@ -41,7 +41,7 @@ use crate::nutrition::{
     put_weight, recent_food, update_food,
 };
 use crate::routines::{create_routine, delete_routine, list_routines, update_routine};
-use crate::state::{AppState, batch, connect, internal, ip_limit};
+use crate::state::{AppState, batch, connect, internal, ip_limit, one_row};
 use crate::two_factor::{totp_confirm, totp_disable, totp_setup, totp_verify};
 use crate::workouts::{
     best_lift, create_workout, delete_workout, exercise_progress, export_data, get_workout,
@@ -108,10 +108,28 @@ async fn init_db(state: &AppState) {
     let mut db = connect(state)
         .await
         .expect("could not connect to SQL Server");
-    // Every login, sign-up and refresh is counted here; without it they'd all answer "server error"
+    // Every login and sign-up is counted here; without it they'd all answer "server error"
     batch(&mut db, "SELECT TOP 0 Bucket FROM dbo.RateLimits")
         .await
         .expect("dbo.RateLimits is missing or gym_app can't use it: run its parts of sql/schema.sql and sql/security.sql");
+    // A live Stripe key means real members and real money, so the database must be the locked-down
+    // gym_app login (sql/security.sql), and its certificate checked: skipping that would let anyone
+    // in between read and change every query
+    if state.stripe_key.contains("_live_") {
+        let owner = one_row(&mut db, "SELECT IS_MEMBER('db_owner')", &[])
+            .await
+            .expect("could not check the database login")
+            .and_then(|r| r.get::<i32, _>(0));
+        assert_eq!(
+            owner,
+            Some(0),
+            "With a live Stripe key the API must connect as gym_app (sql/security.sql), not an admin login"
+        );
+        assert!(
+            env_or("DB_TRUST_CERT", "false") != "true",
+            "DB_TRUST_CERT is for development only. Remove it before using a live Stripe key"
+        );
+    }
 }
 
 #[tokio::main]
@@ -198,7 +216,6 @@ async fn main() {
         .route("/auth/reset", post(reset_password))
         .route("/auth/verify", post(verify_email))
         .route("/auth/forgot", post(forgot_password))
-        .route("/auth/refresh", post(refresh))
         // both check a password, so they share the login limit
         .route("/auth/password", post(change_password))
         .route("/auth/2fa/disable", post(totp_disable))
@@ -212,6 +229,9 @@ async fn main() {
 
     let app = Router::new()
         .route("/health", get(|| async { "ok" }))
+        // Not per-IP limited: it checks no password and sends no mail, so it costs no more than any
+        // signed-in request. Limited, a gym's shared Wi-Fi ran out of tries and signed members out
+        .route("/auth/refresh", post(refresh))
         .route("/auth/logout", post(logout))
         .route("/account", get(get_profile))
         .route("/account/avatar", put(put_avatar).delete(delete_avatar))

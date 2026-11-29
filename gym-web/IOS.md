@@ -62,9 +62,12 @@ That ID is the iPhone 18 Pro simulator on this Mac. A plugged-in iPhone shows up
 
 ### Once
 
-1. **Choose the app's ID.** `capacitor.config.json` still has the placeholder `com.yourname.barmetric`. Pick one that's yours, such as `com.jetthomas.barmetric`. You can change it until the app is on the App Store, but not after. Set it in two places:
+1. **The app's ID is `com.barmetric.app`.** It's set in two places, which must match:
    - `appId` in `capacitor.config.json`
    - Xcode: **App** target → **Signing & Capabilities** → **Bundle Identifier**
+
+   It can still change until the app is on the App Store, but not after.
+
 2. **Sign in to Xcode with your Apple ID**: **Xcode → Settings → Accounts → +**. A free Apple ID is enough for your own phone.
 3. **Turn on signing**: open the project with `npx cap open ios`. In the left sidebar, select **App**. Then go to **TARGETS → App → Signing & Capabilities**, tick **Automatically manage signing**, and set **Team** to your name (Personal Team).
 4. **Connect the iPhone** with a cable, and tap **Trust** on the phone when it asks.

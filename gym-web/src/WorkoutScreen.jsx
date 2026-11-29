@@ -293,7 +293,8 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
       });
       return;
     }
-    queue(token, { clientId: draft.clientId, ...workout });
+    // The draft goes along, so if the server refuses this the member can reopen it and fix it
+    queue(token, { clientId: draft.clientId, ...workout }, draft);
     cancelRestEnd();
     clearDraft(userId);
     flush(token);
