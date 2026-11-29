@@ -15,7 +15,8 @@ use crate::models::{
 };
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, AppState, Db, all_rows, allow, batch, col, count_rows, internal, one_row, set_user,
+    ApiResult, AppState, Db, all_rows, allow, bad_request, batch, col, count_rows, internal,
+    one_row, set_user,
 };
 use tiberius::Row;
 
@@ -42,10 +43,6 @@ fn recent(d: NaiveDate) -> bool {
     (today - chrono::Duration::days(366)..=today + chrono::Duration::days(1)).contains(&d)
 }
 const NOT_RECENT: &str = "Pick a day in the last year.";
-
-fn bad(msg: &str) -> (StatusCode, String) {
-    (StatusCode::BAD_REQUEST, msg.to_string())
-}
 
 // Every field is optional; this only rejects values that make no sense
 pub fn check_profile(p: &HealthProfile) -> Result<(), &'static str> {
@@ -178,7 +175,7 @@ pub async fn put_health(
     AuthUser(user_id, mut db): AuthUser,
     Json(p): Json<HealthProfile>,
 ) -> ApiResult<StatusCode> {
-    check_profile(&p).map_err(bad)?;
+    check_profile(&p).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
     // Update the member's row, or make it the first time. UPDLOCK + HOLDLOCK lock the row,
     // or the gap where it would go, so two first saves at once can't both INSERT (a duplicate key, 500)
@@ -254,11 +251,11 @@ pub async fn put_weight(
     Json(w): Json<BodyWeight>,
 ) -> ApiResult<StatusCode> {
     if !recent(w.date) {
-        return Err(bad(NOT_RECENT));
+        return Err(bad_request(NOT_RECENT));
     }
     // NaN fails contains(), so this rejects it too
     if !WEIGHT_KG.contains(&w.kg) {
-        return Err(bad("Weight must be 20 to 500 kg."));
+        return Err(bad_request("Weight must be 20 to 500 kg."));
     }
     set_user(&mut db, user_id).await.map_err(internal)?;
     log_weight(&mut db, user_id, w.date, w.kg).await?;
@@ -285,7 +282,7 @@ pub async fn list_food(
     Query(q): Query<DayQuery>,
 ) -> ApiResult<Json<Vec<FoodEntry>>> {
     if !sane(q.date) {
-        return Err(bad("That date is out of range."));
+        return Err(bad_request("That date is out of range."));
     }
     set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
@@ -325,14 +322,14 @@ pub async fn add_food(
     AuthUser(user_id, mut db): AuthUser,
     Json(f): Json<NewFood>,
 ) -> ApiResult<StatusCode> {
-    let name = check_food(&f).map_err(bad)?;
+    let name = check_food(&f).map_err(bad_request)?;
     // Here, not in check_food: update_food never moves an entry to another day, so an old one can be edited
     if !recent(f.date) {
-        return Err(bad(NOT_RECENT));
+        return Err(bad_request(NOT_RECENT));
     }
     set_user(&mut db, user_id).await.map_err(internal)?;
     if day_count(&mut db, user_id, f.date).await? >= DAY_LIMIT {
-        return Err(bad("That day is full: 100 entries is the limit."));
+        return Err(bad_request("That day is full: 100 entries is the limit."));
     }
     db.execute(
         "INSERT INTO dbo.FoodEntries (UserId, [Date], Meal, Name, Kcal, ProteinG, CarbsG, FatG)
@@ -369,17 +366,17 @@ pub async fn add_foods(
     AuthUser(user_id, mut db): AuthUser,
     Json(f): Json<NewFoods>,
 ) -> ApiResult<StatusCode> {
-    let names = check_food_list(&f.foods).map_err(bad)?;
+    let names = check_food_list(&f.foods).map_err(bad_request)?;
     if !MEALS.contains(&f.meal.as_str()) {
-        return Err(bad("Pick a meal from the list."));
+        return Err(bad_request("Pick a meal from the list."));
     }
     if !recent(f.date) {
-        return Err(bad(NOT_RECENT));
+        return Err(bad_request(NOT_RECENT));
     }
     set_user(&mut db, user_id).await.map_err(internal)?;
     // At most 30 foods, so the cast can't wrap
     if day_count(&mut db, user_id, f.date).await? + names.len() as i32 > DAY_LIMIT {
-        return Err(bad("That day is full: 100 entries is the limit."));
+        return Err(bad_request("That day is full: 100 entries is the limit."));
     }
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
     batch(&mut db, "BEGIN TRANSACTION").await?;
@@ -442,7 +439,7 @@ pub async fn create_saved_meal(
     AuthUser(user_id, mut db): AuthUser,
     Json(m): Json<NewSavedMeal>,
 ) -> ApiResult<StatusCode> {
-    let (name, names) = check_saved_meal(&m).map_err(bad)?;
+    let (name, names) = check_saved_meal(&m).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
     let count = count_rows(
         &mut db,
@@ -451,7 +448,7 @@ pub async fn create_saved_meal(
     )
     .await?;
     if count >= MAX_SAVED_MEALS {
-        return Err(bad("You can keep up to 100 saved meals."));
+        return Err(bad_request("You can keep up to 100 saved meals."));
     }
     // Same as add_foods: an early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
@@ -527,7 +524,7 @@ pub async fn update_food(
     Path(id): Path<i32>,
     Json(f): Json<NewFood>,
 ) -> ApiResult<StatusCode> {
-    let name = check_food(&f).map_err(bad)?;
+    let name = check_food(&f).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
     let done = db
         .execute(
@@ -552,7 +549,7 @@ pub async fn barcode_food(
 ) -> ApiResult<Json<Food>> {
     // EAN-8, UPC-A (12), EAN-13 and GTIN-14 are 8 to 14 digits
     if !(8..=14).contains(&code.len()) || !code.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(bad("That isn't a food barcode."));
+        return Err(bad_request("That isn't a food barcode."));
     }
     // Not member data, so no set_user: every member shares one cache
     if let Some(r) = one_row(

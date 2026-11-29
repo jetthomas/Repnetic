@@ -18,5 +18,9 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+    rules: {
+      // useLoad(load, deps) takes deps like useEffect, so lint checks them the same way
+      'react-hooks/exhaustive-deps': ['warn', { additionalHooks: 'useLoad' }],
+    },
   },
 ])

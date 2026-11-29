@@ -1,0 +1,153 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { createRoutine, getRoutines, updateRoutine } from './api';
+import RoutineList from './RoutineList';
+
+const token = `x.${btoa(JSON.stringify({ sub: '7' }))}.y`;
+// A slice of the real library (exercises.json): enough for a push day
+const exercise = (id, name, primary) => ({
+  id,
+  name,
+  equipment: null,
+  primaryMuscles: [primary],
+  secondaryMuscles: [],
+  mine: false,
+});
+const library = [
+  exercise(1, 'Barbell Bench Press - Medium Grip', 'chest'),
+  exercise(2, 'Barbell Incline Bench Press - Medium Grip', 'chest'),
+  exercise(3, 'Dumbbell Shoulder Press', 'shoulders'),
+  exercise(4, 'Triceps Pushdown', 'triceps'),
+  exercise(5, 'Side Lateral Raise', 'shoulders'),
+  exercise(6, 'Barbell Squat', 'quadriceps'),
+];
+vi.mock('./api', () => ({
+  getRoutines: vi.fn(),
+  getExercises: vi.fn(),
+  createRoutine: vi.fn(() => Promise.resolve()),
+  updateRoutine: vi.fn(() => Promise.resolve()),
+}));
+beforeEach(async () => {
+  const { getExercises } = await import('./api');
+  getExercises.mockResolvedValue(library);
+  getRoutines.mockResolvedValue([]);
+});
+
+const tap = (name) => fireEvent.click(screen.getByRole('button', { name }));
+const type = (label, value) => fireEvent.change(label, { target: { value } });
+const row = (name) => screen.getByText(name, { selector: '.routine-item .row-text' }).parentElement;
+
+test('a new routine saves every exercise added, with its targets, then shows in the list', async () => {
+  render(<RoutineList token={token} plus onStart={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'New routine' }));
+  type(screen.getByLabelText('Name'), 'Push A');
+  for (const name of ['Barbell Bench Press - Medium Grip', 'Triceps Pushdown']) {
+    tap('+ Add exercise');
+    fireEvent.click(await screen.findByText(name, { selector: '.exercise-list .row-text' }));
+  }
+  const bench = within(row('Barbell Bench Press - Medium Grip'));
+  type(bench.getByLabelText('Sets'), '4');
+  type(bench.getByLabelText('Reps'), '8');
+  type(bench.getByLabelText('kg'), '82,5');
+  getRoutines.mockResolvedValue([
+    {
+      id: 9,
+      name: 'Push A',
+      exercises: [
+        { exerciseId: 1, name: 'Barbell Bench Press - Medium Grip', sets: 4 },
+        { exerciseId: 4, name: 'Triceps Pushdown', sets: 3 },
+      ],
+    },
+  ]);
+  tap('Save routine');
+  await waitFor(() => expect(createRoutine).toHaveBeenCalled());
+  expect(createRoutine).toHaveBeenCalledWith(token, {
+    name: 'Push A',
+    exercises: [
+      { exerciseId: 1, sets: 4, reps: 8, weightKg: 82.5, rir: null, supersetWithNext: false },
+      { exerciseId: 4, sets: 3, reps: null, weightKg: null, rir: null, supersetWithNext: false },
+    ],
+  });
+  // Back on the list, loaded again with the new routine in it
+  expect(
+    await screen.findByText('Barbell Bench Press - Medium Grip, Triceps Pushdown'),
+  ).toBeTruthy();
+});
+
+test('editing keeps every target as it was, an exact weight included', async () => {
+  localStorage.setItem('weight-unit', 'lb'); // 61.235 kg shows as 135 lb
+  const saved = {
+    exerciseId: 1,
+    sets: 5,
+    reps: 5,
+    weightKg: 61.235,
+    rir: 1,
+    supersetWithNext: true,
+  };
+  getRoutines.mockResolvedValue([
+    {
+      id: 9,
+      name: 'Push A',
+      exercises: [
+        { ...saved, name: 'Barbell Bench Press - Medium Grip' },
+        { exerciseId: 4, name: 'Triceps Pushdown', sets: 3, supersetWithNext: false },
+      ],
+    },
+  ]);
+  render(<RoutineList token={token} plus onStart={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Push A' }));
+  expect(within(row('Barbell Bench Press - Medium Grip')).getByLabelText('lb').value).toBe('135');
+  tap('Save changes');
+  await waitFor(() => expect(updateRoutine).toHaveBeenCalled());
+  expect(updateRoutine).toHaveBeenCalledWith(token, 9, {
+    name: 'Push A',
+    exercises: [
+      saved,
+      { exerciseId: 4, sets: 3, reps: null, weightKg: null, rir: null, supersetWithNext: false },
+    ],
+  });
+});
+
+test('a bench press brings push day suggestions; tapping one adds it, and the next takes its place', async () => {
+  render(<RoutineList token={token} plus onStart={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'New routine' }));
+  expect(screen.queryByText(/^Suggested/)).toBeNull(); // nothing to go on yet
+  tap('+ Add exercise');
+  fireEvent.click(
+    await screen.findByText('Barbell Bench Press - Medium Grip', {
+      selector: '.exercise-list .row-text',
+    }),
+  );
+  expect(await screen.findByText('Suggested for a push day')).toBeTruthy();
+  const suggestions = () =>
+    screen
+      .getAllByRole('button', { name: /^Add .*, for / })
+      .map((b) => b.getAttribute('aria-label'));
+  expect(suggestions()).toEqual([
+    'Add Barbell Incline Bench Press - Medium Grip, for upper chest',
+    'Add Dumbbell Shoulder Press, for shoulder press',
+    'Add Triceps Pushdown, for triceps',
+    'Add Side Lateral Raise, for side delts',
+  ]);
+  tap('Add Triceps Pushdown, for triceps');
+  expect(row('Triceps Pushdown')).toBeTruthy();
+  expect(suggestions()).not.toContain('Add Triceps Pushdown, for triceps');
+  expect(suggestions()).toHaveLength(3);
+});
+
+test('without the library (no signal, nothing kept), the editor works with no suggestions', async () => {
+  const { getExercises } = await import('./api');
+  getExercises.mockRejectedValue(new Error('No signal'));
+  getRoutines.mockResolvedValue([
+    {
+      id: 9,
+      name: 'Push A',
+      exercises: [{ exerciseId: 1, name: 'Barbell Bench Press - Medium Grip', sets: 3 }],
+    },
+  ]);
+  render(<RoutineList token={token} plus onStart={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Push A' }));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(screen.queryByText(/^Suggested/)).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});

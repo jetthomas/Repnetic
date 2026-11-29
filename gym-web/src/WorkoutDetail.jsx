@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useState } from 'react';
 import { createRoutine, deleteWorkout, getWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, plannedDraft } from './Draft';
@@ -12,12 +12,12 @@ import SupersetLink from './SupersetLink';
 import { fromKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
 import { dateText, duration } from './week';
+import useLoad from './useLoad';
 
 // One finished workout: its totals, then every set. Edit opens it on the workout screen;
 // Do this again starts a new workout laid out the same way (`onRepeat` gets the new draft)
 export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepeat }) {
-  const [workout, setWorkout] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(''); // a delete that failed
   const [charting, setCharting] = useState(null); // the exercise whose progress is showing
   const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState('');
@@ -70,11 +70,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
     });
   }
 
-  useEffect(() => {
-    getWorkout(token, id)
-      .then(setWorkout)
-      .catch((err) => setError(err.message));
-  }, [token, id]);
+  const { data: workout, error: loadError } = useLoad(() => getWorkout(token, id), [token, id]);
 
   // Total weight moved: weight × reps over every working set; warm-ups don't count
   const volume = workout?.exercises
@@ -97,8 +93,8 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
       <button className="ghost-btn back-btn" type="button" onClick={onBack}>
         <ChevronLeft size={18} /> Back
       </button>
-      <ErrorMsg>{error}</ErrorMsg>
-      {!workout && !error && <p className="msg">Loading workout…</p>}
+      <ErrorMsg>{error || loadError}</ErrorMsg>
+      {!workout && !loadError && <p className="msg">Loading workout…</p>}
       {workout && (
         <>
           <div className="page-head">

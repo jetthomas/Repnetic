@@ -1,21 +1,13 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useState } from 'react';
 import { getUsers, getStats, sendResetLink, reactivateUser, setAdmin } from './api';
+import AdminActivity from './AdminActivity';
 import ExerciseLibrary from './ExerciseLibrary';
-import BarChart from './BarChart';
 import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
-import { ChevronLeft } from './icons';
 import { displayName, initials } from './names';
-import perDay from './perDay';
-import { addDays, dayKey } from './week';
-
-const total = (data) => data.reduce((s, d) => s + d.value, 0);
-
-// The last `n` days, ending today, as YYYY-MM-DD
-function lastDays(n) {
-  const to = dayKey(new Date());
-  return { from: addDays(to, 1 - n), to };
-}
+import perDay, { lastDays, loginCharts, total } from './perDay';
+import useLoad from './useLoad';
+import { dayKey } from './week';
 
 // On, Off, or a warning for an admin who has no second factor
 function TwoFactor({ user }) {
@@ -31,8 +23,6 @@ function TwoFactor({ user }) {
 }
 
 export default function AdminScreen({ token, lastLogin, failedSince }) {
-  const [users, setUsers] = useState(null); // null = still loading
-  const [error, setError] = useState('');
   const [rowError, setRowError] = useState(null); // { userId, message }
   const [sentTo, setSentTo] = useState(null); // userId once their reset link is emailed
   const [sendingTo, setSendingTo] = useState(null); // userId while a reset link is being sent
@@ -41,27 +31,15 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   const [status, setStatus] = useState('all'); // 'all', 'active' or 'inactive'
   const [announce, setAnnounce] = useState('');
   const [confirming, setConfirming] = useState(null); // { user, kind: 'role' | 'reactivate' | 'reset' } awaiting a yes
-  const [stats, setStats] = useState(null);
-  // Its own error, so a stats answer can't clear a failed users load
-  const [statsError, setStatsError] = useState('');
-  const [range, setRange] = useState(() => lastDays(30)); // the days the Activity screen covers
   const [view, setView] = useState('users'); // 'users' or 'activity'
-
-  // Runs once when the screen opens (and again only if token changes)
-  useEffect(() => {
-    getUsers(token)
-      .then(setUsers)
-      .catch((err) => setError(err.message));
-  }, [token]);
-
-  useEffect(() => {
-    getStats(token, range.from, range.to)
-      .then((rows) => {
-        setStats(rows);
-        setStatsError('');
-      })
-      .catch((err) => setStatsError(err.message));
-  }, [token, range]);
+  // undefined = still loading; setUsers updates a row after a change, without loading them all again
+  const { data: users, error, setData: setUsers } = useLoad(() => getUsers(token), [token]);
+  // The tiles' last 30 days. Without them the tiles just show "–", so a failure is left out
+  const month = lastDays(30);
+  const { data: stats } = useLoad(
+    () => getStats(token, month.from, month.to),
+    [token, month.from, month.to],
+  );
 
   async function handleReset(userId) {
     setRowError(null);
@@ -139,26 +117,12 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
       (status === 'all' || u.active === (status === 'active')) &&
       `${displayName(u)} ${u.email}`.toLowerCase().includes(q),
   );
-  const charts = stats
-    ? [
-        { title: 'Logins per day', data: perDay(stats, 'login', range.from, range.to) },
-        // Orange normally; a day over 20 turns red
-        {
-          title: 'Failed logins per day',
-          data: perDay(stats, 'login_failed', range.from, range.to),
-          tone: 'warn',
-          alertAt: 20,
-        },
-      ]
-    : [];
-  // Rounded up to even, so the middle gridline is a whole number
-  const chartMax =
-    2 * Math.ceil(Math.max(1, ...charts.flatMap((c) => c.data.map((d) => d.value))) / 2);
+  const [logins, failed] = stats ? loginCharts(stats, month) : [];
   // Joins (green +) and deactivations (red −) over the same last 30 days as the login tiles
   const joined = users?.filter(
-    (u) => u.createdAt && dayKey(new Date(u.createdAt)) >= range.from,
+    (u) => u.createdAt && dayKey(new Date(u.createdAt)) >= month.from,
   ).length;
-  const deactivated = stats && total(perDay(stats, 'deactivated', range.from, range.to));
+  const deactivated = stats && total(perDay(stats, 'deactivated', month.from, month.to));
   const tiles = [
     [
       'Accounts',
@@ -174,8 +138,8 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
         says: `${deactivated} deactivated in the last 30 days`,
       },
     ],
-    ['Logins, last 30 days', charts[0] && total(charts[0].data)],
-    ['Failed logins, last 30 days', charts[1] && total(charts[1].data)],
+    ['Logins, last 30 days', logins && total(logins.data)],
+    ['Failed logins, last 30 days', failed && total(failed.data)],
   ];
   const change = confirming && pendingChange(confirming);
 
@@ -185,80 +149,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
         {announce}
       </p>
       {view === 'activity' ? (
-        <>
-          <button
-            className="ghost-btn back-btn"
-            type="button"
-            onClick={() => {
-              setView('users');
-              // The Admin tiles say "last 30 days", so they go back to that
-              setRange(lastDays(30));
-            }}
-          >
-            <ChevronLeft size={18} /> Back to Admin
-          </button>
-          <div className="page-head">
-            <div>
-              <h1 className="page-title">Activity</h1>
-              <p className="admin-subtitle">Account sign-ins at a glance.</p>
-            </div>
-          </div>
-          <div className="range-picker">
-            <label>
-              From
-              <input
-                type="date"
-                value={range.from}
-                max={range.to}
-                // Clearing the field gives '', which isn't a day
-                onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })}
-              />
-            </label>
-            <label>
-              To
-              <input
-                type="date"
-                value={range.to}
-                min={range.from}
-                max={dayKey(new Date())}
-                onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })}
-              />
-            </label>
-            {[7, 30, 90].map((n) => (
-              <button
-                key={n}
-                className="outline-btn"
-                type="button"
-                onClick={() => setRange(lastDays(n))}
-              >
-                {n} days
-              </button>
-            ))}
-          </div>
-          <ErrorMsg>{statsError}</ErrorMsg>
-          {!stats && !statsError && <p className="msg">Loading activity…</p>}
-          <div className="chart-grid">
-            {charts.map(({ title, data, tone, alertAt }) => {
-              const peak = data.reduce((a, b) => (b.value > a.value ? b : a));
-              return (
-                <BarChart
-                  key={title}
-                  title={title}
-                  data={data}
-                  max={chartMax}
-                  tone={tone}
-                  alertAt={alertAt}
-                  total={total(data)}
-                  summary={
-                    peak.value
-                      ? `Busiest day: ${peak.label}, with ${peak.value}.`
-                      : 'None in these days.'
-                  }
-                />
-              );
-            })}
-          </div>
-        </>
+        <AdminActivity token={token} onBack={() => setView('users')} />
       ) : (
         <>
           <div className="page-head">
@@ -339,7 +230,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
             </div>
 
             <ErrorMsg>{error}</ErrorMsg>
-            {users === null && !error && <p className="msg">Loading users…</p>}
+            {users === undefined && !error && <p className="msg">Loading users…</p>}
             {users?.length === 0 && <p className="msg">No users yet</p>}
             {users?.length > 0 && shown.length === 0 && <p className="msg">No matches</p>}
 

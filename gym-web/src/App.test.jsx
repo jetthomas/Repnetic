@@ -1,0 +1,140 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { login, logout, refresh, verify2fa } from './api';
+import App from './App';
+
+vi.mock('./api', () => {
+  const answers = (value) => vi.fn(() => Promise.resolve(value));
+  return {
+    refresh: vi.fn(),
+    login: vi.fn(),
+    verify2fa: vi.fn(),
+    logout: answers(),
+    setOnSessionExpired: vi.fn(),
+    verifyEmail: answers(),
+    syncBilling: answers(),
+    getProfile: answers({ firstName: 'Ana', lastName: 'Lima', email: 'ana@x.com', plus: false }),
+    getWorkouts: answers([]),
+    getWorkoutDays: answers([]),
+    getHealth: answers(null),
+    getFood: answers([]),
+    getMuscles: answers([]),
+    getExercises: answers([]),
+    getUsers: answers([]),
+    getStats: answers([]),
+    getRoutines: answers([]),
+    getWeights: answers([]),
+    createWorkout: answers({}),
+  };
+});
+
+const tokenFor = (id) => `x.${btoa(JSON.stringify({ sub: id }))}.y`;
+const noCookie = Object.assign(new Error('Log in again.'), { status: 401 });
+const heading = (name) => screen.findByRole('heading', { level: 1, name });
+const tap = (name) => fireEvent.click(screen.getByRole('button', { name }));
+
+beforeEach(() => {
+  refresh.mockRejectedValue(noCookie);
+});
+
+async function logIn({ stay = true } = {}) {
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText('Email address'), {
+    target: { value: 'ana@x.com' },
+  });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
+  if (!stay) fireEvent.click(screen.getByLabelText('Stay logged in for 30 days'));
+  tap('Log in');
+}
+
+test("logging in keeps the API's answer: admin tab, last login, and no stay-logged-in", async () => {
+  login.mockResolvedValue({
+    accessToken: tokenFor('7'),
+    isAdmin: true,
+    twoFactor: false,
+    lastLogin: '2026-11-28T10:00:00Z',
+    failedSince: 2,
+  });
+  await logIn({ stay: false });
+  await heading('Today');
+  expect(login).toHaveBeenCalledWith('ana@x.com', 'secret', false);
+  expect(localStorage.getItem('user-id'), 'not remembered for offline mode').toBeNull();
+  tap('Admin');
+  await heading('Admin');
+  expect(screen.getByText(/2 failed attempts since then/)).toBeTruthy();
+});
+
+test('logging in with a code: 2FA shows as on, and staying logged in remembers who it was', async () => {
+  login.mockResolvedValue({ challenge: 'c1', isAdmin: false, twoFactor: false, failedSince: 0 });
+  verify2fa.mockResolvedValue({
+    accessToken: tokenFor('7'),
+    isAdmin: false,
+    twoFactor: true,
+    failedSince: 0,
+  });
+  await logIn();
+  await heading('Enter your code');
+  fireEvent.change(screen.getByLabelText('6-digit code from your authenticator app'), {
+    target: { value: '123456' },
+  });
+  tap('Enter code');
+  await heading('Today');
+  expect(localStorage.getItem('user-id')).toBe('7');
+  expect(screen.queryByRole('button', { name: 'Admin' })).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  expect(screen.getByRole('button', { name: 'Turn off' })).toBeTruthy();
+});
+
+test("each of Account's pages opens, and its back button returns to Account", async () => {
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  render(<App />);
+  await heading('Today');
+  for (const [row, title] of [
+    [/^Progress/, 'Progress'],
+    [/^My exercises/, 'My exercises'],
+    [/^Import workouts/, 'Import workouts'],
+  ]) {
+    fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
+    await heading('Account');
+    fireEvent.click(screen.getByRole('button', { name: row }));
+    await heading(title);
+    tap('Account'); // the page's back button
+    await heading('Account');
+  }
+});
+
+test("a hidden tab's page shows the dashboard instead", async () => {
+  localStorage.setItem('show-calories', '0');
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  render(<App />);
+  await heading('Today');
+  // The phone's back button landing on the Calories page
+  act(() => window.dispatchEvent(new PopStateEvent('popstate', { state: { page: 'calories' } })));
+  await heading('Today');
+  expect(screen.queryByRole('button', { name: 'Calories' })).toBeNull();
+});
+
+test('logging out tells the server and forgets who was signed in on this phone', async () => {
+  localStorage.setItem('user-id', '7');
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  tap('Log out');
+  await heading('Log in');
+  expect(logout).toHaveBeenCalled();
+  expect(localStorage.getItem('user-id')).toBeNull();
+});
+
+test('turning a tab off in Account hides it, and it stays off next time', async () => {
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  expect(screen.getByRole('button', { name: 'Calories' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('switch', { name: /^Calories tab/ }));
+  expect(screen.queryByRole('button', { name: 'Calories' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Workout' })).toBeTruthy();
+  expect(localStorage.getItem('show-calories')).toBe('0');
+});

@@ -2,6 +2,7 @@
 const KG_PER_LB = 0.45359237;
 
 export const weightUnit = () => (localStorage.getItem('weight-unit') === 'lb' ? 'lb' : 'kg');
+export const saveWeightUnit = (unit) => localStorage.setItem('weight-unit', unit);
 
 // kg from the API -> the number to show: lb to 0.1, kg to 0.01 (a set logged as 135 lb is 61.235 kg)
 export const fromKg = (kg, unit) =>

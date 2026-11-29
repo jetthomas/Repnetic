@@ -1,24 +1,16 @@
-import { useEffect, useState } from 'react';
 import { getFood, getHealth } from './api';
 import { Meter, RingSummary } from './CaloriesScreen';
 import targets from './targets';
 import { MACROS, MEALS, total } from './meals';
 import { dayKey } from './week';
+import useLoad from './useLoad';
 
 // Today's calories at a glance, and the last food logged; the Calories page has the detail
 export default function CaloriesCard({ token, onOpen }) {
-  const [profile, setProfile] = useState(undefined); // undefined = loading; null = nothing saved yet
-  const [entries, setEntries] = useState(null);
-
-  useEffect(() => {
-    // The dashboard works without this card, so a failure just leaves it out
-    getHealth(token)
-      .then(setProfile)
-      .catch(() => {});
-    getFood(token, dayKey(new Date()))
-      .then(setEntries)
-      .catch(() => {});
-  }, [token]);
+  // The dashboard works without this card, so a failure just leaves it out.
+  // profile: undefined = loading; null = nothing saved yet
+  const { data: profile } = useLoad(() => getHealth(token), [token]);
+  const { data: entries } = useLoad(() => getFood(token, dayKey(new Date())), [token]);
 
   if (profile === undefined || !entries) return null;
 

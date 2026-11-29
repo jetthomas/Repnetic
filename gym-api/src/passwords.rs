@@ -13,7 +13,7 @@ use tokio::sync::Semaphore;
 use totp_rs::{Algorithm, Secret, TOTP};
 use zxcvbn::{Score, zxcvbn};
 
-use crate::state::{ApiResult, Db, all_rows, col, internal};
+use crate::state::{ApiResult, Db, all_rows, bad_request, col, internal};
 
 // A real Argon2 hash, so checking a password against it takes as long as a real login
 pub static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| {
@@ -157,6 +157,39 @@ pub fn totp_for(secret: &str, email: &str) -> ApiResult<TOTP> {
 pub const MAX_TOTP_FAILURES: i32 = 10;
 
 // Spends one of the user's tries, then accepts the code at most once
+const RECOVERY_REFUSED: &str = "That recovery code didn't work. Each one works only once.";
+
+// Spends one of the member's unused recovery codes. Ok(false) = none of theirs matched
+async fn spend_recovery_code(db: &mut Db, id: i32, code: &str) -> ApiResult<bool> {
+    let code = code.to_uppercase();
+    let rows = all_rows(
+        db,
+        "SELECT Id, CodeHash FROM dbo.RecoveryCodes WHERE UserId = @P1 AND UsedAt IS NULL",
+        &[&id],
+    )
+    .await?;
+    for r in rows {
+        let hash: &str = col(&r, "CodeHash")?;
+        if !password_matches(code.clone(), hash.to_string()).await? {
+            continue;
+        }
+        let code_id: i32 = col(&r, "Id")?;
+        // UsedAt IS NULL again, so two requests racing with one code can't both pass
+        let used = db
+            .execute(
+                "UPDATE dbo.RecoveryCodes SET UsedAt = SYSUTCDATETIME() WHERE Id = @P1 AND UsedAt IS NULL",
+                &[&code_id],
+            )
+            .await
+            .map_err(internal)?;
+        if used.total() == 0 {
+            return Err(bad_request(RECOVERY_REFUSED));
+        }
+        return Ok(true);
+    }
+    Ok(false)
+}
+
 pub async fn use_totp_code(db: &mut Db, id: i32, totp: &TOTP, code: &str) -> ApiResult<()> {
     // Spends one try before checking (a correct code gives them all back), so the cap
     // survives restarts and racing requests can't get past it
@@ -176,53 +209,25 @@ pub async fn use_totp_code(db: &mut Db, id: i32, totp: &TOTP, code: &str) -> Api
         )
     };
     // 400, not 401: the frontend reads 401 as "challenge expired, start over"
-    let wrong = || {
-        (
-            StatusCode::BAD_REQUEST,
-            "That code didn't match. Try the newest one.".to_string(),
-        )
-    };
-    let wrong_recovery = || {
-        (
-            StatusCode::BAD_REQUEST,
-            "That recovery code didn't work. Each one works only once.".to_string(),
-        )
-    };
+    let wrong = || bad_request("That code didn't match. Try the newest one.");
     // A recovery code looks like K7MQX-3RHPA. It's checked even past the cap: the cap guards the
     // 6-digit codes, and a recovery code is too long to guess. Without this an admin at the cap
     // has no way back in, since admins can't get reset links
     if code.len() == 11 && code.as_bytes()[5] == b'-' {
-        let rows = all_rows(
-            db,
-            "SELECT Id, CodeHash FROM dbo.RecoveryCodes WHERE UserId = @P1 AND UsedAt IS NULL",
+        if !spend_recovery_code(db, id, code).await? {
+            return Err(if capped {
+                too_many()
+            } else {
+                bad_request(RECOVERY_REFUSED)
+            });
+        }
+        db.execute(
+            "UPDATE dbo.Users SET TotpFailures = 0 WHERE Id = @P1",
             &[&id],
         )
-        .await?;
-        for r in rows {
-            let hash: &str = col(&r, "CodeHash")?;
-            if password_matches(code.to_uppercase(), hash.to_string()).await? {
-                let code_id: i32 = col(&r, "Id")?;
-                // UsedAt IS NULL again, so two requests racing with one code can't both pass
-                let used = db
-                    .execute(
-                        "UPDATE dbo.RecoveryCodes SET UsedAt = SYSUTCDATETIME() WHERE Id = @P1 AND UsedAt IS NULL",
-                        &[&code_id],
-                    )
-                    .await
-                    .map_err(internal)?;
-                if used.total() == 0 {
-                    return Err(wrong_recovery());
-                }
-                db.execute(
-                    "UPDATE dbo.Users SET TotpFailures = 0 WHERE Id = @P1",
-                    &[&id],
-                )
-                .await
-                .map_err(internal)?;
-                return Ok(());
-            }
-        }
-        return Err(if capped { too_many() } else { wrong_recovery() });
+        .await
+        .map_err(internal)?;
+        return Ok(());
     }
     if capped {
         return Err(too_many());

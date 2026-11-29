@@ -1,0 +1,101 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
+import { ownRest } from './Draft';
+import ExerciseCard from './ExerciseCard';
+
+const set = (o = {}) => ({ weight: '', reps: '', rir: '', done: false, ...o });
+const bench = (o = {}) => ({
+  id: 1,
+  name: 'Bench press',
+  equipment: 'barbell',
+  previous: [{ weightKg: 80, reps: 8 }],
+  sets: [set(), set()],
+  ...o,
+});
+
+// The card is controlled: onChange hands back change(exercise), which this applies, as WorkoutScreen does
+function renderCard(props = {}) {
+  let exercise = props.exercise ?? bench();
+  const handlers = {
+    onChange: vi.fn((change) => (exercise = change(exercise))),
+    onTick: vi.fn(),
+    onPlates: vi.fn(),
+    onRemove: vi.fn(),
+    onRemoveLastSet: vi.fn(),
+  };
+  render(
+    <ExerciseCard
+      unit="kg"
+      showRir={false}
+      past={false}
+      suggestion={null}
+      {...handlers}
+      {...props}
+      exercise={exercise}
+    />,
+  );
+  return { ...handlers, exercise: () => exercise };
+}
+
+test("shows last time's numbers, and Plus's weight for today as advice and as the hint", () => {
+  renderCard({ suggestion: { kg: 82.5, up: true } });
+  expect(screen.getByText('Try 82.5 kg today: you hit every rep last time.')).toBeTruthy();
+  // A no-break space in the page; Testing Library matches it as a plain one
+  expect(screen.getByText('80 × 8')).toBeTruthy();
+  expect(screen.getByLabelText('Set 1 weight in kg').placeholder).toBe('82.5');
+});
+
+test('the weight box takes a comma as a decimal point; reps take digits only', () => {
+  const card = renderCard();
+  fireEvent.change(screen.getByLabelText('Set 1 weight in kg'), { target: { value: '62,5' } });
+  expect(card.exercise().sets[0].weight).toBe('62.5');
+  fireEvent.change(screen.getByLabelText('Set 1 reps'), { target: { value: '8x' } });
+  expect(card.exercise().sets[0].reps).toBe('', 'refused');
+  fireEvent.change(screen.getByLabelText('Set 1 reps'), { target: { value: '12' } });
+  expect(card.exercise().sets[0].reps).toBe('12');
+});
+
+test("a set can be ticked once there's something to log, and the tick goes to WorkoutScreen", () => {
+  const card = renderCard();
+  // Set 1 would log last time's 80 × 8; set 2 has nothing to log yet
+  expect(screen.getByRole('button', { name: 'Set 2 done' }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Set 1 done' }));
+  expect(card.onTick).toHaveBeenCalledWith(0);
+});
+
+test("the only set's × goes to WorkoutScreen to ask; with more sets it just removes that one", () => {
+  const card = renderCard();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove set 2' }));
+  expect(card.exercise().sets).toHaveLength(1);
+  expect(card.onRemoveLastSet).not.toHaveBeenCalled();
+  cleanup();
+  const one = renderCard({ exercise: bench({ sets: [set()] }) });
+  const remove = screen.getByRole('button', { name: 'Remove set 1' });
+  expect(remove.disabled).toBe(false);
+  fireEvent.click(remove);
+  expect(one.onRemoveLastSet).toHaveBeenCalled();
+  expect(one.exercise().sets).toHaveLength(1);
+});
+
+test('Add set adds a left and a right row to a unilateral exercise', () => {
+  const curl = { id: 2, name: 'Curl', equipment: 'dumbbell', previous: [], sets: [set()] };
+  const card = renderCard({ exercise: curl });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Unilateral' }));
+  expect(card.exercise().sets.map((s) => s.side)).toEqual(['L', 'R']);
+  fireEvent.click(screen.getByRole('button', { name: '+ Add set' }));
+  expect(card.exercise().sets.map((s) => s.side)).toEqual(['L', 'R', 'L', 'R']);
+});
+
+test('the rest picked is kept for that exercise and shown at once', () => {
+  renderCard();
+  const rest = screen.getByLabelText('Rest after Bench press');
+  fireEvent.change(rest, { target: { value: '120' } });
+  expect(ownRest(1)).toBe(120);
+  expect(rest.value).toBe('120');
+});
+
+test("Plates opens with the next set's weight", () => {
+  const card = renderCard();
+  fireEvent.click(screen.getByRole('button', { name: 'Plates for Bench press' }));
+  expect(card.onPlates).toHaveBeenCalledWith('80');
+});

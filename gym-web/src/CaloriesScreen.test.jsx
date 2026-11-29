@@ -1,0 +1,87 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
+import { addFoods, deleteFood, getFood, getHealth } from './api';
+import CaloriesScreen from './CaloriesScreen';
+import { dayKey } from './week';
+
+const today = dayKey(new Date());
+const food = (id, meal, name) => ({
+  id,
+  meal,
+  name,
+  kcal: 200,
+  proteinG: 2.5,
+  carbsG: 30,
+  fatG: 5,
+});
+vi.mock('./api', () => ({
+  getHealth: vi.fn(() => Promise.resolve({ kcalTarget: 2000 })),
+  getFood: vi.fn(),
+  deleteFood: vi.fn(() => Promise.resolve()),
+  addFoods: vi.fn(() => Promise.resolve()),
+  getWeights: vi.fn(() => Promise.resolve([])),
+  logWeight: vi.fn(() => Promise.resolve()),
+}));
+// Today: toast at breakfast. Yesterday: oats at breakfast and soup at lunch
+getFood.mockImplementation((_t, day) =>
+  Promise.resolve(
+    day === today
+      ? [food(1, 'breakfast', 'Toast')]
+      : [food(2, 'breakfast', 'Oats'), food(3, 'lunch', 'Soup')],
+  ),
+);
+const meal = (name) => within(screen.getByRole('region', { name }));
+
+test('Copy previous day is offered only on an empty meal that had food the day before', async () => {
+  render(<CaloriesScreen token="t" />);
+  await screen.findByText('Toast');
+  // Breakfast has food today, so it offers Save as meal instead
+  expect(meal('Breakfast').queryByRole('button', { name: 'Copy previous day' })).toBeNull();
+  expect(meal('Breakfast').getByRole('button', { name: 'Save as meal' })).toBeTruthy();
+  expect(meal('Lunch').getByRole('button', { name: 'Copy previous day' })).toBeTruthy();
+  // Nothing at dinner yesterday, so nothing to copy
+  expect(meal('Dinner').queryByRole('button', { name: /Copy|Save/ })).toBeNull();
+  fireEvent.click(meal('Lunch').getByRole('button', { name: 'Copy previous day' }));
+  await waitFor(() => expect(addFoods).toHaveBeenCalled());
+  expect(addFoods.mock.calls[0][1]).toMatchObject({
+    date: today,
+    meal: 'lunch',
+    foods: [{ name: 'Soup' }],
+  });
+});
+
+test('a food row shows its macros to one decimal place', async () => {
+  render(<CaloriesScreen token="t" />);
+  const row = (await screen.findByText('Toast')).closest('li');
+  expect(row.textContent).toContain('P 2.5g');
+});
+
+test('removing a food loads the day again, but not the calorie target', async () => {
+  render(<CaloriesScreen token="t" />);
+  await screen.findByText('Toast');
+  const days = getFood.mock.calls.length;
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Toast' }));
+  await waitFor(() => expect(getFood.mock.calls.length).toBe(days + 2));
+  expect(deleteFood).toHaveBeenCalledWith('t', 1);
+  expect(getHealth).toHaveBeenCalledTimes(1);
+});
+
+test('logging a weight loads the calorie target again, which is worked out from it', async () => {
+  render(<CaloriesScreen token="t" />);
+  await screen.findByText('Toast');
+  fireEvent.change(screen.getByLabelText(/Today's weight/), { target: { value: '80' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Log' }));
+  await waitFor(() => expect(getHealth).toHaveBeenCalledTimes(2));
+});
+
+test("the day before is only for that button: if it can't load, the day still shows", async () => {
+  getFood.mockImplementation((_t, day) =>
+    day === today
+      ? Promise.resolve([food(1, 'breakfast', 'Toast')])
+      : Promise.reject(new Error('x')),
+  );
+  render(<CaloriesScreen token="t" />);
+  await screen.findByText('Toast');
+  expect(screen.queryByRole('button', { name: 'Copy previous day' })).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});

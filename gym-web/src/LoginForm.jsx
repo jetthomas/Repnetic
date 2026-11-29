@@ -6,6 +6,8 @@ import PasswordInput from './PasswordInput';
 import TotpField from './TotpField';
 import useSubmit from './useSubmit';
 
+// onLoggedIn gets the API's answer as it is (accessToken, isAdmin, twoFactor, lastLogin,
+// failedSince) and whether to stay logged in
 export default function LoginForm({
   onLoggedIn,
   onCreateAccount,
@@ -31,14 +33,7 @@ export default function LoginForm({
         if (result.challenge) {
           setChallenge(result.challenge);
         } else {
-          onLoggedIn(
-            result.accessToken,
-            result.isAdmin,
-            false,
-            result.lastLogin,
-            result.failedSince,
-            remember,
-          );
+          onLoggedIn({ ...result, remember });
         }
       } catch (err) {
         setDeactivated(err.status === 403); // the API answers 403 only for a deactivated account
@@ -52,14 +47,7 @@ export default function LoginForm({
     run(async () => {
       try {
         const result = await verify2fa(challenge, code, remember);
-        onLoggedIn(
-          result.accessToken,
-          result.isAdmin,
-          true,
-          result.lastLogin,
-          result.failedSince,
-          remember,
-        );
+        onLoggedIn({ ...result, remember });
       } catch (err) {
         // 401 = the 5-minute challenge ran out, so start over from the password
         if (err.status === 401) {

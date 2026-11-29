@@ -224,6 +224,12 @@ pub fn col<'a, T: tiberius::FromSql<'a>>(row: &'a Row, name: &str) -> ApiResult<
         .ok_or_else(|| internal(format!("missing {name}")))
 }
 
+// A 400 whose message tells the member what to fix. Takes a check's &str or String, so
+// `.map_err(bad_request)` works on either
+pub fn bad_request(msg: impl Into<String>) -> (StatusCode, String) {
+    (StatusCode::BAD_REQUEST, msg.into())
+}
+
 // Log the real error on the server, send a vague one to the client
 pub fn internal<E: std::fmt::Display>(e: E) -> (StatusCode, String) {
     eprintln!("error: {e}");
@@ -236,19 +242,25 @@ pub fn internal<E: std::fmt::Display>(e: E) -> (StatusCode, String) {
 // Sends in the background: the response must not wait, or its timing would reveal who has an account
 pub fn send_mail(state: Arc<AppState>, to: String, subject: &'static str, body: String) {
     tokio::spawn(async move {
-        let Ok(to) = to.parse() else { return };
-        let msg = Message::builder()
+        // Logged without the address: the server log is no place for members' emails
+        let Ok(to) = to.parse() else {
+            eprintln!("mail error: not a valid address");
+            return;
+        };
+        let msg = match Message::builder()
             .from(state.mail_from.clone())
             .to(to)
             .subject(subject)
-            .body(body);
-        match msg {
-            Ok(msg) => {
-                if let Err(e) = state.mailer.send(msg).await {
-                    eprintln!("mail error: {e}");
-                }
+            .body(body)
+        {
+            Ok(msg) => msg,
+            Err(e) => {
+                eprintln!("mail error: {e}");
+                return;
             }
-            Err(e) => eprintln!("mail error: {e}"),
+        };
+        if let Err(e) = state.mailer.send(msg).await {
+            eprintln!("mail error: {e}");
         }
     });
 }
@@ -300,6 +312,20 @@ pub fn send_security_notice(state: &Arc<AppState>, email: &str, what: &'static s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bad_request_takes_a_checks_str_or_string() {
+        let check = |ok: bool| if ok { Ok(()) } else { Err("Pick a meal.") };
+        assert_eq!(
+            check(false).map_err(bad_request),
+            Err((StatusCode::BAD_REQUEST, "Pick a meal.".to_string()))
+        );
+        let owned: Result<(), String> = Err(format!("Up to {} routines.", 100));
+        assert_eq!(
+            owned.map_err(bad_request).unwrap_err().1,
+            "Up to 100 routines."
+        );
+    }
 
     #[test]
     fn client_ip_is_the_entry_our_proxy_added() {

@@ -1,5 +1,6 @@
 import { getBest, getLastSets } from './api';
 import { weightField, weightUnit } from './units';
+import { newSet } from './workout';
 
 // The workout in progress, kept in the browser so a refresh or a dead battery doesn't lose it.
 // One per member, so on a shared phone nobody else sees it or saves it as theirs
@@ -115,7 +116,6 @@ export async function plannedDraft(token, name, plan) {
 }
 
 // Fields are strings while typing; '' = not filled in yet. `weight` is in the draft's unit
-export const newSet = () => ({ weight: '', reps: '', rir: '', done: false });
 
 // A time as a datetime-local box shows it, "2026-11-28T18:30", in the phone's own time zone
 export function toLocalInput(ms) {
@@ -126,9 +126,11 @@ export function toLocalInput(ms) {
 
 // "Show RIR on sets" on the Account screen; off until the member turns it on
 export const rirShown = () => localStorage.getItem('show-rir') === '1';
+export const saveRirShown = (on) => localStorage.setItem('show-rir', on ? '1' : '0');
 
 // The rest timer's length in seconds, set on the Account screen; 90 until the member picks another
 export const restSeconds = () => Number(localStorage.getItem('rest-seconds')) || 90;
+export const saveRestSeconds = (seconds) => localStorage.setItem('rest-seconds', seconds);
 
 // An exercise's own rest, picked on its card in a workout (a heavy squat and a curl rarely want the
 // same). Kept on this device, like the default. 0 = none picked, so the default applies

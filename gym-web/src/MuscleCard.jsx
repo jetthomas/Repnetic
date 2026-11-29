@@ -1,17 +1,17 @@
-import { useEffect, useState } from 'react';
 import { getMuscles } from './api';
 import { Meter } from './CaloriesScreen';
+import useLoad from './useLoad';
 
 // Sets per muscle over the last 30 days, most trained first; the Progress page has the body map
 export default function MuscleCard({ token }) {
-  const [rows, setRows] = useState(null);
-
-  useEffect(() => {
-    // The dashboard works without this card, so a failure just leaves it out
-    getMuscles(token, 30)
-      .then((list) => setRows(list.filter((r) => r.sets > 0).sort((a, b) => b.sets - a.sets)))
-      .catch(() => {});
-  }, [token]);
+  // The dashboard works without this card, so a failure just leaves it out
+  const { data: rows } = useLoad(
+    () =>
+      getMuscles(token, 30).then((list) =>
+        list.filter((r) => r.sets > 0).sort((a, b) => b.sets - a.sets),
+      ),
+    [token],
+  );
 
   if (!rows) return null;
   const most = rows[0]?.sets;

@@ -7,7 +7,9 @@ use axum::{
 use crate::extractors::{AdminUser, AuthUser, Member};
 use crate::models::{Exercise, ExerciseQuery, NewExercise};
 use crate::passwords::{fits, plain};
-use crate::state::{ApiResult, Db, all_rows, batch, col, count_rows, internal, one_row};
+use crate::state::{
+    ApiResult, Db, all_rows, bad_request, batch, col, count_rows, internal, one_row,
+};
 
 // The 17 muscle names free-exercise-db uses; admin-added exercises pick from the same list
 pub const MUSCLES: [&str; 17] = [
@@ -71,9 +73,8 @@ pub async fn list_exercises(
     let muscle = f.muscle.unwrap_or_default();
     // No name is over 100 characters, so a longer search can't match anything
     if !fits(&q, 100) || (!muscle.is_empty() && !MUSCLES.contains(&muscle.as_str())) {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "Search up to 100 characters, and pick a muscle from the list.".into(),
+        return Err(bad_request(
+            "Search up to 100 characters, and pick a muscle from the list.",
         ));
     }
     let rows = all_rows(
@@ -152,16 +153,13 @@ async fn check_name_free(db: &mut Db, owner: i32, id: i32, name: &str) -> ApiRes
     )
     .await?;
     if taken > 0 {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "There's already an exercise with that name.".into(),
-        ));
+        return Err(bad_request("There's already an exercise with that name."));
     }
     Ok(())
 }
 
 async fn save_exercise(db: &mut Db, owner: i32, e: &NewExercise) -> ApiResult<StatusCode> {
-    let name = check_exercise(e).map_err(|msg| (StatusCode::BAD_REQUEST, msg))?;
+    let name = check_exercise(e).map_err(bad_request)?;
     check_name_free(db, owner, 0, name).await?;
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
     batch(db, "BEGIN TRANSACTION").await?;
@@ -185,7 +183,7 @@ async fn replace_exercise(
     id: i32,
     e: &NewExercise,
 ) -> ApiResult<StatusCode> {
-    let name = check_exercise(e).map_err(|msg| (StatusCode::BAD_REQUEST, msg))?;
+    let name = check_exercise(e).map_err(bad_request)?;
     check_name_free(db, owner, id, name).await?;
     // Same as save: an early return closes the connection, which undoes the transaction
     batch(db, "BEGIN TRANSACTION").await?;
@@ -277,10 +275,7 @@ pub async fn create_my_exercise(
         ));
     }
     if count >= MAX_OWN_EXERCISES {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "You can add up to 200 exercises of your own.".into(),
-        ));
+        return Err(bad_request("You can add up to 200 exercises of your own."));
     }
     save_exercise(&mut db, user_id, &e).await
 }

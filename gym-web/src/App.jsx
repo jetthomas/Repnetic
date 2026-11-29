@@ -13,16 +13,18 @@ import MuscleMap from './musclemap';
 import NavBar from './NavBar';
 import ResetPasswordForm from './ResetPasswordForm';
 import { getProfile, logout, refresh, setOnSessionExpired, syncBilling, verifyEmail } from './api';
-import { flush, userIdOf } from './outbox';
+import { flush, rememberUser, userIdOf } from './outbox';
 import WeeklySets from './WeeklySets';
 import WorkoutScreen from './WorkoutScreen';
 import { ChevronLeft } from './icons';
 
 export default function App() {
-  const [token, setToken] = useState(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-  // Logging in with a code means 2FA is on, so there's no need to ask the server
-  const [has2fa, setHas2fa] = useState(false);
+  // Who is signed in, as the API's login answer has it: { accessToken, isAdmin, twoFactor,
+  // lastLogin, failedSince }. null = signed out
+  const [session, setSession] = useState(null);
+  const token = session?.accessToken ?? null;
+  // A new token for the same session (refreshed, or after a password change)
+  const setToken = (accessToken) => setSession((s) => ({ ...s, accessToken }));
   // Links from emails open the app as /#reset=<token> or /#verify=<token>.
   // The part after # is never sent to the server, so it stays out of access logs
   const [link] = useState(() => new URLSearchParams(window.location.hash.slice(1)));
@@ -39,8 +41,6 @@ export default function App() {
   const plus = profile?.plus ?? false;
   const [email, setEmail] = useState('');
   const [notice, setNotice] = useState('');
-  const [lastLogin, setLastLogin] = useState(null);
-  const [failedSince, setFailedSince] = useState(0);
   // True until the "Stay logged in" cookie has been tried, so the login form doesn't flash
   const [checking, setChecking] = useState(true);
   const [visit, setVisit] = useState(0);
@@ -48,22 +48,21 @@ export default function App() {
   const [offline, setOffline] = useState(false);
   const [offlineDone, setOfflineDone] = useState(false);
 
-  // On unless the member turned it off in Account; the nav, dashboard and Calories page all read it
-  const [showCalories, setShowCalories] = useState(
-    () => localStorage.getItem('show-calories') !== '0',
-  );
-
-  // Same as Calories: the nav tab, the dashboard card and the Workout page
-  const [showWorkout, setShowWorkout] = useState(
-    () => localStorage.getItem('show-workout') !== '0',
-  );
+  // The Workout and Calories tabs: each on unless the member turned it off in Account. The nav, the
+  // dashboard's cards and the pages themselves all read them
+  const [tabs, setTabs] = useState(() => ({
+    workout: localStorage.getItem('show-workout') !== '0',
+    calories: localStorage.getItem('show-calories') !== '0',
+  }));
+  function showTab(tab, on) {
+    setTabs((t) => ({ ...t, [tab]: on }));
+    localStorage.setItem(`show-${tab}`, on ? '1' : '0');
+  }
 
   // A refresh only works with a "Stay logged in" cookie, so remember who it was for offline mode
   function signedInWithCookie(r) {
-    setToken(r.accessToken);
-    setIsAdmin(r.isAdmin);
-    setHas2fa(r.twoFactor);
-    localStorage.setItem('user-id', userIdOf(r.accessToken));
+    setSession(r);
+    rememberUser(r.accessToken);
   }
 
   // An email link pasted into a tab already on BarMetric only changes the part after #, which
@@ -87,9 +86,9 @@ export default function App() {
       .then(signedInWithCookie)
       .catch((err) => {
         // No status = no signal, so the cookie may still be good
-        if (!err.status && localStorage.getItem('user-id')) setOffline(true);
+        if (!err.status && userIdOf(null)) setOffline(true);
         // No cookie, or it expired: show the login form
-        else if (err.status === 401) localStorage.removeItem('user-id');
+        else if (err.status === 401) rememberUser(null);
       })
       .finally(() => setChecking(false));
     // When the 1-hour token runs out mid-session, try the cookie before signing out
@@ -195,13 +194,9 @@ export default function App() {
   }
 
   function logOut() {
-    localStorage.removeItem('user-id');
-    setToken(null);
+    rememberUser(null);
+    setSession(null);
     setProfile(null);
-    setIsAdmin(false);
-    setHas2fa(false);
-    setLastLogin(null);
-    setFailedSince(0);
     setPage('login');
   }
 
@@ -210,6 +205,81 @@ export default function App() {
     // sign out locally even if that call fails
     logout(token).catch(() => {});
     logOut();
+  }
+
+  // The page for `page` once signed in; a hidden tab, and the login and reset pages, show the dashboard
+  function signedInPage() {
+    // A page opened from the Account screen's rows, so the back gesture and its button return there
+    const fromAccount = (title, children) => (
+      <main className="admin-content">
+        <button className="ghost-btn back-btn" type="button" onClick={() => go('account')}>
+          <ChevronLeft size={18} /> Account
+        </button>
+        <div className="page-head">
+          <h1 className="page-title">{title}</h1>
+        </div>
+        {children}
+      </main>
+    );
+    switch (page) {
+      case 'admin':
+        return (
+          <AdminScreen
+            token={token}
+            lastLogin={session.lastLogin}
+            failedSince={session.failedSince}
+          />
+        );
+      case 'account':
+        return (
+          <AccountScreen
+            token={token}
+            isAdmin={session.isAdmin}
+            has2fa={session.twoFactor}
+            onTokenChanged={setToken}
+            onOpen={go}
+            tabs={tabs}
+            onTabChanged={showTab}
+            plus={plus}
+            profile={profile}
+            onProfileChanged={setProfile}
+            onLogOut={handleLogOut}
+            onSignedOut={(doneNotice = '') => {
+              logOut();
+              setNotice(doneNotice);
+            }}
+          />
+        );
+      case 'progress':
+        return fromAccount(
+          'Progress',
+          <>
+            <MuscleMap token={token} plus={plus} />
+            <WeeklySets token={token} plus={plus} />
+          </>,
+        );
+      case 'exercises':
+        return fromAccount('My exercises', <ExerciseLibrary token={token} mine plus={plus} />);
+      case 'import':
+        return fromAccount('Import workouts', <ImportCard token={token} />);
+      case 'calories':
+        if (tabs.calories) return <CaloriesScreen token={token} plus={plus} />;
+        break;
+      case 'workout':
+        if (tabs.workout)
+          return <WorkoutScreen token={token} plus={plus} onDone={() => go('home')} />;
+        break;
+    }
+    return (
+      <HomeScreen
+        key={visit}
+        token={token}
+        showCalories={tabs.calories}
+        showWorkout={tabs.workout}
+        onOpenCalories={() => go('calories')}
+        plus={plus}
+      />
+    );
   }
 
   if (checking) return null;
@@ -251,17 +321,12 @@ export default function App() {
       <LoginForm
         initialEmail={email}
         notice={notice}
-        onLoggedIn={(t, admin, usedCode, last, failed, remember) => {
+        onLoggedIn={({ remember, ...login }) => {
           // Not staying logged in also forgets whoever did before on this phone, as the API drops
           // their cookie: offline mode would otherwise open as them
-          if (remember) localStorage.setItem('user-id', userIdOf(t));
-          else localStorage.removeItem('user-id');
+          rememberUser(remember ? login.accessToken : null);
           setNotice('');
-          setToken(t);
-          setIsAdmin(admin);
-          setHas2fa(usedCode);
-          setLastLogin(last);
-          setFailedSince(failed);
+          setSession(login);
         }}
         onCreateAccount={(e) => openPage('create', e)}
         onReactivateAccount={(e) => openPage('reactivate', e)}
@@ -276,84 +341,12 @@ export default function App() {
         profile={profile}
         // Signed in, the login and reset pages show the dashboard
         page={page === 'login' || page === 'reset' ? 'home' : page}
-        isAdmin={isAdmin}
-        showCalories={showCalories}
-        showWorkout={showWorkout}
+        isAdmin={session.isAdmin}
+        showCalories={tabs.calories}
+        showWorkout={tabs.workout}
         onNavigate={go}
       />
-      {page === 'admin' ? (
-        <AdminScreen token={token} lastLogin={lastLogin} failedSince={failedSince} />
-      ) : page === 'account' ? (
-        <AccountScreen
-          token={token}
-          isAdmin={isAdmin}
-          has2fa={has2fa}
-          onTokenChanged={setToken}
-          onManageUsers={() => go('admin')}
-          onViewProgress={() => go('progress')}
-          onMyExercises={() => go('exercises')}
-          onImport={() => go('import')}
-          showCalories={showCalories}
-          showWorkout={showWorkout}
-          plus={plus}
-          profile={profile}
-          onProfileChanged={setProfile}
-          onShowCaloriesChanged={(on) => {
-            setShowCalories(on);
-            localStorage.setItem('show-calories', on ? '1' : '0');
-          }}
-          onShowWorkoutChanged={(on) => {
-            setShowWorkout(on);
-            localStorage.setItem('show-workout', on ? '1' : '0');
-          }}
-          onLogOut={handleLogOut}
-          onSignedOut={(doneNotice = '') => {
-            logOut();
-            setNotice(doneNotice);
-          }}
-        />
-      ) : page === 'progress' ? (
-        <main className="admin-content">
-          <button className="ghost-btn back-btn" type="button" onClick={() => go('account')}>
-            <ChevronLeft size={18} /> Account
-          </button>
-          <div className="page-head">
-            <h1 className="page-title">Progress</h1>
-          </div>
-          <MuscleMap token={token} plus={plus} />
-          <WeeklySets token={token} plus={plus} />
-        </main>
-      ) : page === 'exercises' || page === 'import' ? (
-        // Opened from the Account screen's Your data rows; a page each, so the back gesture returns there
-        <main className="admin-content">
-          <button className="ghost-btn back-btn" type="button" onClick={() => go('account')}>
-            <ChevronLeft size={18} /> Account
-          </button>
-          <div className="page-head">
-            <h1 className="page-title">
-              {page === 'exercises' ? 'My exercises' : 'Import workouts'}
-            </h1>
-          </div>
-          {page === 'exercises' ? (
-            <ExerciseLibrary token={token} mine plus={plus} />
-          ) : (
-            <ImportCard token={token} />
-          )}
-        </main>
-      ) : page === 'calories' && showCalories ? (
-        <CaloriesScreen token={token} plus={plus} />
-      ) : page === 'workout' && showWorkout ? (
-        <WorkoutScreen token={token} plus={plus} onDone={() => go('home')} />
-      ) : (
-        <HomeScreen
-          key={visit}
-          token={token}
-          showCalories={showCalories}
-          showWorkout={showWorkout}
-          onOpenCalories={() => go('calories')}
-          plus={plus}
-        />
-      )}
+      {signedInPage()}
     </div>
   );
 }

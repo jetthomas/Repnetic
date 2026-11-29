@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { addFoods, deleteFood, getFood, getHealth, saveMeal } from './api';
 import ErrorMsg from './ErrorMsg';
 import FoodSheet from './FoodSheet';
@@ -9,6 +9,7 @@ import { MACROS, MEALS, mealName, total } from './meals';
 import useSubmit from './useSubmit';
 import WeightCard from './WeightCard';
 import { addDays, dateText, dayKey } from './week';
+import useLoad from './useLoad';
 
 const today = () => dayKey(new Date());
 // P 50g · C 100g · F 20g, summed over one food or a whole meal
@@ -20,7 +21,7 @@ const macros = (foods) =>
   ].map(([letter, field, className]) => (
     // A no-break space, so "F 22g" never splits across two lines
     <span key={field} className={className}>
-      {letter}&nbsp;{Math.round(total(foods, field))}g
+      {letter}&nbsp;{Math.round(total(foods, field) * 10) / 10}g
     </span>
   ));
 
@@ -81,41 +82,37 @@ export function RingSummary({ eaten, goal, big }) {
 
 // Today's calories: what's left, the macros, then each meal
 export default function CaloriesScreen({ token, plus }) {
-  const [profile, setProfile] = useState(undefined); // undefined = loading; null = nothing saved yet
   const [editing, setEditing] = useState(false);
   const [date, setDate] = useState(today);
-  const [day, setDay] = useState(null); // { date, entries } for the day last loaded
   const [addingTo, setAddingTo] = useState(null); // the meal the food sheet is open for
   const [editingFood, setEditingFood] = useState(null); // the logged food the sheet is editing
-  const [error, setError] = useState('');
-  const [changes, setChanges] = useState(0); // goes up after each save, to load again
+  const [error, setError] = useState(''); // a remove that failed
   const [removing, setRemoving] = useState(null); // the entry being deleted
   const mealAction = useSubmit(); // Copy previous day, or Save as meal
   const [actionFor, setActionFor] = useState(''); // date + meal of the card that ran it, for its message
   const [notice, setNotice] = useState('');
 
-  useEffect(() => {
-    getHealth(token)
-      .then(setProfile)
-      .catch((err) => setError(err.message));
-  }, [token, changes]);
-
-  useEffect(() => {
-    // An older, slower answer (from before a delete) must not replace a newer one
-    let stale = false;
-    getFood(token, date)
-      .then((entries) => {
-        if (stale) return;
-        setDay({ date, entries });
-        setError('');
-      })
-      .catch((err) => {
-        if (!stale) setError(err.message);
-      });
-    return () => {
-      stale = true;
-    };
-  }, [token, date, changes]);
+  // profile: undefined = loading; null = nothing saved yet
+  const {
+    data: profile,
+    error: profileError,
+    reload: reloadProfile,
+  } = useLoad(() => getHealth(token), [token]);
+  // { date, entries, before } for the day last loaded. The day before too, so "Copy previous day"
+  // only shows on a meal that has something to copy; it's only for that button, so if it fails the
+  // day still shows, without the button
+  const {
+    data: day,
+    error: dayError,
+    reload: reloadDay,
+  } = useLoad(
+    () =>
+      Promise.all([getFood(token, date), getFood(token, addDays(date, -1)).catch(() => [])]).then(
+        ([entries, before]) => ({ date, entries, before }),
+      ),
+    [token, date],
+  );
+  const shownError = error || dayError || profileError;
 
   const target = profile && targets(profile);
   // Another day's entries are not shown while this day's are loading
@@ -125,10 +122,10 @@ export default function CaloriesScreen({ token, plus }) {
 
   async function remove(id) {
     setRemoving(id);
+    setError('');
     try {
       await deleteFood(token, id);
-      // c + 1, not changes + 1: two removes started from the same render would both count as one
-      setChanges((c) => c + 1);
+      reloadDay();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -144,7 +141,7 @@ export default function CaloriesScreen({ token, plus }) {
       const before = (await getFood(token, addDays(date, -1))).filter((e) => e.meal === meal);
       if (!before.length) throw new Error('Nothing was logged in this meal the day before.');
       await addFoods(token, { date, meal, foods: before });
-      setChanges((c) => c + 1);
+      reloadDay();
     });
   }
 
@@ -161,8 +158,8 @@ export default function CaloriesScreen({ token, plus }) {
   if (profile === undefined) {
     return (
       <main className="admin-content">
-        <ErrorMsg>{error}</ErrorMsg>
-        {!error && <p className="msg">Loading…</p>}
+        <ErrorMsg>{profileError}</ErrorMsg>
+        {!profileError && <p className="msg">Loading…</p>}
       </main>
     );
   }
@@ -187,7 +184,7 @@ export default function CaloriesScreen({ token, plus }) {
           today={today()}
           onSaved={() => {
             setEditing(false);
-            setChanges(changes + 1);
+            reloadProfile();
           }}
           onCancel={() => setEditing(false)}
         />
@@ -230,7 +227,7 @@ export default function CaloriesScreen({ token, plus }) {
           </button>
         </div>
       </div>
-      <ErrorMsg>{error}</ErrorMsg>
+      <ErrorMsg>{shownError}</ErrorMsg>
 
       <section className="card" aria-label="Summary">
         <RingSummary eaten={eaten} goal={target.kcal} big />
@@ -247,10 +244,11 @@ export default function CaloriesScreen({ token, plus }) {
         </dl>
       </section>
 
-      {entries === null && !error && <p className="msg">Loading…</p>}
+      {entries === null && !dayError && <p className="msg">Loading…</p>}
       {entries &&
         MEALS.map(([meal, label]) => {
           const foods = entries.filter((e) => e.meal === meal);
+          const copyable = day.before.some((e) => e.meal === meal);
           return (
             <section className="card" key={meal} aria-label={label}>
               <div className="panel-head">
@@ -294,20 +292,22 @@ export default function CaloriesScreen({ token, plus }) {
                 <button className="add-btn" type="button" onClick={() => setAddingTo(meal)}>
                   + Add food
                 </button>
-                <button
-                  className="outline-btn"
-                  type="button"
-                  disabled={mealAction.loading}
-                  onClick={() => (foods.length ? saveAsMeal(meal, foods) : copyPrevious(meal))}
-                >
-                  {mealAction.loading && actionFor === date + meal
-                    ? foods.length
-                      ? 'Saving…'
-                      : 'Copying…'
-                    : foods.length
-                      ? 'Save as meal'
-                      : 'Copy previous day'}
-                </button>
+                {(foods.length > 0 || copyable) && (
+                  <button
+                    className="outline-btn"
+                    type="button"
+                    disabled={mealAction.loading}
+                    onClick={() => (foods.length ? saveAsMeal(meal, foods) : copyPrevious(meal))}
+                  >
+                    {mealAction.loading && actionFor === date + meal
+                      ? foods.length
+                        ? 'Saving…'
+                        : 'Copying…'
+                      : foods.length
+                        ? 'Save as meal'
+                        : 'Copy previous day'}
+                  </button>
+                )}
               </div>
               {actionFor === date + meal && (
                 <>
@@ -327,7 +327,8 @@ export default function CaloriesScreen({ token, plus }) {
         token={token}
         date={date}
         isToday={isToday}
-        onLogged={() => setChanges((c) => c + 1)}
+        // The calorie target is worked out from the latest weight
+        onLogged={reloadProfile}
       />
 
       {(addingTo || editingFood) && (
@@ -340,7 +341,7 @@ export default function CaloriesScreen({ token, plus }) {
           onAdded={() => {
             setAddingTo(null);
             setEditingFood(null);
-            setChanges(changes + 1);
+            reloadDay();
           }}
           onClose={() => {
             setAddingTo(null);

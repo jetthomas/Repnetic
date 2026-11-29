@@ -13,6 +13,10 @@ export const userIdOf = (token) =>
     ? JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub
     : localStorage.getItem('user-id');
 
+// Remembers who signed in with "Stay logged in", for userIdOf above; null forgets them
+export const rememberUser = (token) =>
+  token ? localStorage.setItem('user-id', userIdOf(token)) : localStorage.removeItem('user-id');
+
 function read() {
   try {
     return JSON.parse(localStorage.getItem(KEY)) ?? [];
@@ -102,16 +106,18 @@ export function forget(token) {
   write(read().filter((i) => i.userId !== me));
 }
 
-const subscribe = (onChange) => {
+// Calls onChange each time the outbox changes: a workout queued, sent, refused or dropped.
+// Returns the function that stops it
+export const onOutboxChange = (onChange) => {
   window.addEventListener('outbox', onChange);
   return () => window.removeEventListener('outbox', onChange);
 };
 
 // Why the server refused a waiting workout, or '' when none was refused
 export const useRefused = (token) =>
-  useSyncExternalStore(subscribe, () => mine(token).find((i) => i.error)?.error ?? '');
+  useSyncExternalStore(onOutboxChange, () => mine(token).find((i) => i.error)?.error ?? '');
 
 // How many of this member's workouts are still waiting; re-renders the component when that changes.
 // Refused ones aren't counted: they never upload (useRefused shows them instead)
 export const useWaiting = (token) =>
-  useSyncExternalStore(subscribe, () => mine(token).filter((i) => !i.error).length);
+  useSyncExternalStore(onOutboxChange, () => mine(token).filter((i) => !i.error).length);

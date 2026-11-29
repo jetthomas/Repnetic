@@ -1,0 +1,113 @@
+import { stepKg, suggest } from './progression.js';
+import { supersetIds } from './supersets.js';
+import { setKg, weightField } from './units.js';
+
+// The workout screen's working-out, kept apart from its markup so it can be tested on its own.
+// `exercise` is one of a draft's exercises (Draft.jsx): its sets as typed, and last time's in `previous`
+
+// An empty row
+export const newSet = () => ({ weight: '', reps: '', rir: '', done: false });
+
+// A unilateral exercise's row as a left and a right row
+export const pair = (row) => [
+  { ...row, side: 'L' },
+  { ...row, side: 'R' },
+];
+
+// Set j with `patch` applied
+export const withSet = (exercise, j, patch) => ({
+  ...exercise,
+  sets: exercise.sets.map((s, k) => (k === j ? { ...s, ...patch } : s)),
+});
+
+// One more row at the end: a left and a right one for a unilateral exercise
+export const withNewSet = (exercise) => ({
+  ...exercise,
+  sets: [...exercise.sets, ...(exercise.unilateral ? pair(newSet()) : [newSet()])],
+});
+
+// Set j taken out. Last time's set goes too, so the rows below keep their own "previous"
+export const withoutSet = (exercise, j) => ({
+  ...exercise,
+  sets: exercise.sets.filter((_, k) => k !== j),
+  previous: exercise.previous.filter((_, k) => k !== j),
+});
+
+// Each row becomes a left and a right row, or each pair goes back to one row. The card locks this
+// once a set is ticked, so nothing logged is lost
+export function withUnilateral(exercise, on) {
+  const single = (rows) => rows.filter((r) => r.side !== 'R').map((r) => ({ ...r, side: null }));
+  return {
+    ...exercise,
+    unilateral: on,
+    sets: on ? exercise.sets.flatMap(pair) : single(exercise.sets),
+    previous: on ? exercise.previous.flatMap(pair) : single(exercise.previous),
+  };
+}
+
+// Plus: today's weight from last time's sets (progression.js). None while typing in a past workout
+export const suggestionFor = (exercise, { plus, past, unit }) =>
+  plus && !past
+    ? suggest(exercise.previous, exercise.targetReps, stepKg(exercise.equipment, unit))
+    : null;
+
+// What a working set aims for today: the weight Plus suggests, else the routine's; the routine's RIR
+export const target = (exercise, set, suggestion) =>
+  set.type === 'warmup' ? {} : { kg: suggestion?.kg ?? exercise.targetKg, rir: exercise.targetRir };
+
+// What ticking set j would log: what was typed, else today's target weight, else last time's
+// numbers; reps fall back to last time's, then the routine's target; RIR to the routine's, only while
+// RIR is shown. A weight from the server keeps its exact kg, so it's logged unchanged whatever unit
+// shows it
+export function filled(exercise, j, { unit, showRir, suggestion }) {
+  const set = exercise.sets[j];
+  const prev = exercise.previous[j];
+  const goal = target(exercise, set, suggestion);
+  const kg = goal.kg ?? prev?.weightKg;
+  const weight = set.weight !== '' ? { weight: set.weight } : weightField(kg, unit);
+  const reps = set.reps !== '' ? set.reps : String(prev?.reps ?? exercise.targetReps ?? '');
+  const rir = set.rir !== '' || !showRir ? set.rir : String(goal.rir ?? '');
+  return { ...weight, reps, rir };
+}
+
+// The workout as the API takes it: only ticked sets, and only exercises with one ticked. `now` is
+// for sets ticked before doneAt was kept, which count as just now
+export function toWorkout(draft, unit, now = Date.now()) {
+  const ids = supersetIds(draft.exercises);
+  const exercises = draft.exercises
+    .map((e, i) => ({
+      superset: ids[i],
+      exerciseId: e.id,
+      sets: e.sets
+        .filter((s) => s.done)
+        .map((s) => ({
+          weightKg: setKg(s, unit),
+          reps: Number(s.reps),
+          rir: s.rir === '' ? null : Number(s.rir),
+          side: s.side ?? null,
+          type: s.type ?? null,
+        })),
+    }))
+    .filter((e) => e.sets.length > 0)
+    // Worked out after dropping exercises with nothing ticked, which may have been in a superset
+    .map(({ superset, ...e }, k, kept) => ({
+      ...e,
+      supersetWithNext: kept[k + 1]?.superset === superset,
+    }));
+  const lastTick = Math.max(
+    ...draft.exercises.flatMap((e) => e.sets.filter((s) => s.done).map((s) => s.doneAt ?? now)),
+  );
+  // Typed in afterwards: the minutes given, or unknown when blank. Live: up to the last ticked set
+  const seconds = draft.past
+    ? Number(draft.minutes) * 60
+    : Math.round((lastTick - draft.startedAt) / 1000);
+  return {
+    name: draft.name.trim() || 'Workout',
+    date: new Date(draft.startedAt).toISOString(),
+    // Always sent, '' when blank: on an edit that clears them, where leaving it out would keep them
+    notes: draft.notes.trim(),
+    // Unknown (null) when blank or nothing is ticked; the API allows up to a day
+    durationSec: seconds > 0 ? Math.min(86400, seconds) : null,
+    exercises,
+  };
+}

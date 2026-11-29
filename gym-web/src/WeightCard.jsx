@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { getWeights, logWeight } from './api';
 import ErrorMsg from './ErrorMsg';
 import { decimal } from './numberInput';
 import { fromKg, toKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
 import { dateText, shortDate } from './week';
+import useLoad from './useLoad';
 
 const noon = (day) => `${day}T12:00:00`;
 // To 0.1, for the trend text: "Down 1.2 kg"
@@ -13,20 +14,14 @@ const tenth = (n) => Math.round(n * 10) / 10;
 // A quick weigh-in for `date`, and the trend of the last 90 weigh-ins under it
 export default function WeightCard({ token, date, isToday, onLogged }) {
   const unit = weightUnit();
-  const [weights, setWeights] = useState(null); // null = loading
-  const [error, setError] = useState('');
   const [weight, setWeight] = useState('');
-  const [changes, setChanges] = useState(0);
   const { loading, message, run } = useSubmit();
 
-  useEffect(() => {
-    getWeights(token)
-      .then(setWeights)
-      .catch((err) => setError(err.message));
-  }, [token, changes]);
+  // weights: undefined = loading
+  const { data: weights, error, reload } = useLoad(() => getWeights(token), [token]);
 
   const logged = weights?.find((w) => w.date === date);
-  // '.' alone is NaN, which fails this too
+  // Not blank or 0
   const valid = Number(weight) > 0;
 
   function handleSubmit(event) {
@@ -34,7 +29,7 @@ export default function WeightCard({ token, date, isToday, onLogged }) {
     run(async () => {
       await logWeight(token, date, toKg(Number(weight), unit));
       setWeight('');
-      setChanges((c) => c + 1);
+      reload();
       // The calorie target is worked out from the latest weight
       onLogged();
     });

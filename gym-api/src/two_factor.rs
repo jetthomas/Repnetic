@@ -10,7 +10,7 @@ use crate::models::{
 };
 use crate::passwords::{hash_password, make_totp, recovery_code, totp_for, use_totp_code};
 use crate::state::{
-    ApiResult, AppState, allow, col, connect, internal, one_row, send_security_notice,
+    ApiResult, AppState, allow, bad_request, col, connect, internal, one_row, send_security_notice,
 };
 use crate::tokens::{challenge_key, make_token, read_token};
 
@@ -59,19 +59,13 @@ pub async fn totp_confirm(
         return Err((StatusCode::CONFLICT, "Two-factor is already on.".into()));
     }
     let email: &str = col(&row, "Email")?;
-    let secret: &str = row.get("TotpSecret").ok_or_else(|| {
-        (
-            StatusCode::BAD_REQUEST,
-            "Start two-factor setup first.".to_string(),
-        )
-    })?;
+    let secret: &str = row
+        .get("TotpSecret")
+        .ok_or_else(|| bad_request("Start two-factor setup first."))?;
 
     let totp = totp_for(secret, email)?;
     if !totp.check_current(&r.code).map_err(internal)? {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "That code didn't match. Try the newest one.".into(),
-        ));
+        return Err(bad_request("That code didn't match. Try the newest one."));
     }
     // Codes first, so a failure here leaves 2FA off rather than on with no way back in.
     // Only hashes are stored; the plain codes exist only in this one response

@@ -15,7 +15,7 @@ use lettre::{AsyncSmtpTransport, Tokio1Executor};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
-use crate::passwords::totp_for;
+use crate::passwords::{MAX_TOTP_FAILURES, totp_for};
 use crate::state::{AppState, connect, count_rows, one_row, set_user};
 use crate::tokens::{CLEAR_REFRESH, make_verify_token};
 
@@ -240,6 +240,40 @@ impl Api {
             .and_then(|e| e["id"].as_i64())
             .unwrap() as i32
     }
+
+    // Turns 2FA on for the member as the Account screen does, and returns its 10 recovery codes.
+    // Turning it on ends every session made without a code, the member's token included
+    async fn turn_on_2fa(&self, m: &Member) -> Vec<String> {
+        let (status, setup) = self
+            .by(
+                m,
+                Method::POST,
+                "/auth/2fa/setup",
+                Some(json!({ "password": PASSWORD })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{setup}");
+        // The code the member's authenticator app would show
+        let code = totp_for(setup["secret"].as_str().unwrap(), &m.email)
+            .unwrap()
+            .generate_current()
+            .unwrap();
+        let (status, on) = self
+            .by(
+                m,
+                Method::POST,
+                "/auth/2fa/confirm",
+                Some(json!({ "code": code })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{on}");
+        on["codes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c.as_str().unwrap().to_string())
+            .collect()
+    }
 }
 
 #[tokio::test]
@@ -369,30 +403,7 @@ async fn a_workout_sent_twice_is_saved_once() {
 async fn two_factor_asks_for_a_code_and_each_recovery_code_works_once() {
     let api = api().await;
     let a = api.member().await;
-    let (status, setup) = api
-        .by(
-            &a,
-            Method::POST,
-            "/auth/2fa/setup",
-            Some(json!({ "password": PASSWORD })),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{setup}");
-    // The code the member's authenticator app would show
-    let code = totp_for(setup["secret"].as_str().unwrap(), &a.email)
-        .unwrap()
-        .generate_current()
-        .unwrap();
-    let (status, on) = api
-        .by(
-            &a,
-            Method::POST,
-            "/auth/2fa/confirm",
-            Some(json!({ "code": code })),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{on}");
-    let recovery = on["codes"][0].as_str().unwrap().to_string();
+    let recovery = api.turn_on_2fa(&a).await.swap_remove(0);
     // Turning it on ended every session made without a code
     assert_eq!(
         api.by(&a, Method::GET, "/account", None).await.0,
@@ -418,6 +429,135 @@ async fn two_factor_asks_for_a_code_and_each_recovery_code_works_once() {
         .call(Method::POST, "/auth/2fa/verify", None, &a.ip, Some(verify))
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+// use_totp_code's recovery path (spend_recovery_code): past the wrong-code cap a 6-digit code is
+// refused, but a recovery code still gets the member in and gives them their tries back
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_recovery_code_still_works_after_too_many_wrong_codes() {
+    let api = api().await;
+    let a = api.member().await;
+    let recovery = api.turn_on_2fa(&a).await.swap_remove(0);
+    // Straight to the cap: 10 wrong codes through the API would hit the 5-a-minute rate limit first
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "UPDATE dbo.Users SET TotpFailures = @P1 WHERE Id = @P2",
+        &[&MAX_TOTP_FAILURES, &a.id],
+    )
+    .await
+    .unwrap();
+
+    let res = api.login(&a.email, PASSWORD, &a.ip, false).await;
+    let body: Value = res.json().await.unwrap();
+    let challenge = body["challenge"].as_str().unwrap().to_string();
+    let verify = |code: &str| json!({ "challenge": challenge, "code": code });
+    let (status, text) = api
+        .call(
+            Method::POST,
+            "/auth/2fa/verify",
+            None,
+            &a.ip,
+            Some(verify("123456")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{text}");
+    let (status, text) = api
+        .call(
+            Method::POST,
+            "/auth/2fa/verify",
+            None,
+            &a.ip,
+            Some(verify(&recovery)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let row = one_row(
+        &mut db,
+        "SELECT TotpFailures FROM dbo.Users WHERE Id = @P1",
+        &[&a.id],
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(row.get::<i32, _>("TotpFailures"), Some(0));
+}
+
+// What the routine editor sends comes back the same: every exercise, in order, with its targets.
+// Saving an edit replaces them, and nobody else sees or changes the routine
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_routine_keeps_its_exercises_in_order_with_their_targets() {
+    let api = api().await;
+    let a = api.member().await;
+    let press = api.own_exercise(&a, "Routine press").await;
+    let row = api.own_exercise(&a, "Routine row").await;
+    let item = |id: i32, sets: i32, rest: Value| {
+        let mut e = json!({ "exerciseId": id, "sets": sets });
+        e.as_object_mut()
+            .unwrap()
+            .extend(rest.as_object().unwrap().clone());
+        e
+    };
+    let body = json!({ "name": "Upper A", "exercises": [
+        item(press, 4, json!({ "reps": 8, "weightKg": 82.5, "rir": 2, "supersetWithNext": true })),
+        item(row, 3, json!({})),
+    ]});
+    let (status, text) = api.by(&a, Method::POST, "/routines", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+    let saved = |exercise_id: i32, name: &str, sets: i32, rest: Value| {
+        let mut e = json!({ "exerciseId": exercise_id, "name": name, "equipment": null, "sets": sets,
+            "reps": null, "weightKg": null, "rir": null, "supersetWithNext": false });
+        e.as_object_mut()
+            .unwrap()
+            .extend(rest.as_object().unwrap().clone());
+        e
+    };
+    let (_, list) = api.by(&a, Method::GET, "/routines", None).await;
+    assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
+    assert_eq!(list[0]["name"], "Upper A");
+    assert_eq!(
+        list[0]["exercises"],
+        json!([
+            saved(
+                press,
+                "Routine press",
+                4,
+                json!({ "reps": 8, "weightKg": 82.5, "rir": 2, "supersetWithNext": true })
+            ),
+            saved(row, "Routine row", 3, json!({})),
+        ])
+    );
+
+    // An edit: the row first now, and the press without its targets
+    let id = list[0]["id"].as_i64().unwrap();
+    let edit = json!({ "name": "Upper B", "exercises": [item(row, 5, json!({ "reps": 10 })), item(press, 2, json!({}))] });
+    let (status, text) = api
+        .by(
+            &a,
+            Method::PUT,
+            &format!("/routines/{id}"),
+            Some(edit.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let (_, list) = api.by(&a, Method::GET, "/routines", None).await;
+    assert_eq!(list[0]["name"], "Upper B");
+    assert_eq!(
+        list[0]["exercises"],
+        json!([
+            saved(row, "Routine row", 5, json!({ "reps": 10 })),
+            saved(press, "Routine press", 2, json!({})),
+        ])
+    );
+
+    let b = api.member().await;
+    let (_, theirs) = api.by(&b, Method::GET, "/routines", None).await;
+    assert_eq!(theirs, json!([]));
+    let (status, _) = api
+        .by(&b, Method::PUT, &format!("/routines/{id}"), Some(edit))
+        .await;
+    assert_ne!(status, StatusCode::OK, "another member can't change it");
 }
 
 #[tokio::test]

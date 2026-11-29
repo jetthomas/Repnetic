@@ -1,0 +1,30 @@
+import { cleanup } from '@testing-library/react';
+import { afterEach, vi } from 'vitest';
+
+// What jsdom, the fake browser, leaves out and the app uses: sheets are <dialog>s opened with
+// showModal (useModal.js), and SegmentedNav measures its tabs once fonts load and on resize
+if (!HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+}
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+if (!document.fonts)
+  Object.defineProperty(document, 'fonts', { value: { ready: Promise.resolve() } });
+
+// Each test starts on an empty page with nothing saved on the "phone"
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  sessionStorage.clear();
+  // A fake API's calls are counted per test; what it answers stays as the test file set it
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+});
