@@ -199,17 +199,17 @@ All API settings live in `gym-api/.env`.
 
 ## Commands
 
-| Where      | Command                                                              | What it does                                                   |
-| ---------- | -------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `gym-api/` | `cargo run`                                                          | Start the API                                                  |
-| `gym-api/` | `cargo test`                                                         | Run the Rust tests                                             |
-| `gym-api/` | `cargo test -- --ignored`                                            | Run the tests that need SQL Server (the rate limits)           |
-| `gym-web/` | `npm run dev`                                                        | Start the dev server with the `/api` proxy                     |
-| `gym-web/` | `npm test`                                                           | Run the frontend tests (`src/*.test.js`)                       |
-| `gym-web/` | `npm run lint`                                                       | Run ESLint                                                     |
-| `gym-web/` | `npm run build`                                                      | Build for production into `dist/`                              |
-| `gym-web/` | `npm run preview`                                                    | Serve the production build (the service worker only runs here) |
-| root       | `node scripts/exercise-seed.mjs exercises.json > seed-exercises.sql` | Regenerate the exercise seed SQL                               |
+| Where      | Command                                                              | What it does                                                                                                                                                                                        |
+| ---------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gym-api/` | `cargo run`                                                          | Start the API                                                                                                                                                                                       |
+| `gym-api/` | `cargo test`                                                         | Run the Rust tests                                                                                                                                                                                  |
+| `gym-api/` | `cargo test -- --ignored`                                            | Run the tests that need SQL Server: the API end to end (`api_tests.rs`), rate limits, the only-admin rule. Each run adds test members, so point `.env` at a spare database; CI uses a throwaway one |
+| `gym-web/` | `npm run dev`                                                        | Start the dev server with the `/api` proxy                                                                                                                                                          |
+| `gym-web/` | `npm test`                                                           | Run the frontend tests (`src/*.test.js`)                                                                                                                                                            |
+| `gym-web/` | `npm run lint`                                                       | Run ESLint                                                                                                                                                                                          |
+| `gym-web/` | `npm run build`                                                      | Build for production into `dist/`                                                                                                                                                                   |
+| `gym-web/` | `npm run preview`                                                    | Serve the production build (the service worker only runs here)                                                                                                                                      |
+| root       | `node scripts/exercise-seed.mjs exercises.json > seed-exercises.sql` | Regenerate the exercise seed SQL                                                                                                                                                                    |
 
 ## How it works
 

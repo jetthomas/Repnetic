@@ -1,0 +1,623 @@
+// The API end to end: each test starts the real router (routes() in main.rs) on a spare port and sends
+// it real HTTP requests, against a real SQL Server. CI runs them on a throwaway database
+// (.github/workflows/ci.yml, api-db), connected as gym_app with row-level security on, like production.
+// Locally: cargo test -- --ignored, with gym-api/.env pointing at a database you don't mind filling:
+// every run adds new members (…@test.invalid), as gym_app may not delete users outside an account erase.
+use std::{
+    net::SocketAddr,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
+};
+
+use lettre::{AsyncSmtpTransport, Tokio1Executor};
+use reqwest::{Method, StatusCode};
+use serde_json::{Value, json};
+
+use crate::passwords::totp_for;
+use crate::state::{AppState, connect, count_rows, one_row, set_user};
+use crate::tokens::{CLEAR_REFRESH, make_verify_token};
+
+// Strong enough for check_password (zxcvbn 4), and the same for every test member
+const PASSWORD: &str = "correct-Horse-battery-staple-9";
+
+static NEXT: AtomicU32 = AtomicU32::new(1);
+
+// A number no other member made by this test run, or a run going on beside it, has
+fn unique() -> String {
+    format!(
+        "{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+// A client address of each member's own. The per-IP limits on sign-up and login would otherwise be
+// shared by every test on this machine, and they last beyond a run (dbo.RateLimits). The API takes it
+// from X-Forwarded-For because the request comes from 127.0.0.1, as it would from its proxy; IPv6 is
+// counted per /64, so the member's number goes in the first four groups
+fn new_ip() -> String {
+    let pid = std::process::id();
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    format!(
+        "2001:{:x}:{:x}:{:x}::1",
+        pid >> 16,
+        pid & 0xffff,
+        n & 0xffff
+    )
+}
+
+// A workout's clientId: a UUID's shape, which the API checks
+fn client_id() -> String {
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    format!("{:08x}-0000-4000-8000-{:012x}", std::process::id(), n)
+}
+
+fn workout(client_id: &str, exercise_id: i32) -> Value {
+    json!({
+        "name": "Push day",
+        "date": chrono::Utc::now().to_rfc3339(),
+        "clientId": client_id,
+        "durationSec": 3600,
+        "exercises": [{ "exerciseId": exercise_id, "sets": [{ "weightKg": 60.0, "reps": 8 }] }],
+    })
+}
+
+struct Member {
+    id: i32,
+    email: String,
+    token: String,
+    ip: String,
+}
+
+struct Api {
+    base: String,
+    http: reqwest::Client,
+    state: Arc<AppState>,
+}
+
+// The API as main() serves it, on a port of its own. Mail goes nowhere: nothing listens on port 9,
+// so each email fails and is logged, which these tests don't need (they make links themselves)
+async fn api() -> Api {
+    let _ = dotenvy::dotenv();
+    let state = Arc::new(AppState {
+        db_config: crate::db_config(),
+        jwt_secret: "api-tests-secret-that-is-at-least-32-chars".into(),
+        frontend_url: "http://localhost".into(),
+        mailer: AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("127.0.0.1")
+            .port(9)
+            .build(),
+        mail_from: "BarMetric <tests@example.com>".parse().unwrap(),
+        http: reqwest::Client::new(),
+        stripe_key: "sk_test_none".into(),
+        stripe_price_id: "price_none".into(),
+        stripe_webhook_secret: "whsec_none".into(),
+        food_user_agent: "BarMetricTests/1.0".into(),
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let app = crate::routes(state.clone());
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+    Api {
+        base,
+        http: reqwest::Client::new(),
+        state,
+    }
+}
+
+impl Api {
+    async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        token: Option<&str>,
+        ip: &str,
+        body: Option<Value>,
+    ) -> reqwest::Response {
+        let mut req = self
+            .http
+            .request(method, format!("{}{path}", self.base))
+            .header("x-forwarded-for", ip);
+        if let Some(token) = token {
+            req = req.bearer_auth(token);
+        }
+        if let Some(body) = body {
+            req = req.json(&body);
+        }
+        req.send().await.unwrap()
+    }
+
+    // The status and the body: JSON, or the API's error text as a JSON string
+    async fn call(
+        &self,
+        method: Method,
+        path: &str,
+        token: Option<&str>,
+        ip: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let res = self.send(method, path, token, ip, body).await;
+        let status = res.status();
+        let text = res.text().await.unwrap();
+        (
+            status,
+            serde_json::from_str(&text).unwrap_or(Value::String(text)),
+        )
+    }
+
+    // A request as a signed-in member, from their own address
+    async fn by(
+        &self,
+        m: &Member,
+        method: Method,
+        path: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        self.call(method, path, Some(&m.token), &m.ip, body).await
+    }
+
+    async fn login(
+        &self,
+        email: &str,
+        password: &str,
+        ip: &str,
+        remember: bool,
+    ) -> reqwest::Response {
+        let body = json!({ "email": email, "password": password, "remember": remember });
+        self.send(Method::POST, "/auth/login", None, ip, Some(body))
+            .await
+    }
+
+    async fn user_id(&self, email: &str) -> Option<i32> {
+        let mut db = connect(&self.state).await.unwrap();
+        one_row(
+            &mut db,
+            "SELECT Id FROM dbo.Users WHERE Email = @P1",
+            &[&email],
+        )
+        .await
+        .unwrap()
+        .and_then(|r| r.get(0))
+    }
+
+    // Signed up and confirmed, as the email's link would, but not logged in
+    async fn signed_up(&self) -> (i32, String, String) {
+        let ip = new_ip();
+        let email = format!("member-{}@test.invalid", unique());
+        let body = json!({ "firstName": "Test", "lastName": "Member", "email": email, "password": PASSWORD });
+        let (status, text) = self
+            .call(Method::POST, "/auth/register", None, &ip, Some(body))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        let id = self.user_id(&email).await.expect("the new member's row");
+        let token = make_verify_token(id, &self.state.jwt_secret).unwrap();
+        let (status, text) = self
+            .call(
+                Method::POST,
+                "/auth/verify",
+                None,
+                &ip,
+                Some(json!({ "token": token })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        (id, email, ip)
+    }
+
+    // A new member, signed up, confirmed and logged in
+    async fn member(&self) -> Member {
+        let (id, email, ip) = self.signed_up().await;
+        let res = self.login(&email, PASSWORD, &ip, false).await;
+        assert_eq!(res.status(), StatusCode::OK);
+        let body: Value = res.json().await.unwrap();
+        let token = body["accessToken"].as_str().unwrap().to_string();
+        Member {
+            id,
+            email,
+            token,
+            ip,
+        }
+    }
+
+    // One of the member's own exercises, for a workout or routine to use: CI's database has no library
+    async fn own_exercise(&self, m: &Member, name: &str) -> i32 {
+        let body = json!({ "name": name, "primaryMuscles": ["chest"], "secondaryMuscles": [] });
+        let (status, text) = self.by(m, Method::POST, "/me/exercises", Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+        let (_, list) = self.by(m, Method::GET, "/exercises", None).await;
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["name"] == name && e["mine"] == true)
+            .and_then(|e| e["id"].as_i64())
+            .unwrap() as i32
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_new_member_confirms_their_email_then_logs_in() {
+    let api = api().await;
+    let ip = new_ip();
+    let email = format!("member-{}@test.invalid", unique());
+    let body =
+        json!({ "firstName": "New", "lastName": "Member", "email": email, "password": PASSWORD });
+    assert_eq!(
+        api.call(
+            Method::POST,
+            "/auth/register",
+            None,
+            &ip,
+            Some(body.clone())
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    // Signing up again with the same email answers the same, so sign-up can't reveal who's a member
+    assert_eq!(
+        api.call(Method::POST, "/auth/register", None, &ip, Some(body))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    // Before the email's link: 409, and the app says to check their email
+    assert_eq!(
+        api.login(&email, PASSWORD, &ip, false).await.status(),
+        StatusCode::CONFLICT
+    );
+    let id = api.user_id(&email).await.unwrap();
+    let link = make_verify_token(id, &api.state.jwt_secret).unwrap();
+    let verify = json!({ "token": link });
+    assert_eq!(
+        api.call(Method::POST, "/auth/verify", None, &ip, Some(verify))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let res = api.login(&email, PASSWORD, &ip, false).await;
+    assert_eq!(res.status(), StatusCode::OK);
+    let token = res.json::<Value>().await.unwrap()["accessToken"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (status, profile) = api
+        .call(Method::GET, "/account", Some(&token), &ip, None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(profile["email"], email);
+    assert_eq!(profile["plus"], false);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn one_member_cannot_see_or_change_anothers_workout() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let press = api.own_exercise(&a, "Isolation press").await;
+    let (status, saved) = api
+        .by(
+            &a,
+            Method::POST,
+            "/workouts",
+            Some(workout(&client_id(), press)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let path = format!("/workouts/{}", saved["id"]);
+
+    let (_, history) = api.by(&b, Method::GET, "/workouts", None).await;
+    assert_eq!(history, json!([]), "B's history must not list A's workout");
+    // To B, A's workout answers as if it didn't exist
+    assert_eq!(
+        api.by(&b, Method::GET, &path, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let squat = api.own_exercise(&b, "Isolation squat").await;
+    let edit = api
+        .by(&b, Method::PUT, &path, Some(workout(&client_id(), squat)))
+        .await;
+    assert_eq!(edit.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        api.by(&b, Method::DELETE, &path, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    // Nor can B log a set of A's own exercise: its name would leak
+    let (status, _) = api
+        .by(
+            &b,
+            Method::POST,
+            "/workouts",
+            Some(workout(&client_id(), press)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // And A's workout is untouched
+    let (status, detail) = api.by(&a, Method::GET, &path, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["exercises"][0]["name"], "Isolation press");
+}
+
+// A phone that never heard the answer sends the workout again: it must be stored once
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_workout_sent_twice_is_saved_once() {
+    let api = api().await;
+    let a = api.member().await;
+    let press = api.own_exercise(&a, "Retry press").await;
+    let body = workout(&client_id(), press);
+    let (first, saved) = api
+        .by(&a, Method::POST, "/workouts", Some(body.clone()))
+        .await;
+    let (again, resaved) = api.by(&a, Method::POST, "/workouts", Some(body)).await;
+    assert_eq!((first, again), (StatusCode::CREATED, StatusCode::OK));
+    assert_eq!(saved["id"], resaved["id"]);
+    let (_, history) = api.by(&a, Method::GET, "/workouts", None).await;
+    assert_eq!(history.as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn two_factor_asks_for_a_code_and_each_recovery_code_works_once() {
+    let api = api().await;
+    let a = api.member().await;
+    let (status, setup) = api
+        .by(
+            &a,
+            Method::POST,
+            "/auth/2fa/setup",
+            Some(json!({ "password": PASSWORD })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{setup}");
+    // The code the member's authenticator app would show
+    let code = totp_for(setup["secret"].as_str().unwrap(), &a.email)
+        .unwrap()
+        .generate_current()
+        .unwrap();
+    let (status, on) = api
+        .by(
+            &a,
+            Method::POST,
+            "/auth/2fa/confirm",
+            Some(json!({ "code": code })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{on}");
+    let recovery = on["codes"][0].as_str().unwrap().to_string();
+    // Turning it on ended every session made without a code
+    assert_eq!(
+        api.by(&a, Method::GET, "/account", None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // The password alone now gets a challenge, not a session
+    let challenge = |body: Value| body["challenge"].as_str().unwrap().to_string();
+    let res = api.login(&a.email, PASSWORD, &a.ip, false).await;
+    let body: Value = res.json().await.unwrap();
+    assert!(body["accessToken"].is_null(), "{body}");
+    let verify = json!({ "challenge": challenge(body), "code": recovery });
+    let (status, body) = api
+        .call(Method::POST, "/auth/2fa/verify", None, &a.ip, Some(verify))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["accessToken"].is_string());
+
+    // The same recovery code a second time is refused
+    let res = api.login(&a.email, PASSWORD, &a.ip, false).await;
+    let verify = json!({ "challenge": challenge(res.json().await.unwrap()), "code": recovery });
+    let (status, _) = api
+        .call(Method::POST, "/auth/2fa/verify", None, &a.ip, Some(verify))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn free_members_keep_to_the_free_limits_and_plus_routes_refuse_them() {
+    let api = api().await;
+    let a = api.member().await;
+    let first = api.own_exercise(&a, "Own exercise 1").await;
+    for n in 2..=5 {
+        api.own_exercise(&a, &format!("Own exercise {n}")).await;
+    }
+    let sixth =
+        json!({ "name": "Own exercise 6", "primaryMuscles": ["chest"], "secondaryMuscles": [] });
+    assert_eq!(
+        api.by(&a, Method::POST, "/me/exercises", Some(sixth))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+
+    let routine = |n: i32| json!({ "name": format!("Routine {n}"), "exercises": [{ "exerciseId": first, "sets": 3 }] });
+    for n in 1..=3 {
+        assert_eq!(
+            api.by(&a, Method::POST, "/routines", Some(routine(n)))
+                .await
+                .0,
+            StatusCode::CREATED
+        );
+    }
+    assert_eq!(
+        api.by(&a, Method::POST, "/routines", Some(routine(4)))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+
+    let progress = format!("/exercises/{first}/progress");
+    assert_eq!(
+        api.by(&a, Method::GET, &progress, None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        api.by(&a, Method::GET, "/food/barcode/12345678", None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn deleting_an_account_erases_it_and_everything_it_owns() {
+    let api = api().await;
+    let a = api.member().await;
+    let press = api.own_exercise(&a, "Erase press").await;
+    let today = chrono::Utc::now().date_naive().to_string();
+    let food = json!({ "date": today, "meal": "lunch", "name": "Oats", "kcal": 300, "proteinG": 10.0, "carbsG": 50.0, "fatG": 5.0 });
+    let routine =
+        json!({ "name": "Erase routine", "exercises": [{ "exerciseId": press, "sets": 3 }] });
+    for (method, path, body) in [
+        (Method::POST, "/workouts", workout(&client_id(), press)),
+        (Method::POST, "/me/food", food),
+        (
+            Method::PUT,
+            "/me/weights",
+            json!({ "date": today, "kg": 80.0 }),
+        ),
+        (Method::POST, "/routines", routine),
+    ] {
+        let (status, text) = api.by(&a, method, path, Some(body)).await;
+        assert!(status.is_success(), "{path}: {status} {text}");
+    }
+
+    let (status, text) = api
+        .by(
+            &a,
+            Method::DELETE,
+            "/auth/erase",
+            Some(json!({ "password": PASSWORD })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(
+        api.user_id(&a.email).await,
+        None,
+        "the member's row is gone"
+    );
+    assert_eq!(
+        api.login(&a.email, PASSWORD, &new_ip(), false)
+            .await
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let mut db = connect(&api.state).await.unwrap();
+    let own = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.Exercises WHERE OwnerUserId = @P1",
+        &[&a.id],
+    )
+    .await
+    .unwrap();
+    assert_eq!(own, 0, "their own exercises went too");
+}
+
+// The database's own check, under the API's WHERE clauses: a connection tagged as one member sees
+// none of another's workouts, and one tagged as nobody sees none at all
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn row_level_security_hides_other_members_workouts() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let press = api.own_exercise(&a, "Security press").await;
+    let (status, _) = api
+        .by(
+            &a,
+            Method::POST,
+            "/workouts",
+            Some(workout(&client_id(), press)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let sql = "SELECT COUNT(*) FROM dbo.Workouts WHERE UserId = @P1";
+    let mut as_a = connect(&api.state).await.unwrap();
+    set_user(&mut as_a, a.id).await.unwrap();
+    assert_eq!(count_rows(&mut as_a, sql, &[&a.id]).await.unwrap(), 1);
+    let mut as_b = connect(&api.state).await.unwrap();
+    set_user(&mut as_b, b.id).await.unwrap();
+    assert_eq!(count_rows(&mut as_b, sql, &[&a.id]).await.unwrap(), 0);
+    let mut untagged = connect(&api.state).await.unwrap();
+    assert_eq!(count_rows(&mut untagged, sql, &[&a.id]).await.unwrap(), 0);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn logging_out_ends_every_session_and_the_stay_logged_in_cookie() {
+    let api = api().await;
+    let a = api.member().await;
+    let res = api.login(&a.email, PASSWORD, &a.ip, true).await;
+    let set = res.headers()["set-cookie"].to_str().unwrap().to_string();
+    let cookie = set.split(';').next().unwrap().to_string(); // "refresh=eyJ…"
+    let second: Value = res.json().await.unwrap();
+    let refresh = || async {
+        api.http
+            .post(format!("{}/auth/refresh", api.base))
+            .header("cookie", &cookie)
+            .send()
+            .await
+            .unwrap()
+            .status()
+    };
+    assert_eq!(refresh().await, StatusCode::OK);
+
+    assert_eq!(
+        api.by(&a, Method::POST, "/auth/logout", None).await.0,
+        StatusCode::OK
+    );
+    let second_token = second["accessToken"].as_str().unwrap();
+    let (status, _) = api
+        .call(Method::GET, "/account", Some(second_token), &a.ip, None)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "the other session ended too"
+    );
+    assert_eq!(
+        refresh().await,
+        StatusCode::UNAUTHORIZED,
+        "and the cookie with it"
+    );
+
+    // Logging in without "Stay logged in" clears any cookie left on the browser
+    let res = api.login(&a.email, PASSWORD, &a.ip, false).await;
+    assert_eq!(res.headers()["set-cookie"], CLEAR_REFRESH);
+}
+
+// 10 tries at one account from one address, then one every 90 s: past that even the right password
+// is refused there, while the member on another address still gets in
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn wrong_passwords_lock_that_address_out_of_the_account() {
+    let api = api().await;
+    let a = api.member().await;
+    for _ in 0..10 {
+        let status = api
+            .login(&a.email, "wrong-Password-guess-1", &a.ip, false)
+            .await
+            .status();
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    let locked = api.login(&a.email, PASSWORD, &a.ip, false).await.status();
+    assert_eq!(
+        locked,
+        StatusCode::UNAUTHORIZED,
+        "the right password, from the locked address"
+    );
+    let elsewhere = api
+        .login(&a.email, PASSWORD, &new_ip(), false)
+        .await
+        .status();
+    assert_eq!(elsewhere, StatusCode::OK);
+}
