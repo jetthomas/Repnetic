@@ -5,7 +5,8 @@ import NewPasswordField from './NewPasswordField';
 import PasswordInput from './PasswordInput';
 import useSubmit from './useSubmit';
 
-export default function ChangePasswordForm({ token, onChanged, onCancel }) {
+// The Account screen's Password row opens it, and its Cancel closes it
+export default function ChangePasswordForm({ token, onChanged }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const { loading, message, run } = useSubmit();
@@ -39,9 +40,6 @@ export default function ChangePasswordForm({ token, onChanged, onCancel }) {
       <ErrorMsg>{message}</ErrorMsg>
       <button className="login-btn" type="submit" disabled={loading}>
         {loading ? 'Saving…' : 'Change password'}
-      </button>
-      <button className="link-btn" type="button" onClick={onCancel} disabled={loading}>
-        Cancel
       </button>
     </form>
   );

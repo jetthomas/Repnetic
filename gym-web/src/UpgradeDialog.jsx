@@ -11,9 +11,12 @@ export default function UpgradeDialog({ token, onClose }) {
     <dialog ref={ref} className="sheet" aria-labelledby="upgrade-title" onCancel={onClose}>
       <h2 id="upgrade-title">Upgrade to BarMetric Plus</h2>
       <ul>
-        <li>Scan a barcode to fill in a food</li>
+        <li>Scan a barcode to fill in a food, in grams</li>
         <li>Progress charts for every exercise</li>
+        <li>Weekly sets per muscle against a target</li>
         <li>Up to a year of muscle history</li>
+        <li>Suggested weights for every set</li>
+        <li>More than 3 routines and 5 exercises of your own</li>
       </ul>
       <ErrorMsg>{message}</ErrorMsg>
       <div className="sheet-actions">

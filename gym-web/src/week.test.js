@@ -21,21 +21,31 @@ test('the week runs Monday to Sunday', () => {
   assert.equal(weekDays(new Date(2026, 10, 22))[0].getDate(), 16);
 });
 
-test('counts the days in a row up to today', () => {
-  assert.equal(streak(workoutDays([at(16), at(17), at(18)]), today), 3);
+// The weeks before today's: 9 to 15 November, 2 to 8, then 26 October to 1 November
+test('counts the weeks in a row with a workout, up to this one', () => {
+  assert.equal(streak(workoutDays([at(17), at(11), at(3)]), today), 3);
 });
 
-test('today with nothing logged yet does not break the run', () => {
-  assert.equal(streak(workoutDays([at(16), at(17)]), today), 2);
+test('this week with nothing logged yet does not break the run', () => {
+  assert.equal(streak(workoutDays([at(11), at(4)]), today), 2);
 });
 
-test('a missed day ends the run', () => {
-  assert.equal(streak(workoutDays([at(14), at(15), at(17)]), today), 1);
+test('a week with no workout ends the run', () => {
+  assert.equal(streak(workoutDays([at(17), at(3)]), today), 1);
   assert.equal(streak(workoutDays([]), today), 0);
 });
 
-test('two workouts on one day count once', () => {
-  assert.equal(streak(workoutDays([at(17), at(17)]), today), 1);
+test('several workouts in one week count once, and rest days in it break nothing', () => {
+  assert.equal(streak(workoutDays([at(16), at(18), at(9)]), today), 2);
+});
+
+test('the run carries across months and daylight saving', () => {
+  // Sydney's clocks went forward on Sunday 4 October 2026, the last day of a week
+  const october = (d) => new Date(2026, 9, d, 18).toISOString();
+  assert.equal(
+    streak(workoutDays([october(13), october(6), october(4)]), new Date(2026, 9, 14, 9)),
+    3,
+  );
 });
 
 test('days move across months and daylight saving', () => {

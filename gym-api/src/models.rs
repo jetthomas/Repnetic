@@ -196,6 +196,9 @@ pub struct PageQuery {
 #[serde(rename_all = "camelCase")]
 pub struct BestLift {
     pub e1rm_kg: Option<f64>, // estimated one-rep max (Epley); None = never done it
+    // Most reps in one set with no weight (a pull-up, a dip), whose one-rep max is always 0;
+    // None = never done it at 0 kg
+    pub bodyweight_reps: Option<i32>,
 }
 
 // A routine as the app sends it: what's in it, in order

@@ -35,10 +35,24 @@ A full-stack workout tracker for a gym's members. Members log workouts set by se
 - Two-factor authentication with an authenticator app, plus 10 one-time recovery codes
 - Forgot password by email; change password; delete (deactivate) and reactivate your account
 - Log a workout: search the exercise library, see last time's numbers for each exercise, tick sets as you go, optional RIR (reps in reserve), left/right sets for one-sided (unilateral) exercises, and notes
-- Rest timer after each set, with a default you choose and −15s / +15s while resting
+- Rest timer after each set, with a default you choose, an own rest per exercise, and −15s / +15s while resting
+- PR alerts: on estimated one-rep max, or on reps for a set with no weight (pull-ups, dips)
+- A streak of weeks in a row with at least one workout
 - Works offline: a workout in progress survives a refresh, and a finished workout waits on the phone until there's signal
 - Workout history and a front/back muscle map of the last 30 days
 - Plate calculator: the fewest plates per side for any weight
+- Up to 3 routines and 5 exercises of their own
+
+**Plus** (paid through Stripe; admins get it free)
+
+- Barcode scanning for food, set to the grams eaten (Open Food Facts gives it per 100 g)
+- A progress chart of estimated one-rep max for every exercise
+- Sets per muscle in the last 7 days, against the 10 to 20 a week most lifters grow best on (Progress page)
+- Up to a year of muscle history, not just 30 days
+- Suggested weights for each exercise, from last time's sets
+- Up to 100 routines and 200 exercises of their own
+
+Logging, import, export, saved meals and the rest stay free. Routines or exercises made beyond the free number stay usable and editable after Plus ends.
 
 **Admins**
 
@@ -164,24 +178,24 @@ Log in again. After this, admins can make others admins from the Admin screen.
 
 All API settings live in `gym-api/.env`.
 
-| Variable                     | Required | Default          | What it is                                                                                  |
-| ---------------------------- | -------- | ---------------- | ------------------------------------------------------------------------------------------- |
-| `DB_HOST`                    | Yes      |                  | SQL Server's address                                                                        |
-| `DB_USER`, `DB_PASSWORD`     | Yes      |                  | An admin login until setup step 6, then `gym_app`                                           |
-| `DB_PORT`                    | No       | `1433`           |                                                                                             |
-| `DB_NAME`                    | No       | `Gym_App`        |                                                                                             |
-| `DB_TRUST_CERT`              | No       | `false`          | `true` accepts SQL Server's self-signed certificate. Development only: refused with a live `STRIPE_KEY` |
-| `JWT_SECRET`                 | Yes      |                  | Signs every token. At least 32 characters, or the API refuses to start                      |
-| `SMTP_HOST`                  | Yes      |                  | Mail server                                                                                 |
-| `SMTP_PORT`                  | No       | `587`            | `587` uses STARTTLS, `1025` means Mailpit (no encryption), anything else uses TLS           |
-| `SMTP_USER`, `SMTP_PASSWORD` | No       |                  | For a real mail provider                                                                    |
-| `MAIL_FROM`                  | Yes      |                  | The From address, e.g. `BarMetric <no-reply@yourgym.com>`                                     |
-| `FRONTEND_URL`               | Yes      |                  | Used to build links in emails and Stripe redirects (`http://localhost:5173` in development) |
-| `BIND_ADDR`                  | No       | `127.0.0.1:5080` | Where the API listens. Keep it on `127.0.0.1` behind a proxy                                |
+| Variable                     | Required | Default          | What it is                                                                                                                          |
+| ---------------------------- | -------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `DB_HOST`                    | Yes      |                  | SQL Server's address                                                                                                                |
+| `DB_USER`, `DB_PASSWORD`     | Yes      |                  | An admin login until setup step 6, then `gym_app`                                                                                   |
+| `DB_PORT`                    | No       | `1433`           |                                                                                                                                     |
+| `DB_NAME`                    | No       | `Gym_App`        |                                                                                                                                     |
+| `DB_TRUST_CERT`              | No       | `false`          | `true` accepts SQL Server's self-signed certificate. Development only: refused with a live `STRIPE_KEY`                             |
+| `JWT_SECRET`                 | Yes      |                  | Signs every token. At least 32 characters, or the API refuses to start                                                              |
+| `SMTP_HOST`                  | Yes      |                  | Mail server                                                                                                                         |
+| `SMTP_PORT`                  | No       | `587`            | `587` uses STARTTLS, `1025` means Mailpit (no encryption), anything else uses TLS                                                   |
+| `SMTP_USER`, `SMTP_PASSWORD` | No       |                  | For a real mail provider                                                                                                            |
+| `MAIL_FROM`                  | Yes      |                  | The From address, e.g. `BarMetric <no-reply@yourgym.com>`                                                                           |
+| `FRONTEND_URL`               | Yes      |                  | Used to build links in emails and Stripe redirects (`http://localhost:5173` in development)                                         |
+| `BIND_ADDR`                  | No       | `127.0.0.1:5080` | Where the API listens. Keep it on `127.0.0.1` behind a proxy                                                                        |
 | `STRIPE_KEY`                 | Yes      |                  | Stripe secret key for Plus (`sk_test_...` in development). With a live key the API refuses to start unless it connects as `gym_app` |
-| `STRIPE_PRICE_ID`            | Yes      |                  | The Plus price (`price_...`); members can't choose their own                                |
-| `STRIPE_WEBHOOK_SECRET`      | Yes      |                  | Webhook signing secret (`whsec_...`); in development `stripe listen` prints one             |
-| `FOOD_USER_AGENT`            | Yes      |                  | Names the app to Open Food Facts: `AppName/Version (ContactEmail)`                          |
+| `STRIPE_PRICE_ID`            | Yes      |                  | The Plus price (`price_...`); members can't choose their own                                                                        |
+| `STRIPE_WEBHOOK_SECRET`      | Yes      |                  | Webhook signing secret (`whsec_...`); in development `stripe listen` prints one                                                     |
+| `FOOD_USER_AGENT`            | Yes      |                  | Names the app to Open Food Facts: `AppName/Version (ContactEmail)`                                                                  |
 
 ## Commands
 
@@ -280,7 +294,7 @@ sequenceDiagram
 ```
 
 - The access token is kept only in React state, never in `localStorage`, so a script on the page can't read it.
-- The refresh cookie is `HttpOnly; Secure; SameSite=Strict; Path=/api/auth`.
+- The refresh cookie is `HttpOnly; Secure; SameSite=Strict; Path=/api/auth`. Logging in without "Stay logged in" clears any refresh cookie already there (and the phone's saved `user-id`), so on a shared phone, renewing that session can't sign in as the member who stayed logged in before.
 - On page load, `App.jsx` calls `POST /auth/refresh`. If the cookie is valid, you're signed straight in. The same call renews the 1-hour token when a request gets a 401. Only a 401 from it signs the member out: no signal or a server error keeps them signed in, so weak gym signal can't end a workout.
 - Email links use `/#verify=<token>` and `/#reset=<token>`. The part after `#` is never sent to a server, so tokens stay out of logs, and `App.jsx` removes it from the address bar after reading it.
 
@@ -328,6 +342,7 @@ Every security change (password, 2FA, reset) emails the member.
 | Per account + IP | Passwords at login and reactivate                            | 10, then 1 every 90 s          |
 | Per user         | 2FA codes at login                                           | 5, then 1 a minute             |
 | Per email        | Emails anyone can trigger (forgot-password counted apart)    | 3, then 1 every 20 minutes     |
+| Per member       | Barcode lookups not already cached (Open Food Facts calls)   | 10, then 1 every 6 s           |
 
 Every limit is counted in SQL Server (`dbo.RateLimits`), not in memory, so it holds across restarts and across every API process. The client IP is the last `X-Forwarded-For` entry, which our proxy adds; earlier entries can be faked. IPv6 addresses are grouped by /64. Security notices are never rate-limited, so they can't be silenced.
 
@@ -350,16 +365,16 @@ erDiagram
     Exercises ||--o{ ExerciseMuscles : works
 ```
 
-| Table              | Holds                                                                                                                              |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `Users`            | Login details, names, `Active`, `IsAdmin`, `EmailVerified`, `SessionVersion`, 2FA state, lockout state                             |
-| `Workouts`         | One per finished workout: date, name, notes, duration, and `ClientId` (unique per member)                                          |
-| `WorkoutExercises` | An exercise within a workout, with its position                                                                                    |
-| `Sets`             | One per set: position, weight in kg, reps, optional RIR, and `Side` (`L`/`R` for one side, NULL for both)                          |
-| `Exercises`        | The shared library: name, category, equipment, and `SourceId` (NULL for exercises an admin added)                                  |
-| `ExerciseMuscles`  | The muscles an exercise works (17 names), each `primary` or `secondary`                                                            |
+| Table              | Holds                                                                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Users`            | Login details, names, `Active`, `IsAdmin`, `EmailVerified`, `SessionVersion`, 2FA state, lockout state                                            |
+| `Workouts`         | One per finished workout: date, name, notes, duration, and `ClientId` (unique per member)                                                         |
+| `WorkoutExercises` | An exercise within a workout, with its position                                                                                                   |
+| `Sets`             | One per set: position, weight in kg, reps, optional RIR, and `Side` (`L`/`R` for one side, NULL for both)                                         |
+| `Exercises`        | The shared library: name, category, equipment, and `SourceId` (NULL for exercises an admin added)                                                 |
+| `ExerciseMuscles`  | The muscles an exercise works (17 names), each `primary` or `secondary`                                                                           |
 | `Events`           | An activity log: `login`, `login_failed`, `workout`, `deactivated`, admin actions, and `admin_removed` (against the member who lost admin access) |
-| `RecoveryCodes`    | Hashed 2FA recovery codes and when each was used                                                                                   |
+| `RecoveryCodes`    | Hashed 2FA recovery codes and when each was used                                                                                                  |
 
 - There's no route to delete a workout. If one is deleted in the database, its exercises and sets go with it (`ON DELETE CASCADE`).
 - An exercise used in a logged workout can't be deleted; the API answers 409.
@@ -409,6 +424,7 @@ Logging and finishing a workout work with no signal. Everything else needs a con
 | `exercises`          | The exercise library, for offline search         |
 | `show-rir`           | Whether to show the RIR column                   |
 | `rest-seconds`       | Default rest time                                |
+| `rest-seconds-<id>`  | One exercise's own rest time, picked on its card |
 | `top-plate`          | Largest plate to use in the calculator           |
 | `show-calories`      | Whether the Calories tab and card show           |
 | `show-workout`       | Whether the Workout tab and card show            |
@@ -441,59 +457,59 @@ Routes are shown as the API sees them; the website calls them with an `/api` pre
 
 **Workouts and exercises**
 
-| Method | Route                      | Auth | Body / query                                                                                                             | Returns                                                           |
-| ------ | -------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| GET    | `/workouts`                | Auth | `?offset=` (default 0) skips that many for older pages                                                                   | 200 workouts, newest first, each with `sets` count                |
-| POST   | `/workouts`                | Auth | `name`, `date`, `notes`, `clientId`, `durationSec`, `exercises: [{ exerciseId, sets: [{ weightKg, reps, rir, side, type }] }]` | 201 with the workout, or 200 if that `clientId` was already saved |
-| GET    | `/workouts/{id}`           | Auth |                                                                                                                          | `workout` and its `exercises` (with `equipment`) and sets         |
-| PUT    | `/workouts/{id}`           | Auth | Same as POST, without `clientId`. Leave `notes` out to keep the saved ones; `""` clears them                             | The workout, with its exercises and sets replaced                 |
-| DELETE | `/workouts/{id}`           | Auth |                                                                                                                          | 204                                                               |
-| GET    | `/me/workout-days`         | Auth |                                                                                                                          | When every one of your workouts started, for the streak           |
-| GET    | `/exercises`               | Auth | `?q=` name search, `?muscle=`                                                                                            | `[{ id, name, equipment, primaryMuscles, secondaryMuscles, mine }]`, the shared library and your own |
-| POST   | `/me/exercises`            | Auth | `name`, `equipment`, `primaryMuscles`, `secondaryMuscles`                                                                | 201; an exercise only you see (up to 200)                         |
-| PUT    | `/me/exercises/{id}`       | Auth | Same as POST                                                                                                             | 200, for one of your own                                          |
-| DELETE | `/me/exercises/{id}`       | Auth |                                                                                                                          | 204, or 409 if it's in a logged workout                           |
-| GET    | `/exercises/{id}/last`     | Auth |                                                                                                                          | Your sets from the last time you did it                           |
-| GET    | `/me/muscles`              | Auth | `?days=` (default 30, max 30, or 365 with Plus)                                                                          | `[{ muscle, sets }]`                                              |
-| GET    | `/exercises/{id}/progress` | Plus |                                                                                                                          | `[{ day, est1rmKg }]`, the last 50 workouts with it, oldest first |
-| GET    | `/exercises/{id}/best`     | Auth |                                                                                                                          | `{ e1rmKg }`, your best working set so far (null if never done), for PR alerts |
-| GET    | `/routines`                | Auth |                                                                                                                          | `[{ id, name, exercises: [{ exerciseId, name, equipment, sets, reps, weightKg, rir }] }]` |
-| POST   | `/routines`                | Auth | `name`, `exercises: [{ exerciseId, sets (1–20), reps (1–1000), weightKg (0–1000), rir (0–10) }]`, targets null = none | 201, or 403 past 3 routines without Plus (100 with it)            |
-| PUT    | `/routines/{id}`           | Auth | Same as POST                                                                                                             | 200                                                               |
-| DELETE | `/routines/{id}`           | Auth |                                                                                                                          | 204                                                               |
+| Method | Route                      | Auth | Body / query                                                                                                                   | Returns                                                                                                                              |
+| ------ | -------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/workouts`                | Auth | `?offset=` (default 0) skips that many for older pages                                                                         | 200 workouts, newest first, each with `sets` count                                                                                   |
+| POST   | `/workouts`                | Auth | `name`, `date`, `notes`, `clientId`, `durationSec`, `exercises: [{ exerciseId, sets: [{ weightKg, reps, rir, side, type }] }]` | 201 with the workout, or 200 if that `clientId` was already saved                                                                    |
+| GET    | `/workouts/{id}`           | Auth |                                                                                                                                | `workout` and its `exercises` (with `equipment`) and sets                                                                            |
+| PUT    | `/workouts/{id}`           | Auth | Same as POST, without `clientId`. Leave `notes` out to keep the saved ones; `""` clears them                                   | The workout, with its exercises and sets replaced                                                                                    |
+| DELETE | `/workouts/{id}`           | Auth |                                                                                                                                | 204                                                                                                                                  |
+| GET    | `/me/workout-days`         | Auth |                                                                                                                                | When every one of your workouts started, for the streak                                                                              |
+| GET    | `/exercises`               | Auth | `?q=` name search, `?muscle=`                                                                                                  | `[{ id, name, equipment, primaryMuscles, secondaryMuscles, mine }]`, the shared library and your own                                 |
+| POST   | `/me/exercises`            | Auth | `name`, `equipment`, `primaryMuscles`, `secondaryMuscles`                                                                      | 201; an exercise only you see, or 403 past 5 without Plus (200 with it)                                                              |
+| PUT    | `/me/exercises/{id}`       | Auth | Same as POST                                                                                                                   | 200, for one of your own                                                                                                             |
+| DELETE | `/me/exercises/{id}`       | Auth |                                                                                                                                | 204, or 409 if it's in a logged workout                                                                                              |
+| GET    | `/exercises/{id}/last`     | Auth |                                                                                                                                | Your sets from the last time you did it                                                                                              |
+| GET    | `/me/muscles`              | Auth | `?days=` (default 30, max 30, or 365 with Plus)                                                                                | `[{ muscle, sets }]`                                                                                                                 |
+| GET    | `/exercises/{id}/progress` | Plus |                                                                                                                                | `[{ day, est1rmKg }]`, the last 50 workouts with it, oldest first                                                                    |
+| GET    | `/exercises/{id}/best`     | Auth |                                                                                                                                | `{ e1rmKg, bodyweightReps }`: your best estimated one-rep max, and most reps with no weight (each null if never done), for PR alerts |
+| GET    | `/routines`                | Auth |                                                                                                                                | `[{ id, name, exercises: [{ exerciseId, name, equipment, sets, reps, weightKg, rir }] }]`                                            |
+| POST   | `/routines`                | Auth | `name`, `exercises: [{ exerciseId, sets (1–20), reps (1–1000), weightKg (0–1000), rir (0–10) }]`, targets null = none          | 201, or 403 past 3 routines without Plus (100 with it)                                                                               |
+| PUT    | `/routines/{id}`           | Auth | Same as POST                                                                                                                   | 200                                                                                                                                  |
+| DELETE | `/routines/{id}`           | Auth |                                                                                                                                | 204                                                                                                                                  |
 
 **Calories and Plus**
 
 **Plus** means the member must have BarMetric Plus (admins always do); others get 403.
 
-| Method | Route                  | Auth                      | Body / query                                                 | Returns                                                                   |
-| ------ | ---------------------- | ------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| GET    | `/me/health`           | Auth                      |                                                              | Goal, birth date, sex, height, activity, target, latest weight; or `null` |
-| PUT    | `/me/health`           | Auth                      | Same fields, plus `weightKg` and `today` to log a weight     | 204                                                                       |
-| DELETE | `/me/health`           | Auth                      |                                                              | 204; deletes the profile, weight log and every food entry                 |
-| GET    | `/me/food`             | Auth                      | `?date=YYYY-MM-DD`                                           | `[{ id, meal, name, kcal, proteinG, carbsG, fatG }]`                      |
-| POST   | `/me/food`             | Auth                      | `date`, `meal`, `name`, `kcal`, `proteinG`, `carbsG`, `fatG` | 201; at most 100 entries a day                                            |
-| PUT    | `/me/food/{id}`        | Auth                      | Same as POST (the day and meal stay)                         | 204                                                                       |
-| DELETE | `/me/food/{id}`        | Auth                      |                                                              | 204                                                                       |
-| GET    | `/me/food/recent`      | Auth                      |                                                              | The 20 foods logged most recently, each once                              |
-| GET    | `/food/barcode/{code}` | Plus                      |                                                              | `{ name, kcal, proteinG, carbsG, fatG }` per 100 g                        |
-| POST   | `/billing/checkout`    | Auth                      |                                                              | `url` of Stripe's payment page                                            |
-| POST   | `/billing/portal`      | Auth                      |                                                              | `url` of Stripe's Customer Portal                                         |
-| POST   | `/billing/sync`        | Auth                      |                                                              | 204; reads the membership from Stripe now, in case the webhook failed     |
-| POST   | `/stripe/webhook`      | none (Stripe's signature) | Stripe's event                                               | 200; keeps the membership in step with Stripe                             |
+| Method | Route                  | Auth                      | Body / query                                                 | Returns                                                                    |
+| ------ | ---------------------- | ------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| GET    | `/me/health`           | Auth                      |                                                              | Goal, birth date, sex, height, activity, target, latest weight; or `null`  |
+| PUT    | `/me/health`           | Auth                      | Same fields, plus `weightKg` and `today` to log a weight     | 204                                                                        |
+| DELETE | `/me/health`           | Auth                      |                                                              | 204; deletes the profile, weight log and every food entry                  |
+| GET    | `/me/food`             | Auth                      | `?date=YYYY-MM-DD`                                           | `[{ id, meal, name, kcal, proteinG, carbsG, fatG }]`                       |
+| POST   | `/me/food`             | Auth                      | `date`, `meal`, `name`, `kcal`, `proteinG`, `carbsG`, `fatG` | 201; at most 100 entries a day, for today or the past year (weigh-ins too) |
+| PUT    | `/me/food/{id}`        | Auth                      | Same as POST (the day and meal stay)                         | 204                                                                        |
+| DELETE | `/me/food/{id}`        | Auth                      |                                                              | 204                                                                        |
+| GET    | `/me/food/recent`      | Auth                      |                                                              | The 20 foods logged most recently, each once                               |
+| GET    | `/food/barcode/{code}` | Plus                      |                                                              | `{ name, kcal, proteinG, carbsG, fatG }` per 100 g                         |
+| POST   | `/billing/checkout`    | Auth                      |                                                              | `url` of Stripe's payment page                                             |
+| POST   | `/billing/portal`      | Auth                      |                                                              | `url` of Stripe's Customer Portal                                          |
+| POST   | `/billing/sync`        | Auth                      |                                                              | 204; reads the membership from Stripe now, in case the webhook failed      |
+| POST   | `/stripe/webhook`      | none (Stripe's signature) | Stripe's event                                               | 200; keeps the membership in step with Stripe                              |
 
 **Admin**
 
-| Method | Route                          | Body / query                                              | Returns                                                       |
-| ------ | ------------------------------ | --------------------------------------------------------- | ------------------------------------------------------------- |
-| GET    | `/admin/users`                 |                                                           | Every user with join date, login and workout counts           |
-| GET    | `/admin/stats`                 | `?from=&to=` (YYYY-MM-DD, up to a year apart)             | `[{ day, kind, n }]` event counts per day, in Sydney time     |
-| PUT    | `/admin/users/{id}/admin`      | `isAdmin`                                                 | 200                                                           |
+| Method | Route                          | Body / query                                              | Returns                                                                              |
+| ------ | ------------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| GET    | `/admin/users`                 |                                                           | Every user with join date, login and workout counts                                  |
+| GET    | `/admin/stats`                 | `?from=&to=` (YYYY-MM-DD, up to a year apart)             | `[{ day, kind, n }]` event counts per day, in Sydney time                            |
+| PUT    | `/admin/users/{id}/admin`      | `isAdmin`                                                 | 200                                                                                  |
 | POST   | `/admin/users/{id}/reset-link` |                                                           | 200; emails the member a link (valid 15 minutes; turns 2FA off), or 403 for an admin |
-| POST   | `/admin/users/{id}/reactivate` |                                                           | 200                                                           |
-| POST   | `/admin/exercises`             | `name`, `equipment`, `primaryMuscles`, `secondaryMuscles` | 201                                                           |
-| PUT    | `/admin/exercises/{id}`        | Same as POST                                              | 200                                                           |
-| DELETE | `/admin/exercises/{id}`        |                                                           | 204, or 409 if it's in a logged workout                       |
+| POST   | `/admin/users/{id}/reactivate` |                                                           | 200                                                                                  |
+| POST   | `/admin/exercises`             | `name`, `equipment`, `primaryMuscles`, `secondaryMuscles` | 201                                                                                  |
+| PUT    | `/admin/exercises/{id}`        | Same as POST                                              | 200                                                                                  |
+| DELETE | `/admin/exercises/{id}`        |                                                           | 204, or 409 if it's in a logged workout                                              |
 
 `GET /health` answers `ok` with no auth.
 

@@ -12,10 +12,14 @@ import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
 import ExerciseForm from './ExerciseForm';
 import { ExerciseRows, ExerciseSearch } from './ExerciseSearch';
+import PlusLock from './PlusLock';
+
+// Free members add this many of their own; the API checks it too
+const FREE_OWN_EXERCISES = 5;
 
 // Search, add, edit and delete exercises. On the Admin screen it's the shared library every member
 // uses; with `mine` (Settings) it's the member's own, which only they see
-export default function ExerciseLibrary({ token, mine = false }) {
+export default function ExerciseLibrary({ token, mine = false, plus = false }) {
   const [q, setQ] = useState('');
   const [muscle, setMuscle] = useState('');
   const [exercises, setExercises] = useState(null); // null = still loading
@@ -26,6 +30,8 @@ export default function ExerciseLibrary({ token, mine = false }) {
   // The shared library is long, so it starts hidden; searching or picking a muscle opens it
   const [open, setOpen] = useState(mine);
   const id = mine ? 'my-exercises' : 'exercises';
+  // Ones already made stay editable; only adding another needs Plus
+  const full = mine && !plus && exercises?.length >= FREE_OWN_EXERCISES;
 
   // The whole library once, searched here like the workout's picker; loaded again after each change
   useEffect(() => {
@@ -71,13 +77,19 @@ export default function ExerciseLibrary({ token, mine = false }) {
   }
 
   return (
-    <section className="card" aria-labelledby={`${id}-title`}>
-      {/* In Settings it looks like the other cards there: big heading, outline button at the right */}
+    <section
+      className="card"
+      aria-labelledby={mine ? undefined : `${id}-title`}
+      aria-label={mine ? 'Your exercises' : undefined}
+    >
+      {/* Mine: its own page's heading names it, so here just what it's for and the Add button */}
       <div className={mine ? 'section-head split-head' : 'section-head'}>
         <div>
-          <h2 id={`${id}-title`} className={mine ? 'section-title' : 'card-title'}>
-            {mine ? 'My exercises' : 'Exercises'}
-          </h2>
+          {!mine && (
+            <h2 id={`${id}-title`} className="card-title">
+              Exercises
+            </h2>
+          )}
           <p className="row-sub">
             {mine
               ? 'Add one the library is missing, with the muscles it works. Only you see it.'
@@ -112,13 +124,15 @@ export default function ExerciseLibrary({ token, mine = false }) {
                 </button>
               </>
             )}
-            <button
-              className={mine ? 'outline-btn' : 'pill-btn filled'}
-              type="button"
-              onClick={() => setEditing({})}
-            >
-              Add exercise
-            </button>
+            {!full && (
+              <button
+                className={mine ? 'outline-btn' : 'pill-btn filled'}
+                type="button"
+                onClick={() => setEditing({})}
+              >
+                Add exercise
+              </button>
+            )}
           </>
         )}
       </div>
@@ -150,6 +164,7 @@ export default function ExerciseLibrary({ token, mine = false }) {
                 onPick={setEditing}
               />
             )}
+            {full && <PlusLock token={token} feature="Adding more than 5 exercises of your own" />}
           </div>
         </>
       )}

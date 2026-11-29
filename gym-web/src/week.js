@@ -35,14 +35,17 @@ export const shortDate = (date) =>
 // A workout's length. Under half a minute would round to "0 min"
 export const duration = (sec) => (sec < 30 ? 'under 1 min' : `${Math.round(sec / 60)} min`);
 
-// Days in a row with a workout. Today only breaks the run once it's over, so the morning doesn't show 0
+// Weeks in a row (Monday to Sunday) with at least one workout: rest days are part of training, so a
+// day-by-day run would rarely pass 1. This week only breaks the run once it's over, so a Monday
+// before training doesn't show 0
 export function streak(days, today = new Date()) {
-  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);
-  if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
+  const trainedIn = (monday) => weekDays(monday).some((d) => days.has(dayKey(d)));
+  const monday = weekDays(today)[0]; // at noon, so stepping a week can't land on the wrong day
+  if (!trainedIn(monday)) monday.setDate(monday.getDate() - 7);
   let n = 0;
-  while (days.has(dayKey(d))) {
+  while (trainedIn(monday)) {
     n += 1;
-    d.setDate(d.getDate() - 1);
+    monday.setDate(monday.getDate() - 7);
   }
   return n;
 }

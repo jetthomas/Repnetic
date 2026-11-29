@@ -4,10 +4,8 @@ import { toAvatar } from './avatar';
 import ChangePasswordForm from './ChangePasswordForm';
 import { clearDraft, clock, restSeconds as savedRestSeconds, rirShown } from './Draft';
 import ErrorMsg from './ErrorMsg';
-import ExerciseLibrary from './ExerciseLibrary';
 import toCsv from './exportCsv';
-import ImportCard from './ImportCard';
-import { Check, LogOut } from './icons';
+import { Check, ChevronRight, LogOut } from './icons';
 import UpgradeDialog from './UpgradeDialog';
 import { displayName, initials } from './names';
 import PasswordInput from './PasswordInput';
@@ -19,7 +17,8 @@ import { weightUnit } from './units';
 import useSubmit from './useSubmit';
 import { dayKey } from './week';
 
-// Settings behind the home screen. Its state resets whenever it closes, including on logout.
+// Settings behind the home screen: short labelled groups of rows, with the bigger parts (My exercises,
+// Import, Progress, Admin) on pages of their own. Its state resets whenever it closes, including on logout.
 export default function AccountScreen({
   token,
   isAdmin,
@@ -30,6 +29,8 @@ export default function AccountScreen({
   onTokenChanged,
   onManageUsers,
   onViewProgress,
+  onMyExercises,
+  onImport,
   showCalories,
   onShowCaloriesChanged,
   showWorkout,
@@ -78,7 +79,7 @@ export default function AccountScreen({
         ? `Free trial until ${until}`
         : plus
           ? `Paid until ${until}`
-          : 'Barcode scanner, progress charts and a year of muscle history.';
+          : 'Barcode scanner, progress charts, weekly sets against a target and a year of muscle history.';
 
   // Sends the browser to Stripe's Customer Portal to change card or cancel
   function manage() {
@@ -125,15 +126,21 @@ export default function AccountScreen({
     });
   }
 
+  // A row that opens a page of its own, with a chevron to say so
+  const pageRow = (label, sub, onClick) => (
+    <button className="row" type="button" onClick={onClick}>
+      <span className="row-text">
+        {label}
+        <span className="row-sub">{sub}</span>
+      </span>
+      <ChevronRight />
+    </button>
+  );
+
   return (
     <main className="admin-content">
       <div className="page-head">
-        <div>
-          <h1 className="page-title">Account</h1>
-          <p className="admin-subtitle">
-            {isAdmin ? 'Manage your security and team access.' : 'Manage your security.'}
-          </p>
-        </div>
+        <h1 className="page-title">Account</h1>
       </div>
       {notice && (
         <p className="msg success" role="status">
@@ -152,8 +159,13 @@ export default function AccountScreen({
                   initials(profile)
                 )}
               </div>
-              <div className="profile-name">{displayName(profile)}</div>
-              <div className="profile-email">{profile.email}</div>
+              <div className="profile-who">
+                <div className="profile-name">{displayName(profile)}</div>
+                <div className="profile-email">{profile.email}</div>
+                <span className={`status${plus ? ' on' : ''}`}>
+                  {isAdmin ? 'Admin' : plus ? 'Plus' : 'Free plan'}
+                </span>
+              </div>
               <div className="profile-links">
                 <label className="link-btn">
                   Change photo
@@ -200,181 +212,9 @@ export default function AccountScreen({
               <ErrorMsg>{photo.message}</ErrorMsg>
             </>
           )}
-          {waiting > 0 && (
-            <p className="hint">
-              {waiting} {waiting === 1 ? 'workout is' : 'workouts are'} still waiting to upload.
-              Logging out keeps them on this device until you log in here again.
-            </p>
-          )}
-          <button className="outline-btn wide" type="button" onClick={onLogOut}>
-            <LogOut size={18} />
-            Log out
-          </button>
         </aside>
 
         <div className="account-cards">
-          <section className="card" aria-labelledby="security-title">
-            <h2 id="security-title" className="section-title">
-              Security
-            </h2>
-            <p className="row-sub">Keep your account protected.</p>
-            <div className="row static">
-              <span className="row-text">Password</span>
-              <button
-                className="outline-btn"
-                type="button"
-                aria-expanded={open === 'password'}
-                onClick={() => toggle('password')}
-              >
-                Change password
-              </button>
-            </div>
-            {open === 'password' && (
-              <div className="row-panel">
-                <ChangePasswordForm
-                  token={token}
-                  onChanged={(t) => {
-                    onTokenChanged(t);
-                    setOpen(null);
-                    setNotice('Password changed. Other devices have been logged out.');
-                  }}
-                  onCancel={() => setOpen(null)}
-                />
-              </div>
-            )}
-            <div className="row static">
-              <span className="row-text">
-                Two-factor authentication
-                <span className="row-sub">Authenticator app</span>
-              </span>
-              <span className={`status${has2fa ? ' on' : ''}`}>{has2fa ? 'On' : 'Off'}</span>
-              <button
-                className="outline-btn"
-                type="button"
-                aria-expanded={open === '2fa'}
-                aria-label="Manage two-factor authentication"
-                onClick={() => toggle('2fa')}
-              >
-                Manage
-              </button>
-            </div>
-            {open === '2fa' && (
-              <div className="row-panel">
-                {has2fa ? (
-                  <TwoFactorDisable
-                    token={token}
-                    // Turning 2FA off signs out every session, this one included
-                    onDisabled={() => onSignedOut('Two-factor is off. Log in again.')}
-                  />
-                ) : (
-                  <TwoFactorSetup
-                    token={token}
-                    onTokenChanged={onTokenChanged}
-                    // Turning 2FA on signs out every session, this one included
-                    onEnabled={() => onSignedOut('Two-factor is on. Log in again with your code.')}
-                  />
-                )}
-              </div>
-            )}
-          </section>
-          <section className="card" aria-labelledby="training-title">
-            <h2 id="training-title" className="section-title">
-              Training
-            </h2>
-            <p className="row-sub">Settings for this device.</p>
-            <div className="row static">
-              <label className="row-text" htmlFor="show-rir">
-                Show RIR on sets
-                <span className="row-sub">How many more reps you could have done.</span>
-              </label>
-              <input
-                id="show-rir"
-                type="checkbox"
-                className="switch"
-                role="switch"
-                checked={showRir}
-                onChange={(e) => {
-                  setShowRir(e.target.checked);
-                  localStorage.setItem('show-rir', e.target.checked ? '1' : '0');
-                }}
-              />
-            </div>
-            <div className="row static">
-              <label className="row-text" htmlFor="show-calories">
-                Show Calories
-                <span className="row-sub">
-                  Off hides the Calories tab and card. Your entries are kept; to delete them, use
-                  Calories → Edit target.
-                </span>
-              </label>
-              <input
-                id="show-calories"
-                type="checkbox"
-                className="switch"
-                role="switch"
-                checked={showCalories}
-                onChange={(e) => onShowCaloriesChanged(e.target.checked)}
-              />
-            </div>
-            <div className="row static">
-              <label className="row-text" htmlFor="show-workout">
-                Show Workout
-                <span className="row-sub">
-                  Off hides the Workout tab and card. Your past workouts stay in History.
-                </span>
-              </label>
-              <input
-                id="show-workout"
-                type="checkbox"
-                className="switch"
-                role="switch"
-                checked={showWorkout}
-                onChange={(e) => onShowWorkoutChanged(e.target.checked)}
-              />
-            </div>
-            <div className="row static">
-              <label className="row-text" htmlFor="rest-seconds">
-                Rest timer
-                <span className="row-sub">Starts when you tick a set.</span>
-              </label>
-              <select
-                id="rest-seconds"
-                className="role-select"
-                value={restSeconds}
-                onChange={(e) => {
-                  setRestSeconds(e.target.value);
-                  localStorage.setItem('rest-seconds', e.target.value);
-                }}
-              >
-                {[60, 90, 120, 180, 240, 300].map((s) => (
-                  <option key={s} value={s}>
-                    {clock(s * 1000)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="row static">
-              <label className="row-text" htmlFor="weight-unit">
-                Weight unit
-                <span className="row-sub">
-                  For sets, plates and body weight. Workouts already started keep their unit.
-                </span>
-              </label>
-              <select
-                id="weight-unit"
-                className="role-select"
-                value={unit}
-                onChange={(e) => {
-                  setUnit(e.target.value);
-                  localStorage.setItem('weight-unit', e.target.value);
-                }}
-              >
-                <option value="kg">kg</option>
-                <option value="lb">lb</option>
-              </select>
-            </div>
-          </section>
-          <ExerciseLibrary token={token} mine />
           <section className="card split plus" aria-labelledby="plus-title">
             <div>
               <h2 id="plus-title" className="section-title">
@@ -420,52 +260,223 @@ export default function AccountScreen({
               ))}
           </section>
           {upgrading && <UpgradeDialog token={token} onClose={() => setUpgrading(false)} />}
-          <section className="card split" aria-labelledby="progress-title">
-            <div>
-              <h2 id="progress-title" className="section-title">
-                Progress
-              </h2>
-              <p className="row-sub">Muscles trained in the last 30 days</p>
-            </div>
-            <button className="outline-btn" type="button" onClick={onViewProgress}>
-              View progress
-            </button>
-          </section>
-          {isAdmin && (
-            <section className="card split" aria-labelledby="team-title">
-              <div>
-                <h2 id="team-title" className="section-title">
-                  Team
-                </h2>
-                <p className="row-sub">Manage users</p>
+
+          <section aria-labelledby="security-title">
+            <h2 id="security-title" className="group-title">
+              Security
+            </h2>
+            <div className="group">
+              {/* Each row's one button opens its form below it, and becomes Cancel */}
+              <div className="row static">
+                <span className="row-text">Password</span>
+                <button
+                  className="outline-btn"
+                  type="button"
+                  aria-expanded={open === 'password'}
+                  onClick={() => toggle('password')}
+                >
+                  {open === 'password' ? 'Cancel' : 'Change'}
+                </button>
               </div>
-              <button className="pill-btn filled" type="button" onClick={onManageUsers}>
-                Manage users
-              </button>
+              {open === 'password' && (
+                <div className="row-panel">
+                  <ChangePasswordForm
+                    token={token}
+                    onChanged={(t) => {
+                      onTokenChanged(t);
+                      setOpen(null);
+                      setNotice('Password changed. Other devices have been logged out.');
+                    }}
+                  />
+                </div>
+              )}
+              <div className="row static">
+                <span className="row-text">
+                  Two-factor authentication
+                  <span className="row-sub">
+                    A code from an authenticator app each time you log in
+                  </span>
+                </span>
+                <span className={`status${has2fa ? ' on' : ''}`}>{has2fa ? 'On' : 'Off'}</span>
+                <button
+                  className="outline-btn"
+                  type="button"
+                  aria-expanded={open === '2fa'}
+                  onClick={() => toggle('2fa')}
+                >
+                  {open === '2fa' ? 'Cancel' : has2fa ? 'Turn off' : 'Turn on'}
+                </button>
+              </div>
+              {open === '2fa' && (
+                <div className="row-panel">
+                  {has2fa ? (
+                    <TwoFactorDisable
+                      token={token}
+                      // Turning 2FA off signs out every session, this one included
+                      onDisabled={() => onSignedOut('Two-factor is off. Log in again.')}
+                    />
+                  ) : (
+                    <TwoFactorSetup
+                      token={token}
+                      onTokenChanged={onTokenChanged}
+                      // Turning 2FA on signs out every session, this one included
+                      onEnabled={() =>
+                        onSignedOut('Two-factor is on. Log in again with your code.')
+                      }
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section aria-labelledby="prefs-title">
+            <h2 id="prefs-title" className="group-title">
+              Preferences
+            </h2>
+            {/* Kept on this device, like the workout in progress */}
+            <div className="group">
+              <div className="row static">
+                <label className="row-text" htmlFor="weight-unit">
+                  Weight unit
+                </label>
+                <select
+                  id="weight-unit"
+                  className="role-select"
+                  value={unit}
+                  onChange={(e) => {
+                    setUnit(e.target.value);
+                    localStorage.setItem('weight-unit', e.target.value);
+                  }}
+                >
+                  <option value="kg">kg</option>
+                  <option value="lb">lb</option>
+                </select>
+              </div>
+              <div className="row static">
+                <label className="row-text" htmlFor="rest-seconds">
+                  Default rest
+                  <span className="row-sub">Each exercise can have its own in a workout</span>
+                </label>
+                <select
+                  id="rest-seconds"
+                  className="role-select"
+                  value={restSeconds}
+                  onChange={(e) => {
+                    setRestSeconds(e.target.value);
+                    localStorage.setItem('rest-seconds', e.target.value);
+                  }}
+                >
+                  {[60, 90, 120, 180, 240, 300].map((s) => (
+                    <option key={s} value={s}>
+                      {clock(s * 1000)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="row static">
+                <label className="row-text" htmlFor="show-rir">
+                  Show RIR on sets
+                  <span className="row-sub">How many more reps you could have done</span>
+                </label>
+                <input
+                  id="show-rir"
+                  type="checkbox"
+                  className="switch"
+                  role="switch"
+                  checked={showRir}
+                  onChange={(e) => {
+                    setShowRir(e.target.checked);
+                    localStorage.setItem('show-rir', e.target.checked ? '1' : '0');
+                  }}
+                />
+              </div>
+              <div className="row static">
+                <label className="row-text" htmlFor="show-workout">
+                  Workout tab
+                  <span className="row-sub">Past workouts stay in History either way</span>
+                </label>
+                <input
+                  id="show-workout"
+                  type="checkbox"
+                  className="switch"
+                  role="switch"
+                  checked={showWorkout}
+                  onChange={(e) => onShowWorkoutChanged(e.target.checked)}
+                />
+              </div>
+              <div className="row static">
+                <label className="row-text" htmlFor="show-calories">
+                  Calories tab
+                  <span className="row-sub">Your entries are kept either way</span>
+                </label>
+                <input
+                  id="show-calories"
+                  type="checkbox"
+                  className="switch"
+                  role="switch"
+                  checked={showCalories}
+                  onChange={(e) => onShowCaloriesChanged(e.target.checked)}
+                />
+              </div>
+            </div>
+          </section>
+
+          <section aria-labelledby="data-title">
+            <h2 id="data-title" className="group-title">
+              Your data
+            </h2>
+            <div className="group">
+              {pageRow('My exercises', 'Ones the library is missing', onMyExercises)}
+              {pageRow('Progress', 'Muscles trained, and sets this week', onViewProgress)}
+              {pageRow('Import workouts', "From another app's CSV export", onImport)}
+              <div className="row static">
+                <span className="row-text">
+                  Export data
+                  <span className="row-sub">
+                    Your workouts, food log and weigh-ins from the last 30 days, as a spreadsheet
+                  </span>
+                </span>
+                <button
+                  className="outline-btn"
+                  type="button"
+                  disabled={exporting.loading}
+                  onClick={handleExport}
+                >
+                  {exporting.loading ? 'Exporting…' : 'Export'}
+                </button>
+              </div>
+            </div>
+            <ErrorMsg>{exporting.message}</ErrorMsg>
+          </section>
+
+          {isAdmin && (
+            <section aria-labelledby="admin-title">
+              <h2 id="admin-title" className="group-title">
+                Admin
+              </h2>
+              <div className="group">
+                {pageRow(
+                  'Manage users',
+                  'Members, reset links and the exercise library',
+                  onManageUsers,
+                )}
+              </div>
             </section>
           )}
 
-          <section className="card split" aria-labelledby="export-title">
-            <div>
-              <h2 id="export-title" className="section-title">
-                Your data
-              </h2>
-              <p className="row-sub">
-                Your workouts, food log and weigh-ins from the last 30 days, as a spreadsheet (CSV).
+          <div>
+            {waiting > 0 && (
+              <p className="hint">
+                {waiting} {waiting === 1 ? 'workout is' : 'workouts are'} still waiting to upload.
+                Logging out keeps them on this device until you log in here again.
               </p>
-              <ErrorMsg>{exporting.message}</ErrorMsg>
-            </div>
-            <button
-              className="outline-btn"
-              type="button"
-              disabled={exporting.loading}
-              onClick={handleExport}
-            >
-              {exporting.loading ? 'Exporting…' : 'Export data'}
+            )}
+            <button className="outline-btn wide" type="button" onClick={onLogOut}>
+              <LogOut size={18} />
+              Log out
             </button>
-          </section>
-
-          <ImportCard token={token} />
+          </div>
 
           <section className="card danger" aria-labelledby="danger-title">
             <h2 id="danger-title" className="section-title">

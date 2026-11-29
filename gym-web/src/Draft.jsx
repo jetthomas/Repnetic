@@ -83,15 +83,14 @@ export const editDraft = (workout, unit) => ({
 });
 
 // What an exercise added to a workout needs from the server: last time's sets (the grey
-// "previous" column) and the best set so far (for PRs). No signal just means neither
+// "previous" column) and the bests so far, for PRs: `best` the estimated one-rep max, `bestReps`
+// the most reps with no weight (an API before that field sends none: null). No signal = neither
 export async function lastAndBest(token, exerciseId) {
-  const [previous, best] = await Promise.all([
+  const [previous, bests] = await Promise.all([
     getLastSets(token, exerciseId).catch(() => []),
-    getBest(token, exerciseId)
-      .then((b) => b.e1rmKg)
-      .catch(() => null),
+    getBest(token, exerciseId).catch(() => ({})),
   ]);
-  return { previous, best };
+  return { previous, best: bests.e1rmKg ?? null, bestReps: bests.bodyweightReps ?? null };
 }
 
 // A new workout laid out from a plan: a routine, or a past workout to do again.
@@ -130,6 +129,15 @@ export const rirShown = () => localStorage.getItem('show-rir') === '1';
 
 // The rest timer's length in seconds, set on the Account screen; 90 until the member picks another
 export const restSeconds = () => Number(localStorage.getItem('rest-seconds')) || 90;
+
+// An exercise's own rest, picked on its card in a workout (a heavy squat and a curl rarely want the
+// same). Kept on this device, like the default. 0 = none picked, so the default applies
+const restKey = (exerciseId) => `rest-seconds-${exerciseId}`;
+export const ownRest = (exerciseId) => Number(localStorage.getItem(restKey(exerciseId))) || 0;
+export const setOwnRest = (exerciseId, seconds) =>
+  seconds
+    ? localStorage.setItem(restKey(exerciseId), seconds)
+    : localStorage.removeItem(restKey(exerciseId));
 
 // 754000 -> "12:34"
 export function clock(ms) {

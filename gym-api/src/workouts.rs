@@ -201,7 +201,12 @@ async fn insert_exercises(db: &mut Db, workout_id: i32, w: &NewWorkout) -> ApiRe
             db,
             "INSERT INTO dbo.WorkoutExercises (WorkoutId, ExerciseId, Position, SupersetWithNext)
              OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3, @P4)",
-            &[&workout_id, &e.exercise_id, &(i as i32), &e.superset_with_next],
+            &[
+                &workout_id,
+                &e.exercise_id,
+                &(i as i32),
+                &e.superset_with_next,
+            ],
         )
         .await?
         .and_then(|r| r.get(0))
@@ -500,8 +505,8 @@ pub async fn last_sets(
     Ok(Json(rows.iter().map(to_set).collect::<ApiResult<_>>()?))
 }
 
-// The member's best estimated one-rep max on an exercise so far (EST_1RM),
-// from working sets only. The workout screen calls a set that beats it a PR
+// The member's best estimated one-rep max on an exercise so far (EST_1RM), and the most reps in a
+// set with no weight, from working sets only. The workout screen calls a set that beats one a PR
 pub async fn best_lift(
     AuthUser(user_id, mut db): AuthUser,
     Path(exercise_id): Path<i32>,
@@ -510,7 +515,8 @@ pub async fn best_lift(
     let row = one_row(
         &mut db,
         &format!(
-            "SELECT MAX({EST_1RM}) AS Best
+            "SELECT MAX({EST_1RM}) AS Best,
+                MAX(CASE WHEN s.WeightKg = 0 THEN s.Reps END) AS BodyweightReps
          FROM dbo.Workouts w
          JOIN dbo.WorkoutExercises we ON we.WorkoutId = w.Id
          JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id
@@ -520,7 +526,8 @@ pub async fn best_lift(
     )
     .await?;
     Ok(Json(BestLift {
-        e1rm_kg: row.and_then(|r| r.get("Best")),
+        e1rm_kg: row.as_ref().and_then(|r| r.get("Best")),
+        bodyweight_reps: row.as_ref().and_then(|r| r.get("BodyweightReps")),
     }))
 }
 

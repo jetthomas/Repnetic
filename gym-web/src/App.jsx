@@ -6,12 +6,15 @@ import ForgotPasswordForm from './ForgotPasswordForm';
 import AdminScreen from './AdminScreen';
 import AccountScreen from './AccountScreen';
 import CaloriesScreen from './CaloriesScreen';
+import ExerciseLibrary from './ExerciseLibrary';
 import HomeScreen from './HomeScreen';
+import ImportCard from './ImportCard';
 import MuscleMap from './musclemap';
 import NavBar from './NavBar';
 import ResetPasswordForm from './ResetPasswordForm';
 import { getProfile, logout, refresh, setOnSessionExpired, syncBilling, verifyEmail } from './api';
 import { flush, userIdOf } from './outbox';
+import WeeklySets from './WeeklySets';
 import WorkoutScreen from './WorkoutScreen';
 import { ChevronLeft } from './icons';
 
@@ -249,7 +252,10 @@ export default function App() {
         initialEmail={email}
         notice={notice}
         onLoggedIn={(t, admin, usedCode, last, failed, remember) => {
+          // Not staying logged in also forgets whoever did before on this phone, as the API drops
+          // their cookie: offline mode would otherwise open as them
           if (remember) localStorage.setItem('user-id', userIdOf(t));
+          else localStorage.removeItem('user-id');
           setNotice('');
           setToken(t);
           setIsAdmin(admin);
@@ -285,6 +291,8 @@ export default function App() {
           onTokenChanged={setToken}
           onManageUsers={() => go('admin')}
           onViewProgress={() => go('progress')}
+          onMyExercises={() => go('exercises')}
+          onImport={() => go('import')}
           showCalories={showCalories}
           showWorkout={showWorkout}
           plus={plus}
@@ -313,6 +321,24 @@ export default function App() {
             <h1 className="page-title">Progress</h1>
           </div>
           <MuscleMap token={token} plus={plus} />
+          <WeeklySets token={token} plus={plus} />
+        </main>
+      ) : page === 'exercises' || page === 'import' ? (
+        // Opened from the Account screen's Your data rows; a page each, so the back gesture returns there
+        <main className="admin-content">
+          <button className="ghost-btn back-btn" type="button" onClick={() => go('account')}>
+            <ChevronLeft size={18} /> Account
+          </button>
+          <div className="page-head">
+            <h1 className="page-title">
+              {page === 'exercises' ? 'My exercises' : 'Import workouts'}
+            </h1>
+          </div>
+          {page === 'exercises' ? (
+            <ExerciseLibrary token={token} mine plus={plus} />
+          ) : (
+            <ImportCard token={token} />
+          )}
         </main>
       ) : page === 'calories' && showCalories ? (
         <CaloriesScreen token={token} plus={plus} />

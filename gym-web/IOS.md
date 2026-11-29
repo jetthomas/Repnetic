@@ -2,6 +2,8 @@
 
 BarMetric's iPhone app is the same React site, wrapped by [Capacitor](https://capacitorjs.com) in a native app that shows it full-screen. `npx vite build --mode ios` builds the site into `dist/`. Capacitor copies that into the Xcode project in `ios/`, and Xcode builds the app.
 
+It needs iOS 16.4 or later. That's what Vite builds the JavaScript for, so the Xcode project's minimum (**App target → General → Minimum Deployments**) is set to match. On anything older the requests can't run and the app can never connect.
+
 Everything below runs in `gym-web/`. While you use the app, keep two things running, each in its own terminal:
 
 - the API: `cargo run` in `gym-api/`

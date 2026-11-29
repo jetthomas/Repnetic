@@ -5,11 +5,11 @@ import PasswordInput from './PasswordInput';
 import TotpField from './TotpField';
 import useSubmit from './useSubmit';
 
+// The Account screen's two-factor row opens it with "Turn off", and its Cancel closes it
 export default function TwoFactorDisable({ token, onDisabled }) {
-  const [open, setOpen] = useState(false);
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
-  const { loading, message, setMessage, run } = useSubmit();
+  const { loading, message, run } = useSubmit();
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -18,21 +18,6 @@ export default function TwoFactorDisable({ token, onDisabled }) {
       // Turning 2FA off signs out every session, this one included
       onDisabled();
     });
-  }
-
-  function cancel() {
-    setOpen(false);
-    setPassword('');
-    setCode('');
-    setMessage('');
-  }
-
-  if (!open) {
-    return (
-      <button className="link-btn" type="button" onClick={() => setOpen(true)}>
-        Turn off two-factor
-      </button>
-    );
   }
 
   return (
@@ -50,9 +35,6 @@ export default function TwoFactorDisable({ token, onDisabled }) {
       <ErrorMsg>{message}</ErrorMsg>
       <button className="login-btn" type="submit" disabled={loading}>
         {loading ? 'Checking…' : 'Turn off two-factor'}
-      </button>
-      <button className="link-btn" type="button" onClick={cancel} disabled={loading}>
-        Cancel
       </button>
     </form>
   );

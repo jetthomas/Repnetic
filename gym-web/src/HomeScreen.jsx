@@ -63,7 +63,19 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
       setError('Finish or discard the workout in progress first, then open this one.');
       return;
     }
-    if (reopen(token, (draft) => saveDraft(me, draft))) setView('active');
+    // Back as a workout typed in afterwards, with the length it had: as a live one its clock would
+    // run from days ago, and ticking one more set would save it as 24 hours
+    const asPast = (draft) => {
+      const ticks = draft.exercises
+        .flatMap((e) => e.sets)
+        .map((s) => s.doneAt)
+        .filter(Boolean);
+      const minutes = ticks.length
+        ? Math.round((Math.max(...ticks) - draft.startedAt) / 60000)
+        : '';
+      return { ...draft, past: true, minutes: String(minutes) };
+    };
+    if (reopen(token, (draft) => saveDraft(me, asPast(draft)))) setView('active');
     else setError("This one was saved by an older version of the app and can't be opened.");
   }
 
