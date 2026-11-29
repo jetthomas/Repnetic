@@ -25,9 +25,9 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
   const [height, setHeight] = useState(String(profile?.heightCm ?? ''));
   // Typed in the unit picked in Settings; the API and the calorie maths take kg
   const unit = weightUnit();
-  const [weight, setWeight] = useState(
-    profile?.weightKg == null ? '' : String(fromKg(profile.weightKg, unit)),
-  );
+  // The latest weight already logged, as the box first shows it
+  const shownWeight = profile?.weightKg == null ? '' : String(fromKg(profile.weightKg, unit));
+  const [weight, setWeight] = useState(shownWeight);
   const [activity, setActivity] = useState(String(profile?.activity ?? ''));
   const [own, setOwn] = useState(String(profile?.kcalTarget ?? ''));
   const [deleting, setDeleting] = useState(false);
@@ -47,8 +47,9 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
   function handleSubmit(event) {
     event.preventDefault();
     run(async () => {
-      // `today` files the weight under the member's own date
-      await saveHealth(token, { ...answers, today });
+      // `today` files the weight under the member's own date. Only a weight typed here is a weigh-in:
+      // left as it was, it's an old one, and sending `today` would copy it to today in the weight log
+      await saveHealth(token, { ...answers, today: weight !== shownWeight ? today : null });
       onSaved();
     });
   }

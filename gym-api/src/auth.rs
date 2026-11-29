@@ -19,8 +19,8 @@ use crate::passwords::{
     valid_email,
 };
 use crate::state::{
-    ApiResult, AppState, Db, client_ip, col, connect, internal, last_visit, may_mail, one_row,
-    record, send_mail, send_security_notice, send_verify_mail, set_user,
+    ApiResult, AppState, Db, client_ip, col, connect, count_rows, internal, last_visit, may_mail,
+    one_row, record, send_mail, send_security_notice, send_verify_mail, set_user,
 };
 use crate::tokens::{
     CLEAR_REFRESH, cookie, make_challenge, make_self_reset_token, make_token, read_token,
@@ -199,6 +199,18 @@ pub async fn forgot_password(
     Ok(StatusCode::OK)
 }
 
+// Which reset link a token is: Some(true) = an admin's (turns 2FA off), Some(false) = the member's
+// own "Forgot password?" link (still needs the 2FA code), None = forged, expired or already used
+fn reset_kind(token: &str, secret: &str, password_hash: &str) -> Option<bool> {
+    if read_token(token, &reset_key(secret, password_hash)).is_some() {
+        Some(true)
+    } else if read_token(token, &self_reset_key(secret, password_hash)).is_some() {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 pub async fn reset_password(
     State(state): State<Arc<AppState>>,
     Json(r): Json<ResetRequest>,
@@ -223,15 +235,7 @@ pub async fn reset_password(
     .await?
     .ok_or_else(invalid)?;
     let stored: &str = col(&row, "PasswordHash")?;
-    let signed_with = |key: Vec<u8>| read_token(&r.token, &key).is_some();
-    // An admin's link first, as before; then a member's own "Forgot password?" link
-    let by_admin = if signed_with(reset_key(&state.jwt_secret, stored)) {
-        true
-    } else if signed_with(self_reset_key(&state.jwt_secret, stored)) {
-        false
-    } else {
-        return Err(invalid());
-    };
+    let by_admin = reset_kind(&r.token, &state.jwt_secret, stored).ok_or_else(invalid)?;
     check_password(&r.password, &own_words(&row)).map_err(|msg| (StatusCode::BAD_REQUEST, msg))?;
     let email: &str = col(&row, "Email")?;
 
@@ -247,16 +251,17 @@ pub async fn reset_password(
         use_totp_code(&mut db, id, &totp, code).await?;
     }
     let hash = hash_password(r.password).await?;
-    // Bumping SessionVersion signs out every existing session (e.g. a thief's)
+    // Bumping SessionVersion signs out every existing session (e.g. a thief's).
+    // EmailVerified = 1: the link came by email, which proves the member reads that inbox
     let (sql, notice) = if by_admin {
         // Also turns 2FA off: an admin reset link is the way back in after losing the phone
         (
-            "UPDATE dbo.Users SET PasswordHash = @P1, TotpEnabled = 0, TotpSecret = NULL, TotpFailures = 0, SessionVersion = SessionVersion + 1 WHERE Id = @P2",
+            "UPDATE dbo.Users SET PasswordHash = @P1, EmailVerified = 1, TotpEnabled = 0, TotpSecret = NULL, TotpFailures = 0, SessionVersion = SessionVersion + 1 WHERE Id = @P2",
             "Your password was reset with a link from an admin, and two-factor was turned off.",
         )
     } else {
         (
-            "UPDATE dbo.Users SET PasswordHash = @P1, SessionVersion = SessionVersion + 1 WHERE Id = @P2",
+            "UPDATE dbo.Users SET PasswordHash = @P1, EmailVerified = 1, SessionVersion = SessionVersion + 1 WHERE Id = @P2",
             "Your password was reset.",
         )
     };
@@ -385,6 +390,21 @@ async fn check_can_leave(db: &mut Db, user_id: i32, password: String, verb: &str
         return Err((
             StatusCode::CONFLICT,
             format!("Cancel Plus in Manage membership first, then {verb}."),
+        ));
+    }
+    // set_admin keeps one admin by refusing to remove your own access; leaving mustn't get round that
+    if row.get::<bool, _>("IsAdmin") == Some(true)
+        && count_rows(
+            db,
+            "SELECT COUNT(*) FROM dbo.Users WHERE IsAdmin = 1 AND Active = 1 AND Id <> @P1",
+            &[&user_id],
+        )
+        .await?
+            == 0
+    {
+        return Err((
+            StatusCode::CONFLICT,
+            format!("You're the only admin. Make someone else an admin first, then {verb}."),
         ));
     }
     Ok(())
@@ -537,6 +557,22 @@ pub async fn logout(AuthUser(user_id, mut db): AuthUser) -> ApiResult<impl IntoR
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_members_own_reset_link_never_counts_as_an_admins() {
+        use crate::tokens::make_reset_token;
+        let own = make_self_reset_token(7, "secret", "hash").unwrap();
+        let admin = make_reset_token(7, "secret", "hash").unwrap();
+        // Some(false) is what still asks for the 2FA code
+        assert_eq!(reset_kind(&own, "secret", "hash"), Some(false));
+        assert_eq!(reset_kind(&admin, "secret", "hash"), Some(true));
+        assert_eq!(
+            reset_kind(&own, "secret", "new-hash"),
+            None,
+            "dies once the password changes"
+        );
+        assert_eq!(reset_kind(&own, "other-secret", "hash"), None, "forged");
+    }
 
     #[test]
     fn only_a_small_jpeg_is_stored() {

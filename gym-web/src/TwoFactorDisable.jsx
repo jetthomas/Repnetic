@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { disable2fa } from './api';
-import CodeInput from './CodeInput';
 import ErrorMsg from './ErrorMsg';
 import PasswordInput from './PasswordInput';
+import TotpField from './TotpField';
 import useSubmit from './useSubmit';
 
 export default function TwoFactorDisable({ token, onDisabled }) {
@@ -46,10 +46,7 @@ export default function TwoFactorDisable({ token, onDisabled }) {
           onChange={(e) => setPassword(e.target.value)}
         />
       </div>
-      <div className="field">
-        <label htmlFor="disable-code">6-digit code from your authenticator app</label>
-        <CodeInput id="disable-code" value={code} onChange={setCode} />
-      </div>
+      <TotpField id="disable-code" value={code} onChange={setCode} />
       <ErrorMsg>{message}</ErrorMsg>
       <button className="login-btn" type="submit" disabled={loading}>
         {loading ? 'Checking…' : 'Turn off two-factor'}

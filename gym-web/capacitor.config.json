@@ -1,5 +1,5 @@
 {
-  "appId": "com.yourname.barmetric",
+  "appId": "com.barmetric.app",
   "appName": "BarMetric",
   "webDir": "dist",
   "plugins": {

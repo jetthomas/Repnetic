@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { deleteAccount, deleteAvatar, eraseAccount, getExport, openPortal, putAvatar } from './api';
 import { toAvatar } from './avatar';
 import ChangePasswordForm from './ChangePasswordForm';
-import { clock, restSeconds as savedRestSeconds, rirShown } from './Draft';
+import { clearDraft, clock, restSeconds as savedRestSeconds, rirShown } from './Draft';
 import ErrorMsg from './ErrorMsg';
 import ExerciseLibrary from './ExerciseLibrary';
 import toCsv from './exportCsv';
@@ -13,7 +13,8 @@ import { displayName, initials } from './names';
 import PasswordInput from './PasswordInput';
 import TwoFactorDisable from './TwoFactorDisable';
 import TwoFactorSetup from './TwoFactorSetup';
-import { useWaiting } from './outbox';
+import { forget, userIdOf, useWaiting } from './outbox';
+import saveFile from './saveFile';
 import { weightUnit } from './units';
 import useSubmit from './useSubmit';
 import { dayKey } from './week';
@@ -97,6 +98,12 @@ export default function AccountScreen({
     deleting.run(async () => {
       if (confirming === 'delete') {
         await eraseAccount(token, deletePassword);
+        // None of it stays on this phone either: the workout in progress, ones waiting to upload,
+        // and the copy of their exercises
+        const me = userIdOf(token);
+        clearDraft(me);
+        forget(token);
+        localStorage.removeItem(`exercises-${me}`);
         onSignedOut('Your account and all its data are deleted.');
       } else {
         await deleteAccount(token, deletePassword);
@@ -109,13 +116,12 @@ export default function AccountScreen({
   function handleExport() {
     exporting.run(async () => {
       const data = await getExport(token);
-      const link = document.createElement('a');
       // The byte-order mark tells Excel the file is UTF-8, so names like "Crème brûlée" stay readable
-      link.href = URL.createObjectURL(
-        new Blob(['﻿', toCsv(data)], { type: 'text/csv;charset=utf-8' }),
+      await saveFile(
+        `barmetric-export-${dayKey(new Date())}.csv`,
+        'text/csv;charset=utf-8',
+        `\uFEFF${toCsv(data)}`,
       );
-      link.download = `barmetric-export-${dayKey(new Date())}.csv`;
-      link.click();
     });
   }
 

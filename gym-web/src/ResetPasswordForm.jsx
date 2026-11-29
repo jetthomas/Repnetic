@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { resetPassword } from './api';
-import CodeInput from './CodeInput';
 import ErrorMsg from './ErrorMsg';
 import NewPasswordField from './NewPasswordField';
+import TotpField from './TotpField';
 import useSubmit from './useSubmit';
 
 export default function ResetPasswordForm({ token, onBack }) {
@@ -37,12 +37,7 @@ export default function ResetPasswordForm({ token, onBack }) {
           onChange={(e) => setPassword(e.target.value)}
         />
 
-        {needCode && (
-          <div className="field">
-            <label htmlFor="code">6-digit code from your authenticator app</label>
-            <CodeInput id="code" value={code} onChange={setCode} autoFocus />
-          </div>
-        )}
+        {needCode && <TotpField id="code" value={code} onChange={setCode} autoFocus />}
 
         <ErrorMsg>{message}</ErrorMsg>
 

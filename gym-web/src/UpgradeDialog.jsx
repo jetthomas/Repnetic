@@ -27,6 +27,8 @@ export default function UpgradeDialog({ token, onClose }) {
           onClick={() =>
             run(async () => {
               const { url } = await startCheckout(token);
+              // App re-checks membership on coming back to the app only while this is set
+              sessionStorage.setItem('checkout', '1');
               window.location.assign(url);
             })
           }

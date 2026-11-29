@@ -94,7 +94,10 @@ export default function App() {
       // shortcut: the request that hit the 401 is not retried; the member just repeats it
       refresh()
         .then((r) => setToken(r.accessToken))
-        .catch(() => {
+        .catch((err) => {
+          // Only a 401 means the cookie is dead. No signal or a server error: stay signed in, and the
+          // next request tries again, so weak gym signal can't throw a member out mid-workout
+          if (err.status !== 401) return;
           // logOut only calls setters, so this first render's copy is safe to keep
           logOut();
           setNotice('Your session expired. Log in again.');
@@ -123,8 +126,13 @@ export default function App() {
     };
     check(membership === 'done');
     // The home-screen app opens Stripe in a separate browser view, so check again when it's back on screen.
-    // Only until they have Plus: every app switch between sets would otherwise download the profile again
-    const onShow = () => document.visibilityState === 'visible' && !plusNow && check(true);
+    // Only after Continue to payment (UpgradeDialog), and only until they have Plus: otherwise every
+    // app switch between sets would ask Stripe and download the profile again
+    const onShow = () =>
+      document.visibilityState === 'visible' &&
+      !plusNow &&
+      sessionStorage.getItem('checkout') &&
+      check(true);
     document.addEventListener('visibilitychange', onShow);
     return () => {
       clearTimeout(timer);

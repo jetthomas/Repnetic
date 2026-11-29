@@ -4,12 +4,10 @@ import { weightField, weightUnit } from './units';
 // The workout in progress, kept in the browser so a refresh or a dead battery doesn't lose it.
 // One per member, so on a shared phone nobody else sees it or saves it as theirs
 const keyFor = (userId) => `workout-draft-${userId}`;
-// Where the one draft per browser lived before; whoever opens the app first takes it over
-const OLD_KEY = 'workout-draft';
 
 export function loadDraft(userId) {
   try {
-    const draft = JSON.parse(localStorage.getItem(keyFor(userId)) ?? localStorage.getItem(OLD_KEY));
+    const draft = JSON.parse(localStorage.getItem(keyFor(userId)));
     // A draft saved before lb existed: kg, in a field called weightKg. Before notes: none
     return (
       draft && {
@@ -32,7 +30,6 @@ export const saveDraft = (userId, draft) =>
 
 export function clearDraft(userId) {
   localStorage.removeItem(keyFor(userId));
-  localStorage.removeItem(OLD_KEY);
 }
 
 // "Tuesday workout" for a workout started on a Tuesday, so History isn't a list of identical

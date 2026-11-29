@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { setup2fa, confirm2fa } from './api';
 import CodeInput from './CodeInput';
 import ErrorMsg from './ErrorMsg';
 import useSubmit from './useSubmit';
 import PasswordInput from './PasswordInput';
+import saveFile from './saveFile';
 
 export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
   const [setup, setSetup] = useState(null);
@@ -12,11 +13,6 @@ export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
   const { loading, message, setMessage, run } = useSubmit();
   const [asking, setAsking] = useState(false);
   const [password, setPassword] = useState('');
-  // useMemo stops a new download URL being made on every render
-  const downloadUrl = useMemo(
-    () => codes && URL.createObjectURL(new Blob([codes.join('\n')], { type: 'text/plain' })),
-    [codes],
-  );
 
   function start(event) {
     event.preventDefault();
@@ -49,9 +45,16 @@ export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
       <div className="recovery-codes">
         <p className="hint">Save these codes. Each one gets you in once if you lose your phone.</p>
         <pre className="secret-key">{codes.join('\n')}</pre>
-        <a className="link-btn" download="barmetric-recovery-codes.txt" href={downloadUrl}>
+        <button
+          className="link-btn"
+          type="button"
+          // A failed save needs no message: the codes are on screen to copy
+          onClick={() =>
+            saveFile('barmetric-recovery-codes.txt', 'text/plain', codes.join('\n')).catch(() => {})
+          }
+        >
           Download
-        </a>
+        </button>
         <button className="login-btn" type="button" onClick={onEnabled}>
           I've saved them
         </button>
