@@ -171,7 +171,8 @@ pub async fn use_totp_code(db: &mut Db, id: i32, totp: &TOTP, code: &str) -> Api
     let too_many = || {
         (
             StatusCode::TOO_MANY_REQUESTS,
-            "Too many wrong codes. Use a recovery code, or ask an admin for a reset link.".to_string(),
+            "Too many wrong codes. Use a recovery code, or ask an admin for a reset link."
+                .to_string(),
         )
     };
     // 400, not 401: the frontend reads 401 as "challenge expired, start over"

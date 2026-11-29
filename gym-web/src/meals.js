@@ -9,6 +9,20 @@ export const MEALS = [
 // One field (kcal, proteinG...) added up over a list of logged foods
 export const total = (foods, field) => foods.reduce((sum, f) => sum + f[field], 0);
 
+// A scanned food (the API gives it per 100 g) as `grams` of it: what the food form fills in.
+// Whole numbers, as the form takes them. The name keeps anything the member typed and says how much:
+// "Oats (100 g)" -> "Oats (40 g)"
+export function forGrams(per100, grams, name = per100.name) {
+  const part = (n) => Math.round((n * grams) / 100);
+  return {
+    name: `${name.replace(/ \(\d+ g\)$/, '')} (${grams} g)`,
+    kcal: part(per100.kcal),
+    proteinG: part(per100.proteinG),
+    carbsG: part(per100.carbsG),
+    fatG: part(per100.fatG),
+  };
+}
+
 // The three macros, as the API names them and as the screens label them
 export const MACROS = [
   ['Protein', 'proteinG'],

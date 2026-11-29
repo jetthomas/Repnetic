@@ -11,9 +11,11 @@ import {
   newDraft,
   newPastDraft,
   newSet,
+  ownRest,
   restSeconds,
   rirShown,
   saveDraft,
+  setOwnRest,
   toLocalInput,
   workoutName,
 } from './Draft';
@@ -23,7 +25,7 @@ import { Check, Dumbbell, Play, Timer } from './icons';
 import { decimal } from './numberInput';
 import PlateSheet from './PlateSheet';
 import { flush, queue, userIdOf } from './outbox';
-import { e1rm, stepKg, suggest } from './progression';
+import { isPr, stepKg, suggest } from './progression';
 import { cancelRestEnd, restBuzz, scheduleRestEnd } from './restAlert';
 import RoutineList from './RoutineList';
 import { validSet } from './setLimits';
@@ -32,6 +34,9 @@ import SupersetLink from './SupersetLink';
 import { supersetIds, withoutExercise } from './supersets';
 import { fromKg, setKg, weightField, weightUnit } from './units';
 import useSubmit from './useSubmit';
+
+// The rests an exercise's card offers, in seconds; short ones for curls and raises
+const REST_CHOICES = [30, 45, 60, 90, 120, 180, 240, 300];
 
 // The workout in progress: one card per exercise, one row per set.
 // With no draft it waits for Start, or starts one from a routine. `start` begins at once: true for
@@ -56,6 +61,8 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   const showRir = rirShown();
   const [removing, setRemoving] = useState(null); // the exercise waiting to be removed
   const [prNote, setPrNote] = useState(null); // { text, at }: the last PR, shown for a few seconds
+  // Goes up when an exercise's rest is picked: it's kept in localStorage, so this draws the cards again
+  const [, setRestPicks] = useState(0);
 
   useEffect(() => {
     // An edit lives only on this screen, so it never replaces a workout in progress
@@ -156,7 +163,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   async function addExercise(exercise) {
     setPicking(false);
     // No history (or no signal) just means an empty "previous" column and no PRs
-    const { previous, best } = await lastAndBest(token, exercise.id);
+    const { previous, best, bestReps } = await lastAndBest(token, exercise.id);
     setDraft((d) => ({
       ...d,
       exercises: [
@@ -167,6 +174,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
           equipment: exercise.equipment,
           previous,
           best,
+          bestReps,
           // Unilateral last time opens as L/R rows again
           unilateral: previous.some((p) => p.side),
           // Start with as many rows as last time, warm-ups where they were
@@ -193,8 +201,8 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     return { ...weight, reps, rir };
   }
 
-  // A set's estimated one-rep max, the measure PRs are judged on
-  const lift = (s) => e1rm(setKg(s, unit), Number(s.reps));
+  // A set as the PR check takes it: kg (exact, whatever unit shows it) and reps as numbers
+  const asNumbers = (s) => ({ kg: setKg(s, unit), reps: Number(s.reps) });
 
   function tick(i, j) {
     const exercise = draft.exercises[i];
@@ -203,28 +211,26 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
       return;
     }
     const set = filled(exercise, j);
-    // A PR beats the best set before this workout and every set ticked in it so far.
-    // A warm-up never counts, and an exercise never done before has nothing to beat
+    // A warm-up never counts, as the set ticked or as one to beat (isPr in progression.js)
     const others = exercise.sets
       .filter((s, k) => k !== j && s.done && s.type !== 'warmup')
-      .map(lift);
+      .map(asNumbers);
     const pr =
-      exercise.best != null &&
       exercise.sets[j].type !== 'warmup' &&
-      lift(set) > Math.max(exercise.best, ...others);
+      isPr(asNumbers(set), others, exercise.best, exercise.bestReps);
     // doneAt: the workout's length runs to its last ticked set, not to when Finish is tapped
     changeSet(i, j, { ...set, done: true, doneAt: Date.now(), pr });
     if (pr) {
-      setPrNote({
-        text: `New PR · ${exercise.name} ${set.weight} ${unit} × ${set.reps}`,
-        at: Date.now(),
-      });
+      // A pull-up's PR is its reps; "0 kg × 12" would read oddly
+      const what =
+        setKg(set, unit) === 0 ? `${set.reps} reps` : `${set.weight} ${unit} × ${set.reps}`;
+      setPrNote({ text: `New PR · ${exercise.name} ${what}`, at: Date.now() });
     }
     // A workout typed in afterwards has no rests to time. In a superset, the rest comes after its
-    // last exercise: straight on to the next one until then
+    // last exercise: straight on to the next one until then. The exercise's own rest, else the default
     if (draft.past || exercise.withNext) return;
     setRestFrom(Date.now());
-    setRestEnds(Date.now() + restSeconds() * 1000);
+    setRestEnds(Date.now() + (ownRest(exercise.id) || restSeconds()) * 1000);
   }
 
   function removeExercise(i) {
@@ -398,6 +404,28 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
                 Remove
               </button>
             </div>
+            {/* A typed-in workout has no rests to time */}
+            {!draft.past && (
+              <label className="rest-pick">
+                Rest
+                <select
+                  className="role-select"
+                  aria-label={`Rest after ${e.name}`}
+                  value={ownRest(e.id)}
+                  onChange={(ev) => {
+                    setOwnRest(e.id, Number(ev.target.value));
+                    setRestPicks((n) => n + 1);
+                  }}
+                >
+                  <option value={0}>Default ({clock(restSeconds() * 1000)})</option>
+                  {REST_CHOICES.map((s) => (
+                    <option key={s} value={s}>
+                      {clock(s * 1000)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {suggestionFor(e) && <p className="row-sub">{advice(suggestionFor(e))}</p>}
             <table className="set-table">
               <thead>

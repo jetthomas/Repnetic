@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { e1rm, stepKg, suggest } from './progression.js';
+import { e1rm, isPr, stepKg, suggest } from './progression.js';
 
 const set = (weightKg, reps, extra = {}) => ({ weightKg, reps, rir: null, type: null, ...extra });
 
@@ -38,4 +38,21 @@ test('steps: 2 kg dumbbells, 2.5 kg otherwise, 5 lb in lb', () => {
 test('one-rep max estimate', () => {
   assert.equal(e1rm(100, 5), 100 * (1 + 5 / 30));
   assert.ok(e1rm(100, 5) > e1rm(100, 4), 'one more rep at the same weight is a PR');
+});
+
+const lift = (kg, reps) => ({ kg, reps });
+
+test('a loaded set is a PR when its one-rep max beats the best before and this workout', () => {
+  assert.equal(isPr(lift(100, 6), [], 110, null), true, '116.7 beats 110');
+  assert.equal(isPr(lift(100, 5), [lift(100, 6)], 110, null), false, 'a better set already today');
+  assert.equal(isPr(lift(100, 6), [], null, null), false, 'first time: nothing to beat');
+});
+
+// A pull-up's one-rep max is 0 kg × anything = 0, so it could never beat anything on that
+test('a set with no weight is a PR on its reps', () => {
+  assert.equal(isPr(lift(0, 13), [], 0, 12), true, 'one rep more than ever');
+  assert.equal(isPr(lift(0, 12), [], 0, 12), false, 'matching the best is no PR');
+  assert.equal(isPr(lift(0, 13), [lift(0, 14)], 0, 12), false, 'more already today');
+  assert.equal(isPr(lift(0, 13), [lift(10, 15)], 0, 12), true, 'a weighted set is another measure');
+  assert.equal(isPr(lift(0, 20), [], 50, null), false, 'never done at 0 kg: nothing to beat');
 });

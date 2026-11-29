@@ -6,12 +6,13 @@ import useSubmit from './useSubmit';
 import PasswordInput from './PasswordInput';
 import saveFile from './saveFile';
 
+// The Account screen's two-factor row opens it with "Turn on", straight at the password, and its
+// Cancel closes it
 export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
   const [setup, setSetup] = useState(null);
   const [code, setCode] = useState('');
   const [codes, setCodes] = useState(null); // recovery codes, shown once after turning 2FA on
-  const { loading, message, setMessage, run } = useSubmit();
-  const [asking, setAsking] = useState(false);
+  const { loading, message, run } = useSubmit();
   const [password, setPassword] = useState('');
 
   function start(event) {
@@ -30,14 +31,6 @@ export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
       // Not onEnabled() yet: it signs the member out before they've saved the codes
       setCodes(result.codes);
     });
-  }
-
-  function cancel() {
-    setSetup(null);
-    setCode('');
-    setMessage('');
-    setAsking(false);
-    setPassword('');
   }
 
   if (codes) {
@@ -63,15 +56,11 @@ export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
   }
 
   if (!setup) {
-    if (!asking) {
-      return (
-        <button className="link-btn" type="button" onClick={() => setAsking(true)}>
-          Turn on two-factor
-        </button>
-      );
-    }
     return (
       <form onSubmit={start}>
+        <p className="hint">
+          Enter your password, then scan the code it shows with your authenticator app.
+        </p>
         <div className="field">
           <label htmlFor="setup-password">Password</label>
           <PasswordInput
@@ -84,9 +73,6 @@ export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
         <ErrorMsg>{message}</ErrorMsg>
         <button className="login-btn" type="submit" disabled={loading}>
           {loading ? 'Starting…' : 'Continue'}
-        </button>
-        <button className="link-btn" type="button" onClick={cancel} disabled={loading}>
-          Cancel
         </button>
       </form>
     );
@@ -116,9 +102,6 @@ export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
       <ErrorMsg>{message}</ErrorMsg>
       <button className="login-btn" type="submit" disabled={loading}>
         {loading ? 'Checking…' : 'Turn on two-factor'}
-      </button>
-      <button className="link-btn" type="button" onClick={cancel} disabled={loading}>
-        Cancel
       </button>
     </form>
   );

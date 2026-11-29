@@ -11,7 +11,7 @@ use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode}
 use tiberius::Row;
 
 use crate::models::{Claims, LoginResponse};
-use crate::state::{ApiResult, AppState, internal};
+use crate::state::{ApiResult, internal};
 
 // Each token kind is signed with its own key, so one kind can never pass as another
 pub fn sign(
@@ -155,18 +155,20 @@ pub fn session_valid(row: &Row, ver: i32) -> bool {
     row.get::<bool, _>("Active") == Some(true) && row.get::<i32, _>("SessionVersion") == Some(ver)
 }
 
-// Adds the "Stay logged in" cookie to a response when `set` is true
+// Adds the "Stay logged in" cookie to a response when `set` is true, and clears it when not
 pub fn with_refresh_cookie(
     resp: Json<LoginResponse>,
     set: bool,
     id: i32,
     session_version: i32,
-    state: &AppState,
+    secret: &str,
 ) -> ApiResult<Response> {
     if !set {
-        return Ok(resp.into_response());
+        // Drops a "Stay logged in" someone else left on this browser (a shared phone): renewing
+        // this session in an hour would otherwise use their cookie and sign in as them
+        return Ok(([(SET_COOKIE, CLEAR_REFRESH)], resp).into_response());
     }
-    let refresh = make_refresh_token(id, session_version, &state.jwt_secret).map_err(internal)?;
+    let refresh = make_refresh_token(id, session_version, secret).map_err(internal)?;
     Ok(([(SET_COOKIE, refresh_cookie(&refresh))], resp).into_response())
 }
 
@@ -262,6 +264,20 @@ mod tests {
         .unwrap()
         .claims;
         assert_eq!(claims.ver, 0);
+    }
+
+    #[test]
+    fn a_login_without_stay_logged_in_clears_any_old_cookie() {
+        let login = |remember| {
+            with_refresh_cookie(Json(LoginResponse::default()), remember, 7, 0, "secret").unwrap()
+        };
+        assert_eq!(login(false).headers()[SET_COOKIE], CLEAR_REFRESH);
+        let kept = login(true);
+        let set = kept.headers()[SET_COOKIE].to_str().unwrap();
+        assert!(
+            set.starts_with("refresh=ey") && set.contains("Max-Age=2592000"),
+            "{set}"
+        );
     }
 
     #[test]

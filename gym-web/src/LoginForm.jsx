@@ -76,7 +76,16 @@ export default function LoginForm({
       <div className="login-page">
         <form key="code" className="login-card" onSubmit={handleCode}>
           <h1>Enter your code</h1>
-          <TotpField id="code" value={code} onChange={setCode} autoFocus />
+          <TotpField
+            id="code"
+            value={code}
+            // Typing (or switching to a recovery code) clears the last attempt's error
+            onChange={(v) => {
+              setCode(v);
+              setMessage('');
+            }}
+            autoFocus
+          />
           <ErrorMsg>{message}</ErrorMsg>
           <button className="login-btn" type="submit" disabled={loading}>
             {loading ? 'Checking…' : 'Enter code'}

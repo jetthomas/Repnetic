@@ -160,7 +160,7 @@ pub async fn finish_login(
         failed_since,
         ..Default::default()
     });
-    with_refresh_cookie(resp, remember, id, session_version, state)
+    with_refresh_cookie(resp, remember, id, session_version, &state.jwt_secret)
 }
 
 // Always answers 200, so it can't be used to find out who has an account
@@ -508,7 +508,7 @@ pub async fn change_password(
         cookie(&headers, "refresh").is_some(),
         user_id,
         new_version,
-        &state,
+        &state.jwt_secret,
     )
 }
 
@@ -572,6 +572,58 @@ mod tests {
             "dies once the password changes"
         );
         assert_eq!(reset_kind(&own, "other-secret", "hash"), None, "forged");
+    }
+
+    // CI has no database. Run after schema.sql and security.sql: cargo test -- --ignored.
+    // It all happens in one transaction that's rolled back (or dropped with the connection if the
+    // test fails), so the database is left as it was, its real admins included
+    #[tokio::test]
+    #[ignore = "needs SQL Server"]
+    async fn the_only_admin_cant_leave() {
+        use tokio_util::compat::TokioAsyncWriteCompatExt;
+        async fn add_admin(db: &mut Db, email: &str, hash: &str) -> i32 {
+            one_row(
+                db,
+                "INSERT INTO dbo.Users (FirstName, LastName, Email, PasswordHash, IsAdmin)
+                 OUTPUT INSERTED.Id VALUES (N'Test', N'Admin', @P1, @P2, 1)",
+                &[&email, &hash],
+            )
+            .await
+            .unwrap()
+            .and_then(|r| r.get(0))
+            .unwrap()
+        }
+        let _ = dotenvy::dotenv();
+        let config = crate::db_config();
+        let tcp = tokio::net::TcpStream::connect(config.get_addr())
+            .await
+            .unwrap();
+        let mut db = tiberius::Client::connect(config, tcp.compat_write())
+            .await
+            .unwrap();
+        crate::state::batch(&mut db, "BEGIN TRANSACTION")
+            .await
+            .unwrap();
+        // Nobody else is an admin, inside this transaction only
+        db.execute("UPDATE dbo.Users SET IsAdmin = 0", &[])
+            .await
+            .unwrap();
+        let password = "only-Admin-test-9!";
+        let hash = hash_password(password.into()).await.unwrap();
+        let pid = std::process::id();
+        let id = add_admin(&mut db, &format!("only-admin-{pid}@test.invalid"), &hash).await;
+        let err = check_can_leave(&mut db, id, password.into(), "delete")
+            .await
+            .unwrap_err();
+        assert_eq!(err.0, StatusCode::CONFLICT, "{}", err.1);
+        add_admin(&mut db, &format!("second-admin-{pid}@test.invalid"), &hash).await;
+        assert!(
+            check_can_leave(&mut db, id, password.into(), "delete")
+                .await
+                .is_ok(),
+            "with another admin they may go"
+        );
+        crate::state::batch(&mut db, "ROLLBACK").await.unwrap();
     }
 
     #[test]

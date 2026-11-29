@@ -4,7 +4,7 @@ use axum::{
     http::StatusCode,
 };
 
-use crate::extractors::{AdminUser, AuthUser};
+use crate::extractors::{AdminUser, AuthUser, Member};
 use crate::models::{Exercise, ExerciseQuery, NewExercise};
 use crate::passwords::{fits, plain};
 use crate::state::{ApiResult, Db, all_rows, batch, col, count_rows, internal, one_row};
@@ -253,19 +253,30 @@ pub async fn delete_exercise(
     remove_exercise(&mut db, SHARED, id).await
 }
 
+// Free members add this many of their own (the shared library has nearly 900); Plus members up to
+// MAX_OWN_EXERCISES, a cap so one account can't fill the database's disk. Like routines, ones made
+// past the free cap stay usable and editable after Plus ends
+const FREE_OWN_EXERCISES: i32 = 5;
+const MAX_OWN_EXERCISES: i32 = 200;
+
 // Settings → My exercises: a member's own, which only they see and use
 pub async fn create_my_exercise(
-    AuthUser(user_id, mut db): AuthUser,
+    Member(user_id, plus, mut db): Member,
     Json(e): Json<NewExercise>,
 ) -> ApiResult<StatusCode> {
-    // A cap, so one account can't fill the database's disk
     let count = count_rows(
         &mut db,
         "SELECT COUNT(*) FROM dbo.Exercises WHERE OwnerUserId = @P1",
         &[&user_id],
     )
     .await?;
-    if count >= 200 {
+    if !plus && count >= FREE_OWN_EXERCISES {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "Free members can add 5 exercises of their own. Upgrade to Plus for more.".into(),
+        ));
+    }
+    if count >= MAX_OWN_EXERCISES {
         return Err((
             StatusCode::BAD_REQUEST,
             "You can add up to 200 exercises of your own.".into(),

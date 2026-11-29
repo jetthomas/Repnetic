@@ -11,7 +11,7 @@ import {
 } from './api';
 import BarcodeScanner from './BarcodeScanner';
 import ErrorMsg from './ErrorMsg';
-import { total } from './meals';
+import { forGrams, total } from './meals';
 import UpgradeDialog from './UpgradeDialog';
 import useModal from './useModal';
 import useSubmit from './useSubmit';
@@ -33,6 +33,9 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
   const [carbs, setCarbs] = useState(food ? String(Math.round(food.carbsG)) : '');
   const [fat, setFat] = useState(food ? String(Math.round(food.fatG)) : '');
   const [kcalTyped, setKcalTyped] = useState(Boolean(food));
+  // A scanned food as the API gives it, per 100 g, so its grams can be changed; null = not scanned
+  const [per100, setPer100] = useState(null);
+  const [grams, setGrams] = useState('100');
 
   const setMacro = (set, field) =>
     digits((value) => {
@@ -93,17 +96,25 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
     });
   }
 
-  // Fills the form from a scanned packet; the member checks it (it's per 100 g) and taps Add
+  // Fills the form with `g` grams of a scanned food (forGrams in meals.js); `current` is the name
+  // in the box, which keeps anything the member typed
+  function fillGrams(food, g, current) {
+    const f = forGrams(food, g, current);
+    setName(f.name);
+    setKcal(String(f.kcal));
+    setProtein(String(f.proteinG));
+    setCarbs(String(f.carbsG));
+    setFat(String(f.fatG));
+  }
+
+  // Fills the form from a scanned packet at 100 g; the member sets the grams they ate and taps Add
   function scanned(code) {
     setScanning(false);
     run(async () => {
       const food = await lookupBarcode(token, code);
-      setName(food.name);
-      setKcal(String(food.kcal));
-      // The inputs take whole grams
-      setProtein(String(Math.round(food.proteinG)));
-      setCarbs(String(Math.round(food.carbsG)));
-      setFat(String(Math.round(food.fatG)));
+      setPer100(food);
+      setGrams('100');
+      fillGrams(food, 100);
     });
   }
 
@@ -129,6 +140,23 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
               onChange={(e) => setName(e.target.value)}
             />
           </div>
+          {per100 && (
+            <div className="field">
+              <label htmlFor="food-grams">Grams eaten</label>
+              <input
+                id="food-grams"
+                inputMode="numeric"
+                value={grams}
+                onChange={(e) => {
+                  const g = e.target.value;
+                  // Up to 999 g, so the name's "(999 g)" still fits the API's 100 characters
+                  if (!/^\d{0,3}$/.test(g)) return;
+                  setGrams(g);
+                  if (Number(g) > 0) fillGrams(per100, Number(g), name);
+                }}
+              />
+            </div>
+          )}
           <div className="field">
             <label htmlFor="food-kcal">Calories</label>
             <input

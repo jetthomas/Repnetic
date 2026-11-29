@@ -15,7 +15,7 @@ use crate::models::{
 };
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, AppState, Db, all_rows, batch, col, count_rows, internal, one_row, set_user,
+    ApiResult, AppState, Db, all_rows, allow, batch, col, count_rows, internal, one_row, set_user,
 };
 use tiberius::Row;
 
@@ -35,6 +35,14 @@ pub fn sane(d: NaiveDate) -> bool {
     (1900..=2100).contains(&d.year())
 }
 
+// Foods and weigh-ins are logged for today or the days just gone. Any year would get round DAY_LIMIT:
+// 100 foods on each of 70,000 days. A day ahead too, for members whose date is ahead of UTC's
+fn recent(d: NaiveDate) -> bool {
+    let today = chrono::Utc::now().date_naive();
+    (today - chrono::Duration::days(366)..=today + chrono::Duration::days(1)).contains(&d)
+}
+const NOT_RECENT: &str = "Pick a day in the last year.";
+
 fn bad(msg: &str) -> (StatusCode, String) {
     (StatusCode::BAD_REQUEST, msg.to_string())
 }
@@ -50,8 +58,12 @@ pub fn check_profile(p: &HealthProfile) -> Result<(), &'static str> {
     {
         return Err("Sex must be male, female or left blank.");
     }
-    if p.birth_date.is_some_and(|d| !sane(d)) || p.today.is_some_and(|d| !sane(d)) {
+    if p.birth_date.is_some_and(|d| !sane(d)) {
         return Err("That date is out of range.");
+    }
+    // `today` files a weigh-in, so it gets the same window as put_weight
+    if p.today.is_some_and(|d| !recent(d)) {
+        return Err(NOT_RECENT);
     }
     if p.height_cm.is_some_and(|h| !(50.0..=272.0).contains(&h)) {
         return Err("Height must be 50 to 272 cm.");
@@ -241,8 +253,8 @@ pub async fn put_weight(
     AuthUser(user_id, mut db): AuthUser,
     Json(w): Json<BodyWeight>,
 ) -> ApiResult<StatusCode> {
-    if !sane(w.date) {
-        return Err(bad("That date is out of range."));
+    if !recent(w.date) {
+        return Err(bad(NOT_RECENT));
     }
     // NaN fails contains(), so this rejects it too
     if !WEIGHT_KG.contains(&w.kg) {
@@ -314,6 +326,10 @@ pub async fn add_food(
     Json(f): Json<NewFood>,
 ) -> ApiResult<StatusCode> {
     let name = check_food(&f).map_err(bad)?;
+    // Here, not in check_food: update_food never moves an entry to another day, so an old one can be edited
+    if !recent(f.date) {
+        return Err(bad(NOT_RECENT));
+    }
     set_user(&mut db, user_id).await.map_err(internal)?;
     if day_count(&mut db, user_id, f.date).await? >= DAY_LIMIT {
         return Err(bad("That day is full: 100 entries is the limit."));
@@ -357,8 +373,8 @@ pub async fn add_foods(
     if !MEALS.contains(&f.meal.as_str()) {
         return Err(bad("Pick a meal from the list."));
     }
-    if !sane(f.date) {
-        return Err(bad("That date is out of range."));
+    if !recent(f.date) {
+        return Err(bad(NOT_RECENT));
     }
     set_user(&mut db, user_id).await.map_err(internal)?;
     // At most 30 foods, so the cast can't wrap
@@ -531,7 +547,7 @@ pub async fn update_food(
 // of 15 product reads a minute. API: https://openfoodfacts.github.io/openfoodfacts-server/api/
 pub async fn barcode_food(
     State(state): State<Arc<AppState>>,
-    PlusUser(_, mut db): PlusUser,
+    PlusUser(user_id, mut db): PlusUser,
     Path(code): Path<String>,
 ) -> ApiResult<Json<Food>> {
     // EAN-8, UPC-A (12), EAN-13 and GTIN-14 are 8 to 14 digits
@@ -547,6 +563,14 @@ pub async fn barcode_food(
     .await?
     {
         return Ok(Json(to_food(&r)?));
+    }
+    // Every scan not in the cache uses the app's one Open Food Facts allowance, so one member can't
+    // spend it all (made-up codes are never cached): 10 at once, then one more every 6 s
+    if !allow(&mut db, &format!("barcode:{user_id}"), 6, 10).await? {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many scans. Wait a minute and try again.".into(),
+        ));
     }
     let not_found = || {
         (
@@ -675,6 +699,16 @@ mod tests {
             check_food(&food("Oats", "lunch", 300, f64::NAN)).is_err(),
             "NaN macro"
         );
+    }
+
+    #[test]
+    fn food_and_weigh_ins_are_for_recent_days() {
+        let today = chrono::Utc::now().date_naive();
+        let day = |n: i64| today + chrono::Duration::days(n);
+        assert!(recent(today) && recent(day(-366)), "today, and a year back");
+        assert!(recent(day(1)), "a member whose date is ahead of UTC's");
+        assert!(!recent(day(-367)), "more than a year back");
+        assert!(!recent(day(2)), "the future");
     }
 
     #[test]

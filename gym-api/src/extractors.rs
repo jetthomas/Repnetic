@@ -130,11 +130,7 @@ pub struct Account {
 }
 
 // Returns the user's account flags when the email and password match
-pub async fn verify_credentials(
-    db: &mut Db,
-    c: &Credentials,
-    ip: IpAddr,
-) -> ApiResult<Account> {
+pub async fn verify_credentials(db: &mut Db, c: &Credentials, ip: IpAddr) -> ApiResult<Account> {
     let unauthorized = || {
         (
             StatusCode::UNAUTHORIZED,

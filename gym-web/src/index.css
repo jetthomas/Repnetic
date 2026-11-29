@@ -1736,8 +1736,67 @@ span.role-select {
   margin: 8px 0 0;
 }
 
-.profile-card .wide {
-  margin-top: 20px;
+/* Name, email and plan, under the photo */
+.profile-who {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.profile-who .status {
+  margin-top: 8px;
+}
+
+/* A phone: one compact row, the photo beside the name, so the settings start higher up the screen */
+@media (max-width: 899px) {
+  .profile-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 16px;
+    padding: 16px;
+    text-align: left;
+  }
+
+  .profile-avatar {
+    width: 64px;
+    height: 64px;
+    margin: 0;
+    font-size: 1.375rem;
+  }
+
+  .profile-who {
+    align-items: flex-start;
+  }
+
+  .profile-who .status {
+    margin-top: 4px;
+  }
+
+  /* Change photo goes under both, its text in line with the photo's edge */
+  .profile-links,
+  .profile-card .msg {
+    grid-column: 1 / -1;
+  }
+
+  .profile-links {
+    justify-content: flex-start;
+    margin: 4px 0 0 -8px;
+  }
+}
+
+/* Security, Preferences...: a short grey label over each group of rows */
+.account-cards .group-title {
+  margin: 8px 0 8px 4px;
+}
+
+/* The chevron on a row that opens a page of its own (My exercises, Progress...) */
+.group > button.row > svg {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
 }
 
 /* Shown for 3 s after a photo saves; fades out over the last half second */
@@ -2039,6 +2098,16 @@ span.role-select {
 /* The last button's text lines up with the card's edge; Plates keeps its gap before Remove */
 .exercise-head .ghost-btn:last-child {
   margin-right: -10px;
+}
+
+/* "Rest [1:30]" under an exercise's name: its own rest timer, or the default */
+.rest-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
 }
 
 .set-table {
@@ -3419,6 +3488,14 @@ html:has(.rest-bar) {
   text-align: right;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* "2 to go" under a muscle's name (Sets this week): its own line, in sentence case where dt capitalises */
+.bar-list .bar-note {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  text-transform: none;
 }
 
 /* Barcode scanner: the camera feed, cropped to a wide box that suits a barcode */

@@ -3,7 +3,7 @@ import { dayKey, streak, weekDays, workoutDays } from './week';
 
 const short = { day: 'numeric', month: 'short' };
 
-// This week with a tick on each day trained, and how many days in a row beside it.
+// This week with a tick on each day trained, and how many weeks in a row had a workout beside it.
 // `dates` is when each workout started, every one the member has logged
 export default function WeekCard({ dates }) {
   const trained = workoutDays(dates);
@@ -29,7 +29,7 @@ export default function WeekCard({ dates }) {
           </span>
           <div>
             <p className="streak-count">
-              <strong>{inARow}</strong> {inARow === 1 ? 'day' : 'days'}
+              <strong>{inARow}</strong> {inARow === 1 ? 'week' : 'weeks'}
             </p>
             <p className="row-sub">Trained in a row</p>
           </div>

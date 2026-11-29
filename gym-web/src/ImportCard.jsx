@@ -75,11 +75,9 @@ export default function ImportCard({ token }) {
   const unmatched = names.filter((n) => !choices.get(n)).length;
 
   return (
-    <section className={file ? 'card' : 'card split'} aria-labelledby="import-title">
+    // Its own page's heading names it (App.jsx), so the card starts with what it does
+    <section className={file ? 'card' : 'card split'} aria-label="Import workouts">
       <div>
-        <h2 id="import-title" className="section-title">
-          Import workouts
-        </h2>
         <p className="row-sub">
           {file
             ? `${file.workouts.length} workouts, ${shortDate(file.workouts[0].start)} to ${shortDate(file.workouts.at(-1).start)}.`
