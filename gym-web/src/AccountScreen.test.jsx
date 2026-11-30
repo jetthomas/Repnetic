@@ -5,6 +5,7 @@ import { eraseAccount } from './api';
 import { restSeconds, rirShown } from './Draft';
 import { keepExercises, keptExercises } from './exerciseCache';
 import { weightUnit } from './units';
+import { weighInEvery } from './weighIn';
 
 vi.mock('./api', () => ({ eraseAccount: vi.fn(() => Promise.resolve()) }));
 
@@ -78,12 +79,15 @@ test.each([
   }
 });
 
-test('preferences are saved where the workout screen reads them', () => {
+test('preferences are saved where the workout and weight screens read them', () => {
   renderAccount();
   fireEvent.change(screen.getByLabelText('Weight unit'), { target: { value: 'lb' } });
   expect(weightUnit()).toBe('lb');
   fireEvent.change(screen.getByLabelText(/^Default rest/), { target: { value: '120' } });
   expect(restSeconds()).toBe(120);
+  expect(weighInEvery(), 'every day until changed').toBe(1);
+  fireEvent.change(screen.getByLabelText(/^Weigh in/), { target: { value: '3' } });
+  expect(weighInEvery()).toBe(3);
   fireEvent.click(screen.getByRole('switch', { name: /^Show RIR on sets/ }));
   expect(rirShown()).toBe(true);
 });

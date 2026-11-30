@@ -74,6 +74,22 @@ pub fn check_profile(p: &HealthProfile) -> Result<(), &'static str> {
     if p.kcal_target.is_some_and(|k| !(800..=10_000).contains(&k)) {
         return Err("A calorie target must be 800 to 10,000.");
     }
+    // Own macros: all three or none, and the calories they make in the same range as kcal_target
+    match (p.protein_target_g, p.carbs_target_g, p.fat_target_g) {
+        (None, None, None) => {}
+        (Some(protein), Some(carbs), Some(fat)) => {
+            if [protein, carbs, fat]
+                .iter()
+                .any(|g| !(0..=1000).contains(g))
+            {
+                return Err("Each macro must be 0 to 1,000 g.");
+            }
+            if !(800..=10_000).contains(&(4 * protein + 4 * carbs + 9 * fat)) {
+                return Err("Your macros must come to 800 to 10,000 calories.");
+            }
+        }
+        _ => return Err("Fill in protein, carbs and fat, or leave all three blank."),
+    }
     Ok(())
 }
 
@@ -154,6 +170,7 @@ pub async fn get_health(
     let row = one_row(
         &mut db,
         "SELECT p.Goal, p.BirthDate, p.Sex, p.HeightCm, p.Activity, p.KcalTarget,
+           p.ProteinTargetG, p.CarbsTargetG, p.FatTargetG,
            (SELECT TOP 1 Kg FROM dbo.BodyWeights b WHERE b.UserId = p.UserId ORDER BY b.[Date] DESC) AS WeightKg
          FROM dbo.Profiles p WHERE p.UserId = @P1",
         &[&user_id],
@@ -166,6 +183,9 @@ pub async fn get_health(
         height_cm: r.get("HeightCm"),
         activity: r.get("Activity"),
         kcal_target: r.get("KcalTarget"),
+        protein_target_g: r.get("ProteinTargetG"),
+        carbs_target_g: r.get("CarbsTargetG"),
+        fat_target_g: r.get("FatTargetG"),
         weight_kg: r.get("WeightKg"),
         today: None,
     })))
@@ -182,11 +202,13 @@ pub async fn put_health(
     db.execute(
         "BEGIN TRANSACTION;
          UPDATE dbo.Profiles WITH (UPDLOCK, HOLDLOCK) SET Goal = @P2, BirthDate = @P3, Sex = @P4,
-                HeightCm = @P5, Activity = @P6, KcalTarget = @P7
+                HeightCm = @P5, Activity = @P6, KcalTarget = @P7,
+                ProteinTargetG = @P8, CarbsTargetG = @P9, FatTargetG = @P10
          WHERE UserId = @P1;
          IF @@ROWCOUNT = 0
-            INSERT INTO dbo.Profiles (UserId, Goal, BirthDate, Sex, HeightCm, Activity, KcalTarget)
-            VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7);
+            INSERT INTO dbo.Profiles (UserId, Goal, BirthDate, Sex, HeightCm, Activity, KcalTarget,
+                                      ProteinTargetG, CarbsTargetG, FatTargetG)
+            VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9, @P10);
          COMMIT;",
         &[
             &user_id,
@@ -196,6 +218,9 @@ pub async fn put_health(
             &p.height_cm,
             &p.activity,
             &p.kcal_target,
+            &p.protein_target_g,
+            &p.carbs_target_g,
+            &p.fat_target_g,
         ],
     )
     .await
@@ -768,26 +793,66 @@ mod tests {
         );
     }
 
-    #[test]
-    fn profiles_are_checked() {
-        let blank = HealthProfile {
+    fn blank() -> HealthProfile {
+        HealthProfile {
             goal: None,
             birth_date: None,
             sex: None,
             height_cm: None,
             activity: None,
             kcal_target: None,
+            protein_target_g: None,
+            carbs_target_g: None,
+            fat_target_g: None,
             weight_kg: None,
             today: None,
-        };
-        assert!(check_profile(&blank).is_ok(), "every field is optional");
+        }
+    }
+
+    #[test]
+    fn profiles_are_checked() {
+        assert!(check_profile(&blank()).is_ok(), "every field is optional");
         assert!(
             check_profile(&HealthProfile {
                 goal: Some("shred".into()),
-                ..blank
+                ..blank()
             })
             .is_err(),
             "unknown goal"
+        );
+    }
+
+    #[test]
+    fn own_macros_come_all_three_or_none_and_make_a_sensible_target() {
+        let macros = |protein, carbs, fat| HealthProfile {
+            protein_target_g: protein,
+            carbs_target_g: carbs,
+            fat_target_g: fat,
+            ..blank()
+        };
+        assert!(
+            check_profile(&macros(Some(180), Some(250), Some(70))).is_ok(),
+            "2,350 kcal"
+        );
+        assert!(
+            check_profile(&macros(Some(180), None, None)).is_err(),
+            "only protein"
+        );
+        assert!(
+            check_profile(&macros(None, Some(250), Some(70))).is_err(),
+            "no protein"
+        );
+        assert!(
+            check_profile(&macros(Some(-1), Some(250), Some(70))).is_err(),
+            "below 0 g"
+        );
+        assert!(
+            check_profile(&macros(Some(1001), Some(0), Some(0))).is_err(),
+            "over 1,000 g"
+        );
+        assert!(
+            check_profile(&macros(Some(50), Some(50), Some(10))).is_err(),
+            "490 kcal"
         );
     }
 }

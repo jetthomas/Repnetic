@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { getWorkoutDays, getWorkouts } from './api';
-import CaloriesCard from './CaloriesCard';
+import { getFood, getHealth, getWorkoutDays, getWorkouts } from './api';
+import CaloriesCard, { LastEntryCard } from './CaloriesCard';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, saveDraft } from './Draft';
 import ErrorMsg from './ErrorMsg';
@@ -44,6 +44,15 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
   useEffect(() => onOutboxChange(reload), [reload]);
   const workouts = history.data?.list;
   const days = history.data?.days ?? null;
+  // Today's calories, for the Calories card and the last food logged, which sits after every other
+  // card. Loads again when the member comes back here. The dashboard works without them, so a
+  // failure just leaves them out. profile: undefined = loading; null = nothing saved yet
+  const calories = view === 'home' && showCalories;
+  const { data: profile } = useLoad(() => (calories ? getHealth(token) : null), [token, calories]);
+  const { data: entries } = useLoad(
+    () => (calories ? getFood(token, dayKey(new Date())) : null),
+    [token, calories],
+  );
 
   // Another view, or back home; a message about the last one doesn't follow
   function show(next) {
@@ -188,7 +197,9 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
                 onOpen={show}
               />
             )}
-            {showCalories && <CaloriesCard token={token} onOpen={onOpenCalories} />}
+            {showCalories && (
+              <CaloriesCard profile={profile} entries={entries} onOpen={onOpenCalories} />
+            )}
             <MuscleCard token={token} />
             {workouts.length > 0 && (
               <section className="card" aria-labelledby="history-title">
@@ -241,6 +252,9 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
                   </button>
                 )}
               </section>
+            )}
+            {showCalories && (
+              <LastEntryCard profile={profile} entries={entries} onOpen={onOpenCalories} />
             )}
           </div>
         </>

@@ -30,6 +30,10 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
   const [weight, setWeight] = useState(shownWeight);
   const [activity, setActivity] = useState(String(profile?.activity ?? ''));
   const [own, setOwn] = useState(String(profile?.kcalTarget ?? ''));
+  // Or their own macros in grams, which then make the calories: all three, or none
+  const [protein, setProtein] = useState(String(profile?.proteinTargetG ?? ''));
+  const [carbs, setCarbs] = useState(String(profile?.carbsTargetG ?? ''));
+  const [fat, setFat] = useState(String(profile?.fatTargetG ?? ''));
   const [deleting, setDeleting] = useState(false);
   const { loading, message, run } = useSubmit();
 
@@ -41,8 +45,14 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
     weightKg: weight === '' ? null : toKg(Number(weight), unit),
     activity: number(activity),
     kcalTarget: number(own),
+    proteinTargetG: number(protein),
+    carbsTargetG: number(carbs),
+    fatTargetG: number(fat),
   };
   const target = targets(answers);
+  const ownMacros = [protein, carbs, fat].every((g) => g !== '');
+  // One or two of them: the API takes all three or none
+  const someMacros = !ownMacros && [protein, carbs, fat].some((g) => g !== '');
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -131,24 +141,43 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
           <label htmlFor="own-target">Or set your own daily calories</label>
           <input id="own-target" inputMode="numeric" value={own} onChange={digits(setOwn)} />
         </div>
+        <fieldset className="field span-2">
+          <legend>Or set your own macros</legend>
+          <div className="field-pair">
+            {[
+              ['own-protein', 'Protein (g)', protein, setProtein],
+              ['own-carbs', 'Carbs (g)', carbs, setCarbs],
+              ['own-fat', 'Fat (g)', fat, setFat],
+            ].map(([id, label, value, set]) => (
+              <div className="field" key={id}>
+                <label htmlFor={id}>{label}</label>
+                <input id={id} inputMode="numeric" value={value} onChange={digits(set)} />
+              </div>
+            ))}
+          </div>
+        </fieldset>
       </div>
       <div className="estimate" role="status">
-        {target ? (
+        {someMacros ? (
+          <p className="row-sub">Fill in protein, carbs and fat, or leave all three blank.</p>
+        ) : target ? (
           <>
             <p className="eyebrow">Your target</p>
             <p className="estimate-value">
               {target.kcal.toLocaleString()} <span>kcal a day.</span>
             </p>
             <p className="row-sub">
-              {own
-                ? 'Your own number.'
-                : 'An estimate; adjust it if your weight is not moving the way you want.'}
+              {ownMacros
+                ? 'From your own macros: 4 kcal a gram of protein or carbs, 9 of fat.'
+                : own
+                  ? 'Your own number.'
+                  : 'An estimate; adjust it if your weight is not moving the way you want.'}
             </p>
           </>
         ) : (
           <p className="row-sub">
             Fill in weight, height, date of birth and activity level for an estimate, or type your
-            own number.
+            own calories or macros.
           </p>
         )}
       </div>
@@ -159,7 +188,7 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
             Cancel
           </button>
         )}
-        <button className="login-btn" type="submit" disabled={loading || !target}>
+        <button className="login-btn" type="submit" disabled={loading || !target || someMacros}>
           {loading ? 'Saving…' : 'Save'}
         </button>
       </div>

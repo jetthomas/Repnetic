@@ -22,6 +22,7 @@ import TwoFactorSetup from './TwoFactorSetup';
 import { forget, userIdOf, useWaiting } from './outbox';
 import saveFile from './saveFile';
 import { saveWeightUnit, weightUnit } from './units';
+import { everyText, saveWeighInEvery, weighInEvery } from './weighIn';
 import useSubmit from './useSubmit';
 import { dayKey } from './week';
 
@@ -52,6 +53,7 @@ export default function AccountScreen({
   const [showRir, setShowRir] = useState(rirShown);
   // The same reading and default the workout timer uses
   const [restSeconds, setRestSeconds] = useState(() => String(savedRestSeconds()));
+  const [weighIn, setWeighIn] = useState(() => String(weighInEvery()));
   const [unit, setUnit] = useState(weightUnit);
   const waiting = useWaiting(token);
   const photo = useSubmit();
@@ -383,6 +385,27 @@ export default function AccountScreen({
                   {[60, 90, 120, 180, 240, 300].map((s) => (
                     <option key={s} value={s}>
                       {clock(s * 1000)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="row static">
+                <label className="row-text" htmlFor="weigh-in-every">
+                  Weigh in
+                  <span className="row-sub">The Weight card shows when it’s due</span>
+                </label>
+                <select
+                  id="weigh-in-every"
+                  className="role-select"
+                  value={weighIn}
+                  onChange={(e) => {
+                    setWeighIn(e.target.value);
+                    saveWeighInEvery(e.target.value);
+                  }}
+                >
+                  {[1, 2, 3, 4, 5, 6, 7].map((days) => (
+                    <option key={days} value={days}>
+                      {everyText(days)}
                     </option>
                   ))}
                 </select>

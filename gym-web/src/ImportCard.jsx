@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { createWorkout, getExercises } from './api';
 import ErrorMsg from './ErrorMsg';
 import ExercisePicker from './ExercisePicker';
-import { importId, matchExercises, readWorkouts, workoutBody } from './importCsv';
+import { ChevronRight } from './icons';
+import { EXAMPLE_CSV, importId, matchExercises, readWorkouts, workoutBody } from './importCsv';
 import { weightUnit } from './units';
 import { shortDate } from './week';
 
@@ -83,6 +84,79 @@ export default function ImportCard({ token }) {
             ? `${file.workouts.length} workouts, ${shortDate(file.workouts[0].start)} to ${shortDate(file.workouts.at(-1).start)}.`
             : 'Bring your history from another app: export it there as a CSV file, then choose it here.'}
         </p>
+        {/* Every column importCsv.js reads (LAYOUTS); ImportCard.test.jsx checks none is missing */}
+        {!file && (
+          <details className="import-help">
+            <summary>
+              What the file should look like
+              <ChevronRight size={18} />
+            </summary>
+            <div className="import-help-body">
+              <p className="hint">
+                A CSV file with a header row, then one row per set. Sets with the same date and
+                workout name make one workout, like this:
+              </p>
+              {/* Scrolls sideways on a phone, so it takes focus for the keyboard to scroll it */}
+              <pre className="import-example" tabIndex={0} aria-label="Example CSV file">
+                <code>
+                  <b>{EXAMPLE_CSV.split('\n')[0]}</b>
+                  {EXAMPLE_CSV.slice(EXAMPLE_CSV.indexOf('\n'))}
+                </code>
+              </pre>
+              <table className="import-columns">
+                <thead>
+                  <tr>
+                    <th scope="col">Column</th>
+                    <th scope="col">Example</th>
+                  </tr>
+                </thead>
+                {[
+                  [
+                    'Needed',
+                    [
+                      ['Date', '2026-05-11 18:30'],
+                      ['Exercise Name', 'Bench Press'],
+                      ['Reps', '8'],
+                    ],
+                  ],
+                  [
+                    'Optional',
+                    [
+                      ['Weight', '80, or blank for bodyweight'],
+                      ['Workout Name', 'Push day'],
+                      ['Duration', '1h 5m'],
+                      ['Set Order', '1, 2, 3… or W, D, F for warm-up, drop, failure'],
+                      ['RPE', '8'],
+                      ['Workout Notes', 'Felt strong'],
+                    ],
+                  ],
+                ].map(([group, rows]) => (
+                  <tbody key={group}>
+                    <tr>
+                      <th scope="rowgroup" colSpan={2}>
+                        {group}
+                      </th>
+                    </tr>
+                    {rows.map(([column, example]) => (
+                      <tr key={column}>
+                        <td>{column}</td>
+                        <td>{example}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                ))}
+              </table>
+              <p className="hint">
+                Weights can be kg or lb: you choose after picking the file. Rows without reps (timed
+                or distance sets) are skipped, and other columns are ignored.
+              </p>
+              <p className="hint">
+                Files with start_time, exercise_title and reps columns work too, along with title,
+                end_time, description, superset_id, set_type, weight_kg or weight_lbs, and rpe.
+              </p>
+            </div>
+          </details>
+        )}
         <ErrorMsg>{error}</ErrorMsg>
         {notice && (
           <p className="msg success" role="status">

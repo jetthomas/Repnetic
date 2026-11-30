@@ -41,8 +41,9 @@ export default function App() {
   const plus = profile?.plus ?? false;
   const [email, setEmail] = useState('');
   const [notice, setNotice] = useState('');
-  // True until the "Stay logged in" cookie has been tried, so the login form doesn't flash
-  const [checking, setChecking] = useState(true);
+  // True until the "Stay logged in" cookie has been tried, so the login form doesn't flash.
+  // A reset link skips the cookie (see below), so there's nothing to wait for
+  const [checking, setChecking] = useState(!resetToken);
   const [visit, setVisit] = useState(0);
   // Opened with no signal by a member who stayed logged in: only the workout screen, saving to this phone
   const [offline, setOffline] = useState(false);
@@ -82,15 +83,19 @@ export default function App() {
       verifyEmail(verifyToken)
         .then(() => setNotice('Email confirmed. Log in to continue.'))
         .catch((err) => setNotice(err.message));
-    refresh()
-      .then(signedInWithCookie)
-      .catch((err) => {
-        // No status = no signal, so the cookie may still be good
-        if (!err.status && userIdOf(null)) setOffline(true);
-        // No cookie, or it expired: show the login form
-        else if (err.status === 401) rememberUser(null);
-      })
-      .finally(() => setChecking(false));
+    // A reset link is for whoever it was emailed to, who may not be the member who stayed logged in
+    // on this phone: it opens the reset form, not their dashboard. Saving the new password signs
+    // out every session of that account anyway
+    if (!resetToken)
+      refresh()
+        .then(signedInWithCookie)
+        .catch((err) => {
+          // No status = no signal, so the cookie may still be good
+          if (!err.status && userIdOf(null)) setOffline(true);
+          // No cookie, or it expired: show the login form
+          else if (err.status === 401) rememberUser(null);
+        })
+        .finally(() => setChecking(false));
     // When the 1-hour token runs out mid-session, try the cookie before signing out
     setOnSessionExpired(() =>
       // shortcut: the request that hit the 401 is not retried; the member just repeats it

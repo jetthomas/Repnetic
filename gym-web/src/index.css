@@ -40,7 +40,9 @@
   --primary: oklch(0.98 0 0); /* the white highlight */
   --primary-foreground: oklch(0.14 0 0);
   --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%); /* input and outline-button borders */
+  --input: oklch(1 0 0 / 15%); /* outline-button and chip borders */
+  /* Text boxes and dropdowns: an empty one is only its border, so it's brighter (3:1 on a card) */
+  --field: oklch(1 0 0 / 35%);
   --ring: oklch(0.85 0 0); /* focus ring */
   --destructive: oklch(0.72 0.17 27);
   --positive: oklch(0.78 0.17 150); /* the green + of a gain */
@@ -59,6 +61,11 @@
   --mono: ui-monospace, 'SF Mono', Menlo, monospace;
   /* Space at the sides of the nav and every page */
   --gutter: 16px;
+  /* The tab bar's dark track, also behind the camera's lens buttons */
+  --track: #111111;
+  --track-border: #262626;
+  /* The open tab's white pill: a thin dark ring just inside its edge */
+  --pill-ring: inset 0 0 0 2px #ffffff, inset 0 0 0 3.5px #1a1a1a;
 }
 
 @media (min-width: 640px) {
@@ -125,7 +132,7 @@ label:has(> input[type='file']:focus-visible) {
 
 /* The small grey line above a title: "Dashboard", "Your week" */
 .eyebrow {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--muted-foreground);
@@ -225,7 +232,7 @@ label:has(> input[type='file']:focus-visible) {
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 44px;
   min-height: 44px;
   padding: 0 12px;
@@ -268,7 +275,7 @@ label:has(> input[type='file']:focus-visible) {
   /* Its own size at the left, even inside a grid page like Calories that stretches its children */
   justify-self: start;
   margin: 0 0 16px -12px;
-  padding-left: 6px;
+  padding-left: 8px;
 }
 
 /* Text links */
@@ -379,6 +386,11 @@ fieldset.field {
   border: 0;
 }
 
+/* Boxes side by side in one (your own macros): the fieldset's margin spaces what comes after */
+fieldset.field .field {
+  margin-bottom: 0;
+}
+
 .field label,
 .field legend {
   display: block;
@@ -400,7 +412,7 @@ fieldset.field {
   min-height: 44px;
   color: var(--foreground);
   background-color: var(--surface);
-  border: 1px solid var(--input);
+  border: 1px solid var(--field);
   border-radius: 8px;
   outline: none;
   transition:
@@ -411,7 +423,7 @@ fieldset.field {
 .field input,
 .field textarea {
   width: 100%;
-  padding: 10px 14px;
+  padding: 8px 16px;
   /* 16px or more, or iPhone zooms in when it's tapped */
   font-size: 1rem;
 }
@@ -431,10 +443,12 @@ fieldset.field {
 .set-table input:focus-visible {
   border-color: var(--ring);
   box-shadow: 0 0 0 1px var(--ring);
+  /* Unseen here; Windows High Contrast drops the shadow and draws this instead */
+  outline: 2px solid transparent;
 }
 
 .hint {
-  margin: 6px 4px 0;
+  margin: 8px 4px 0;
   font-size: 0.8rem;
   line-height: 1.45;
   color: var(--muted-foreground);
@@ -448,8 +462,8 @@ form > .hint:first-child {
 .caps-lock {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 8px;
+  margin-top: 8px;
   font-size: 0.8rem;
   color: var(--destructive);
 }
@@ -481,7 +495,7 @@ form > .hint:first-child {
 .check {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 16px;
   font-size: 0.875rem;
   font-weight: 500;
@@ -528,6 +542,14 @@ form > .hint:first-child {
   border-color: var(--primary);
 }
 
+/* Windows High Contrast drops the knob (a gradient) and the fill, so on and off would look the
+   same: there it's a plain tick box */
+@media (forced-colors: active) {
+  .switch {
+    appearance: auto;
+  }
+}
+
 /* Radio buttons as one bar; the chosen one is solid white */
 .segmented {
   display: grid;
@@ -546,7 +568,7 @@ form > .hint:first-child {
   place-items: center;
   min-height: 40px;
   margin: 0;
-  padding: 4px 6px;
+  padding: 4px 8px;
   text-align: center;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -742,8 +764,8 @@ form > .hint:first-child {
   display: flex;
   gap: 4px;
   padding: 4px;
-  background: #111111;
-  border: 1px solid #262626;
+  background: var(--track);
+  border: 1px solid var(--track-border);
   border-radius: 999px;
 }
 
@@ -756,9 +778,7 @@ form > .hint:first-child {
   left: 0;
   background: #ffffff;
   border-radius: 999px;
-  box-shadow:
-    inset 0 0 0 2px #ffffff,
-    inset 0 0 0 3.5px #1a1a1a;
+  box-shadow: var(--pill-ring);
   /* Forced colours drop the background and shadow; this outline only shows up there */
   outline: 2px solid transparent;
   outline-offset: -2px;
@@ -770,7 +790,7 @@ form > .hint:first-child {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 14px 30px;
+  padding: 12px 28px;
   font-size: 1.0625rem; /* 17px */
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -843,7 +863,7 @@ form > .hint:first-child {
   align-items: center;
   gap: 12px;
   min-height: 44px;
-  padding: 6px 6px 6px 22px;
+  padding: 4px 4px 4px 24px;
   font-size: 1.0625rem; /* 17px */
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -863,9 +883,14 @@ form > .hint:first-child {
 .nav-account[aria-current='page'] {
   color: var(--primary-foreground);
   background: #ffffff;
-  box-shadow:
-    inset 0 0 0 2px #ffffff,
-    inset 0 0 0 3.5px #1a1a1a;
+  box-shadow: var(--pill-ring);
+}
+
+/* Like the tab pill's: this outline only shows in forced colours. Not while focused, so the focus
+   ring still shows */
+.nav-account[aria-current='page']:not(:focus-visible) {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
 }
 
 .nav-account .avatar {
@@ -910,7 +935,7 @@ form > .hint:first-child {
     flex-direction: column;
     gap: 4px;
     min-height: 56px;
-    padding: 6px 4px;
+    padding: 8px 4px;
     font-size: 0.6875rem;
     font-weight: 600;
     border-radius: 16px;
@@ -980,7 +1005,7 @@ form > .hint:first-child {
 }
 
 .admin-subtitle {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   font-size: 0.8125rem;
   color: var(--muted-foreground);
 }
@@ -1115,7 +1140,7 @@ form > .hint:first-child {
 }
 
 .row-sub {
-  margin: 2px 0 0;
+  margin: 4px 0 0;
   font-size: 0.8125rem;
   line-height: 1.45;
   color: var(--muted-foreground);
@@ -1162,6 +1187,11 @@ button.row:focus-visible {
   border-radius: 16px;
 }
 
+/* Popular foods under the Food box as the member types (FoodSheet.jsx) */
+.field > .group {
+  margin-top: 8px;
+}
+
 /* A plain divided list inside a panel: History, a meal's foods */
 .list {
   margin: 0;
@@ -1198,7 +1228,7 @@ button.row:focus-visible {
 .row-end {
   display: grid;
   justify-items: end;
-  gap: 2px;
+  gap: 4px;
   font-size: 0.9375rem;
   font-weight: 600;
   white-space: nowrap;
@@ -1211,7 +1241,7 @@ button.row:focus-visible {
 
 /* On / Off beside the two-factor row */
 .status {
-  padding: 4px 10px;
+  padding: 4px 12px;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--muted-foreground);
@@ -1237,7 +1267,7 @@ button.row:focus-visible {
 
 .range-picker label {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--muted-foreground);
@@ -1246,6 +1276,8 @@ button.row:focus-visible {
 .range-picker input {
   padding: 8px 12px;
   font: inherit;
+  /* 16px, not the label's size, or iPhone zooms in when it's tapped */
+  font-size: 1rem;
   /* The phone's calendar opens dark to match */
   color-scheme: dark;
 }
@@ -1286,7 +1318,7 @@ button.row:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-/* Beside an account count: joins (green +) and deactivations (red −) in the last 30 days */
+/* Beside an account count: how it changed since the admin last opened the page (green +, red −) */
 .stat-change {
   margin-left: 8px;
   font-size: 0.875rem;
@@ -1325,11 +1357,11 @@ button.row:focus-visible {
   /* Pushes the search and what follows it to the right of the title */
   margin-left: auto;
   min-width: 0;
-  padding: 9px 14px 9px 38px;
+  padding: 8px 16px 8px 40px;
   font-size: max(1rem, 1em);
   background: var(--surface)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a3' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M21 21l-4.5-4.5'/%3E%3C/svg%3E")
-    no-repeat 13px center;
+    no-repeat 16px center;
   appearance: none;
 }
 
@@ -1355,7 +1387,7 @@ button.row:focus-visible {
 
 .user-table th,
 .user-table td {
-  padding: 15px 12px;
+  padding: 16px 12px;
   font-weight: 400;
   text-align: left;
   white-space: nowrap;
@@ -1401,7 +1433,7 @@ button.row:focus-visible {
 }
 
 .detail-row .hint {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
 }
 
 .msg.row-error {
@@ -1465,7 +1497,7 @@ button.row:focus-visible {
 }
 
 .badge {
-  padding: 2px 8px;
+  padding: 4px 8px;
   font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -1490,12 +1522,12 @@ button.row:focus-visible {
 }
 
 .role-select {
-  padding: 8px 32px 8px 14px;
+  padding: 8px 32px 8px 16px;
   font-size: max(1rem, 1em);
   font-weight: 600;
   background: var(--surface)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a3' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
-    no-repeat right 10px center / 12px;
+    no-repeat right 12px center / 12px;
   appearance: none;
   cursor: pointer;
 }
@@ -1515,7 +1547,7 @@ span.role-select {
 .tfa {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   font-size: 0.75rem;
   font-weight: 500;
   color: var(--muted-foreground);
@@ -1561,7 +1593,7 @@ span.role-select {
   color: var(--muted-foreground);
 }
 .chart-total span {
-  margin-right: 6px;
+  margin-right: 8px;
   font-size: 2.5rem;
   color: var(--foreground);
   font-weight: 700;
@@ -1589,7 +1621,7 @@ span.role-select {
   position: absolute;
   left: 28px;
   right: 0;
-  bottom: calc((100% - 18px) * var(--v));
+  bottom: calc((100% - 16px) * var(--v));
   border-top: 1px solid var(--border);
 }
 .grid-line span {
@@ -1611,13 +1643,13 @@ span.role-select {
 }
 .bar-value {
   font-size: 0.75rem;
-  line-height: 18px;
+  line-height: 16px;
   white-space: nowrap;
 }
 .bar {
   width: 84%;
   /* --v is the day's share of the tallest bar; 18px stays free for the number above */
-  height: calc((100% - 18px) * var(--v));
+  height: calc((100% - 16px) * var(--v));
   background: var(--primary);
   border-radius: 4px 4px 0 0;
 }
@@ -1651,7 +1683,7 @@ span.role-select {
 .muscle-boxes {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 10px;
+  gap: 8px;
   margin: 0 0 16px;
   padding: 12px 16px;
   border: 1px solid var(--border);
@@ -1659,7 +1691,7 @@ span.role-select {
 }
 
 .muscle-boxes legend {
-  padding: 0 6px;
+  padding: 0 8px;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--muted-foreground);
@@ -1939,7 +1971,11 @@ html:has(dialog:modal) {
 }
 
 .sheet-actions {
+  /* Its width, for the scan button below */
+  container: sheet-actions / inline-size;
   display: flex;
+  /* Buttons too wide for one line wrap, rather than run off the pop-up's left edge */
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 20px;
@@ -1948,6 +1984,20 @@ html:has(dialog:modal) {
 /* Pushes Cancel and Add to the right, leaving the scan button bottom left */
 .sheet-actions .scan-btn {
   margin-right: auto;
+}
+
+/* When the three don't fit on one line (most phones), the scan button gets a row of its own above
+   Cancel and Add. The line needs about 322px, or 346px with the lock; a little spare covers fonts */
+@container sheet-actions (max-width: 20.625rem) {
+  .sheet-actions .scan-btn {
+    flex-basis: 100%;
+  }
+}
+
+@container sheet-actions (max-width: 22.125rem) {
+  .sheet-actions .scan-btn.locked {
+    flex-basis: 100%;
+  }
 }
 
 /* Free members: the scan button is greyed out with a lock; hovering says how to get it, tapping opens the upgrade pop-up */
@@ -1968,9 +2018,14 @@ html:has(dialog:modal) {
   visibility: hidden;
   pointer-events: none;
 }
-.pill-btn.locked:hover .tip,
 .pill-btn.locked:focus-visible .tip {
   visibility: visible;
+}
+
+@media (hover: hover) {
+  .pill-btn.locked:hover .tip {
+    visibility: visible;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -2090,6 +2145,8 @@ html:has(dialog:modal) {
 
 .workout-name:focus-visible {
   box-shadow: 0 3px 0 var(--ring);
+  /* Like the text boxes: only Windows High Contrast shows it */
+  outline: 2px solid transparent;
 }
 
 .workout-clock {
@@ -2112,7 +2169,7 @@ html:has(dialog:modal) {
 
 /* The last button's text lines up with the card's edge; Plates keeps its gap before Remove */
 .exercise-head .ghost-btn:last-child {
-  margin-right: -10px;
+  margin-right: -12px;
 }
 
 /* "Rest [1:30]" under an exercise's name: its own rest timer, or the default */
@@ -2188,7 +2245,7 @@ html:has(dialog:modal) {
 .set-table input {
   width: 100%;
   max-width: 88px;
-  padding: 6px;
+  padding: 4px;
   text-align: center;
   font-size: 1rem;
   font-weight: 700;
@@ -2218,7 +2275,7 @@ html:has(dialog:modal) {
   transform: translateX(-50%);
   max-width: calc(100% - 32px);
   margin: 0;
-  padding: 10px 18px;
+  padding: 12px 20px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2269,14 +2326,14 @@ html:has(dialog:modal) {
 .routine-num input {
   width: 56px;
   min-height: 44px;
-  padding: 6px;
+  padding: 4px;
   font: inherit;
   font-size: 1rem;
   font-weight: 700;
   text-align: center;
   color: var(--foreground);
   background: var(--surface);
-  border: 1px solid var(--input);
+  border: 1px solid var(--field);
   border-radius: 8px;
   outline: none;
 }
@@ -2284,6 +2341,8 @@ html:has(dialog:modal) {
 .routine-num input:focus-visible {
   border-color: var(--ring);
   box-shadow: 0 0 0 1px var(--ring);
+  /* Like the text boxes: only Windows High Contrast shows it */
+  outline: 2px solid transparent;
 }
 
 .routine-name {
@@ -2344,7 +2403,7 @@ html:has(dialog:modal) {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 6px 6px 16px;
+  padding: 4px 4px 4px 16px;
   white-space: nowrap;
   color: var(--primary-foreground);
   background: var(--primary);
@@ -2368,7 +2427,7 @@ html:has(dialog:modal) {
 
 .rest-btn {
   min-height: 36px;
-  padding: 0 14px;
+  padding: 0 16px;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--primary);
@@ -2429,12 +2488,17 @@ html:has(.rest-bar) {
 
   .set-table th,
   .set-table td {
-    padding: 3px 2px;
+    padding: 4px 0;
+  }
+
+  /* 4px between neighbouring cells' boxes, and none wasted at the table's edges */
+  .set-table :is(th, td) + :is(th, td) {
+    padding-left: 4px;
   }
 
   .set-table input {
     min-width: 36px;
-    padding-inline: 2px;
+    padding-inline: 0;
   }
 
   /* "176.4 × 8" over two lines, so a weight in lb has room in its box */
@@ -2452,7 +2516,7 @@ html:has(.rest-bar) {
   }
 
   .rest-bar {
-    gap: 6px;
+    gap: 4px;
     padding-left: 8px;
   }
 
@@ -2477,7 +2541,7 @@ html:has(.rest-bar) {
   }
 
   .rest-btn {
-    padding: 0 11px;
+    padding: 0 12px;
   }
 
   /* "Wednesday workout" and the clock fit on one line */
@@ -2633,7 +2697,7 @@ html:has(.rest-bar) {
 /* Which plates the gym has: white when on */
 .plate-have span {
   display: block;
-  margin: 16px 0 6px;
+  margin: 16px 0 8px;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--muted-foreground);
@@ -2648,7 +2712,7 @@ html:has(.rest-bar) {
 .chip {
   min-width: 48px;
   min-height: 36px;
-  padding: 0 10px;
+  padding: 0 12px;
   font-size: 0.875rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -2837,7 +2901,7 @@ html:has(.rest-bar) {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 6px;
+  gap: 8px;
   text-align: center;
 }
 
@@ -2897,7 +2961,7 @@ html:has(.rest-bar) {
 }
 
 .figures dt {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .figures dd {
@@ -2923,7 +2987,7 @@ html:has(.rest-bar) {
 }
 
 .macros dt {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   font-size: 0.8125rem;
   font-weight: 600;
 }
@@ -2960,7 +3024,7 @@ html:has(.rest-bar) {
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 4px;
-  padding: 10px 0;
+  padding: 8px 0;
 }
 
 /* A meal's + Add food, with Copy previous day or Save as meal beside it */
@@ -3090,11 +3154,11 @@ html:has(.rest-bar) {
 }
 
 .estimate .eyebrow {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .estimate .estimate-value {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   font-size: 2rem;
   font-weight: 700;
   line-height: 1.15;
@@ -3142,7 +3206,7 @@ html:has(.rest-bar) {
 
 /* The date, level with the bottom of "Today" */
 .page-head > .row-sub {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
 }
 
 /* "Your week" and its dates on the left, days in a row on the right */
@@ -3201,8 +3265,8 @@ html:has(.rest-bar) {
 .week-days li {
   display: grid;
   justify-items: center;
-  gap: 10px;
-  padding: 18px 4px 16px;
+  gap: 8px;
+  padding: 16px 4px;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -3256,7 +3320,7 @@ html:has(.rest-bar) {
 
   .week-days li,
   .week-days li.today {
-    gap: 6px;
+    gap: 4px;
     padding: 0;
     color: var(--foreground);
     background: none;
@@ -3321,7 +3385,7 @@ html:has(.rest-bar) {
 
 /* No bigger than the page title above it */
 .card-top .headline {
-  margin: 4px 0 10px;
+  margin: 4px 0 8px;
   font-size: 2rem;
 }
 
@@ -3410,7 +3474,7 @@ html:has(.rest-bar) {
 }
 
 .macro-tiles > div {
-  padding: 12px 14px;
+  padding: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -3419,7 +3483,7 @@ html:has(.rest-bar) {
 .macro-tiles dt {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 0.75rem;
   font-weight: 600;
 }
@@ -3452,7 +3516,8 @@ html:has(.rest-bar) {
   height: 5px;
 }
 
-/* The last food logged: across the whole grid, after every other card */
+/* The last food logged: across the whole grid, after every other card (HomeScreen renders it last,
+   so a screen reader and the Tab key reach it last too) */
 .dash > .last-entry {
   display: flex;
   flex-direction: row;
@@ -3461,7 +3526,6 @@ html:has(.rest-bar) {
   justify-content: space-between;
   gap: 12px;
   grid-column: 1 / -1;
-  order: 1;
 }
 
 .last-entry > div {
@@ -3480,7 +3544,7 @@ html:has(.rest-bar) {
 /* Progress: name, bar and count per muscle */
 .bar-list {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   margin: 0;
 }
 
@@ -3522,12 +3586,12 @@ html:has(.rest-bar) {
    a white pill like the open tab. Under it, not on it: the wide, short picture is all barcode */
 .lens-picker {
   display: flex;
-  gap: 2px;
+  gap: 4px;
   width: fit-content;
-  margin: 10px auto 0;
+  margin: 8px auto 0;
   padding: 4px;
-  background: #111111;
-  border: 1px solid #262626;
+  background: var(--track);
+  border: 1px solid var(--track-border);
   border-radius: 999px;
 }
 
@@ -3586,11 +3650,11 @@ html:has(.rest-bar) {
 .superset-link {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: fit-content;
   min-height: 36px;
   margin: 0 auto;
-  padding: 0 14px;
+  padding: 0 16px;
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--muted-foreground);
@@ -3658,7 +3722,7 @@ p.superset-link {
 }
 
 .calendar-grid td {
-  padding: 2px 0;
+  padding: 4px 0;
   text-align: center;
 }
 
@@ -3676,8 +3740,9 @@ p.superset-link {
   border-radius: 50%;
 }
 
+/* A border, not a shadow: Windows High Contrast keeps borders */
 .cal-day.today {
-  box-shadow: inset 0 0 0 1px var(--ring);
+  border: 1px solid var(--ring);
 }
 
 .cal-day.trained {
@@ -3696,4 +3761,148 @@ p.superset-link {
 /* Import workouts: the kg / lb choice for a file that doesn't say, above its exercises */
 .import-unit {
   margin: 16px 0 0;
+}
+
+/* "What the file should look like": a boxed row like the Account screen's, its chevron turning
+   down when it opens onto the table of columns */
+.import-help {
+  /* A readable width on a wide screen, so each example sits near its column */
+  max-width: 36rem;
+  margin-top: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+/* Open, the help is tall: Choose file stays up by the text instead of halfway down beside it */
+.card.split:has(.import-help[open]) {
+  align-items: start;
+}
+
+/* The text fills the card's width, as a phone's split card would size it to its widest line,
+   and the example file's lines don't wrap: they scroll in their own box instead */
+.card.split > :has(> .import-help) {
+  justify-self: stretch;
+}
+
+.import-help summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  list-style: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+/* Safari's own triangle; the chevron stands in for it */
+.import-help summary::-webkit-details-marker {
+  display: none;
+}
+
+.import-help summary svg {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+
+.import-help[open] summary {
+  border-radius: 12px 12px 0 0;
+}
+
+.import-help[open] summary svg {
+  rotate: 90deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .import-help summary svg {
+    transition: rotate 0.2s;
+  }
+}
+
+@media (hover: hover) {
+  .import-help summary:hover {
+    background: var(--accent);
+  }
+}
+
+.import-help-body {
+  padding: 0 16px 16px;
+}
+
+.import-help-body .hint {
+  margin: 12px 0 0;
+}
+
+.import-help-body > .hint:first-child {
+  margin-top: 0;
+}
+
+/* The example file as a spreadsheet saves it, one line a row; it scrolls sideways on a phone */
+.import-example {
+  margin: 12px 0 0;
+  padding: 12px 16px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+/* The header row: the column names the file needs */
+.import-example b {
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.import-columns {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  text-align: left;
+}
+
+.import-columns th,
+.import-columns td {
+  padding: 8px 0;
+  vertical-align: top;
+}
+
+.import-columns thead th {
+  padding-top: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+/* "Needed" and "Optional": a small grey label over each group */
+.import-columns tbody th {
+  padding-top: 16px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.import-columns tbody td {
+  border-top: 1px solid var(--border);
+}
+
+/* The column name, as the file's header spells it */
+.import-columns td:first-child {
+  padding-right: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.import-columns td:last-child {
+  color: var(--muted-foreground);
 }

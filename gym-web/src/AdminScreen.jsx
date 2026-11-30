@@ -1,13 +1,26 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { getUsers, getStats, sendResetLink, reactivateUser, setAdmin } from './api';
 import AdminActivity from './AdminActivity';
 import ExerciseLibrary from './ExerciseLibrary';
 import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
 import { displayName, initials } from './names';
-import perDay, { lastDays, loginCharts, total } from './perDay';
+import { userIdOf } from './outbox';
+import { lastDays, loginCharts, total } from './perDay';
 import useLoad from './useLoad';
-import { dayKey } from './week';
+
+// A tile's change since the admin last opened this page: green + for more, red − for fewer.
+// Nothing when it's the same, or the first time, with nothing to compare against
+function since(now, then) {
+  if (now == null || then == null || now === then) return null;
+  const n = Math.abs(now - then);
+  const more = now > then;
+  return {
+    up: more,
+    text: `${more ? '+' : '−'}${n}`,
+    says: `${n} ${more ? 'more' : 'fewer'} since you last looked`,
+  };
+}
 
 // On, Off, or a warning for an admin who has no second factor
 function TwoFactor({ user }) {
@@ -40,6 +53,15 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
     () => getStats(token, month.from, month.to),
     [token, month.from, month.to],
   );
+  const accounts = users?.length;
+  const active = users?.filter((u) => u.active).length;
+  // The counts when this admin last opened the page, on this device: read once, as it opens
+  const seenKey = `admin-seen-${userIdOf(token)}`;
+  const [seen] = useState(() => JSON.parse(localStorage.getItem(seenKey)));
+  // And remembered for next time, so a change shows until the page is opened (or refreshed) again
+  useEffect(() => {
+    if (accounts != null) localStorage.setItem(seenKey, JSON.stringify({ accounts, active }));
+  }, [seenKey, accounts, active]);
 
   async function handleReset(userId) {
     setRowError(null);
@@ -118,26 +140,9 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
       `${displayName(u)} ${u.email}`.toLowerCase().includes(q),
   );
   const [logins, failed] = stats ? loginCharts(stats, month) : [];
-  // Joins (green +) and deactivations (red −) over the same last 30 days as the login tiles
-  const joined = users?.filter(
-    (u) => u.createdAt && dayKey(new Date(u.createdAt)) >= month.from,
-  ).length;
-  const deactivated = stats && total(perDay(stats, 'deactivated', month.from, month.to));
   const tiles = [
-    [
-      'Accounts',
-      users?.length,
-      joined > 0 && { up: true, text: `+${joined}`, says: `${joined} joined in the last 30 days` },
-    ],
-    [
-      'Active',
-      users?.filter((u) => u.active).length,
-      deactivated > 0 && {
-        up: false,
-        text: `−${deactivated}`,
-        says: `${deactivated} deactivated in the last 30 days`,
-      },
-    ],
+    ['Accounts', accounts, since(accounts, seen?.accounts)],
+    ['Active', active, since(active, seen?.active)],
     ['Logins, last 30 days', logins && total(logins.data)],
     ['Failed logins, last 30 days', failed && total(failed.data)],
   ];

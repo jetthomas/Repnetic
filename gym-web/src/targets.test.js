@@ -40,3 +40,17 @@ test("the member's own target wins, even with nothing else filled in", () => {
 test('not enough to go on gives null', () => {
   assert.equal(targets({ ...member, weightKg: null }, today), null);
 });
+
+test("the member's own macros decide the calories, over the estimate and their own calorie number", () => {
+  const own = {
+    ...member,
+    kcalTarget: 3000,
+    proteinTargetG: 180,
+    carbsTargetG: 250,
+    fatTargetG: 70,
+  };
+  // 4 × 180 + 4 × 250 + 9 × 70
+  assert.deepEqual(targets(own, today), { kcal: 2350, proteinG: 180, carbsG: 250, fatG: 70 });
+  const someOnly = { ...member, kcalTarget: 3000, proteinTargetG: 180, carbsTargetG: null };
+  assert.equal(targets(someOnly, today).kcal, 3000, 'one or two are not used: it takes all three');
+});

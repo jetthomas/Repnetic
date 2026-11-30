@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  EXAMPLE_CSV,
   importId,
   matchExercises,
   parseCsv,
@@ -145,4 +146,21 @@ test('an imported workout gets the same clientId every time, shaped like a UUID'
   assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   assert.equal(await importId({ ...w }), id);
   assert.notEqual(await importId({ ...w, name: 'Pull' }), id);
+});
+
+test('the example file shown on the import page imports as one workout', () => {
+  const { workouts, unit, skipped } = readWorkouts(EXAMPLE_CSV);
+  assert.equal(workouts.length, 1);
+  assert.equal(workouts[0].name, 'Push day');
+  assert.deepEqual(
+    workouts[0].exercises.map((e) => [e.name, e.sets.length]),
+    [
+      ['Bench Press', 3],
+      ['Push-up', 1],
+    ],
+  );
+  assert.equal(workouts[0].exercises[0].sets[0].type, 'warmup', 'Set Order W');
+  assert.equal(workouts[0].exercises[1].sets[0].weight, 0, 'a blank weight is bodyweight');
+  assert.equal(unit, null, 'the member picks kg or lb');
+  assert.equal(skipped, 0);
 });
