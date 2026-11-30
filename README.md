@@ -222,7 +222,29 @@ Each button shows once its ids are in `gym-web/.env`, and the API accepts that s
 
 5. Restart `npm run dev` and the API. For the iPhone app, run `npm run build && npx cap sync ios`.
 
-**Apple**: set `VITE_APPLE_WEB_ID` in `gym-web/.env` to the Services ID, and the `APPLE_*` settings above in `gym-api/.env`. The button isn't shown on Android.
+**Apple** (needs a paid Apple Developer account; the button isn't shown on Android)
+
+All of this is under [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list). Your Team ID is shown at the top right of the developer site.
+
+1. **App ID:** under Identifiers, open (or register) the App ID `com.barmetric.app` and tick **Sign in with Apple**.
+2. **Services ID**, for the website: under Identifiers, add a **Services ID** such as `com.barmetric.web`, tick **Sign in with Apple**, then **Configure** it with `com.barmetric.app` as the primary App ID. Under **Domains**, add the site's domain (`barmetric.example`, no `https://`). Under **Return URLs**, add the site's address with no trailing slash (`https://barmetric.example`). It must equal `FRONTEND_URL` exactly: the popup returns there and the API swaps Apple's code with it. Apple doesn't accept `localhost` or plain `http`, so test the website through the tunnel or on the real domain. A quick tunnel's address changes each run, so its domain and return URL would need changing each time; a named tunnel on your own domain avoids that.
+3. **Key:** under Keys, add a key with **Sign in with Apple** ticked, configured for `com.barmetric.app`. Download the `.p8` file, which can only be downloaded once, and note its Key ID. Keep it outside the repo.
+4. **iPhone app:** in Xcode, select the App target, then **Signing & Capabilities** → **+ Capability** → **Sign in with Apple**. It signs in with Apple's own sheet, so it needs no domain.
+5. **Hidden emails:** a member who picks "Hide My Email" gets a `@privaterelay.appleid.com` address, which only passes on mail from senders you register. Under **Services** → **Sign in with Apple for Email Communication**, add the address in `MAIL_FROM`, or reset and verify emails to them are dropped.
+6. Add the ids:
+
+   ```sh
+   # gym-web/.env
+   VITE_APPLE_WEB_ID=com.barmetric.web
+   # gym-api/.env
+   APPLE_APP_ID=com.barmetric.app
+   APPLE_WEB_ID=com.barmetric.web
+   APPLE_TEAM_ID=ABCDE12345
+   APPLE_KEY_ID=XYZ987WVUT
+   APPLE_PRIVATE_KEY_FILE=/path/to/AuthKey_XYZ987WVUT.p8
+   ```
+
+7. Rebuild the site (`npm run build`) and restart the API. For the iPhone app, run `npm run build && npx cap sync ios`.
 
 ## Commands
 
