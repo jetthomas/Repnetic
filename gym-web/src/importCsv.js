@@ -84,9 +84,17 @@ const SET_TYPES = {
   failure: 'failure',
 };
 
+// The file the import page shows as an example: a warm-up (W), two working sets and a bodyweight
+// set (blank weight). importCsv.test.js reads it, so what members copy does import
+export const EXAMPLE_CSV = `Date,Workout Name,Exercise Name,Set Order,Weight,Reps
+2026-05-11 18:30,Push day,Bench Press,W,40,10
+2026-05-11 18:30,Push day,Bench Press,1,80,8
+2026-05-11 18:30,Push day,Bench Press,2,80,7
+2026-05-11 18:30,Push day,Push-up,1,,15`;
+
 // Each layout: how to tell it from its header, the unit its header gives (null = ask), and how to
 // read one row into a workout key, the workout, the exercise and the set
-const LAYOUTS = [
+export const LAYOUTS = [
   {
     fits: (has) => has('date') && has('exercise name') && has('reps'),
     unit: () => null,
@@ -137,7 +145,7 @@ export function readWorkouts(text) {
   const layout = LAYOUTS.find((l) => l.fits(has));
   if (!layout) {
     throw new Error(
-      "BarMetric can't read this file. It needs one row per set, with the date, exercise, weight and reps.",
+      "BarMetric can't read this file. It needs one row per set, with the date, exercise and reps: see What the file should look like.",
     );
   }
   const byKey = new Map();

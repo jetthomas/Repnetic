@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { getWorkouts } from './api';
+import { getFood, getHealth, getWorkouts } from './api';
 import HomeScreen from './HomeScreen';
 import { flush, queue } from './outbox';
 
@@ -64,4 +64,23 @@ test('History loads again when a waiting workout uploads', async () => {
   const before = getWorkouts.mock.calls.length;
   await flush(token, () => Promise.resolve()); // it reaches the server
   await waitFor(() => expect(getWorkouts.mock.calls.length).toBeGreaterThan(before));
+});
+
+test('the last food logged comes after every other card, for a screen reader as on screen', async () => {
+  getHealth.mockResolvedValueOnce({ kcalTarget: 2000 });
+  getFood.mockResolvedValueOnce([
+    { id: 1, meal: 'breakfast', name: 'Oats', kcal: 300, proteinG: 10, carbsG: 50, fatG: 5 },
+  ]);
+  const { container } = renderHome();
+  await screen.findByText('Oats');
+  expect(container.querySelector('.dash').lastElementChild.className).toContain('last-entry');
+});
+
+test("today's calories load again when the member comes back to the home screen", async () => {
+  renderHome();
+  await screen.findAllByText('Workout 999');
+  const before = getFood.mock.calls.length;
+  fireEvent.click(screen.getByRole('button', { name: /^Workout 998/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Back/ }));
+  await waitFor(() => expect(getFood.mock.calls.length).toBe(before + 1));
 });

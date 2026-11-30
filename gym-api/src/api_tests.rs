@@ -560,6 +560,39 @@ async fn a_routine_keeps_its_exercises_in_order_with_their_targets() {
     assert_ne!(status, StatusCode::OK, "another member can't change it");
 }
 
+// A member's own macros come back as saved; one on its own is refused; an app from before own
+// macros, which sends none of them, can still save
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn own_macros_are_kept_and_an_older_app_can_still_save() {
+    let api = api().await;
+    let a = api.member().await;
+    let mine =
+        json!({ "goal": "maintain", "proteinTargetG": 180, "carbsTargetG": 250, "fatTargetG": 70 });
+    let (status, text) = api.by(&a, Method::PUT, "/me/health", Some(mine)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let (_, saved) = api.by(&a, Method::GET, "/me/health", None).await;
+    assert_eq!(
+        [
+            &saved["proteinTargetG"],
+            &saved["carbsTargetG"],
+            &saved["fatTargetG"]
+        ],
+        [&json!(180), &json!(250), &json!(70)],
+        "{saved}"
+    );
+
+    let only_protein = json!({ "goal": "maintain", "proteinTargetG": 180 });
+    let (status, _) = api
+        .by(&a, Method::PUT, "/me/health", Some(only_protein))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let older = json!({ "goal": "bulk", "kcalTarget": 2500 });
+    let (status, text) = api.by(&a, Method::PUT, "/me/health", Some(older)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+}
+
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn free_members_keep_to_the_free_limits_and_plus_routes_refuse_them() {

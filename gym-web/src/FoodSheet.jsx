@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   addFood,
   addFoods,
@@ -10,6 +11,7 @@ import {
   updateFood,
 } from './api';
 import BarcodeScanner from './BarcodeScanner';
+import { matchFoods } from './commonFoods';
 import ErrorMsg from './ErrorMsg';
 import { forGrams, total } from './meals';
 import { decimal, digits } from './numberInput';
@@ -40,6 +42,9 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
   // A scanned food as the API gives it, per 100 g, so its grams can be changed; null = not scanned
   const [per100, setPer100] = useState(null);
   const [grams, setGrams] = useState('100');
+  const gramsRef = useRef(null);
+  // Popular foods like the name typed. None once one fills the form: its name ends "(118 g)"
+  const suggestions = matchFoods(name);
 
   const setMacro = (set, field) =>
     decimal((value) => {
@@ -103,6 +108,18 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
     setFat(String(f.fatG));
   }
 
+  // Fills the form with a popular food (commonFoods.js) at its usual portion, the grams the member
+  // can change, like a scanned packet. From the keyboard, focus moves on to Grams as the list it was
+  // in has gone; a tap leaves the phone's keyboard down, so Add is in reach
+  function pick(f, event) {
+    flushSync(() => {
+      setPer100(f);
+      setGrams(String(f.grams));
+      fillGrams(f, f.grams);
+    });
+    if (event.detail === 0) gramsRef.current.focus();
+  }
+
   // Fills the form from a scanned packet at 100 g; the member sets the grams they ate and taps Add
   function scanned(code) {
     setScanning(false);
@@ -131,15 +148,32 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
               id="food-name"
               required
               maxLength={100}
+              // The browser's own list of past entries would cover the popular foods below
+              autoComplete="off"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
+            {suggestions.length > 0 && (
+              <div className="group">
+                {suggestions.map((f) => (
+                  <button className="row" type="button" key={f.name} onClick={(e) => pick(f, e)}>
+                    <span className="row-text">
+                      {f.name}
+                      <span className="row-sub">
+                        {f.grams} g · {forGrams(f, f.grams).kcal} kcal
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           {per100 && (
             <div className="field">
               <label htmlFor="food-grams">Grams eaten</label>
               <input
                 id="food-grams"
+                ref={gramsRef}
                 inputMode="numeric"
                 value={grams}
                 onChange={(e) => {

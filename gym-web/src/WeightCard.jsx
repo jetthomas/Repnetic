@@ -4,7 +4,8 @@ import ErrorMsg from './ErrorMsg';
 import { decimal } from './numberInput';
 import { fromKg, toKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
-import { dateText, shortDate } from './week';
+import { dateText, dayKey, shortDate } from './week';
+import { everyText, weighInEvery, weighInStatus } from './weighIn';
 import useLoad from './useLoad';
 
 const noon = (day) => `${day}T12:00:00`;
@@ -23,6 +24,10 @@ export default function WeightCard({ token, date, isToday, onLogged }) {
   const logged = weights?.find((w) => w.date === date);
   // Not blank or 0
   const valid = Number(weight) > 0;
+  // Today only: whether a weigh-in is due, or when the next one is (how often is set in Account)
+  const every = weighInEvery();
+  const status =
+    isToday && weights && weighInStatus(weights.at(-1)?.date, every, dayKey(new Date()));
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -50,6 +55,12 @@ export default function WeightCard({ token, date, isToday, onLogged }) {
       <h2 id="weight-title" className="card-title">
         Weight
       </h2>
+      {status && (
+        <p className="row-sub">
+          {status.due ? 'Weigh-in due today' : `Next weigh-in ${shortDate(noon(status.next))}`} ·{' '}
+          {everyText(every).toLowerCase()}
+        </p>
+      )}
       <form className="weigh-in" onSubmit={handleSubmit}>
         <div className="field">
           <label htmlFor="weigh-in">

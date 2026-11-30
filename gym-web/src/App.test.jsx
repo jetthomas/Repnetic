@@ -138,3 +138,12 @@ test('turning a tab off in Account hides it, and it stays off next time', async 
   expect(screen.getByRole('button', { name: 'Workout' })).toBeTruthy();
   expect(localStorage.getItem('show-calories')).toBe('0');
 });
+
+test('a reset link opens its form, not the dashboard of whoever stayed logged in on this phone', async () => {
+  refresh.mockResolvedValueOnce({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  window.history.replaceState(null, '', '/#reset=abc');
+  render(<App />);
+  await heading('New password');
+  expect(refresh, 'the cookie would sign them in').not.toHaveBeenCalled();
+  expect(window.location.hash, 'the token is dropped from the address bar').toBe('');
+});

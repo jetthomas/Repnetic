@@ -15,7 +15,7 @@ vi.mock('./api', () => ({
         isAdmin: true,
         active: true,
       },
-      // Joined in the last 30 days, then deactivated
+      // Deactivated
       {
         id: 2,
         firstName: 'Bo',
@@ -31,6 +31,8 @@ vi.mock('./api', () => ({
   getExercises: vi.fn(() => Promise.resolve([])),
 }));
 
+// Ana, admin 1, signed in
+const token = `x.${btoa(JSON.stringify({ sub: '1' }))}.y`;
 // Stats with n logins on the first day of the range asked for
 const logins = (n) => (_token, from) =>
   Promise.resolve([
@@ -51,13 +53,29 @@ beforeEach(() => {
 });
 
 test("the tiles count users and the last 30 days' logins", async () => {
-  render(<AdminScreen token="t" />);
+  render(<AdminScreen token={token} />);
   expect(await screen.findByText('Bo Ek')).toBeTruthy();
   const month = lastDays(30);
-  expect(getStats).toHaveBeenCalledWith('t', month.from, month.to);
-  expect(tile('Accounts').textContent).toMatch(/^2\+1/);
-  expect(tile('Active').textContent).toMatch(/^1−1/);
+  expect(getStats).toHaveBeenCalledWith(token, month.from, month.to);
+  // The first time, there's nothing to compare against
+  expect(tile('Accounts').textContent).toBe('2');
+  expect(tile('Active').textContent).toBe('1');
   expect(tile('Logins, last 30 days').textContent).toBe('30');
+});
+
+test('Accounts and Active show what changed since this admin last opened the page, once', async () => {
+  // Last time: 1 account, and 2 active (so since then one joined, and one deactivated)
+  localStorage.setItem('admin-seen-1', JSON.stringify({ accounts: 1, active: 2 }));
+  const { unmount } = render(<AdminScreen token={token} />);
+  await screen.findByText('Bo Ek');
+  expect(tile('Accounts').textContent).toBe('2+1 (1 more since you last looked)');
+  expect(tile('Active').textContent).toBe('1−1 (1 fewer since you last looked)');
+  unmount();
+  // Opened again (or refreshed) with nothing new: no change shows
+  render(<AdminScreen token={token} />);
+  await screen.findByText('Bo Ek');
+  expect(tile('Accounts').textContent).toBe('2');
+  expect(tile('Active').textContent).toBe('1');
 });
 
 test("Activity loads the days picked; a slow answer for the days before can't replace it", async () => {
@@ -66,7 +84,7 @@ test("Activity loads the days picked; a slow answer for the days before can't re
     if (from === lastDays(30).from) return new Promise((resolve) => (answerMonth = resolve));
     return logins(7)(token, from);
   });
-  render(<AdminScreen token="t" />);
+  render(<AdminScreen token={token} />);
   fireEvent.click(await screen.findByRole('button', { name: 'View activity' }));
   fireEvent.click(screen.getByRole('button', { name: '7 days' }));
   expect(await screen.findByText('Logins per day', { selector: 'figcaption' })).toBeTruthy();
@@ -77,7 +95,7 @@ test("Activity loads the days picked; a slow answer for the days before can't re
 });
 
 test('Activity starts at 30 days again each time it opens', async () => {
-  render(<AdminScreen token="t" />);
+  render(<AdminScreen token={token} />);
   fireEvent.click(await screen.findByRole('button', { name: 'View activity' }));
   fireEvent.click(screen.getByRole('button', { name: '90 days' }));
   fireEvent.click(screen.getByRole('button', { name: /Back to Admin/ }));

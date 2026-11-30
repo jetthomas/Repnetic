@@ -1,0 +1,17 @@
+import { addDays } from './week.js';
+
+// How often the member means to weigh in, in days (1 = every day). Kept on this device, like the
+// weight unit; set in Account, and the Weight card on Calories says when the next one is due
+export const weighInEvery = () => Number(localStorage.getItem('weigh-in-every')) || 1;
+export const saveWeighInEvery = (days) => localStorage.setItem('weigh-in-every', days);
+
+export const everyText = (days) =>
+  days === 1 ? 'Every day' : days === 7 ? 'Once a week' : `Every ${days} days`;
+
+// Whether a weigh-in is due `today`, or the day the next one is, counting `every` days from the
+// `last` one. Days are YYYY-MM-DD, so they compare as text. null = no weigh-in yet to count from
+export function weighInStatus(last, every, today) {
+  if (!last) return null;
+  const next = addDays(last, every);
+  return next <= today ? { due: true } : { due: false, next };
+}

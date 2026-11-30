@@ -12,8 +12,12 @@ export function age(birthDate, today = new Date()) {
 }
 
 // Daily calories and macro grams for a profile, or null when there isn't enough to work them out.
-// An estimate (the Mifflin-St Jeor formula), so the member's own kcalTarget always wins
+// The member's own macros win (all three, which make the calories), then their own kcalTarget, then
+// an estimate (the Mifflin-St Jeor formula)
 export default function targets(p, today = new Date()) {
+  const { proteinTargetG: protein, carbsTargetG: carbs, fatTargetG: fat } = p;
+  if (protein != null && carbs != null && fat != null)
+    return { kcal: 4 * protein + 4 * carbs + 9 * fat, proteinG: protein, carbsG: carbs, fatG: fat };
   let kcal = p.kcalTarget;
   if (!kcal) {
     if (!(p.weightKg && p.heightCm && p.birthDate && p.activity)) return null;

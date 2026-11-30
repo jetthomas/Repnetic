@@ -238,6 +238,12 @@ IF COL_LENGTH('dbo.RoutineExercises', 'SupersetWithNext') IS NULL
     ALTER TABLE dbo.RoutineExercises ADD SupersetWithNext BIT NOT NULL DEFAULT 0;
 GO
 
+-- A member's own daily macros in grams, used instead of the estimated split; their calorie target
+-- is then 4 × protein + 4 × carbs + 9 × fat. All three or none (the API checks); NULL = not set
+IF COL_LENGTH('dbo.Profiles', 'ProteinTargetG') IS NULL
+    ALTER TABLE dbo.Profiles ADD ProteinTargetG INT NULL, CarbsTargetG INT NULL, FatTargetG INT NULL;
+GO
+
 -- Deleting an account (DELETE /auth/erase): everything the member owns, then the member, in one
 -- transaction. gym_app has no DELETE on Users or Events (security.sql); it may only run this, and
 -- it takes no id: it deletes the member the connection is tagged with (set_user), nobody else

@@ -342,7 +342,12 @@ pub struct HealthProfile {
     pub height_cm: Option<f64>,
     pub activity: Option<i32>,    // 1 (sedentary) to 5 (very active)
     pub kcal_target: Option<i32>, // the member's own number, used instead of the estimate
-    pub weight_kg: Option<f64>,   // read: their latest weight; write: logged against `today`
+    // Their own macros in grams, all three or none; set, they decide the calories too.
+    // Missing (an app from before them) = none
+    pub protein_target_g: Option<i32>,
+    pub carbs_target_g: Option<i32>,
+    pub fat_target_g: Option<i32>,
+    pub weight_kg: Option<f64>, // read: their latest weight; write: logged against `today`
     #[serde(default, skip_serializing)]
     pub today: Option<NaiveDate>, // the member's own date, which can differ from the server's
 }
