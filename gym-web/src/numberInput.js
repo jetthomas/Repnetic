@@ -6,6 +6,15 @@ export const decimal = (set) => (e) => {
   if (/^(\d+\.?\d*)?$/.test(value)) set(value);
 };
 
+// A number box's { error, wait } as typed, for Field.jsx: no error when it's blank or min to max.
+// Under min waits for a pause in typing, as the number may be on its way up; over max can't be
+// typed back into range, so it shows at once
+export function rangeCheck(text, min, max, message) {
+  const n = Number(text);
+  if (text === '' || (n >= min && n <= max)) return { error: '' };
+  return { error: message, wait: n < min };
+}
+
 // onChange for a box that takes a whole number (reps, calories): digits only
 export const digits = (set) => (e) => {
   if (/^\d*$/.test(e.target.value)) set(e.target.value);

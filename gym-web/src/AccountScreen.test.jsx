@@ -126,6 +126,6 @@ test('deleting the account leaves none of it on this phone, the exercise library
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
   fireEvent.click(button('Delete account forever'));
   await waitFor(() => expect(app.onSignedOut).toHaveBeenCalled());
-  expect(eraseAccount).toHaveBeenCalledWith(token, 'secret');
+  expect(eraseAccount).toHaveBeenCalledWith(token, { password: 'secret' });
   expect(keptExercises('7')).toBeNull();
 });

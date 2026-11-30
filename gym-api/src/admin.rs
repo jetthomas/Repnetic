@@ -7,6 +7,7 @@ use axum::{
 };
 use chrono::NaiveDateTime;
 
+use crate::auth::password_hash;
 use crate::extractors::AdminUser;
 use crate::models::{AdminFlag, DayCount, RangeQuery, UserSummary};
 use crate::nutrition::sane;
@@ -86,8 +87,8 @@ pub async fn send_reset_link(
                 .to_string(),
         ));
     }
-    let stored: &str = col(&row, "PasswordHash")?;
-    let token = make_reset_token(user_id, &state.jwt_secret, stored).map_err(internal)?;
+    let token =
+        make_reset_token(user_id, &state.jwt_secret, password_hash(&row)).map_err(internal)?;
     // The link turns off the member's 2FA, so keep a record of which admin sent it
     record(&mut db, admin_id, "reset_link").await?;
     send_mail(

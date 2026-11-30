@@ -61,6 +61,12 @@ export const ChevronRight = (p) => (
   </Icon>
 );
 
+export const ChevronDown = (p) => (
+  <Icon {...p}>
+    <path d="M5 9l7 7 7-7" />
+  </Icon>
+);
+
 export const Sliders = (p) => (
   <Icon {...p}>
     <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />

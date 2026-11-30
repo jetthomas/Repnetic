@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { saveHealth } from './api';
 import ProfileForm from './ProfileForm';
@@ -47,4 +47,45 @@ test("one or two macros can't be saved, and saved ones show when the form opens 
   render(<ProfileForm token="t" profile={profile} today="2026-11-30" onSaved={vi.fn()} />);
   expect(screen.getByLabelText('Fat (g)').value).toBe('80');
   expect(status()).toMatch(/2,?720 kcal a day/);
+});
+
+test('too small shows once typing pauses, too big at once, and either clears as soon as it is fixed', () => {
+  vi.useFakeTimers();
+  render(<ProfileForm token="t" profile={null} today="2026-11-30" onSaved={vi.fn()} />);
+  const height = screen.getByLabelText('Height (cm)');
+  const error = () => screen.queryByText('Height must be 50 to 272 cm.');
+  type('Height (cm)', '18');
+  // Not mid-number: 180 is "18" on the way
+  expect(error()).toBeNull();
+  expect(height.getAttribute('aria-invalid')).toBe('false');
+  act(() => vi.advanceTimersByTime(1000));
+  expect(error()).toBeTruthy();
+  expect(height.getAttribute('aria-invalid')).toBe('true');
+  expect(height.getAttribute('aria-describedby')).toBe('height-error');
+  type('Height (cm)', '180');
+  expect(error()).toBeNull();
+  expect(height.getAttribute('aria-invalid')).toBe('false');
+  // More digits can't bring 1800 back down, so there's no wait
+  type('Height (cm)', '1800');
+  expect(error()).toBeTruthy();
+  vi.useRealTimers();
+});
+
+test('Save stops on a wrong box that was never left, and shows its error', () => {
+  saveHealth.mockClear();
+  render(<ProfileForm token="t" profile={null} today="2026-11-30" onSaved={vi.fn()} />);
+  type('Or set your own daily calories', '2000');
+  type('Weight (kg)', '5');
+  fireEvent.click(save());
+  expect(screen.getByText('Weight must be 20 to 500 kg.')).toBeTruthy();
+  expect(saveHealth).not.toHaveBeenCalled();
+});
+
+test('macros that come to too few calories say so, and Save waits', () => {
+  render(<ProfileForm token="t" profile={null} today="2026-11-30" onSaved={vi.fn()} />);
+  type('Protein (g)', '10');
+  type('Carbs (g)', '10');
+  type('Fat (g)', '10');
+  expect(status()).toBe('Your macros must come to 800 to 10,000 calories.');
+  expect(save().disabled).toBe(true);
 });

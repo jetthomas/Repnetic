@@ -447,6 +447,24 @@ fieldset.field .field {
   outline: 2px solid transparent;
 }
 
+/* A box whose error shows (useFieldError.js): red, focused or not, with the error under it */
+:is(.field, .set-table, .routine-num, .plan-row) input[aria-invalid='true'] {
+  border-color: var(--destructive);
+}
+
+:is(.field, .set-table, .routine-num, .plan-row) input[aria-invalid='true']:focus-visible {
+  border-color: var(--destructive);
+  box-shadow: 0 0 0 1px var(--destructive);
+  outline: 2px solid transparent;
+}
+
+.field-error {
+  margin: 8px 4px 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--destructive);
+}
+
 .hint {
   margin: 8px 4px 0;
   font-size: 0.8rem;
@@ -676,6 +694,25 @@ form > .hint:first-child {
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.02em;
+}
+
+/* Sign in with Apple or Google, under the login form's Log in button */
+.social-login {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.social-login .or {
+  margin: 0;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.social-login .login-btn {
+  margin-top: 0;
 }
 
 /* ---------- Two-factor ---------- */
@@ -2059,6 +2096,114 @@ html:has(dialog:modal) {
   margin-left: 0;
 }
 
+/* Ready-made plans (ReadySplits.jsx): each exercise on one light line, its name (which opens its
+   substitutes) then sets × reps, so a whole plan doesn't read as a wall of boxes */
+.plan-sheet .section-head + p {
+  margin: 4px 0 16px;
+}
+
+.plan-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.plan-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  border-top: 1px solid var(--border);
+}
+
+/* The name as text with a chevron; the select under it opens the substitutes */
+.plan-swap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  color: var(--muted-foreground);
+}
+
+.plan-swap select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 24px 0 0;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  color: var(--foreground);
+  background: none;
+  border: 0;
+  appearance: none;
+  cursor: pointer;
+}
+
+.plan-swap select:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
+
+.plan-swap svg {
+  position: absolute;
+  right: 0;
+  pointer-events: none;
+}
+
+.plan-numbers {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted-foreground);
+}
+
+.plan-num {
+  width: 48px;
+  min-height: 40px;
+  padding: 4px;
+  font: inherit;
+  /* 16px or more, or iPhone zooms in when it's tapped */
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--foreground);
+  background: var(--surface);
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  outline: none;
+}
+
+.plan-num:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 1px var(--ring);
+  outline: 2px solid transparent;
+}
+
+.plan-errors .field-error {
+  margin: 0 0 8px;
+}
+
+/* Phones: the name gets the line to itself, the numbers and × under it */
+@media (max-width: 480px) {
+  .plan-row {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-bottom: 8px;
+  }
+
+  .plan-swap {
+    flex-basis: 100%;
+  }
+
+  .plan-row .remove-set {
+    margin-left: auto;
+  }
+}
+
 /* ---------- Workout (WorkoutScreen.jsx, ExercisePicker.jsx, WorkoutDetail.jsx) ---------- */
 
 /* One centred column; the bottom padding keeps the last button clear of the rest timer */
@@ -2172,9 +2317,11 @@ html:has(dialog:modal) {
   margin-right: -12px;
 }
 
-/* "Rest [1:30]" under an exercise's name: its own rest timer, or the default */
+/* "Rest [1:30]" under an exercise's name: its own rest timer, or the default. Only as wide as
+   that: as a label it opens the dropdown, so the empty space beside it mustn't */
 .rest-pick {
   display: flex;
+  width: fit-content;
   align-items: center;
   gap: 8px;
   margin-top: 8px;
@@ -2249,6 +2396,11 @@ html:has(dialog:modal) {
   text-align: center;
   font-size: 1rem;
   font-weight: 700;
+}
+
+/* A set's error, in a row of its own under the set */
+.set-table .set-error .field-error {
+  margin: 0 0 4px;
 }
 
 /* A ticked set: tinted row, and its numbers read as text, not boxes */
@@ -2347,6 +2499,11 @@ html:has(dialog:modal) {
 
 .routine-name {
   margin-top: 20px;
+}
+
+/* A routine exercise's errors, under its row: the row is too narrow to hold them */
+.routine-errors .field-error {
+  margin: 0 0 8px;
 }
 
 /* Done: a square that turns solid white with a dark tick */
@@ -3040,16 +3197,25 @@ html:has(.rest-bar) {
 }
 
 /* The weigh-in box and its Log button on one line */
+/* The label, then the box with the button beside it, then any error under both: a grid, so an
+   error line can't push the button out of line with the box */
 .weigh-in {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 8px;
   margin-top: 12px;
 }
 
 .weigh-in .field {
-  flex: 1;
-  margin-bottom: 0;
+  display: contents;
+}
+
+.weigh-in :is(label, .field-error) {
+  grid-column: 1 / -1;
+}
+
+.weigh-in button {
+  grid-area: 2 / 2;
 }
 
 /* The weight trend (WeightCard.jsx): a readout, then the line between its top and bottom weights */

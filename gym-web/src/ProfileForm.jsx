@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { deleteHealth, saveHealth } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
-import { decimal, digits } from './numberInput';
+import Field from './Field';
+import { decimal, digits, rangeCheck } from './numberInput';
 import targets from './targets';
-import { fromKg, toKg, weightUnit } from './units';
+import { bodyWeightCheck, fromKg, toKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
 
 // '' -> null, '80' -> 80
@@ -53,6 +54,8 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
   const ownMacros = [protein, carbs, fat].every((g) => g !== '');
   // One or two of them: the API takes all three or none
   const someMacros = !ownMacros && [protein, carbs, fat].some((g) => g !== '');
+  // All three, but making too few or too many calories for the API
+  const macroKcal = ownMacros && !(target?.kcal >= 800 && target?.kcal <= 10_000);
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -90,14 +93,22 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
             ))}
           </div>
         </fieldset>
-        <div className="field">
-          <label htmlFor="weight">Weight ({unit})</label>
-          <input id="weight" inputMode="decimal" value={weight} onChange={decimal(setWeight)} />
-        </div>
-        <div className="field">
-          <label htmlFor="height">Height (cm)</label>
-          <input id="height" inputMode="decimal" value={height} onChange={decimal(setHeight)} />
-        </div>
+        <Field
+          id="weight"
+          label={`Weight (${unit})`}
+          {...bodyWeightCheck(weight, unit)}
+          inputMode="decimal"
+          value={weight}
+          onChange={decimal(setWeight)}
+        />
+        <Field
+          id="height"
+          label="Height (cm)"
+          {...rangeCheck(height, 50, 272, 'Height must be 50 to 272 cm.')}
+          inputMode="decimal"
+          value={height}
+          onChange={decimal(setHeight)}
+        />
         <div className="field">
           <label htmlFor="birth-date">Date of birth</label>
           <input
@@ -137,10 +148,15 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
             <option value="5">Very active: physical job plus training</option>
           </select>
         </div>
-        <div className="field span-2">
-          <label htmlFor="own-target">Or set your own daily calories</label>
-          <input id="own-target" inputMode="numeric" value={own} onChange={digits(setOwn)} />
-        </div>
+        <Field
+          id="own-target"
+          className="field span-2"
+          label="Or set your own daily calories"
+          {...rangeCheck(own, 800, 10_000, 'A calorie target must be 800 to 10,000.')}
+          inputMode="numeric"
+          value={own}
+          onChange={digits(setOwn)}
+        />
         <fieldset className="field span-2">
           <legend>Or set your own macros</legend>
           <div className="field-pair">
@@ -149,10 +165,15 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
               ['own-carbs', 'Carbs (g)', carbs, setCarbs],
               ['own-fat', 'Fat (g)', fat, setFat],
             ].map(([id, label, value, set]) => (
-              <div className="field" key={id}>
-                <label htmlFor={id}>{label}</label>
-                <input id={id} inputMode="numeric" value={value} onChange={digits(set)} />
-              </div>
+              <Field
+                key={id}
+                id={id}
+                label={label}
+                {...rangeCheck(value, 0, 1000, 'Must be 1,000 g or less.')}
+                inputMode="numeric"
+                value={value}
+                onChange={digits(set)}
+              />
             ))}
           </div>
         </fieldset>
@@ -160,6 +181,8 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
       <div className="estimate" role="status">
         {someMacros ? (
           <p className="row-sub">Fill in protein, carbs and fat, or leave all three blank.</p>
+        ) : macroKcal ? (
+          <p className="field-error">Your macros must come to 800 to 10,000 calories.</p>
         ) : target ? (
           <>
             <p className="eyebrow">Your target</p>
@@ -188,7 +211,11 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
             Cancel
           </button>
         )}
-        <button className="login-btn" type="submit" disabled={loading || !target || someMacros}>
+        <button
+          className="login-btn"
+          type="submit"
+          disabled={loading || !target || someMacros || macroKcal}
+        >
           {loading ? 'Saving…' : 'Save'}
         </button>
       </div>

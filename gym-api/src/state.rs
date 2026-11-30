@@ -16,6 +16,7 @@ use tiberius::{Client, Config, Row, ToSql};
 use tokio::net::TcpStream;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
+use crate::social::{Apple, Provider};
 use crate::tokens::make_verify_token;
 
 pub struct AppState {
@@ -30,6 +31,9 @@ pub struct AppState {
     pub stripe_webhook_secret: String,
     // Open Food Facts asks every app to name itself: "AppName/Version (ContactEmail)"
     pub food_user_agent: String,
+    // Sign in with Google or Apple; None until .env sets it up, and then it's refused
+    pub google: Option<Provider>,
+    pub apple: Option<Apple>,
 }
 
 // True while `bucket` has tries left: up to `burst` at once, then one more every `every_secs`.

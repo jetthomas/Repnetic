@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import ErrorMsg from './ErrorMsg';
+import Field from './Field';
 import { MUSCLES } from './muscles';
 import useSubmit from './useSubmit';
 
@@ -67,16 +68,15 @@ export default function ExerciseForm({ exercise, onSave, onSaved, onDelete, onCa
 
   return (
     <form className="exercise-form" onSubmit={handleSubmit}>
-      <div className="field">
-        <label htmlFor="exercise-name">Name</label>
-        <input
-          id="exercise-name"
-          maxLength={100}
-          required
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </div>
+      <Field
+        id="exercise-name"
+        label="Name"
+        error={name.trim() ? '' : 'Enter a name for the exercise.'}
+        maxLength={100}
+        required
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
       <div className="field">
         <label htmlFor="exercise-equipment">Equipment</label>
         <select

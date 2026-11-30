@@ -108,3 +108,11 @@ GO
 -- DELETE is for the hourly cleanup of rows whose tries are all back
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.RateLimits TO gym_app;
 GO
+
+-- Sign in with Apple or Google. Already set up? Run just this part, after schema.sql has made the table.
+-- No row-level security: signing in reads it before anyone is signed in, as with Users. No DELETE:
+-- the rows go with the account, through dbo.DeleteMember
+USE Gym_App;
+GO
+GRANT SELECT, INSERT ON dbo.UserLogins TO gym_app;
+GO

@@ -1,10 +1,11 @@
-import { useReducer } from 'react';
+import { useId, useReducer } from 'react';
 import { clock, ownRest, restSeconds, setOwnRest } from './Draft';
 import { Check } from './icons';
-import { decimal, digits } from './numberInput';
+import { decimal, digits, rangeCheck } from './numberInput';
 import { validSet } from './setLimits';
 import { nextType, setLabel, typeName } from './setTypes';
 import { fromKg } from './units';
+import useFieldError from './useFieldError';
 import { filled, target, withNewSet, withoutSet, withSet, withUnilateral } from './workout';
 
 // The rests an exercise's card offers, in seconds; short ones for curls and raises
@@ -162,81 +163,114 @@ function SetRow({
   onRemove,
 }) {
   const prevWeight = prev ? fromKg(prev.weightKg, unit) : '';
+  // As typed, like validSet; a blank box is fine, as ticking fills it from its hint
+  const id = useId();
+  const weightCheck = rangeCheck(s.weight, 0, 1000, `Weight must be 0 to 1,000 ${unit}.`);
+  const repsCheck = rangeCheck(s.reps, 1, 1000, 'Reps must be 1 to 1,000.');
+  const weight = useFieldError({
+    ...weightCheck,
+    errorId: `${id}-weight`,
+    onChange: decimal((v) => onChange({ weight: v })),
+  });
+  const reps = useFieldError({
+    ...repsCheck,
+    errorId: `${id}-reps`,
+    onChange: digits((v) => onChange({ reps: v })),
+  });
   return (
-    <tr className={[s.done && 'done', s.pr && 'pr'].filter(Boolean).join(' ')}>
-      <th scope="row">
-        {/* One tap steps the set through normal, warm-up, drop and failure */}
-        <button
-          className={`set-type ${s.type ?? ''}`}
-          type="button"
-          aria-label={`Set ${label}: ${typeName(s.type)}. Change set type`}
-          onClick={() => onChange({ type: nextType(s.type) })}
-        >
-          {label}
-        </button>
-      </th>
-      <td className="prev">{prev ? `${prevWeight}\u00a0× ${prev.reps}` : '–'}</td>
-      <td className="weight">
-        <input
-          inputMode="decimal"
-          enterKeyHint="next"
-          aria-label={`Set ${label} weight in ${unit}`}
-          placeholder={goal.kg != null ? fromKg(goal.kg, unit) : prevWeight}
-          value={s.weight}
-          readOnly={s.done}
-          onChange={decimal((v) => onChange({ weight: v }))}
-        />
-      </td>
-      <td>
-        <input
-          inputMode="numeric"
-          enterKeyHint="next"
-          aria-label={`Set ${label} reps`}
-          placeholder={prev?.reps ?? targetReps ?? ''}
-          value={s.reps}
-          readOnly={s.done}
-          onChange={digits((v) => onChange({ reps: v }))}
-        />
-      </td>
-      {showRir && (
+    <>
+      <tr className={[s.done && 'done', s.pr && 'pr'].filter(Boolean).join(' ')}>
+        <th scope="row">
+          {/* One tap steps the set through normal, warm-up, drop and failure */}
+          <button
+            className={`set-type ${s.type ?? ''}`}
+            type="button"
+            aria-label={`Set ${label}: ${typeName(s.type)}. Change set type`}
+            onClick={() => onChange({ type: nextType(s.type) })}
+          >
+            {label}
+          </button>
+        </th>
+        <td className="prev">{prev ? `${prevWeight}\u00a0× ${prev.reps}` : '–'}</td>
+        <td className="weight">
+          <input
+            inputMode="decimal"
+            enterKeyHint="next"
+            aria-label={`Set ${label} weight in ${unit}`}
+            placeholder={goal.kg != null ? fromKg(goal.kg, unit) : prevWeight}
+            value={s.weight}
+            readOnly={s.done}
+            {...weight.props}
+          />
+        </td>
         <td>
           <input
             inputMode="numeric"
             enterKeyHint="next"
-            aria-label={`Set ${label} reps in reserve`}
-            placeholder={goal.rir ?? ''}
-            value={s.rir}
+            aria-label={`Set ${label} reps`}
+            placeholder={prev?.reps ?? targetReps ?? ''}
+            value={s.reps}
             readOnly={s.done}
-            // 0 to 10
-            onChange={(ev) =>
-              /^(10|\d)?$/.test(ev.target.value) && onChange({ rir: ev.target.value })
-            }
+            {...reps.props}
           />
         </td>
+        {showRir && (
+          <td>
+            <input
+              inputMode="numeric"
+              enterKeyHint="next"
+              aria-label={`Set ${label} reps in reserve`}
+              placeholder={goal.rir ?? ''}
+              value={s.rir}
+              readOnly={s.done}
+              // 0 to 10
+              onChange={(ev) =>
+                /^(10|\d)?$/.test(ev.target.value) && onChange({ rir: ev.target.value })
+              }
+            />
+          </td>
+        )}
+        <td>
+          <button
+            className="tick"
+            type="button"
+            aria-pressed={s.done}
+            aria-label={`Set ${label} done`}
+            // Nothing to log until there's a weight and at least 1 rep
+            disabled={!s.done && !validSet(ready)}
+            onClick={onTick}
+          >
+            <Check size={18} />
+          </button>
+        </td>
+        <td>
+          <button
+            className="remove-set"
+            type="button"
+            aria-label={`Remove set ${label}`}
+            onClick={onRemove}
+          >
+            ×
+          </button>
+        </td>
+      </tr>
+      {/* Under the set and across the table: the number columns are too narrow to hold it */}
+      {(weight.shown || reps.shown) && (
+        <tr className="set-error">
+          <td colSpan={showRir ? 7 : 6}>
+            {weight.shown && (
+              <p id={`${id}-weight`} className="field-error">
+                {weightCheck.error}
+              </p>
+            )}
+            {reps.shown && (
+              <p id={`${id}-reps`} className="field-error">
+                {repsCheck.error}
+              </p>
+            )}
+          </td>
+        </tr>
       )}
-      <td>
-        <button
-          className="tick"
-          type="button"
-          aria-pressed={s.done}
-          aria-label={`Set ${label} done`}
-          // Nothing to log until there's a weight and at least 1 rep
-          disabled={!s.done && !validSet(ready)}
-          onClick={onTick}
-        >
-          <Check size={18} />
-        </button>
-      </td>
-      <td>
-        <button
-          className="remove-set"
-          type="button"
-          aria-label={`Remove set ${label}`}
-          onClick={onRemove}
-        >
-          ×
-        </button>
-      </td>
-    </tr>
+    </>
   );
 }

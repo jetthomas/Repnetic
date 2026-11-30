@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { getWeights } from './api';
+import { getWeights, logWeight } from './api';
 import { addDays, dayKey } from './week';
 import WeightCard from './WeightCard';
 
@@ -38,4 +38,15 @@ test('another day, or before any weigh-in, there is no due line', async () => {
   card();
   await screen.findByText(/two different days/);
   expect(screen.queryByText(/Weigh-in due|Next weigh-in/)).toBeNull();
+});
+
+test("a weight the API won't take shows why, and isn't logged", async () => {
+  weighedOn();
+  card();
+  const box = await screen.findByLabelText("Today's weight (kg)");
+  fireEvent.change(box, { target: { value: '600' } });
+  fireEvent.blur(box);
+  expect(screen.getByText('Weight must be 20 to 500 kg.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Log' }));
+  expect(logWeight).not.toHaveBeenCalled();
 });
