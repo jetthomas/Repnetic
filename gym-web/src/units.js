@@ -1,3 +1,5 @@
+import { rangeCheck } from './numberInput.js';
+
 // Weights are stored in kg; a member who picks lb in Settings sees and types lb instead
 const KG_PER_LB = 0.45359237;
 
@@ -11,6 +13,12 @@ export const fromKg = (kg, unit) =>
 // A typed weight -> kg for the API, kept to the gram so lb survive the round trip
 export const toKg = (weight, unit) =>
   unit === 'lb' ? Math.round(weight * KG_PER_LB * 1000) / 1000 : weight;
+
+// { error, wait } for a body weight typed in `unit` (rangeCheck): the API takes 20 to 500 kg
+export function bodyWeightCheck(text, unit) {
+  const [min, max] = [fromKg(20, unit), fromKg(500, unit)];
+  return rangeCheck(text, min, max, `Weight must be ${min} to ${max.toLocaleString()} ${unit}.`);
+}
 
 // A weight from the API as a weight box holds it: the number shown, and the exact kg behind it for
 // setKg below. Built only here, so the shown number always matches what setKg compares it with

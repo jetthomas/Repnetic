@@ -13,8 +13,9 @@ import {
 import BarcodeScanner from './BarcodeScanner';
 import { matchFoods } from './commonFoods';
 import ErrorMsg from './ErrorMsg';
+import Field from './Field';
 import { forGrams, total } from './meals';
-import { decimal, digits } from './numberInput';
+import { decimal, digits, rangeCheck } from './numberInput';
 import UpgradeDialog from './UpgradeDialog';
 import useModal from './useModal';
 import useSubmit from './useSubmit';
@@ -142,17 +143,17 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
       <dialog ref={ref} className="sheet picker" aria-labelledby="food-title" onCancel={onClose}>
         <form onSubmit={handleSubmit}>
           <h2 id="food-title">{food ? 'Edit food' : 'Add food'}</h2>
-          <div className="field">
-            <label htmlFor="food-name">Food</label>
-            <input
-              id="food-name"
-              required
-              maxLength={100}
-              // The browser's own list of past entries would cover the popular foods below
-              autoComplete="off"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
+          <Field
+            id="food-name"
+            label="Food"
+            error={name.trim() ? '' : 'Enter a name for the food.'}
+            required
+            maxLength={100}
+            // The browser's own list of past entries would cover the popular foods below
+            autoComplete="off"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          >
             {suggestions.length > 0 && (
               <div className="group">
                 {suggestions.map((f) => (
@@ -167,7 +168,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                 ))}
               </div>
             )}
-          </div>
+          </Field>
           {per100 && (
             <div className="field">
               <label htmlFor="food-grams">Grams eaten</label>
@@ -186,25 +187,31 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
               />
             </div>
           )}
-          <div className="field">
-            <label htmlFor="food-kcal">Calories</label>
-            <input
-              id="food-kcal"
-              required
-              inputMode="numeric"
-              value={kcal}
-              onChange={digits((v) => {
-                setKcal(v);
-                setKcalTyped(v !== '');
-              })}
-            />
-          </div>
+          <Field
+            id="food-kcal"
+            label="Calories"
+            {...(kcal === ''
+              ? { error: 'Enter the calories.' }
+              : rangeCheck(kcal, 0, 10_000, 'Calories must be 0 to 10,000.'))}
+            required
+            inputMode="numeric"
+            value={kcal}
+            onChange={digits((v) => {
+              setKcal(v);
+              setKcalTyped(v !== '');
+            })}
+          />
           <div className="field-pair">
             {macros.map(([id, label, value, set, field]) => (
-              <div className="field" key={id}>
-                <label htmlFor={id}>{label}</label>
-                <input id={id} inputMode="decimal" value={value} onChange={setMacro(set, field)} />
-              </div>
+              <Field
+                key={id}
+                id={id}
+                label={label}
+                {...rangeCheck(value, 0, 2000, 'Must be 2,000 g or less.')}
+                inputMode="decimal"
+                value={value}
+                onChange={setMacro(set, field)}
+              />
             ))}
           </div>
           {!food && (

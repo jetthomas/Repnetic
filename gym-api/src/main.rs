@@ -7,6 +7,7 @@ mod models;
 mod nutrition;
 mod passwords;
 mod routines;
+mod social;
 mod state;
 mod stripe;
 mod tokens;
@@ -45,6 +46,7 @@ use crate::nutrition::{
     put_weight, recent_food, update_food,
 };
 use crate::routines::{create_routine, delete_routine, list_routines, update_routine};
+use crate::social::{Apple, GOOGLE_KEYS, Provider, social_login};
 use crate::state::{AppState, batch, connect, internal, ip_limit, one_row};
 use crate::two_factor::{totp_confirm, totp_disable, totp_setup, totp_verify};
 use crate::workouts::{
@@ -85,6 +87,30 @@ fn env_file_problem(e: dotenvy::Error, contents: &str) -> Option<String> {
         ),
         _ => Some("Can't read .env.".to_string()),
     }
+}
+
+// Comma-separated ids in one setting, e.g. Google's web, iPhone and Android client ids
+fn id_list(ids: &str) -> Vec<String> {
+    ids.split(',')
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+// Sign in with Apple, switched on by APPLE_APP_ID (the bundle ID). Apple then also needs the key made
+// for it on Apple's developer site, to revoke a member's sign-in when they delete their account
+fn apple_from_env(app_id: String) -> Apple {
+    let key_file = env_required("APPLE_PRIVATE_KEY_FILE");
+    let pem = std::fs::read(&key_file).unwrap_or_else(|e| panic!("can't read {key_file}: {e}"));
+    Apple::new(
+        app_id,
+        env::var("APPLE_WEB_ID").ok(),
+        env_required("APPLE_TEAM_ID"),
+        env_required("APPLE_KEY_ID"),
+        jsonwebtoken::EncodingKey::from_ec_pem(&pem)
+            .expect("APPLE_PRIVATE_KEY_FILE must be the .p8 key file from Apple"),
+    )
 }
 
 fn db_config() -> Config {
@@ -143,6 +169,8 @@ fn routes(state: Arc<AppState>) -> Router {
         // runs a full Argon2 hash, so it needs a limit too
         .route("/auth/register", post(register))
         .route("/auth/login", post(login))
+        // checks a token with Apple or Google, so it shares the login limit
+        .route("/auth/social", post(social_login))
         .route("/auth/2fa/verify", post(totp_verify))
         .route("/auth/reset", post(reset_password))
         .route("/auth/verify", post(verify_email))
@@ -271,6 +299,10 @@ async fn main() {
         stripe_price_id: env_required("STRIPE_PRICE_ID"),
         stripe_webhook_secret: env_required("STRIPE_WEBHOOK_SECRET"),
         food_user_agent: env_required("FOOD_USER_AGENT"),
+        google: env::var("GOOGLE_CLIENT_IDS")
+            .ok()
+            .map(|ids| Provider::google(id_list(&ids), GOOGLE_KEYS.into())),
+        apple: env::var("APPLE_APP_ID").ok().map(apple_from_env),
     });
 
     init_db(&state).await;

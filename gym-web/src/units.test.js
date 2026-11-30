@@ -1,7 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fakeStorage from './fakeStorage.js';
-import { fromKg, saveWeightUnit, setKg, toKg, weightField, weightUnit } from './units.js';
+import {
+  bodyWeightCheck,
+  fromKg,
+  saveWeightUnit,
+  setKg,
+  toKg,
+  weightField,
+  weightUnit,
+} from './units.js';
 
 test('a weight typed in lb comes back as the same lb', () => {
   for (const lb of [45, 135, 137.5, 225, 2.5]) assert.equal(fromKg(toKg(lb, 'lb'), 'lb'), lb);
@@ -35,4 +43,16 @@ test('the unit picked on the Account screen is the one weights show in', () => {
   assert.equal(weightUnit(), 'lb');
   saveWeightUnit('kg');
   assert.equal(weightUnit(), 'kg');
+});
+
+test("a body weight outside the API's 20 to 500 kg is an error, in lb at the lb it rounds to", () => {
+  assert.equal(bodyWeightCheck('', 'kg').error, '');
+  assert.equal(bodyWeightCheck('20', 'kg').error, '');
+  assert.equal(bodyWeightCheck('19.9', 'kg').error, 'Weight must be 20 to 500 kg.');
+  assert.equal(bodyWeightCheck('500.1', 'kg').error, 'Weight must be 20 to 500 kg.');
+  // 44.1 lb is 20.003 kg and 1102.3 lb 499.996 kg; one more step either way is out
+  assert.equal(bodyWeightCheck('44.1', 'lb').error, '');
+  assert.equal(bodyWeightCheck('1102.3', 'lb').error, '');
+  assert.equal(bodyWeightCheck('44', 'lb').error, 'Weight must be 44.1 to 1,102.3 lb.');
+  assert.equal(bodyWeightCheck('1102.4', 'lb').error, 'Weight must be 44.1 to 1,102.3 lb.');
 });

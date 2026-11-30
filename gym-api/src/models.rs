@@ -103,6 +103,35 @@ pub struct PasswordOnly {
     pub password: String,
 }
 
+// Proof it's really the member, before deactivating or deleting: their password, or for a member
+// who has none, a fresh Apple or Google sign-in. Old requests send only the password
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Confirmation {
+    #[serde(default)]
+    pub password: String,
+    pub provider: Option<String>,
+    pub id_token: Option<String>,
+}
+
+// POST /auth/social: what Apple's or Google's sign-in sheet gave the app
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SocialLogin {
+    pub provider: String, // "apple" or "google"
+    pub id_token: String,
+    // Apple only: a one-time code, swapped for the token to revoke when the account is deleted
+    pub code: Option<String>,
+    // Apple gives the app the member's name on their first sign-in only, and never in the token
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    #[serde(default)]
+    pub remember: bool,
+    // Sent again after "Account is deactivated." to switch it back on
+    #[serde(default)]
+    pub reactivate: bool,
+}
+
 #[derive(Deserialize)]
 pub struct CodeRequest {
     pub code: String,
@@ -330,6 +359,10 @@ pub struct Profile {
     pub membership_status: Option<String>,
     pub membership_ends_at: Option<DateTime<Utc>>,
     pub avatar: Option<String>,
+    // False for a member who joined with Apple or Google and hasn't chosen a password
+    pub has_password: bool,
+    // The sign-in services linked to the account: "apple", "google"
+    pub logins: Vec<String>,
 }
 
 // What the member told the Calories screen. Every answer is optional; the same shape is sent back to them

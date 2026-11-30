@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { register } from './api';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
+import Field from './Field';
 import NewPasswordField from './NewPasswordField';
 import useSubmit from './useSubmit';
 
@@ -26,39 +27,31 @@ export default function CreateAccountForm({ onBack, initialEmail = '' }) {
       <form className="login-card" onSubmit={handleSubmit}>
         <h1>Create account</h1>
 
-        <div className="field">
-          <label htmlFor="firstName">First name</label>
-          <input
-            id="firstName"
-            name="firstName"
-            autoComplete="given-name"
-            value={firstName}
-            maxLength={100}
-            onChange={(e) => setFirstName(e.target.value)}
-            required
-          />
-        </div>
-
-        <div className="field">
-          <label htmlFor="lastName">Last name</label>
-          <input
-            id="lastName"
-            name="lastName"
-            autoComplete="family-name"
-            value={lastName}
-            maxLength={100}
-            onChange={(e) => setLastName(e.target.value)}
-            required
-          />
-        </div>
-
-        <EmailField
-          value={email}
-          maxLength={256}
-          onChange={(e) => setEmail(e.target.value)}
-          pattern="[^@\s]+@[^@\s]+\.[^@\s]+"
-          title="Enter an email like name@example.com"
+        <Field
+          id="firstName"
+          label="First name"
+          error={firstName.trim() ? '' : 'Enter your first name.'}
+          name="firstName"
+          autoComplete="given-name"
+          value={firstName}
+          maxLength={100}
+          onChange={(e) => setFirstName(e.target.value)}
+          required
         />
+
+        <Field
+          id="lastName"
+          label="Last name"
+          error={lastName.trim() ? '' : 'Enter your last name.'}
+          name="lastName"
+          autoComplete="family-name"
+          value={lastName}
+          maxLength={100}
+          onChange={(e) => setLastName(e.target.value)}
+          required
+        />
+
+        <EmailField value={email} maxLength={256} onChange={(e) => setEmail(e.target.value)} />
 
         <NewPasswordField
           id="password"

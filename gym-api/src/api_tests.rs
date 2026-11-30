@@ -4,9 +4,10 @@
 // Locally: cargo test -- --ignored, with gym-api/.env pointing at a database you don't mind filling:
 // every run adds new members (…@test.invalid), as gym_app may not delete users outside an account erase.
 use std::{
+    collections::HashMap,
     net::SocketAddr,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU32, Ordering},
     },
 };
@@ -16,6 +17,10 @@ use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
 use crate::passwords::{MAX_TOTP_FAILURES, totp_for};
+use crate::social::{
+    Apple, Provider,
+    tests::{EC_KEY, id_token, key_set},
+};
 use crate::state::{AppState, connect, count_rows, one_row, set_user};
 use crate::tokens::{CLEAR_REFRESH, make_verify_token};
 
@@ -75,12 +80,64 @@ struct Api {
     base: String,
     http: reqwest::Client,
     state: Arc<AppState>,
+    // Every form posted to Apple's token and revoke addresses: (path, form)
+    apple_calls: Calls,
+}
+
+type Calls = Arc<Mutex<Vec<(&'static str, HashMap<String, String>)>>>;
+
+// BarMetric's ids with Google and Apple, in these tests
+const GOOGLE_ID: &str = "test-google-web-id";
+const APPLE_APP: &str = "com.barmetric.app";
+const APPLE_WEB: &str = "com.barmetric.web";
+
+// Apple and Google, played by a server on a spare port: the key set they sign tokens with, and
+// Apple's code swap and revoke, which answer as Apple does and note what they were sent
+async fn fake_apple_and_google(calls: Calls) -> String {
+    use axum::{
+        Form, Json,
+        routing::{get, post},
+    };
+    type Sent = Form<HashMap<String, String>>;
+    let token_calls = calls.clone();
+    let app = axum::Router::new()
+        .route("/keys", get(|| async { Json(key_set()) }))
+        .route(
+            "/token",
+            post(move |Form(f): Sent| async move {
+                let refresh = format!("refresh-for-{}", f["code"]);
+                token_calls.lock().unwrap().push(("token", f));
+                Json(json!({ "refresh_token": refresh }))
+            }),
+        )
+        .route(
+            "/revoke",
+            post(move |Form(f): Sent| async move {
+                calls.lock().unwrap().push(("revoke", f));
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    base
 }
 
 // The API as main() serves it, on a port of its own. Mail goes nowhere: nothing listens on port 9,
 // so each email fails and is logged, which these tests don't need (they make links themselves)
 async fn api() -> Api {
     let _ = dotenvy::dotenv();
+    let apple_calls = Calls::default();
+    let fake = fake_apple_and_google(apple_calls.clone()).await;
+    let mut apple = Apple::new(
+        APPLE_APP.into(),
+        Some(APPLE_WEB.into()),
+        "TEAM123".into(),
+        "KEY123".into(),
+        jsonwebtoken::EncodingKey::from_ec_pem(EC_KEY.as_bytes()).unwrap(),
+    );
+    apple.id.keys_url = format!("{fake}/keys");
+    apple.token_url = format!("{fake}/token");
+    apple.revoke_url = format!("{fake}/revoke");
     let state = Arc::new(AppState {
         db_config: crate::db_config(),
         jwt_secret: "api-tests-secret-that-is-at-least-32-chars".into(),
@@ -94,6 +151,11 @@ async fn api() -> Api {
         stripe_price_id: "price_none".into(),
         stripe_webhook_secret: "whsec_none".into(),
         food_user_agent: "BarMetricTests/1.0".into(),
+        google: Some(Provider::google(
+            vec![GOOGLE_ID.into()],
+            format!("{fake}/keys"),
+        )),
+        apple: Some(apple),
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -110,7 +172,20 @@ async fn api() -> Api {
         base,
         http: reqwest::Client::new(),
         state,
+        apple_calls,
     }
+}
+
+// What Google's sign-in would hand the app for this person
+fn google_token(subject: &str, email: &str, email_verified: bool) -> String {
+    let claims = json!({ "email": email, "email_verified": email_verified, "given_name": "Gina", "family_name": "Google" });
+    id_token("https://accounts.google.com", GOOGLE_ID, subject, claims)
+}
+
+// What Apple's sign-in would hand the iPhone app (APPLE_APP) or the website (APPLE_WEB)
+fn apple_token(client_id: &str, subject: &str, email: &str) -> String {
+    let claims = json!({ "email": email, "email_verified": "true" });
+    id_token("https://appleid.apple.com", client_id, subject, claims)
 }
 
 impl Api {
@@ -239,6 +314,28 @@ impl Api {
             .find(|e| e["name"] == name && e["mine"] == true)
             .and_then(|e| e["id"].as_i64())
             .unwrap() as i32
+    }
+
+    // POST /auth/social: the status and the body
+    async fn social(&self, ip: &str, body: Value) -> (StatusCode, Value) {
+        self.call(Method::POST, "/auth/social", None, ip, Some(body))
+            .await
+    }
+
+    // Signs in with Google as this person, and returns the signed-in member
+    async fn google_member(&self, subject: &str, email: &str) -> Member {
+        let ip = new_ip();
+        let token = google_token(subject, email, true);
+        let (status, body) = self
+            .social(&ip, json!({ "provider": "google", "idToken": token }))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        Member {
+            id: self.user_id(email).await.unwrap(),
+            email: email.into(),
+            token: body["accessToken"].as_str().unwrap().into(),
+            ip,
+        }
     }
 
     // Turns 2FA on for the member as the Account screen does, and returns its 10 recovery codes.
@@ -793,4 +890,219 @@ async fn wrong_passwords_lock_that_address_out_of_the_account() {
         .await
         .status();
     assert_eq!(elsewhere, StatusCode::OK);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_google_sign_in_makes_an_account_that_only_that_google_account_can_delete() {
+    let api = api().await;
+    let (subject, email) = (
+        format!("g-{}", unique()),
+        format!("g-{}@test.invalid", unique()),
+    );
+    let m = api.google_member(&subject, &email).await;
+    let (_, me) = api.by(&m, Method::GET, "/account", None).await;
+    assert_eq!(me["hasPassword"], false, "{me}");
+    assert_eq!(me["logins"], json!(["google"]), "{me}");
+    assert_eq!(me["firstName"], "Gina", "{me}");
+    // Signing in again finds the same member
+    assert_eq!(api.google_member(&subject, &email).await.id, m.id);
+
+    // No password opens it, not even the one behind the stand-in hash the check runs against,
+    // and a token made for another app is refused
+    for password in [PASSWORD, "not-a-real-password"] {
+        let res = api.login(&email, password, &m.ip, false).await;
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "{password}");
+    }
+    let other_app = id_token(
+        "https://accounts.google.com",
+        "someone-elses-app",
+        &subject,
+        json!({ "email": email, "email_verified": true }),
+    );
+    let (status, _) = api
+        .social(&m.ip, json!({ "provider": "google", "idToken": other_app }))
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // Deleting needs a fresh sign-in with the linked Google account, not a password or another person's
+    let erase = |body: Value| api.by(&m, Method::DELETE, "/auth/erase", Some(body));
+    let (status, text) = erase(json!({ "password": PASSWORD })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
+    let stranger = google_token("someone-else", "else@test.invalid", true);
+    let (status, text) = erase(json!({ "provider": "google", "idToken": stranger })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
+    let fresh = google_token(&subject, &email, true);
+    let (status, text) = erase(json!({ "provider": "google", "idToken": fresh })).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(api.user_id(&email).await, None);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn google_links_to_the_member_with_that_email_but_an_unconfirmed_password_stops_working() {
+    let api = api().await;
+    // A confirmed member keeps their password, and now has Google too
+    let (id, email, ip) = api.signed_up().await;
+    let m = api.google_member(&format!("g-{}", unique()), &email).await;
+    assert_eq!(m.id, id);
+    assert_eq!(
+        api.login(&email, PASSWORD, &ip, false).await.status(),
+        StatusCode::OK
+    );
+    let (_, me) = api.by(&m, Method::GET, "/account", None).await;
+    assert_eq!(
+        (me["hasPassword"].clone(), me["logins"].clone()),
+        (json!(true), json!(["google"]))
+    );
+
+    // Someone signed up with this address but never confirmed it. When its owner signs in with
+    // Google, the stranger's password stops working
+    let ip = new_ip();
+    let email = format!("claimed-{}@test.invalid", unique());
+    let body =
+        json!({ "firstName": "Not", "lastName": "Owner", "email": email, "password": PASSWORD });
+    let (status, _) = api
+        .call(Method::POST, "/auth/register", None, &ip, Some(body))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let owner = api.google_member(&format!("g-{}", unique()), &email).await;
+    assert_eq!(Some(owner.id), api.user_id(&email).await);
+    assert_eq!(
+        api.login(&email, PASSWORD, &ip, false).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    // Google not vouching for the email: no account is made or linked
+    let email = format!("unvouched-{}@test.invalid", unique());
+    let token = google_token(&format!("g-{}", unique()), &email, false);
+    let (status, _) = api
+        .social(&ip, json!({ "provider": "google", "idToken": token }))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(api.user_id(&email).await, None);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn signing_in_with_google_still_asks_for_the_2fa_code_and_can_reactivate() {
+    let api = api().await;
+    let m = api.member().await;
+    api.turn_on_2fa(&m).await;
+    let token = google_token(&format!("g-{}", unique()), &m.email, true);
+    let (status, body) = api
+        .social(&m.ip, json!({ "provider": "google", "idToken": token }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        body["challenge"].is_string() && body["accessToken"].is_null(),
+        "{body}"
+    );
+
+    // Deactivated with a Google confirmation, then switched back on by signing in again
+    let (subject, email) = (
+        format!("g-{}", unique()),
+        format!("g-{}@test.invalid", unique()),
+    );
+    let g = api.google_member(&subject, &email).await;
+    let proof = json!({ "provider": "google", "idToken": google_token(&subject, &email, true) });
+    let (status, text) = api
+        .by(&g, Method::DELETE, "/auth/delete", Some(proof.clone()))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let sign_in = json!({ "provider": "google", "idToken": proof["idToken"] });
+    let (status, _) = api.social(&g.ip, sign_in.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let mut again = sign_in;
+    again["reactivate"] = json!(true);
+    let (status, body) = api.social(&g.ip, again).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["accessToken"].is_string());
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn apple_swaps_the_code_once_and_revokes_the_sign_in_when_the_account_is_deleted() {
+    let api = api().await;
+    let calls_to = |path: &str| -> Vec<HashMap<String, String>> {
+        let calls = api.apple_calls.lock().unwrap();
+        calls
+            .iter()
+            .filter(|(p, _)| *p == path)
+            .map(|(_, f)| f.clone())
+            .collect()
+    };
+    let n = unique();
+    let (subject, email) = (format!("a-{n}"), format!("a-{n}@test.invalid"));
+    let ip = new_ip();
+    let first = json!({
+        "provider": "apple",
+        "idToken": apple_token(APPLE_APP, &subject, &email),
+        "code": format!("code-{n}"),
+        "firstName": "Ann",
+        "lastName": "Apple",
+    });
+
+    // The first sign-in needs Apple's one-time code
+    let mut no_code = first.clone();
+    no_code["code"] = Value::Null;
+    let (status, _) = api.social(&ip, no_code).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert_eq!(api.user_id(&email).await, None);
+
+    let (status, body) = api.social(&ip, first).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let swap = calls_to("token")
+        .into_iter()
+        .find(|f| f["code"] == format!("code-{n}"))
+        .unwrap();
+    assert_eq!(swap["client_id"], APPLE_APP);
+    assert!(
+        !swap.contains_key("redirect_uri"),
+        "only the website's codes name an address"
+    );
+    let m = Member {
+        id: api.user_id(&email).await.unwrap(),
+        email: email.clone(),
+        token: body["accessToken"].as_str().unwrap().into(),
+        ip: ip.clone(),
+    };
+    let (_, me) = api.by(&m, Method::GET, "/account", None).await;
+    assert_eq!(
+        (me["firstName"].clone(), me["logins"].clone()),
+        (json!("Ann"), json!(["apple"]))
+    );
+
+    // Later sign-ins carry no code and need none
+    let later = json!({ "provider": "apple", "idToken": apple_token(APPLE_APP, &subject, &email) });
+    assert_eq!(api.social(&ip, later).await.0, StatusCode::OK);
+
+    // On the website the code is swapped with the site's address
+    let w = unique();
+    let web = json!({
+        "provider": "apple",
+        "idToken": apple_token(APPLE_WEB, &format!("a-{w}"), &format!("a-{w}@test.invalid")),
+        "code": format!("code-{w}"),
+    });
+    assert_eq!(api.social(&new_ip(), web).await.0, StatusCode::OK);
+    let swap = calls_to("token")
+        .into_iter()
+        .find(|f| f["code"] == format!("code-{w}"))
+        .unwrap();
+    assert_eq!(
+        (swap["client_id"].as_str(), swap["redirect_uri"].as_str()),
+        (APPLE_WEB, "http://localhost")
+    );
+
+    // Deleting tells Apple, with the token from the swap
+    let proof = json!({ "provider": "apple", "idToken": apple_token(APPLE_APP, &subject, &email) });
+    let (status, text) = api.by(&m, Method::DELETE, "/auth/erase", Some(proof)).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(api.user_id(&email).await, None);
+    let revoked = calls_to("revoke");
+    let revoke = revoked
+        .iter()
+        .find(|f| f["token"] == format!("refresh-for-code-{n}"))
+        .unwrap();
+    assert_eq!(revoke["client_id"], APPLE_APP);
 }

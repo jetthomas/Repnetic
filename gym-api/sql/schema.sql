@@ -244,6 +244,26 @@ IF COL_LENGTH('dbo.Profiles', 'ProteinTargetG') IS NULL
     ALTER TABLE dbo.Profiles ADD ProteinTargetG INT NULL, CarbsTargetG INT NULL, FatTargetG INT NULL;
 GO
 
+-- Sign in with Apple or Google. A member who joined that way has no password: PasswordHash is NULL
+-- until they choose one with Forgot password
+IF COLUMNPROPERTY(OBJECT_ID('dbo.Users'), 'PasswordHash', 'AllowsNull') = 0
+    ALTER TABLE dbo.Users ALTER COLUMN PasswordHash NVARCHAR(512) NULL;
+-- One row per Apple or Google account linked to a member. Subject is that service's id for the
+-- person, which never changes (an email can). Apple's refresh token is kept only to revoke it when
+-- the member deletes their account, as Apple requires; AppleClientId is the app it was issued to
+IF OBJECT_ID('dbo.UserLogins', 'U') IS NULL
+    CREATE TABLE dbo.UserLogins (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        UserId INT NOT NULL REFERENCES dbo.Users(Id),
+        Provider VARCHAR(10) NOT NULL,  -- 'apple' or 'google'
+        Subject NVARCHAR(255) NOT NULL,
+        AppleClientId NVARCHAR(255) NULL,
+        AppleRefreshToken NVARCHAR(1000) NULL,
+        CONSTRAINT UX_UserLogins_Provider_Subject UNIQUE (Provider, Subject),
+        INDEX IX_UserLogins_UserId (UserId)
+    );
+GO
+
 -- Deleting an account (DELETE /auth/erase): everything the member owns, then the member, in one
 -- transaction. gym_app has no DELETE on Users or Events (security.sql); it may only run this, and
 -- it takes no id: it deletes the member the connection is tagged with (set_user), nobody else
@@ -266,6 +286,7 @@ BEGIN
     DELETE FROM dbo.BodyWeights WHERE UserId = @UserId;
     DELETE FROM dbo.Profiles WHERE UserId = @UserId;
     DELETE FROM dbo.RecoveryCodes WHERE UserId = @UserId;
+    DELETE FROM dbo.UserLogins WHERE UserId = @UserId;
     DELETE FROM dbo.Events WHERE UserId = @UserId;
     -- Their rate-limit counts, which name them by id or email (the per-IP ones aren't theirs alone).
     -- The table is made further down; a procedure may name a table that doesn't exist yet

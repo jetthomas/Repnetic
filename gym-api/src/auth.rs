@@ -11,15 +11,16 @@ use jsonwebtoken::{DecodingKey, Validation, decode};
 use crate::billing::can_join;
 use crate::extractors::{AuthUser, has_plus, verify_credentials};
 use crate::models::{
-    Claims, Credentials, ForgotRequest, LoginResponse, NewAvatar, NewUser, PasswordChange,
-    PasswordOnly, Profile, ResetRequest, TokenRequest,
+    Claims, Confirmation, Credentials, ForgotRequest, LoginResponse, NewAvatar, NewUser,
+    PasswordChange, Profile, ResetRequest, TokenRequest,
 };
 use crate::passwords::{
     check_password, fits, hash_password, password_matches, plain, totp_for, use_totp_code,
     valid_email,
 };
+use crate::social::{confirm_member, revoke_apple};
 use crate::state::{
-    ApiResult, AppState, Db, bad_request, client_ip, col, connect, count_rows, internal,
+    ApiResult, AppState, Db, all_rows, bad_request, client_ip, col, connect, count_rows, internal,
     last_visit, may_mail, one_row, record, send_mail, send_security_notice, send_verify_mail,
     set_user,
 };
@@ -177,8 +178,8 @@ pub async fn forgot_password(
         && may
     {
         let id: i32 = col(&row, "Id")?;
-        let stored: &str = col(&row, "PasswordHash")?;
-        let token = make_self_reset_token(id, &state.jwt_secret, stored).map_err(internal)?;
+        let token =
+            make_self_reset_token(id, &state.jwt_secret, password_hash(&row)).map_err(internal)?;
         send_mail(
             state.clone(),
             email,
@@ -222,8 +223,8 @@ pub async fn reset_password(
     )
     .await?
     .ok_or_else(invalid)?;
-    let stored: &str = col(&row, "PasswordHash")?;
-    let by_admin = reset_kind(&r.token, &state.jwt_secret, stored).ok_or_else(invalid)?;
+    let by_admin =
+        reset_kind(&r.token, &state.jwt_secret, password_hash(&row)).ok_or_else(invalid)?;
     check_password(&r.password, &own_words(&row)).map_err(bad_request)?;
     let email: &str = col(&row, "Email")?;
 
@@ -297,7 +298,9 @@ pub async fn reactivate_account(
 pub async fn get_profile(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Profile>> {
     let row = one_row(
         &mut db,
-        "SELECT FirstName, LastName, Email, IsAdmin, MembershipStatus, MembershipEndsAt, Avatar
+        "SELECT FirstName, LastName, Email, IsAdmin, MembershipStatus, MembershipEndsAt, Avatar,
+                CAST(IIF(PasswordHash IS NULL, 0, 1) AS BIT) AS HasPassword,
+                (SELECT STRING_AGG(Provider, ',') FROM dbo.UserLogins WHERE UserId = @P1) AS Logins
          FROM dbo.Users WHERE Id = @P1",
         &[&user_id],
     )
@@ -313,6 +316,10 @@ pub async fn get_profile(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<
             .get::<chrono::NaiveDateTime, _>("MembershipEndsAt")
             .map(|t| t.and_utc()),
         avatar: row.get::<&str, _>("Avatar").map(str::to_string),
+        has_password: col(&row, "HasPassword")?,
+        logins: row
+            .get::<&str, _>("Logins")
+            .map_or_else(Vec::new, |s| s.split(',').map(String::from).collect()),
     }))
 }
 
@@ -364,10 +371,10 @@ pub async fn delete_avatar(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Sta
     Ok(StatusCode::OK)
 }
 
-// The checks before deactivating or deleting: the password, and no live Plus. Neither stops
-// Stripe billing, and afterwards the member can't reach Manage membership to cancel it
-async fn check_can_leave(db: &mut Db, user_id: i32, password: String, verb: &str) -> ApiResult<()> {
-    let row = require_password(db, user_id, password).await?;
+// The checks before deactivating or deleting, once confirm_member has checked it's them (`row` is
+// what it returned): no live Plus, since neither stops Stripe billing and afterwards the member can't
+// reach Manage membership to cancel it
+async fn check_can_leave(db: &mut Db, user_id: i32, row: &Row, verb: &str) -> ApiResult<()> {
     if !can_join(row.get("MembershipStatus")) {
         return Err((
             StatusCode::CONFLICT,
@@ -393,10 +400,12 @@ async fn check_can_leave(db: &mut Db, user_id: i32, password: String, verb: &str
 }
 
 pub async fn delete_account(
+    State(state): State<Arc<AppState>>,
     AuthUser(user_id, mut db): AuthUser,
-    Json(r): Json<PasswordOnly>,
+    Json(r): Json<Confirmation>,
 ) -> ApiResult<StatusCode> {
-    check_can_leave(&mut db, user_id, r.password, "deactivate").await?;
+    let row = confirm_member(&state, &mut db, user_id, r).await?;
+    check_can_leave(&mut db, user_id, &row, "deactivate").await?;
     db.execute(
         "UPDATE dbo.Users SET Active = 0 WHERE Id = @P1",
         &[&user_id],
@@ -411,15 +420,33 @@ pub async fn delete_account(
 // Deletes the account and everything in it for good. The App Store asks for this: deactivating
 // alone isn't enough (guideline 5.1.1(v))
 pub async fn erase_account(
+    State(state): State<Arc<AppState>>,
     AuthUser(user_id, mut db): AuthUser,
-    Json(r): Json<PasswordOnly>,
+    Json(r): Json<Confirmation>,
 ) -> ApiResult<StatusCode> {
-    check_can_leave(&mut db, user_id, r.password, "delete").await?;
+    let row = confirm_member(&state, &mut db, user_id, r).await?;
+    check_can_leave(&mut db, user_id, &row, "delete").await?;
+    // Read before the delete takes them; Apple is told after, so a failed delete changes nothing there
+    let apple = all_rows(
+        &mut db,
+        "SELECT AppleClientId, AppleRefreshToken FROM dbo.UserLogins
+         WHERE UserId = @P1 AND AppleRefreshToken IS NOT NULL",
+        &[&user_id],
+    )
+    .await?;
     // DeleteMember deletes whoever the connection is tagged with, so it can only ever be this member
     set_user(&mut db, user_id).await.map_err(internal)?;
     db.execute("EXEC dbo.DeleteMember", &[])
         .await
         .map_err(internal)?;
+    // Not col(): the account is gone, so nothing past this point may answer with an error
+    for login in &apple {
+        if let (Some(client_id), Some(token)) =
+            (login.get("AppleClientId"), login.get("AppleRefreshToken"))
+        {
+            revoke_apple(&state, client_id, token).await;
+        }
+    }
     Ok(StatusCode::OK)
 }
 
@@ -427,18 +454,34 @@ pub async fn erase_account(
 fn wrong_password() -> (StatusCode, String) {
     bad_request("Your current password is wrong.")
 }
-// Checks the signed-in member's current password before a security change. Returns their row,
-// which has every column those changes read, so callers don't query the user twice
-pub async fn require_password(db: &mut Db, user_id: i32, password: String) -> ApiResult<Row> {
-    let row = one_row(
+
+// The stored hash, which reset links are keyed to. "" for a member who joined with Apple or Google
+// and has no password: their reset link sets the first one, and stops working once it has
+pub fn password_hash(row: &Row) -> &str {
+    row.get("PasswordHash").unwrap_or("")
+}
+
+// The signed-in member's row, with every column the security changes read
+pub async fn member_row(db: &mut Db, user_id: i32) -> ApiResult<Row> {
+    one_row(
         db,
         "SELECT PasswordHash, Email, FirstName, LastName, IsAdmin, TotpEnabled, TotpSecret, MembershipStatus
          FROM dbo.Users WHERE Id = @P1",
         &[&user_id],
     )
     .await?
-    .ok_or_else(|| internal("user missing"))?;
-    let stored: &str = col(&row, "PasswordHash")?;
+    .ok_or_else(|| internal("user missing"))
+}
+
+// Checks the signed-in member's current password before a security change. Returns their row
+// (member_row), so callers don't query the user twice
+pub async fn require_password(db: &mut Db, user_id: i32, password: String) -> ApiResult<Row> {
+    let row = member_row(db, user_id).await?;
+    let Some(stored) = row.get::<&str, _>("PasswordHash") else {
+        return Err(bad_request(
+            "Your account has no password. Choose one with Forgot password on the login screen.",
+        ));
+    };
     if !password_matches(password, stored.to_string()).await? {
         return Err(wrong_password());
     }
@@ -591,15 +634,16 @@ mod tests {
         let hash = hash_password(password.into()).await.unwrap();
         let pid = std::process::id();
         let id = add_admin(&mut db, &format!("only-admin-{pid}@test.invalid"), &hash).await;
-        let err = check_can_leave(&mut db, id, password.into(), "delete")
+        let row = require_password(&mut db, id, password.into())
+            .await
+            .unwrap();
+        let err = check_can_leave(&mut db, id, &row, "delete")
             .await
             .unwrap_err();
         assert_eq!(err.0, StatusCode::CONFLICT, "{}", err.1);
         add_admin(&mut db, &format!("second-admin-{pid}@test.invalid"), &hash).await;
         assert!(
-            check_can_leave(&mut db, id, password.into(), "delete")
-                .await
-                .is_ok(),
+            check_can_leave(&mut db, id, &row, "delete").await.is_ok(),
             "with another admin they may go"
         );
         crate::state::batch(&mut db, "ROLLBACK").await.unwrap();

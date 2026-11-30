@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decimal, digits } from './numberInput.js';
+import { decimal, digits, rangeCheck } from './numberInput.js';
 
 // What the box would hold after typing `value` into a box with this onChange, or null when refused
 const typed = (onChange, value) => {
@@ -33,4 +33,13 @@ test('a whole number takes digits only', () => {
   assert.equal(typed(digits, '1.5'), null);
   assert.equal(typed(digits, '-1'), null);
   assert.equal(typed(digits, '1e3'), null);
+});
+
+test('a range error only for a number outside min to max; too small waits, as it may be on its way up', () => {
+  const height = (text) => rangeCheck(text, 50, 272, 'Out');
+  assert.deepEqual(height(''), { error: '' });
+  assert.deepEqual(height('50'), { error: '' });
+  assert.deepEqual(height('272'), { error: '' });
+  assert.deepEqual(height('49.9'), { error: 'Out', wait: true });
+  assert.deepEqual(height('273'), { error: 'Out', wait: false });
 });

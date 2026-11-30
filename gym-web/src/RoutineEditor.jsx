@@ -1,14 +1,17 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { createRoutine, updateRoutine } from './api';
 import ErrorMsg from './ErrorMsg';
+import Field from './Field';
 import { loadLibrary } from './exerciseCache';
 import ExercisePicker from './ExercisePicker';
-import { decimal } from './numberInput';
+import { decimal, rangeCheck } from './numberInput';
 import { rirShown } from './Draft';
+import { routineExercises } from './routineBody';
 import { suggestFor } from './routineSuggestions';
 import SupersetLink from './SupersetLink';
 import { withoutExercise } from './supersets';
-import { setKg, weightField, weightUnit } from './units';
+import { fromKg, weightField, weightUnit } from './units';
+import useFieldError from './useFieldError';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 
@@ -49,25 +52,12 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
   }
 
   const change = (i, patch) => setItems(items.map((it, k) => (k === i ? { ...it, ...patch } : it)));
-  // Whole numbers only, up to `max` digits; the API checks the range
-  const digits = (i, field, max) => (e) =>
-    new RegExp(`^\\d{0,${max}}$`).test(e.target.value) && change(i, { [field]: e.target.value });
 
   function handleSubmit(event) {
     event.preventDefault();
     run(async () => {
       if (items.length === 0) throw new Error('Add at least one exercise.');
-      const body = {
-        name,
-        exercises: items.map((it, i) => ({
-          exerciseId: it.exerciseId,
-          sets: Number(it.sets) || 1,
-          reps: it.reps === '' ? null : Number(it.reps),
-          weightKg: it.weight === '' ? null : setKg(it, unit),
-          rir: it.rir === '' ? null : Number(it.rir),
-          supersetWithNext: !!it.withNext && i < items.length - 1,
-        })),
-      };
+      const body = { name, exercises: routineExercises(items, unit) };
       if (routine) await updateRoutine(token, routine.id, body);
       else await createRoutine(token, body);
       onSaved();
@@ -80,64 +70,27 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
         <h2 id="routine-title" className="section-title">
           {routine ? 'Edit routine' : 'New routine'}
         </h2>
-        <div className="field routine-name">
-          <label htmlFor="routine-name">Name</label>
-          <input
-            id="routine-name"
-            required
-            maxLength={200}
-            placeholder="Push day"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </div>
+        <Field
+          id="routine-name"
+          className="field routine-name"
+          label="Name"
+          error={name.trim() ? '' : 'Enter a name for the routine.'}
+          required
+          maxLength={200}
+          placeholder="Push day"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
         {items.map((it, i) => (
           // The same exercise can be in a routine twice, so rows are keyed by position
           <Fragment key={i}>
-            <div className="row static routine-item">
-              <span className="row-text">{it.name}</span>
-              <label className="routine-num">
-                Sets
-                <input inputMode="numeric" value={it.sets} onChange={digits(i, 'sets', 2)} />
-              </label>
-              <label className="routine-num">
-                Reps
-                <input
-                  inputMode="numeric"
-                  placeholder="any"
-                  value={it.reps}
-                  onChange={digits(i, 'reps', 4)}
-                />
-              </label>
-              <label className="routine-num">
-                {unit}
-                <input
-                  inputMode="decimal"
-                  placeholder="any"
-                  value={it.weight}
-                  onChange={decimal((v) => change(i, { weight: v }))}
-                />
-              </label>
-              {showRir && (
-                <label className="routine-num">
-                  RIR
-                  <input
-                    inputMode="numeric"
-                    placeholder="any"
-                    value={it.rir}
-                    onChange={digits(i, 'rir', 2)}
-                  />
-                </label>
-              )}
-              <button
-                className="remove-set"
-                type="button"
-                aria-label={`Remove ${it.name}`}
-                onClick={() => setItems(withoutExercise(items, i))}
-              >
-                ×
-              </button>
-            </div>
+            <RoutineItem
+              item={it}
+              unit={unit}
+              showRir={showRir}
+              onChange={(patch) => change(i, patch)}
+              onRemove={() => setItems(withoutExercise(items, i))}
+            />
             {i < items.length - 1 && (
               <SupersetLink
                 on={!!it.withNext}
@@ -199,5 +152,79 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
         />
       )}
     </section>
+  );
+}
+
+// One exercise in the routine: its sets and the reps, weight and RIR to aim for, each checked against
+// the API's limits as the member types (useFieldError). Errors go in a line under the row, which is
+// too narrow to hold them
+function RoutineItem({ item: it, unit, showRir, onChange, onRemove }) {
+  const id = useId();
+  // Whole numbers only, up to `max` digits
+  const digits = (field, max) => (e) =>
+    new RegExp(`^\\d{0,${max}}$`).test(e.target.value) && onChange({ [field]: e.target.value });
+  const maxWeight = fromKg(1000, unit);
+  const checks = {
+    // Blank sets save as 1, and blank reps, weight and RIR as no target
+    sets: rangeCheck(it.sets, 1, 20, 'Sets must be 1 to 20.'),
+    reps: rangeCheck(it.reps, 1, 1000, 'Reps must be 1 to 1,000.'),
+    weight: rangeCheck(
+      it.weight,
+      0,
+      maxWeight,
+      `Weight must be 0 to ${maxWeight.toLocaleString()} ${unit}.`,
+    ),
+    rir: rangeCheck(it.rir, 0, 10, 'RIR must be 0 to 10.'),
+  };
+  const box = (field) => ({ ...checks[field], errorId: `${id}-${field}` });
+  const boxes = {
+    sets: useFieldError({ ...box('sets'), onChange: digits('sets', 2) }),
+    reps: useFieldError({ ...box('reps'), onChange: digits('reps', 4) }),
+    weight: useFieldError({ ...box('weight'), onChange: decimal((v) => onChange({ weight: v })) }),
+    // Its box is only there with Show RIR on
+    rir: useFieldError({ ...box('rir'), onChange: digits('rir', 2) }),
+  };
+  const shown = Object.keys(boxes).filter((field) => boxes[field].shown);
+  return (
+    <>
+      <div className="row static routine-item">
+        <span className="row-text">{it.name}</span>
+        <label className="routine-num">
+          Sets
+          <input inputMode="numeric" value={it.sets} {...boxes.sets.props} />
+        </label>
+        <label className="routine-num">
+          Reps
+          <input inputMode="numeric" placeholder="any" value={it.reps} {...boxes.reps.props} />
+        </label>
+        <label className="routine-num">
+          {unit}
+          <input inputMode="decimal" placeholder="any" value={it.weight} {...boxes.weight.props} />
+        </label>
+        {showRir && (
+          <label className="routine-num">
+            RIR
+            <input inputMode="numeric" placeholder="any" value={it.rir} {...boxes.rir.props} />
+          </label>
+        )}
+        <button
+          className="remove-set"
+          type="button"
+          aria-label={`Remove ${it.name}`}
+          onClick={onRemove}
+        >
+          ×
+        </button>
+      </div>
+      {shown.length > 0 && (
+        <div className="routine-errors">
+          {shown.map((field) => (
+            <p key={field} id={`${id}-${field}`} className="field-error">
+              {checks[field].error}
+            </p>
+          ))}
+        </div>
+      )}
+    </>
   );
 }

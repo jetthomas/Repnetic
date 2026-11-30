@@ -11,6 +11,7 @@ A full-stack workout tracker for a gym's members. Members log workouts set by se
 - [Features](#features)
 - [Getting started](#getting-started)
 - [Configuration](#configuration)
+  - [Sign in with Apple and Google](#sign-in-with-apple-and-google)
 - [Commands](#commands)
 - [How it works](#how-it-works)
   - [Architecture](#architecture)
@@ -178,24 +179,50 @@ Log in again. After this, admins can make others admins from the Admin screen.
 
 All API settings live in `gym-api/.env`.
 
-| Variable                     | Required | Default          | What it is                                                                                                                          |
-| ---------------------------- | -------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `DB_HOST`                    | Yes      |                  | SQL Server's address                                                                                                                |
-| `DB_USER`, `DB_PASSWORD`     | Yes      |                  | An admin login until setup step 6, then `gym_app`                                                                                   |
-| `DB_PORT`                    | No       | `1433`           |                                                                                                                                     |
-| `DB_NAME`                    | No       | `Gym_App`        |                                                                                                                                     |
-| `DB_TRUST_CERT`              | No       | `false`          | `true` accepts SQL Server's self-signed certificate. Development only: refused with a live `STRIPE_KEY`                             |
-| `JWT_SECRET`                 | Yes      |                  | Signs every token. At least 32 characters, or the API refuses to start                                                              |
-| `SMTP_HOST`                  | Yes      |                  | Mail server                                                                                                                         |
-| `SMTP_PORT`                  | No       | `587`            | `587` uses STARTTLS, `1025` means Mailpit (no encryption), anything else uses TLS                                                   |
-| `SMTP_USER`, `SMTP_PASSWORD` | No       |                  | For a real mail provider                                                                                                            |
-| `MAIL_FROM`                  | Yes      |                  | The From address, e.g. `BarMetric <no-reply@yourgym.com>`                                                                           |
-| `FRONTEND_URL`               | Yes      |                  | Used to build links in emails and Stripe redirects (`http://localhost:5173` in development)                                         |
-| `BIND_ADDR`                  | No       | `127.0.0.1:5080` | Where the API listens. Keep it on `127.0.0.1` behind a proxy                                                                        |
-| `STRIPE_KEY`                 | Yes      |                  | Stripe secret key for Plus (`sk_test_...` in development). With a live key the API refuses to start unless it connects as `gym_app` |
-| `STRIPE_PRICE_ID`            | Yes      |                  | The Plus price (`price_...`); members can't choose their own                                                                        |
-| `STRIPE_WEBHOOK_SECRET`      | Yes      |                  | Webhook signing secret (`whsec_...`); in development `stripe listen` prints one                                                     |
-| `FOOD_USER_AGENT`            | Yes      |                  | Names the app to Open Food Facts: `AppName/Version (ContactEmail)`                                                                  |
+| Variable                     | Required | Default          | What it is                                                                                                                                                                |
+| ---------------------------- | -------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DB_HOST`                    | Yes      |                  | SQL Server's address                                                                                                                                                      |
+| `DB_USER`, `DB_PASSWORD`     | Yes      |                  | An admin login until setup step 6, then `gym_app`                                                                                                                         |
+| `DB_PORT`                    | No       | `1433`           |                                                                                                                                                                           |
+| `DB_NAME`                    | No       | `Gym_App`        |                                                                                                                                                                           |
+| `DB_TRUST_CERT`              | No       | `false`          | `true` accepts SQL Server's self-signed certificate. Development only: refused with a live `STRIPE_KEY`                                                                   |
+| `JWT_SECRET`                 | Yes      |                  | Signs every token. At least 32 characters, or the API refuses to start                                                                                                    |
+| `SMTP_HOST`                  | Yes      |                  | Mail server                                                                                                                                                               |
+| `SMTP_PORT`                  | No       | `587`            | `587` uses STARTTLS, `1025` means Mailpit (no encryption), anything else uses TLS                                                                                         |
+| `SMTP_USER`, `SMTP_PASSWORD` | No       |                  | For a real mail provider                                                                                                                                                  |
+| `MAIL_FROM`                  | Yes      |                  | The From address, e.g. `BarMetric <no-reply@yourgym.com>`                                                                                                                 |
+| `FRONTEND_URL`               | Yes      |                  | Used to build links in emails and Stripe redirects (`http://localhost:5173` in development)                                                                               |
+| `BIND_ADDR`                  | No       | `127.0.0.1:5080` | Where the API listens. Keep it on `127.0.0.1` behind a proxy                                                                                                              |
+| `STRIPE_KEY`                 | Yes      |                  | Stripe secret key for Plus (`sk_test_...` in development). With a live key the API refuses to start unless it connects as `gym_app`                                       |
+| `STRIPE_PRICE_ID`            | Yes      |                  | The Plus price (`price_...`); members can't choose their own                                                                                                              |
+| `STRIPE_WEBHOOK_SECRET`      | Yes      |                  | Webhook signing secret (`whsec_...`); in development `stripe listen` prints one                                                                                           |
+| `FOOD_USER_AGENT`            | Yes      |                  | Names the app to Open Food Facts: `AppName/Version (ContactEmail)`                                                                                                        |
+| `GOOGLE_CLIENT_IDS`          | No       |                  | Switches on Sign in with Google. Comma-separated Google client ids: the web one, plus the iOS one for the iPhone app                                                      |
+| `APPLE_APP_ID`               | No       |                  | Switches on Sign in with Apple: the bundle ID, `com.barmetric.app`. Then `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY_FILE` (the `.p8` key's path) are required |
+| `APPLE_WEB_ID`               | No       |                  | The Apple Services ID the website signs in with                                                                                                                           |
+
+### Sign in with Apple and Google
+
+Each button shows once its ids are in `gym-web/.env`, and the API accepts that sign-in once its ids are in `gym-api/.env`. First run the `UserLogins` parts of `schema.sql` and `security.sql` on the database.
+
+**Google**
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), go to Credentials and create an OAuth client ID of type **Web application**. Under **Authorized redirect URIs**, add each address the site is opened from, with no trailing slash: `http://localhost:5173`, `http://localhost:4173` (`npm run preview`) and `FRONTEND_URL`. The website's popup returns there. A Cloudflare quick tunnel gets a new address each run, which needs adding too.
+2. For the iPhone app, create a second client of type **iOS**, with bundle ID `com.barmetric.app`. In `gym-web/ios/App/App/Info.plist`, add its reversed id (`com.googleusercontent.apps.…`, shown on the client's page) as a URL scheme under `CFBundleURLTypes`.
+3. While the consent screen (Audience) is in **Testing**, only the Google accounts listed under **Test users** can sign in.
+4. Add the ids:
+
+   ```sh
+   # gym-web/.env
+   VITE_GOOGLE_WEB_CLIENT_ID=…-web.apps.googleusercontent.com
+   VITE_GOOGLE_IOS_CLIENT_ID=…-ios.apps.googleusercontent.com   # iPhone app only
+   # gym-api/.env: every id the tokens can be made for
+   GOOGLE_CLIENT_IDS=…-web.apps.googleusercontent.com,…-ios.apps.googleusercontent.com
+   ```
+
+5. Restart `npm run dev` and the API. For the iPhone app, run `npm run build && npx cap sync ios`.
+
+**Apple**: set `VITE_APPLE_WEB_ID` in `gym-web/.env` to the Services ID, and the `APPLE_*` settings above in `gym-api/.env`. The button isn't shown on Android.
 
 ## Commands
 

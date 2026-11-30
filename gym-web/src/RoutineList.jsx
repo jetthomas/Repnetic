@@ -4,6 +4,7 @@ import ConfirmDialog from './ConfirmDialog';
 import { plannedDraft } from './Draft';
 import ErrorMsg from './ErrorMsg';
 import PlusLock from './PlusLock';
+import ReadySplits from './ReadySplits';
 import RoutineEditor from './RoutineEditor';
 import useLoad from './useLoad';
 
@@ -17,6 +18,7 @@ export default function RoutineList({ token, plus, onStart }) {
   const [editing, setEditing] = useState(null); // null = the list; {} = a new one; a routine = edit it
   const [deleting, setDeleting] = useState(null); // the routine awaiting a yes
   const [starting, setStarting] = useState(null); // the id of the routine being laid out
+  const [planning, setPlanning] = useState(false); // the ready-made plans sheet is open
 
   // routines: undefined = still loading
   const { data: routines, error: loadError, reload } = useLoad(() => getRoutines(token), [token]);
@@ -132,6 +134,19 @@ export default function RoutineList({ token, plus, onStart }) {
         </div>
       ))}
       {full && <PlusLock token={token} feature="Keeping more than 3 routines" />}
+      {routines && (
+        <button className="add-btn" type="button" onClick={() => setPlanning(true)}>
+          + Ready-made plan
+        </button>
+      )}
+      {planning && (
+        <ReadySplits
+          token={token}
+          free={plus ? Infinity : FREE_ROUTINES - routines.length}
+          onAdded={reload}
+          onClose={() => setPlanning(false)}
+        />
+      )}
     </section>
   );
 }

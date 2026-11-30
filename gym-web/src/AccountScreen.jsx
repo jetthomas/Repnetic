@@ -17,6 +17,7 @@ import { Check, ChevronRight, LogOut } from './icons';
 import UpgradeDialog from './UpgradeDialog';
 import { displayName, initials } from './names';
 import PasswordInput from './PasswordInput';
+import { providerName, signInWith, socialProviders } from './socialSignIn';
 import TwoFactorDisable from './TwoFactorDisable';
 import TwoFactorSetup from './TwoFactorSetup';
 import { forget, userIdOf, useWaiting } from './outbox';
@@ -49,6 +50,12 @@ export default function AccountScreen({
   const [upgrading, setUpgrading] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [confirming, setConfirming] = useState(null); // 'deactivate', 'delete' or null: the danger zone's open form
+  // False for a member who joined with Apple or Google and has no password (an older API sends nothing)
+  const hasPassword = profile?.hasPassword !== false;
+  // Without a password, leaving is confirmed by signing in again with a linked service, one this
+  // device offers if it can
+  const linked = profile?.logins ?? [];
+  const confirmWith = linked.find((p) => socialProviders.includes(p)) ?? linked[0];
   const exporting = useSubmit();
   const [showRir, setShowRir] = useState(rirShown);
   // The same reading and default the workout timer uses
@@ -100,8 +107,14 @@ export default function AccountScreen({
   function handleDelete(event) {
     event.preventDefault();
     deleting.run(async () => {
+      let confirmation = { password: deletePassword };
+      if (!hasPassword) {
+        const proof = await signInWith(confirmWith);
+        if (!proof) return; // they closed the sheet
+        confirmation = { provider: proof.provider, idToken: proof.idToken };
+      }
       if (confirming === 'delete') {
-        await eraseAccount(token, deletePassword);
+        await eraseAccount(token, confirmation);
         // None of it stays on this phone either: the workout in progress, ones waiting to upload,
         // and the copy of their exercises
         const me = userIdOf(token);
@@ -110,7 +123,7 @@ export default function AccountScreen({
         forgetExercises(me);
         onSignedOut('Your account and all its data are deleted.');
       } else {
-        await deleteAccount(token, deletePassword);
+        await deleteAccount(token, confirmation);
         onSignedOut();
       }
     });
@@ -283,15 +296,25 @@ export default function AccountScreen({
             <div className="group">
               {/* Each row's one button opens its form below it, and becomes Cancel */}
               <div className="row static">
-                <span className="row-text">Password</span>
-                <button
-                  className="outline-btn"
-                  type="button"
-                  aria-expanded={open === 'password'}
-                  onClick={() => toggle('password')}
-                >
-                  {open === 'password' ? 'Cancel' : 'Change'}
-                </button>
+                <span className="row-text">
+                  Password
+                  {!hasPassword && (
+                    <span className="row-sub">
+                      You sign in with {providerName(confirmWith)}. To add a password, use Forgot
+                      password on the login screen.
+                    </span>
+                  )}
+                </span>
+                {hasPassword && (
+                  <button
+                    className="outline-btn"
+                    type="button"
+                    aria-expanded={open === 'password'}
+                    onClick={() => toggle('password')}
+                  >
+                    {open === 'password' ? 'Cancel' : 'Change'}
+                  </button>
+                )}
               </div>
               {open === 'password' && (
                 <div className="row-panel">
@@ -309,18 +332,22 @@ export default function AccountScreen({
                 <span className="row-text">
                   Two-factor authentication
                   <span className="row-sub">
-                    A code from an authenticator app each time you log in
+                    {hasPassword || has2fa
+                      ? 'A code from an authenticator app each time you log in'
+                      : 'Add a password first: it turns on with your password'}
                   </span>
                 </span>
                 <span className={`status${has2fa ? ' on' : ''}`}>{has2fa ? 'On' : 'Off'}</span>
-                <button
-                  className="outline-btn"
-                  type="button"
-                  aria-expanded={open === '2fa'}
-                  onClick={() => toggle('2fa')}
-                >
-                  {open === '2fa' ? 'Cancel' : has2fa ? 'Turn off' : 'Turn on'}
-                </button>
+                {(hasPassword || has2fa) && (
+                  <button
+                    className="outline-btn"
+                    type="button"
+                    aria-expanded={open === '2fa'}
+                    onClick={() => toggle('2fa')}
+                  >
+                    {open === '2fa' ? 'Cancel' : has2fa ? 'Turn off' : 'Turn on'}
+                  </button>
+                )}
               </div>
               {open === '2fa' && (
                 <div className="row-panel">
@@ -529,16 +556,19 @@ export default function AccountScreen({
                     {confirming === 'delete'
                       ? 'This deletes your account, workouts, food log and weigh-ins for good. It can’t be undone, so export your data first if you want a copy.'
                       : 'This deactivates your account. You can reactivate it from the login screen.'}
+                    {!hasPassword && ` ${providerName(confirmWith)} asks you to confirm it's you.`}
                   </p>
-                  <div className="field">
-                    <label htmlFor="delete-password">Password</label>
-                    <PasswordInput
-                      id="delete-password"
-                      autoComplete="current-password"
-                      value={deletePassword}
-                      onChange={(e) => setDeletePassword(e.target.value)}
-                    />
-                  </div>
+                  {hasPassword && (
+                    <div className="field">
+                      <label htmlFor="delete-password">Password</label>
+                      <PasswordInput
+                        id="delete-password"
+                        autoComplete="current-password"
+                        value={deletePassword}
+                        onChange={(e) => setDeletePassword(e.target.value)}
+                      />
+                    </div>
+                  )}
                   <ErrorMsg>{deleting.message}</ErrorMsg>
                   <button className="login-btn danger" type="submit" disabled={deleting.loading}>
                     {confirming === 'delete' ? 'Delete account forever' : 'Deactivate account'}

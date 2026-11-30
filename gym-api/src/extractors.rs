@@ -151,14 +151,20 @@ pub async fn verify_credentials(db: &mut Db, c: &Credentials, ip: IpAddr) -> Api
     };
 
     let id: i32 = col(&row, "Id")?;
-    let stored: &str = col(&row, "PasswordHash")?;
+    // NULL for a member who joined with Apple or Google: no password matches, after the same wait
+    let stored = row.get::<&str, _>("PasswordHash");
     let active: bool = col(&row, "Active")?;
     let is_admin: bool = col(&row, "IsAdmin")?;
     let totp_enabled: bool = col(&row, "TotpEnabled")?;
     let session_version: i32 = col(&row, "SessionVersion")?;
     let email_verified: bool = col(&row, "EmailVerified")?;
     // Check the password even when over the limit, so that answers as slowly as a wrong password
-    let ok = password_matches(c.password.clone(), stored.to_string()).await?;
+    let ok = password_matches(
+        c.password.clone(),
+        stored.map_or_else(|| DUMMY_HASH.clone(), str::to_string),
+    )
+    .await?
+        && stored.is_some();
     // Every try counts, right or wrong: the limit can't be read without spending one.
     // 10 tries at one account from one IP, then one more every 90 s. Keyed by IP as well,
     // so a stranger guessing at a member's email only locks out their own address, not the member

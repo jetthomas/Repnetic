@@ -126,3 +126,15 @@ test('a pick from the keyboard moves focus on to its grams; a tap leaves the pho
   fireEvent.click(screen.getByRole('button', { name: /^Egg ?50 g/ }), { detail: 0 });
   expect(document.activeElement).toBe(grams());
 });
+
+test('Add stops on too many calories, and on a blank name, and says why', () => {
+  addFood.mockClear();
+  render(
+    <FoodSheet token="t" date="2026-11-30" meal="lunch" onAdded={vi.fn()} onClose={vi.fn()} />,
+  );
+  type('Calories', '20000');
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+  expect(screen.getByText('Calories must be 0 to 10,000.')).toBeTruthy();
+  expect(screen.getByText('Enter a name for the food.')).toBeTruthy();
+  expect(addFood).not.toHaveBeenCalled();
+});

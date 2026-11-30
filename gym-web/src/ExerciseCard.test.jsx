@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { expect, test, vi } from 'vitest';
 import { ownRest } from './Draft';
 import ExerciseCard from './ExerciseCard';
@@ -98,4 +99,41 @@ test("Plates opens with the next set's weight", () => {
   const card = renderCard();
   fireEvent.click(screen.getByRole('button', { name: 'Plates for Bench press' }));
   expect(card.onPlates).toHaveBeenCalledWith('80');
+});
+
+test("a set's weight over 1,000 says so at once, and reps of 0 once typing pauses", () => {
+  vi.useFakeTimers();
+  // Re-renders as the workout screen does, so the boxes hold what was typed
+  function Live() {
+    const [exercise, setExercise] = useState(bench());
+    return (
+      <ExerciseCard
+        unit="kg"
+        showRir={false}
+        past={false}
+        suggestion={null}
+        exercise={exercise}
+        onChange={setExercise}
+        onTick={vi.fn()}
+        onPlates={vi.fn()}
+        onRemove={vi.fn()}
+        onRemoveLastSet={vi.fn()}
+      />
+    );
+  }
+  render(<Live />);
+  const weight = screen.getByLabelText('Set 1 weight in kg');
+  const tooHeavy = () => screen.queryByText('Weight must be 0 to 1,000 kg.');
+  fireEvent.change(weight, { target: { value: '1200' } });
+  expect(tooHeavy()).toBeTruthy();
+  expect(weight.getAttribute('aria-invalid')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Set 1 done' }).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('Set 1 reps'), { target: { value: '0' } });
+  expect(screen.queryByText('Reps must be 1 to 1,000.')).toBeNull();
+  act(() => vi.advanceTimersByTime(1000));
+  expect(screen.getByText('Reps must be 1 to 1,000.')).toBeTruthy();
+  fireEvent.change(weight, { target: { value: '120' } });
+  expect(tooHeavy()).toBeNull();
+  expect(weight.getAttribute('aria-invalid')).toBe('false');
+  vi.useRealTimers();
 });

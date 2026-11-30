@@ -57,9 +57,10 @@ export const sendResetLink = (token, userId) =>
 export const createWorkout = (token, workout) =>
   request('/workouts', { method: 'POST', body: workout, token });
 
-// Only deactivates; eraseAccount deletes for good
-export const deleteAccount = (token, password) =>
-  request('/auth/delete', { method: 'DELETE', token, body: { password } });
+// Only deactivates; eraseAccount deletes for good. confirmation: { password }, or for a member who
+// has none, { provider, idToken } from a fresh Apple or Google sign-in
+export const deleteAccount = (token, confirmation) =>
+  request('/auth/delete', { method: 'DELETE', token, body: confirmation });
 
 export const deleteAvatar = (token) => request('/account/avatar', { method: 'DELETE', token });
 
@@ -69,9 +70,9 @@ export const deleteExercise = (token, id) =>
 export const disable2fa = (token, password, code) =>
   request('/auth/2fa/disable', { method: 'POST', token, body: { password, code } });
 
-// Deletes the account, its workouts, food log and profile; there's no undo
-export const eraseAccount = (token, password) =>
-  request('/auth/erase', { method: 'DELETE', token, body: { password } });
+// Deletes the account, its workouts, food log and profile; there's no undo. confirmation as for deleteAccount
+export const eraseAccount = (token, confirmation) =>
+  request('/auth/erase', { method: 'DELETE', token, body: confirmation });
 
 // { workouts, food, bodyWeights } from the last 30 days, for the Account screen's Export
 export const getExport = (token) => request('/me/export', { token });
@@ -137,6 +138,10 @@ export const deleteMyExercise = (token, id) =>
 
 export const login = (email, password, remember) =>
   request('/auth/login', { method: 'POST', body: { email, password, remember } });
+
+// Signs in with what Apple's or Google's sheet gave (socialSignIn.js), plus remember and, after
+// "Account is deactivated.", reactivate. Answers as login does
+export const socialLogin = (body) => request('/auth/social', { method: 'POST', body });
 
 export const logout = (token) => request('/auth/logout', { method: 'POST', token });
 

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { getWeights, logWeight } from './api';
 import ErrorMsg from './ErrorMsg';
+import Field from './Field';
 import { decimal } from './numberInput';
-import { fromKg, toKg, weightUnit } from './units';
+import { bodyWeightCheck, fromKg, toKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
 import { dateText, dayKey, shortDate } from './week';
 import { everyText, weighInEvery, weighInStatus } from './weighIn';
@@ -62,19 +63,16 @@ export default function WeightCard({ token, date, isToday, onLogged }) {
         </p>
       )}
       <form className="weigh-in" onSubmit={handleSubmit}>
-        <div className="field">
-          <label htmlFor="weigh-in">
-            {isToday ? "Today's weight" : `Weight on ${shortDate(noon(date))}`} ({unit})
-          </label>
-          <input
-            id="weigh-in"
-            inputMode="decimal"
-            // The day's weigh-in, if there is one; typing a new one replaces it
-            placeholder={logged ? String(fromKg(logged.kg, unit)) : ''}
-            value={weight}
-            onChange={decimal(setWeight)}
-          />
-        </div>
+        <Field
+          id="weigh-in"
+          label={`${isToday ? "Today's weight" : `Weight on ${shortDate(noon(date))}`} (${unit})`}
+          {...bodyWeightCheck(weight, unit)}
+          inputMode="decimal"
+          // The day's weigh-in, if there is one; typing a new one replaces it
+          placeholder={logged ? String(fromKg(logged.kg, unit)) : ''}
+          value={weight}
+          onChange={decimal(setWeight)}
+        />
         <button className="outline-btn" type="submit" disabled={loading || !valid}>
           {loading ? 'Saving…' : logged ? 'Update' : 'Log'}
         </button>
