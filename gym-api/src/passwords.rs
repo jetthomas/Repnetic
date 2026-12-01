@@ -8,7 +8,10 @@ use argon2::{
     },
 };
 use axum::http::StatusCode;
+use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use chrono::Utc;
+use ring::aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
+use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
 use totp_rs::{Algorithm, Secret, TOTP};
 use zxcvbn::{Score, zxcvbn};
@@ -147,9 +150,43 @@ pub fn decode_secret(base32: &str) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("{e:?}"))
 }
 
-// The TOTP checker for a stored base32 secret
-pub fn totp_for(secret: &str, email: &str) -> ApiResult<TOTP> {
-    make_totp(decode_secret(secret).map_err(internal)?, email).map_err(internal)
+// The key 2FA secrets are sealed with, made from TOTP_KEY in .env
+pub fn totp_key(setting: &str) -> LessSafeKey {
+    let key = Sha256::digest(setting.as_bytes());
+    LessSafeKey::new(UnboundKey::new(&AES_256_GCM, key.as_slice()).expect("SHA-256 is 32 bytes"))
+}
+
+// 2FA secrets are stored sealed (AES-256-GCM) with TOTP_KEY, so a copy of the database alone can't
+// make anyone's codes. The member's id is sealed in too, so a secret copied onto another member's row
+// won't open. A 12-byte nonce, the 20-byte secret and a 16-byte tag: 64 characters of base64,
+// which fits Users.TotpSecret (NVARCHAR(64))
+pub fn seal_secret(key: &LessSafeKey, user_id: i32, secret: &[u8]) -> String {
+    let mut nonce = [0u8; NONCE_LEN];
+    OsRng.fill_bytes(&mut nonce);
+    let mut sealed = secret.to_vec();
+    key.seal_in_place_append_tag(
+        Nonce::assume_unique_for_key(nonce),
+        Aad::from(user_id.to_be_bytes()),
+        &mut sealed,
+    )
+    .expect("AES-GCM seals anything this small");
+    BASE64.encode([&nonce[..], &sealed].concat())
+}
+
+// The secret seal_secret sealed for this member. Err when TOTP_KEY has changed or the row was altered
+pub fn open_secret(key: &LessSafeKey, user_id: i32, stored: &str) -> Result<Vec<u8>, String> {
+    let bytes = BASE64.decode(stored).map_err(|e| e.to_string())?;
+    let (nonce, sealed) = bytes.split_at_checked(NONCE_LEN).ok_or("too short")?;
+    let nonce = Nonce::try_assume_unique_for_key(nonce).map_err(|_| "bad nonce")?;
+    let mut sealed = sealed.to_vec();
+    key.open_in_place(nonce, Aad::from(user_id.to_be_bytes()), &mut sealed)
+        .map(|secret| secret.to_vec())
+        .map_err(|_| "a 2FA secret didn't open: was TOTP_KEY changed?".into())
+}
+
+// The TOTP checker for a member's stored (sealed) secret
+pub fn totp_for(key: &LessSafeKey, user_id: i32, stored: &str, email: &str) -> ApiResult<TOTP> {
+    make_totp(open_secret(key, user_id, stored).map_err(internal)?, email).map_err(internal)
 }
 
 // Wrong 2FA codes in a row before only a recovery code (or an admin reset link) gets in.
@@ -305,6 +342,35 @@ mod tests {
         assert!(fits(&"a".repeat(100), 100));
         assert!(!fits(&"a".repeat(101), 100));
         assert!(!fits(&"😀".repeat(51), 100), "an emoji takes 2 units");
+    }
+
+    #[test]
+    fn a_sealed_secret_opens_only_with_its_key_for_its_member() {
+        let key = totp_key("a-test-totp-key-that-is-32-chars-long");
+        let secret = Secret::generate_secret().to_bytes().unwrap();
+        let sealed = seal_secret(&key, 7, &secret);
+        assert_eq!(sealed.len(), 64, "fits Users.TotpSecret");
+        assert!(!sealed.contains(&Secret::Raw(secret.clone()).to_encoded().to_string()));
+        assert_eq!(open_secret(&key, 7, &sealed).unwrap(), secret);
+        assert_ne!(
+            seal_secret(&key, 7, &secret),
+            sealed,
+            "a new nonce each time"
+        );
+        assert!(
+            open_secret(&key, 8, &sealed).is_err(),
+            "copied onto another member"
+        );
+        let other = totp_key("another-test-totp-key-of-32-chars-long");
+        assert!(open_secret(&other, 7, &sealed).is_err(), "another key");
+        let mut tampered = sealed.into_bytes();
+        tampered[20] = if tampered[20] == b'A' { b'B' } else { b'A' };
+        let tampered = String::from_utf8(tampered).unwrap();
+        assert!(open_secret(&key, 7, &tampered).is_err(), "altered");
+        // an old plain base32 secret doesn't open either: start-up seals those first
+        let plain = Secret::Raw(secret).to_encoded().to_string();
+        assert_eq!(plain.len(), 32);
+        assert!(open_secret(&key, 7, &plain).is_err());
     }
 
     #[test]

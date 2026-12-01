@@ -19,6 +19,9 @@ export const socialProviders = [
 
 export const providerName = (provider) => (provider === 'apple' ? 'Apple' : 'Google');
 
+// Where the plugin keeps a Google sign-in's tokens on the website (its google-provider.js)
+export const GOOGLE_KEPT = 'capgo_social_login_google_state';
+
 let ready = null;
 function init() {
   ready ??= SocialLogin.initialize({
@@ -54,11 +57,18 @@ export async function signInWith(provider) {
   let result;
   try {
     await init();
-    ({ result } = await SocialLogin.login({ provider, options: {} }));
+    // A nonce makes the iPhone plugin show Google's sheet. Without one it hands back the last
+    // sign-in's ID token, up to an hour old, which the API refuses (ID_TOKEN_MAX_AGE_SECS)
+    const options = provider === 'google' ? { nonce: crypto.randomUUID() } : {};
+    ({ result } = await SocialLogin.login({ provider, options }));
   } catch (err) {
     if (err?.code === 'USER_CANCELLED') return null;
     throw new Error(`${providerName(provider)} sign-in didn't work. Try again.`, { cause: err });
   }
+  // On the website the plugin keeps Google's tokens in localStorage, where they'd outlive logging
+  // out: the next person on a shared computer could sign in with them. We only need them once.
+  // Not SocialLogin.logout(): it clears them only after a call to Google that our CSP blocks
+  localStorage.removeItem(GOOGLE_KEPT);
   return {
     provider,
     idToken: result.idToken,

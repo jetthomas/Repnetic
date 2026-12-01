@@ -119,27 +119,47 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
 
   async function addExercise(exercise) {
     setPicking(false);
-    // No history (or no signal) just means an empty "previous" column and no PRs
-    const { previous, best, bestReps } = await lastAndBest(token, exercise.id);
+    // Shown at once, then last time's sets and the bests are filled in when they come: on weak
+    // signal that takes up to 4 s, and an exercise that hadn't appeared yet got added twice.
+    // `added` finds it again, wherever it is by then (the same exercise can be in twice)
+    const added = crypto.randomUUID();
     setDraft((d) => ({
       ...d,
       exercises: [
         ...d.exercises,
         {
+          added,
           id: exercise.id,
           name: exercise.name,
           equipment: exercise.equipment,
-          previous,
-          best,
-          bestReps,
-          // Unilateral last time opens as L/R rows again
-          unilateral: previous.some((p) => p.side),
-          // Start with as many rows as last time, warm-ups where they were
-          sets: previous.length
-            ? previous.map((p) => ({ ...newSet(), side: p.side, type: p.type }))
-            : [newSet()],
+          previous: [],
+          best: null, // no PRs until the bests are in (isPr)
+          bestReps: null,
+          sets: [newSet()],
         },
       ],
+    }));
+    // No history (or no signal) just means an empty "previous" column and no PRs
+    const { previous, best, bestReps } = await lastAndBest(token, exercise.id);
+    setDraft((d) => ({
+      ...d,
+      exercises: d.exercises.map((e) =>
+        e.added !== added
+          ? e
+          : {
+              ...e,
+              previous,
+              best,
+              bestReps,
+              // Laid out like last time (as many rows, warm-ups where they were, L/R rows if it was
+              // unilateral), unless the member has already started on the one empty row
+              ...(previous.length &&
+                JSON.stringify(e.sets) === JSON.stringify([newSet()]) && {
+                  unilateral: previous.some((p) => p.side),
+                  sets: previous.map((p) => ({ ...newSet(), side: p.side, type: p.type })),
+                }),
+            },
+      ),
     }));
   }
 

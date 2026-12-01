@@ -789,6 +789,7 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "dotenvy",
  "hex",
@@ -796,6 +797,7 @@ dependencies = [
  "jsonwebtoken",
  "lettre",
  "reqwest",
+ "ring",
  "serde",
  "serde_json",
  "sha2 0.11.1",

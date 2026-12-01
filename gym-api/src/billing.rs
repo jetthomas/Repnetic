@@ -14,7 +14,7 @@ use tiberius::Row;
 
 use crate::extractors::{AuthUser, PLUS_STATUSES};
 use crate::models::RedirectUrl;
-use crate::state::{ApiResult, AppState, Db, col, connect, internal, one_row};
+use crate::state::{ApiResult, AppState, Db, allow, col, connect, internal, one_row};
 use crate::stripe;
 
 // A new Checkout only makes sense with no subscription, or one that has fully ended.
@@ -28,6 +28,18 @@ fn already_joined() -> (StatusCode, String) {
         StatusCode::CONFLICT,
         "You already have Plus. Use Manage membership to change it.".to_string(),
     )
+}
+
+// Each member route here calls Stripe, whose rate limit the whole app shares, so one member can't
+// spend it: 5 at once, then one more every 10 s
+async fn billing_limit(db: &mut Db, user_id: i32) -> ApiResult<()> {
+    if !allow(db, &format!("billing:{user_id}"), 10, 5).await? {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many tries. Wait a moment and try again.".into(),
+        ));
+    }
+    Ok(())
 }
 
 // The member's Stripe customer id: one per member, made the first time they join and reused
@@ -81,6 +93,7 @@ pub async fn create_checkout(
     State(state): State<Arc<AppState>>,
     AuthUser(user_id, mut db): AuthUser,
 ) -> ApiResult<Json<RedirectUrl>> {
+    billing_limit(&mut db, user_id).await?;
     let row = one_row(
         &mut db,
         "SELECT Email, IsAdmin, StripeCustomerId, MembershipStatus FROM dbo.Users WHERE Id = @P1",
@@ -140,6 +153,7 @@ pub async fn create_portal(
     State(state): State<Arc<AppState>>,
     AuthUser(user_id, mut db): AuthUser,
 ) -> ApiResult<Json<RedirectUrl>> {
+    billing_limit(&mut db, user_id).await?;
     let row = one_row(
         &mut db,
         "SELECT StripeCustomerId FROM dbo.Users WHERE Id = @P1",
@@ -172,6 +186,7 @@ pub async fn sync_billing(
     State(state): State<Arc<AppState>>,
     AuthUser(user_id, mut db): AuthUser,
 ) -> ApiResult<StatusCode> {
+    billing_limit(&mut db, user_id).await?;
     let row = one_row(
         &mut db,
         "SELECT StripeCustomerId FROM dbo.Users WHERE Id = @P1",

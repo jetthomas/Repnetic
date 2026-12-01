@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The launchd job that runs scripts/backup-db.sh every hour. README "Automatic backups" fills in
+     REPO, HOME and YOU@YOUR-PC and copies it to ~/Library/LaunchAgents (launchd doesn't expand ~) -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>app.barmetric.db-backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>REPO/scripts/backup-db.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>BACKUP_PC</key>
+    <string>YOU@YOUR-PC</string>
+    <!-- A new backup every this many days: 7 = weekly; 1 = daily, from when the app ships -->
+    <key>BACKUP_EVERY_DAYS</key>
+    <string>7</string>
+  </dict>
+  <!-- Every hour, and once when loaded; a run missed while the Mac slept happens when it wakes -->
+  <key>StartInterval</key>
+  <integer>3600</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>HOME/BarMetricBackups/backup.log</string>
+  <key>StandardErrorPath</key>
+  <string>HOME/BarMetricBackups/backup.log</string>
+</dict>
+</plist>

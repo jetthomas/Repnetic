@@ -90,8 +90,9 @@ export default function App() {
       refresh()
         .then(signedInWithCookie)
         .catch((err) => {
-          // No status = no signal, so the cookie may still be good
-          if (!err.status && userIdOf(null)) setOffline(true);
+          // No status = no signal; 500 and up = the server (or the Mac's tunnel) is down. Either
+          // way the cookie may still be good, and the workout can be saved on the phone
+          if ((!err.status || err.status >= 500) && userIdOf(null)) setOffline(true);
           // No cookie, or it expired: show the login form
           else if (err.status === 401) rememberUser(null);
         })
@@ -147,9 +148,10 @@ export default function App() {
     };
   }, [token, membership]);
 
-  // Offline mode: sign in properly as soon as there's signal again
+  // Offline mode: sign in properly as soon as there's signal again. Every 30 s as well: slow signal
+  // never fires 'online', and nor does a server coming back. Stops once signed in
   useEffect(() => {
-    if (!offline) return;
+    if (!offline || token) return;
     const retry = () =>
       refresh()
         .then((r) => {
@@ -159,8 +161,12 @@ export default function App() {
         })
         .catch(() => {});
     window.addEventListener('online', retry);
-    return () => window.removeEventListener('online', retry);
-  }, [offline, offlineDone]);
+    const timer = setInterval(retry, 30_000);
+    return () => {
+      window.removeEventListener('online', retry);
+      clearInterval(timer);
+    };
+  }, [offline, offlineDone, token]);
 
   // The phone's back gesture goes to the previous page instead of closing the app
   useEffect(() => {

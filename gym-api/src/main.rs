@@ -45,10 +45,14 @@ use crate::nutrition::{
     delete_saved_meal, get_health, list_food, list_saved_meals, list_weights, put_health,
     put_weight, recent_food, update_food,
 };
+use crate::passwords::totp_key;
 use crate::routines::{create_routine, delete_routine, list_routines, update_routine};
 use crate::social::{Apple, GOOGLE_KEYS, Provider, social_login};
-use crate::state::{AppState, batch, connect, internal, ip_limit, one_row};
-use crate::two_factor::{totp_confirm, totp_disable, totp_setup, totp_verify};
+use crate::state::{
+    ApiResult, AppState, Db, IN_FLIGHT, batch, busy_limit, connect, count_rows, internal, ip_limit,
+    one_row,
+};
+use crate::two_factor::{seal_old_secrets, totp_confirm, totp_disable, totp_setup, totp_verify};
 use crate::workouts::{
     best_lift, create_workout, delete_workout, exercise_progress, export_data, get_workout,
     last_sets, list_workouts, muscle_sets, update_workout, workout_days,
@@ -132,6 +136,23 @@ fn db_config() -> Config {
     db_config
 }
 
+// The row-level security rules sql/security.sql makes: every ADD ... PREDICATE in it
+const RLS_RULES: i32 = 17;
+
+// How many of those rules are switched on in the database. security.sql is run a part at a time, so
+// a skipped part would leave the API running with one less check and nothing to say so.
+// gym_app sees them through security.sql's VIEW DEFINITION grant; without it this is 0
+async fn rls_rules(db: &mut Db) -> ApiResult<i32> {
+    count_rows(
+        db,
+        "SELECT COUNT(*) FROM sys.security_predicates p
+         JOIN sys.security_policies s ON s.object_id = p.object_id
+         WHERE s.is_enabled = 1",
+        &[],
+    )
+    .await
+}
+
 // Fails fast at startup when SQL Server can't be reached or isn't set up as the API needs.
 // The tables come from sql/schema.sql
 async fn init_db(state: &AppState) {
@@ -142,6 +163,12 @@ async fn init_db(state: &AppState) {
     batch(&mut db, "SELECT TOP 0 Bucket FROM dbo.RateLimits")
         .await
         .expect("dbo.RateLimits is missing or gym_app can't use it: run its parts of sql/schema.sql and sql/security.sql");
+    let sealed = seal_old_secrets(state, &mut db)
+        .await
+        .expect("could not seal the 2FA secrets saved before TOTP_KEY");
+    if sealed > 0 {
+        println!("Sealed {sealed} 2FA secrets with TOTP_KEY");
+    }
     // A live Stripe key means real members and real money, so the database must be the locked-down
     // gym_app login (sql/security.sql), and its certificate checked: skipping that would let anyone
     // in between read and change every query
@@ -158,6 +185,13 @@ async fn init_db(state: &AppState) {
         assert!(
             env_or("DB_TRUST_CERT", "false") != "true",
             "DB_TRUST_CERT is for development only. Remove it before using a live Stripe key"
+        );
+        let rules = rls_rules(&mut db)
+            .await
+            .expect("could not count the row-level security rules");
+        assert_eq!(
+            rules, RLS_RULES,
+            "With a live Stripe key every row-level security rule must be on: run the parts of sql/security.sql this database is missing (the last one lets the API see them)"
         );
     }
 }
@@ -241,6 +275,8 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/exercises/{id}/progress", get(exercise_progress))
         .route("/stripe/webhook", post(webhook))
         .merge(limited)
+        // Outermost, so a request turned away never opens a database connection
+        .layer(middleware::from_fn_with_state(&IN_FLIGHT, busy_limit))
         .with_state(state)
 }
 
@@ -258,6 +294,13 @@ async fn main() {
     assert!(
         jwt_secret.len() >= 32,
         "JWT_SECRET must be at least 32 characters. Make one with: openssl rand -base64 48"
+    );
+    // Seals members' 2FA secrets in the database. Keep it: with a changed or lost key no 2FA member
+    // can log in (codes or recovery codes) until their 2FA is off: an admin reset link, or SQL for admins
+    let totp_setting = env_required("TOTP_KEY");
+    assert!(
+        totp_setting.len() >= 32,
+        "TOTP_KEY must be at least 32 characters. Make one with: openssl rand -base64 48"
     );
     let smtp_port: u16 = env_or("SMTP_PORT", "587")
         .parse()
@@ -287,6 +330,7 @@ async fn main() {
     let state = Arc::new(AppState {
         db_config: db_config(),
         jwt_secret,
+        totp_key: totp_key(&totp_setting),
         // Required: a forgotten one would quietly put localhost links in every email and Stripe redirect
         frontend_url: env_required("FRONTEND_URL"),
         mailer,
@@ -360,6 +404,31 @@ mod tests {
         );
         let missing = dotenvy::Error::Io(std::io::ErrorKind::NotFound.into());
         assert!(env_file_problem(missing, "").is_none(), "no .env is fine");
+    }
+
+    // A rule added to security.sql without RLS_RULES would stop a live API from starting
+    #[test]
+    fn rls_rules_counts_every_rule_security_sql_makes() {
+        let made = include_str!("../sql/security.sql")
+            .matches(" PREDICATE ")
+            .count();
+        assert_eq!(made, RLS_RULES as usize);
+    }
+
+    // As gym_app (CI connects as it, after security.sql), so the VIEW DEFINITION grant is tested too
+    #[tokio::test]
+    #[ignore = "needs SQL Server"]
+    async fn every_row_level_security_rule_is_on_and_seen() {
+        use tokio_util::compat::TokioAsyncWriteCompatExt;
+        let _ = dotenvy::dotenv();
+        let config = db_config();
+        let tcp = tokio::net::TcpStream::connect(config.get_addr())
+            .await
+            .unwrap();
+        let mut db = tiberius::Client::connect(config, tcp.compat_write())
+            .await
+            .unwrap();
+        assert_eq!(rls_rules(&mut db).await.unwrap(), RLS_RULES);
     }
 
     // CI has no database. Run after schema.sql and security.sql: cargo test -- --ignored

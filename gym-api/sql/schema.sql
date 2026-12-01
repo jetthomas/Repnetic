@@ -205,6 +205,11 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Routines_UserId')
     CREATE INDEX IX_Routines_UserId ON dbo.Routines (UserId);
 GO
+-- Deleting an exercise deletes its routine rows (ON DELETE CASCADE). Without this the cascade reads
+-- every row and locks them all, so two members deleting their accounts at once deadlocked
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_RoutineExercises_ExerciseId')
+    CREATE INDEX IX_RoutineExercises_ExerciseId ON dbo.RoutineExercises (ExerciseId);
+GO
 
 -- Saved meals ("My foods" on the Calories screen): foods a member logs together in one tap.
 -- One with a single food is a custom food
@@ -290,9 +295,13 @@ BEGIN
     DELETE FROM dbo.Events WHERE UserId = @UserId;
     -- Their rate-limit counts, which name them by id or email (the per-IP ones aren't theirs alone).
     -- The table is made further down; a procedure may name a table that doesn't exist yet
+    -- Mail counts are mail:<email>:<ip> (once mail:<email>); LEFT, not LIKE, because an email's _ or %
+    -- would be a LIKE wildcard
     DELETE FROM dbo.RateLimits
     WHERE Bucket LIKE CONCAT(N'login:', @UserId, N':%')
-       OR Bucket IN (CONCAT(N'totp:', @UserId), N'mail:' + @Email, N'forgot:' + @Email);
+       OR Bucket IN (CONCAT(N'totp:', @UserId), N'mail:' + @Email, N'forgot:' + @Email)
+       OR LEFT(Bucket, LEN(N'mail:' + @Email + N':')) = N'mail:' + @Email + N':'
+       OR LEFT(Bucket, LEN(N'forgot:' + @Email + N':')) = N'forgot:' + @Email + N':';
     DELETE FROM dbo.Users WHERE Id = @UserId;
     COMMIT;
 END

@@ -130,6 +130,9 @@ pub struct SocialLogin {
     // Sent again after "Account is deactivated." to switch it back on
     #[serde(default)]
     pub reactivate: bool,
+    // Sent again with the account's password when the first answer was 409: linking a sign-in to
+    // an account that has a password needs it (social::check_link_password)
+    pub password: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -393,6 +396,10 @@ pub struct DayQuery {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProgressPoint {
+    // When the workout began (UTC); the app shows its day in the member's own time zone
+    pub at: DateTime<Utc>,
+    // That day in the gym's time zone, for apps from before `at` (a phone can run the previous
+    // build for one open after a deploy); drop it the release after
     pub day: String,
     pub est_1rm_kg: f64,
 }

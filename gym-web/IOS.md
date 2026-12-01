@@ -77,11 +77,15 @@ That ID is the iPhone 18 Pro simulator on this Mac. A plugged-in iPhone shows up
 
 ### Each time
 
-1. **Make the dev server reachable from the phone.** `localhost` on the phone means the phone itself, so give your dev server a public `https://` address with a Cloudflare tunnel. In a new terminal:
+1. **Make the API reachable from the phone.** `localhost` on the phone means the phone itself, so give the site's `/api` a public `https://` address with a Cloudflare tunnel. The tunnel goes to the preview server (the built site), not the dev server: only the preview server answers a tunnel's address, because the dev server isn't made to face the internet. In one terminal, in place of `npm run dev`:
    ```sh
-   cloudflared tunnel --url http://localhost:5173
+   npm run build && npm run preview
    ```
-   It prints an address like `https://some-random-words.trycloudflare.com`. Keep this terminal open while you use the app.
+   And in another:
+   ```sh
+   cloudflared tunnel --url http://localhost:4173
+   ```
+   It prints an address like `https://some-random-words.trycloudflare.com`. Keep both terminals open while you use the app.
 2. **Put that address in `.env.ios`, with `/api` on the end:**
    ```
    VITE_API_URL=https://some-random-words.trycloudflare.com/api
@@ -115,13 +119,13 @@ Good to know:
 
 ## When something goes wrong
 
-| What you see                                             | Why, and what to do                                                                                                                                                                                                |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `unable to find utility "simctl"`                        | The command-line tools point at the standalone Command Line Tools, not Xcode. Run step 2 of the one-time setup.                                                                                                    |
-| The app won't log in, and nothing seems to happen        | The app on the Simulator or phone is an old build. Rebuild with `npx vite build --mode ios && npx cap run ios`, or `cap sync` then ▶. Also check that `npm run dev` and the API are both running.                  |
-| You have to log in every time the app opens              | `VITE_API_URL` in `.env.ios` doesn't end in `/api`, so the "Stay logged in" cookie is never sent. Over the Simulator's plain `http://` it may still not stick; over the tunnel's `https://` it should.             |
-| Login fails on a real iPhone, but works in the Simulator | `.env.ios` still says `localhost`, or the tunnel isn't running, or its address changed. Redo steps 1–3 of "Each time".                                                                                             |
-| Xcode's console mentions **App Transport Security**      | iOS blocked a plain `http://` address. Use the tunnel's `https://` address. For the Simulator only, you can instead add **App Transport Security Settings → Allows Local Networking = YES** in the app's Info tab. |
-| A Mac pop-up asks to let Xcode use a **github.com** key  | Xcode wants your saved GitHub login, to download packages or check your repo. **Always Allow** is fine.                                                                                                            |
-| The app crashes when you tap scan barcode                | iOS closes an app that asks for the camera without saying why. The reason is `NSCameraUsageDescription` in `ios/App/App/Info.plist`; put it back if something removed it.                                          |
-| The app stopped opening after a week                     | A free Apple ID's install has expired. Press ▶ in Xcode again.                                                                                                                                                     |
+| What you see                                             | Why, and what to do                                                                                                                                                                                                                                        |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unable to find utility "simctl"`                        | The command-line tools point at the standalone Command Line Tools, not Xcode. Run step 2 of the one-time setup.                                                                                                                                            |
+| The app won't log in, and nothing seems to happen        | The app on the Simulator or phone is an old build. Rebuild with `npx vite build --mode ios && npx cap run ios`, or `cap sync` then ▶. Also check that the API is running, and `npm run dev` (Simulator) or `npm run preview` (iPhone, through the tunnel). |
+| You have to log in every time the app opens              | `VITE_API_URL` in `.env.ios` doesn't end in `/api`, so the "Stay logged in" cookie is never sent. Over the Simulator's plain `http://` it may still not stick; over the tunnel's `https://` it should.                                                     |
+| Login fails on a real iPhone, but works in the Simulator | `.env.ios` still says `localhost`, or the tunnel isn't running, or its address changed. Redo steps 1–3 of "Each time".                                                                                                                                     |
+| Xcode's console mentions **App Transport Security**      | iOS blocked a plain `http://` address. Use the tunnel's `https://` address. For the Simulator only, you can instead add **App Transport Security Settings → Allows Local Networking = YES** in the app's Info tab.                                         |
+| A Mac pop-up asks to let Xcode use a **github.com** key  | Xcode wants your saved GitHub login, to download packages or check your repo. **Always Allow** is fine.                                                                                                                                                    |
+| The app crashes when you tap scan barcode                | iOS closes an app that asks for the camera without saying why. The reason is `NSCameraUsageDescription` in `ios/App/App/Info.plist`; put it back if something removed it.                                                                                  |
+| The app stopped opening after a week                     | A free Apple ID's install has expired. Press ▶ in Xcode again.                                                                                                                                                                                             |

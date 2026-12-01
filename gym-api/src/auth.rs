@@ -32,8 +32,11 @@ use tiberius::Row;
 
 pub async fn register(
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(c): Json<NewUser>,
 ) -> ApiResult<StatusCode> {
+    let ip = client_ip(peer.ip(), &headers);
     let first_name = c.first_name.trim();
     let last_name = c.last_name.trim();
     if first_name.is_empty() || last_name.is_empty() {
@@ -71,13 +74,13 @@ pub async fn register(
             let id: i32 = row
                 .and_then(|r| r.get(0))
                 .ok_or_else(|| internal("insert returned no Id"))?;
-            send_verify_mail(&state, &mut db, email.clone(), id).await?;
+            send_verify_mail(&state, &mut db, email.clone(), id, ip).await?;
             Ok(StatusCode::OK)
         }
         // 2627 / 2601 = unique constraint violated, so the email already exists.
         // Answer exactly as for a new account, so sign-up can't reveal who's a member
         Err(tiberius::error::Error::Server(e)) if e.code() == 2627 || e.code() == 2601 => {
-            if may_mail(&mut db, "mail", &email).await? {
+            if may_mail(&mut db, "mail", &email, ip).await? {
                 send_mail(
                     state.clone(),
                     email.clone(),
@@ -105,7 +108,7 @@ pub async fn login(
         return Err((StatusCode::FORBIDDEN, "Account is deactivated.".into()));
     }
     if !account.email_verified {
-        send_verify_mail(&state, &mut db, c.email.to_lowercase(), account.id).await?;
+        send_verify_mail(&state, &mut db, c.email.to_lowercase(), account.id, ip).await?;
         // 409, not 403: the frontend reads 403 as "deactivated"
         return Err((
             StatusCode::CONFLICT,
@@ -160,8 +163,11 @@ pub async fn finish_login(
 // Always answers 200, so it can't be used to find out who has an account
 pub async fn forgot_password(
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(r): Json<ForgotRequest>,
 ) -> ApiResult<StatusCode> {
+    let ip = client_ip(peer.ip(), &headers);
     let email = r.email.to_lowercase();
     let mut db = connect(&state).await.map_err(internal)?;
     let row = one_row(
@@ -173,7 +179,7 @@ pub async fn forgot_password(
     // Spent whether or not the account exists, so the extra query's time doesn't tell them apart
     // (an address longer than Users.Email can't be anyone's). The answer is the same either way,
     // so the cap reveals nothing
-    let may = fits(&email, 256) && may_mail(&mut db, "forgot", &email).await?;
+    let may = fits(&email, 256) && may_mail(&mut db, "forgot", &email, ip).await?;
     if let Some(row) = row
         && may
     {
@@ -236,7 +242,7 @@ pub async fn reset_password(
                 "Enter your two-factor code to finish.".to_string(),
             )
         })?;
-        let totp = totp_for(col(&row, "TotpSecret")?, email)?;
+        let totp = totp_for(&state.totp_key, id, col(&row, "TotpSecret")?, email)?;
         use_totp_code(&mut db, id, &totp, code).await?;
     }
     let hash = hash_password(r.password).await?;
@@ -594,6 +600,19 @@ mod tests {
             "dies once the password changes"
         );
         assert_eq!(reset_kind(&own, "other-secret", "hash"), None, "forged");
+    }
+
+    // A member who joined with Apple or Google has no password hash; their login token must not
+    // pass as a reset link, which would set a password and turn 2FA off without a code
+    #[test]
+    fn a_login_token_is_never_a_reset_link() {
+        for hash in ["", "hash"] {
+            let login = make_token(7, 0, "secret").unwrap();
+            assert_eq!(reset_kind(&login, "secret", hash), None, "hash {hash:?}");
+            // and the other way: an admin's reset link is no login token
+            let admin = crate::tokens::make_reset_token(7, "secret", hash).unwrap();
+            assert_eq!(read_token(&admin, b"secret"), None, "hash {hash:?}");
+        }
     }
 
     // CI has no database. Run after schema.sql and security.sql: cargo test -- --ignored.

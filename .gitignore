@@ -5,3 +5,5 @@ node_modules
 .claude/skills
 .agents/skills
 seed-exercises.sql
+# Apple sign-in key (APPLE_PRIVATE_KEY_FILE): a secret, like .env
+*.p8
