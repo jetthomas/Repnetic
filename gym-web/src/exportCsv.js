@@ -20,7 +20,20 @@ export default function toCsv({ workouts, food, bodyWeights }) {
   const sections = [
     [
       'Workouts',
-      ['Date', 'Workout', 'Exercise', 'Set', 'Set type', 'Side', 'Weight (kg)', 'Reps', 'RIR'],
+      // On a bodyweight set (a pull-up), Weight is what was added and Body weight the member's;
+      // Body weight is blank on any other set
+      [
+        'Date',
+        'Workout',
+        'Exercise',
+        'Set',
+        'Set type',
+        'Side',
+        'Weight (kg)',
+        'Body weight (kg)',
+        'Reps',
+        'RIR',
+      ],
       workouts.flatMap((w) =>
         w.exercises.flatMap((e) =>
           e.sets.map((s, i) => [
@@ -32,6 +45,7 @@ export default function toCsv({ workouts, food, bodyWeights }) {
             s.type && typeName(s.type),
             s.side,
             s.weightKg,
+            s.bodyWeightKg,
             s.reps,
             s.rir,
           ]),

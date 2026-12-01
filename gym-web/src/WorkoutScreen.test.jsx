@@ -7,6 +7,8 @@ vi.mock('./api', () => ({
   createWorkout: vi.fn(() => Promise.resolve({})),
   getLastSets: vi.fn(),
   getBest: vi.fn(() => Promise.resolve({ e1rmKg: 120 })),
+  getWeights: vi.fn(() => Promise.resolve([{ date: '2026-11-29', kg: 80 }])),
+  logWeight: vi.fn(),
 }));
 // The picker's own tests cover it; here it just picks a squat
 vi.mock('./ExercisePicker', () => ({
@@ -152,4 +154,34 @@ test('a row already typed into before last time arrives is kept as it is', async
   await arrive(lastTime);
   expect(squat().getAllByRole('textbox', { name: /weight/ })).toHaveLength(1);
   expect(squat().getByLabelText('Set 1 weight in kg').value).toBe('60');
+});
+
+// A pull-up as the only exercise; its best so far is a 100 kg one-rep max, or 20 reps with no load
+const openPullUp = (o = {}) => {
+  const pullUp = {
+    id: 3,
+    name: 'Pullups',
+    equipment: 'body only',
+    previous: [],
+    best: 100,
+    bestReps: 20,
+    sets: [set({ weight: '0', reps: '8' })],
+  };
+  localStorage.setItem(
+    'workout-draft-7',
+    JSON.stringify({ ...draft([]), exercises: [pullUp], ...o }),
+  );
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+};
+
+test('a bodyweight exercise picks up the latest weigh-in', async () => {
+  openPullUp();
+  expect((await screen.findByText('80 kg')).closest('.body-weight')).toBeTruthy();
+});
+
+test("a bodyweight set's PR counts the body weight", () => {
+  // 80 kg × 8 is a one-rep max of 101.3 kg: over 100, though 8 reps aren't over 20
+  openPullUp({ bodyKg: 80 });
+  tap('Set 1 done');
+  expect(screen.getByText('New PR · Pullups 8 reps')).toBeTruthy();
 });

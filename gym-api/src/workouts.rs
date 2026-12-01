@@ -29,8 +29,9 @@ const WORKOUT_COLS: &str = "w.Id, w.[Date], w.Name, w.Notes, w.DurationSec,
      WHERE we.WorkoutId = w.Id) AS Sets";
 
 // A set's estimated one-rep max (Epley: weight × (1 + reps / 30)), for PR alerts and the progress
-// chart. 30e0 is a FLOAT literal, so Reps / 30e0 isn't integer division (8 / 30 would be 0)
-const EST_1RM: &str = "s.WeightKg * (1 + s.Reps / 30e0)";
+// chart. 30e0 is a FLOAT literal, so Reps / 30e0 isn't integer division (8 / 30 would be 0).
+// A bodyweight set's weight is the body weight plus the added weight
+const EST_1RM: &str = "(s.WeightKg + ISNULL(s.BodyWeightKg, 0)) * (1 + s.Reps / 30e0)";
 // A working set: warm-ups don't count toward one-rep maxes or the muscle map
 const WORKING_SET: &str = "(s.Type IS NULL OR s.Type <> 'warmup')";
 
@@ -55,6 +56,7 @@ fn to_set(r: &Row) -> ApiResult<LoggedSet> {
         rir: r.get("Rir"),
         side: r.get::<&str, _>("Side").map(String::from),
         set_type: r.get::<&str, _>("Type").map(String::from),
+        body_weight_kg: r.get("BodyWeightKg"),
     })
 }
 
@@ -97,6 +99,16 @@ pub fn check_workout(w: &NewWorkout) -> Result<&str, String> {
     if w.exercises.len() > 50 || w.exercises.iter().any(|e| e.sets.len() > 50) {
         return Err("a workout holds up to 50 exercises of 50 sets".into());
     }
+    // The column is NVARCHAR(500)
+    if w.exercises
+        .iter()
+        .filter_map(|e| e.notes.as_deref())
+        .any(|n| !plain(n, true) || !fits(n, 500))
+    {
+        return Err(
+            "exercise notes must be 500 characters or fewer, with no control characters".into(),
+        );
+    }
     for s in w.exercises.iter().flat_map(|e| &e.sets) {
         // NaN fails every comparison, so this rejects it too
         if !(0.0..=1000.0).contains(&s.weight_kg) {
@@ -107,6 +119,12 @@ pub fn check_workout(w: &NewWorkout) -> Result<&str, String> {
         }
         if s.rir.is_some_and(|r| !(0..=10).contains(&r)) {
             return Err("RIR must be 0 to 10".into());
+        }
+        // The same range as a weigh-in (PUT /me/weights)
+        if s.body_weight_kg
+            .is_some_and(|b| !(20.0..=500.0).contains(&b))
+        {
+            return Err("body weight must be 20 to 500 kg".into());
         }
         if s.side.as_deref().is_some_and(|x| x != "L" && x != "R") {
             return Err("side must be L or R".into());
@@ -197,13 +215,14 @@ async fn insert_exercises(db: &mut Db, workout_id: i32, w: &NewWorkout) -> ApiRe
     for (i, e) in w.exercises.iter().enumerate() {
         let we_id: i32 = one_row(
             db,
-            "INSERT INTO dbo.WorkoutExercises (WorkoutId, ExerciseId, Position, SupersetWithNext)
-             OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3, @P4)",
+            "INSERT INTO dbo.WorkoutExercises (WorkoutId, ExerciseId, Position, SupersetWithNext, Notes)
+             OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3, @P4, NULLIF(@P5, N''))",
             &[
                 &workout_id,
                 &e.exercise_id,
                 &(i as i32),
                 &e.superset_with_next,
+                &e.notes,
             ],
         )
         .await?
@@ -211,8 +230,9 @@ async fn insert_exercises(db: &mut Db, workout_id: i32, w: &NewWorkout) -> ApiRe
         .ok_or_else(|| internal("insert returned no Id"))?;
         for (j, s) in e.sets.iter().enumerate() {
             db.execute(
-                "INSERT INTO dbo.Sets (WorkoutExerciseId, Position, WeightKg, Reps, Rir, Side, Type)
-                 VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7)",
+                "INSERT INTO dbo.Sets
+                    (WorkoutExerciseId, Position, WeightKg, Reps, Rir, Side, Type, BodyWeightKg)
+                 VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8)",
                 &[
                     &we_id,
                     &(j as i32),
@@ -221,6 +241,7 @@ async fn insert_exercises(db: &mut Db, workout_id: i32, w: &NewWorkout) -> ApiRe
                     &s.rir,
                     &s.side,
                     &s.set_type,
+                    &s.body_weight_kg,
                 ],
             )
             .await
@@ -394,8 +415,8 @@ async fn workout_detail(db: &mut Db, user_id: i32, id: i32) -> ApiResult<Workout
     // WorkoutExercises and Sets have no UserId of their own: the workout above was already checked as this member's
     let rows = all_rows(
         db,
-        "SELECT we.Id AS WeId, we.ExerciseId, we.SupersetWithNext, e.Name, e.Equipment,
-                s.WeightKg, s.Reps, s.Rir, s.Side, s.Type
+        "SELECT we.Id AS WeId, we.ExerciseId, we.SupersetWithNext, we.Notes, e.Name, e.Equipment,
+                s.WeightKg, s.Reps, s.Rir, s.Side, s.Type, s.BodyWeightKg
          FROM dbo.WorkoutExercises we
          JOIN dbo.Exercises e ON e.Id = we.ExerciseId
          JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id
@@ -417,6 +438,7 @@ async fn workout_detail(db: &mut Db, user_id: i32, id: i32) -> ApiResult<Workout
                 equipment: r.get::<&str, _>("Equipment").map(String::from),
                 sets: vec![],
                 superset_with_next: col(r, "SupersetWithNext")?,
+                notes: r.get::<&str, _>("Notes").map(String::from),
             });
         }
         if let Some(e) = exercises.last_mut() {
@@ -490,7 +512,7 @@ pub async fn last_sets(
     set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
         &mut db,
-        "SELECT s.WeightKg, s.Reps, s.Rir, s.Side, s.Type FROM dbo.Sets s
+        "SELECT s.WeightKg, s.Reps, s.Rir, s.Side, s.Type, s.BodyWeightKg FROM dbo.Sets s
          WHERE s.WorkoutExerciseId = (
             SELECT TOP 1 we.Id FROM dbo.WorkoutExercises we
             JOIN dbo.Workouts w ON w.Id = we.WorkoutId
@@ -504,7 +526,7 @@ pub async fn last_sets(
 }
 
 // The member's best estimated one-rep max on an exercise so far (EST_1RM), and the most reps in a
-// set with no weight, from working sets only. The workout screen calls a set that beats one a PR
+// set with no weight at all (no added weight and no body weight saved), from working sets only. The workout screen calls a set that beats one a PR
 pub async fn best_lift(
     AuthUser(user_id, mut db): AuthUser,
     Path(exercise_id): Path<i32>,
@@ -514,7 +536,7 @@ pub async fn best_lift(
         &mut db,
         &format!(
             "SELECT MAX({EST_1RM}) AS Best,
-                MAX(CASE WHEN s.WeightKg = 0 THEN s.Reps END) AS BodyweightReps
+                MAX(CASE WHEN s.WeightKg + ISNULL(s.BodyWeightKg, 0) = 0 THEN s.Reps END) AS BodyweightReps
          FROM dbo.Workouts w
          JOIN dbo.WorkoutExercises we ON we.WorkoutId = w.Id
          JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id
@@ -621,8 +643,10 @@ mod tests {
                     rir: Some(2),
                     side: None,
                     set_type: None,
+                    body_weight_kg: None,
                 }],
                 superset_with_next: false,
+                notes: None,
             }],
         }
     }
@@ -649,6 +673,19 @@ mod tests {
         );
         with_notes.name = "Push\u{202E}day".into();
         assert!(check_workout(&with_notes).is_err(), "bidi override in name");
+        let mut noted = workout(62.5, 8, None);
+        noted.exercises[0].notes = Some("seat on 4\nleft knee sore".into());
+        assert!(
+            check_workout(&noted).is_ok(),
+            "an exercise note with a newline"
+        );
+        noted.exercises[0].notes = Some("x".repeat(501));
+        assert!(check_workout(&noted).is_err(), "an exercise note over 500");
+        noted.exercises[0].notes = Some("seat\u{0}4".into());
+        assert!(
+            check_workout(&noted).is_err(),
+            "a null byte in an exercise note"
+        );
         assert!(
             check_workout(&workout(-1.0, 8, None)).is_err(),
             "negative weight"
@@ -671,6 +708,13 @@ mod tests {
         assert!(check_workout(&typed).is_ok(), "a warm-up set");
         typed.exercises[0].sets[0].set_type = Some("cooldown".into());
         assert!(check_workout(&typed).is_err(), "unknown set type");
+        let mut pull_up = workout(20.0, 8, None);
+        pull_up.exercises[0].sets[0].body_weight_kg = Some(80.0);
+        assert!(check_workout(&pull_up).is_ok(), "a weighted pull-up");
+        pull_up.exercises[0].sets[0].body_weight_kg = Some(10.0);
+        assert!(check_workout(&pull_up).is_err(), "body weight under 20 kg");
+        pull_up.exercises[0].sets[0].body_weight_kg = Some(f64::NAN);
+        assert!(check_workout(&pull_up).is_err(), "NaN body weight");
         let mut later = workout(40.0, 10, None);
         later.date = chrono::Utc::now() + chrono::Duration::minutes(30);
         assert!(check_workout(&later).is_ok(), "a phone clock a little fast");

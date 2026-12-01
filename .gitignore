@@ -7,3 +7,4 @@ node_modules
 seed-exercises.sql
 # Apple sign-in key (APPLE_PRIVATE_KEY_FILE): a secret, like .env
 *.p8
+.DS_Store

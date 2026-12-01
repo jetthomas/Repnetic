@@ -72,11 +72,12 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
 
   const { data: workout, error: loadError } = useLoad(() => getWorkout(token, id), [token, id]);
 
-  // Total weight moved: weight × reps over every working set; warm-ups don't count
+  // Total weight moved: weight × reps over every working set (with the body weight on a bodyweight
+  // set); warm-ups don't count
   const volume = workout?.exercises
     .flatMap((e) => e.sets)
     .filter((s) => s.type !== 'warmup')
-    .reduce((sum, s) => sum + s.weightKg * s.reps, 0);
+    .reduce((sum, s) => sum + (s.weightKg + (s.bodyWeightKg ?? 0)) * s.reps, 0);
 
   async function remove() {
     setDeleting(false);
@@ -181,11 +182,19 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
                       <li key={j}>
                         {s.type && <span className="row-sub">{typeName(s.type)} · </span>}
                         {s.side && `${s.side} · `}
-                        {fromKg(s.weightKg, unit)} {unit} × {s.reps}
+                        {fromKg(s.weightKg + (s.bodyWeightKg ?? 0), unit)} {unit} × {s.reps}
+                        {/* A bodyweight set's load is the body weight plus what was added */}
+                        {s.bodyWeightKg != null && (
+                          <span className="row-sub">
+                            {' '}
+                            · body weight{s.weightKg ? ` + ${fromKg(s.weightKg, unit)}` : ''}
+                          </span>
+                        )}
                         {s.rir != null && <span className="row-sub"> · RIR {s.rir}</span>}
                       </li>
                     ))}
                   </ol>
+                  {e.notes && <p className="notes-text">{e.notes}</p>}
                 </section>
                 {e.supersetWithNext && i < workout.exercises.length - 1 && <SupersetLink on />}
               </Fragment>

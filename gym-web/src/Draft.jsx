@@ -65,6 +65,10 @@ export const editDraft = (workout, unit) => ({
   minutes: workout.durationSec ? String(Math.round(workout.durationSec / 60)) : '',
   unit,
   notes: workout.notes ?? '',
+  // The body weight its bodyweight sets were saved with, kept as it was then
+  bodyKg:
+    workout.exercises.flatMap((e) => e.sets).find((s) => s.bodyWeightKg != null)?.bodyWeightKg ??
+    null,
   exercises: workout.exercises.map((e) => ({
     id: e.exerciseId,
     name: e.name,
@@ -72,6 +76,7 @@ export const editDraft = (workout, unit) => ({
     previous: [],
     unilateral: e.sets.some((s) => s.side),
     withNext: e.supersetWithNext,
+    notes: e.notes ?? '',
     sets: e.sets.map((s) => ({
       ...weightField(s.weightKg, unit), // saved back unchanged unless the weight is edited
       reps: String(s.reps),

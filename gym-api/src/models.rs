@@ -158,6 +158,9 @@ pub struct NewSet {
     // "warmup", "drop" or "failure"; None = a normal working set (and what older apps send)
     #[serde(rename = "type")]
     pub set_type: Option<String>,
+    // A bodyweight exercise's set: the member's body weight, with weight_kg the added weight.
+    // None = any other set (and what older apps send)
+    pub body_weight_kg: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -168,6 +171,9 @@ pub struct NewWorkoutExercise {
     // Done as a superset with the exercise after it. Older apps leave it out: not in one
     #[serde(default)]
     pub superset_with_next: bool,
+    // The member's note on it; None or "" = none. Older apps leave it out, so an edit from one
+    // drops it, which only a workout saved by a newer app could have
+    pub notes: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -204,6 +210,7 @@ pub struct LoggedSet {
     pub side: Option<String>,
     #[serde(rename = "type")]
     pub set_type: Option<String>,
+    pub body_weight_kg: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -215,6 +222,7 @@ pub struct LoggedExercise {
     pub equipment: Option<String>,
     pub sets: Vec<LoggedSet>,
     pub superset_with_next: bool, // done as a superset with the exercise after it
+    pub notes: Option<String>,
 }
 
 // GET /workouts?offset=200: the next page of History, older than the first `offset` workouts

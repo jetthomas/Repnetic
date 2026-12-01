@@ -99,11 +99,20 @@ test('only ticked sets are sent, and exercises with none ticked are left out', (
   assert.deepEqual(w.exercises, [
     {
       exerciseId: 1,
+      notes: '',
       supersetWithNext: false,
-      sets: [{ weightKg: 60, reps: 8, rir: null, side: null, type: null }],
+      sets: [{ weightKg: 60, reps: 8, rir: null, side: null, type: null, bodyWeightKg: null }],
     },
   ]);
   assert.equal(w.durationSec, 60, 'up to the last ticked set');
+});
+
+test("an exercise's note is sent trimmed", () => {
+  const w = toWorkout(
+    draft([exercise({ notes: '  seat on 4\n', sets: [ticked('60', '8')] })]),
+    'kg',
+  );
+  assert.equal(w.exercises[0].notes, 'seat on 4');
 });
 
 test('a superset is worked out after dropping exercises with nothing ticked', () => {
@@ -138,7 +147,40 @@ test('a weight shown in lb is sent in kg, and RIR, side and type go along', () =
     rir: 2,
     side: 'L',
     type: 'drop',
+    bodyWeightKg: null,
   });
+});
+
+test("a bodyweight exercise's sets carry the workout's body weight; others don't", () => {
+  const pullUp = exercise({ id: 3, equipment: 'body only', sets: [ticked('20', '6')] });
+  const bench = exercise({ sets: [ticked('60', '8')] });
+  const sent = (o) =>
+    toWorkout(draft([pullUp, bench], o), 'kg', START).exercises.map((e) => [
+      e.sets[0].weightKg,
+      e.sets[0].bodyWeightKg,
+    ]);
+  assert.deepEqual(sent({ bodyKg: 80 }), [
+    [20, 80],
+    [60, null],
+  ]);
+  assert.deepEqual(
+    sent({}),
+    [
+      [20, null],
+      [60, null],
+    ],
+    'no body weight known',
+  );
+});
+
+test('a bodyweight set with nothing typed and no last time logs 0 added', () => {
+  const pullUp = exercise({ equipment: 'body only', sets: [set({ reps: '8' })] });
+  assert.equal(filled(pullUp, 0, { unit: 'kg', showRir: false, suggestion: null }).weight, '0');
+  assert.equal(
+    filled(exercise(), 0, { unit: 'kg', showRir: false, suggestion: null }).weight,
+    '',
+    'a loaded exercise still needs a weight',
+  );
 });
 
 test('how long it took: the minutes given for a past workout, capped at a day', () => {
