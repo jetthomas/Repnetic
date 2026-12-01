@@ -573,16 +573,18 @@ pub async fn exercise_progress(
     set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
         &mut db,
-        // Days in the gym's time zone like admin_stats: [Date] is UTC, so a 7 am workout in Sydney would land on the day before
+        // One point per workout, with when it began: the app labels its day in the member's own time
+        // zone. Day (the gym's) is only for apps from before that (ProgressPoint)
         &format!(
-            "SELECT TOP 50 CONVERT(char(10), CAST(w.[Date] AT TIME ZONE 'UTC' AT TIME ZONE '{GYM_TZ}' AS date), 23) AS Day,
+            "SELECT TOP 50 w.[Date] AS At,
+                CONVERT(char(10), CAST(w.[Date] AT TIME ZONE 'UTC' AT TIME ZONE '{GYM_TZ}' AS date), 23) AS Day,
                 MAX({EST_1RM}) AS Est1rm
          FROM dbo.Workouts w
          JOIN dbo.WorkoutExercises we ON we.WorkoutId = w.Id
          JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id
          WHERE w.UserId = @P1 AND we.ExerciseId = @P2 AND {WORKING_SET}
-         GROUP BY CONVERT(char(10), CAST(w.[Date] AT TIME ZONE 'UTC' AT TIME ZONE '{GYM_TZ}' AS date), 23)
-         ORDER BY Day DESC"
+         GROUP BY w.Id, w.[Date]
+         ORDER BY w.[Date] DESC, w.Id DESC"
         ),
         &[&user_id, &exercise_id],
     )
@@ -591,6 +593,7 @@ pub async fn exercise_progress(
     let mut out = Vec::new();
     for r in rows.iter().rev() {
         out.push(ProgressPoint {
+            at: col::<NaiveDateTime>(r, "At")?.and_utc(),
             day: col::<&str>(r, "Day")?.to_string(),
             est_1rm_kg: col(r, "Est1rm")?,
         });

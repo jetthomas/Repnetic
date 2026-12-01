@@ -8,12 +8,13 @@ use axum::{
     extract::{ConnectInfo, Request, State},
     http::{HeaderMap, StatusCode},
     middleware::Next,
-    response::Response,
+    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, NaiveDateTime, Utc};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor, message::Mailbox};
+use ring::aead::LessSafeKey;
 use tiberius::{Client, Config, Row, ToSql};
-use tokio::net::TcpStream;
+use tokio::{net::TcpStream, sync::Semaphore};
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
 use crate::social::{Apple, Provider};
@@ -22,6 +23,8 @@ use crate::tokens::make_verify_token;
 pub struct AppState {
     pub db_config: Config,
     pub jwt_secret: String,
+    // Seals 2FA secrets in the database (passwords::seal_secret)
+    pub totp_key: LessSafeKey,
     pub frontend_url: String,
     pub mailer: AsyncSmtpTransport<Tokio1Executor>,
     pub mail_from: Mailbox,
@@ -81,6 +84,26 @@ pub async fn ip_limit(
         ));
     }
     Ok(next.run(req).await)
+}
+
+// Requests the API works on at once. Each holds a database connection and may wait for an Argon2 slot,
+// so past this it answers 503 straight away instead of queueing until SQL Server runs out of
+// connections. The app's outbox keeps a workout through a 503 like any server error
+pub static IN_FLIGHT: Semaphore = Semaphore::const_new(100);
+
+pub async fn busy_limit(
+    State(slots): State<&'static Semaphore>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let Ok(_slot) = slots.try_acquire() else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "The server is busy. Try again in a moment.",
+        )
+            .into_response();
+    };
+    next.run(req).await
 }
 
 // The API only listens on 127.0.0.1 behind a proxy (Vite or Caddy), so the client IP is the last
@@ -269,12 +292,14 @@ pub fn send_mail(state: Arc<AppState>, to: String, subject: &'static str, body: 
     });
 }
 
-// False once an address has had its share of one kind of mail that anyone can trigger: 3, then one
-// more every 20 minutes, so the app can't be used to flood an inbox. "forgot" is counted apart from
+// False once an address has had its share of one kind of mail that anyone can trigger, asked for from
+// `ip`: 3, then one more every 20 minutes, so the app can't be used to flood an inbox. Counted per
+// address and IP: per address alone, a stranger asking once every 20 minutes would use up the share
+// and the member's own "Forgot password?" would never send a link. "forgot" is counted apart from
 // "mail" (sign-up), because forgot_password spends it for any address typed, and that mustn't hold up
 // the sign-up email of whoever registers the address later
-pub async fn may_mail(db: &mut Db, kind: &str, email: &str) -> ApiResult<bool> {
-    allow(db, &format!("{kind}:{email}"), 20 * 60, 3).await
+pub async fn may_mail(db: &mut Db, kind: &str, email: &str, ip: IpAddr) -> ApiResult<bool> {
+    allow(db, &format!("{kind}:{email}:{ip}"), 20 * 60, 3).await
 }
 
 // The same confirmation email for a new sign-up and for a login before the address is confirmed
@@ -283,8 +308,9 @@ pub async fn send_verify_mail(
     db: &mut Db,
     email: String,
     user_id: i32,
+    ip: IpAddr,
 ) -> ApiResult<()> {
-    if !may_mail(db, "mail", &email).await? {
+    if !may_mail(db, "mail", &email, ip).await? {
         return Ok(());
     }
     let token = make_verify_token(user_id, &state.jwt_secret).map_err(internal)?;
@@ -329,6 +355,23 @@ mod tests {
             owned.map_err(bad_request).unwrap_err().1,
             "Up to 100 routines."
         );
+    }
+
+    #[tokio::test]
+    async fn past_the_cap_a_request_is_turned_away_at_once() {
+        static ONE: Semaphore = Semaphore::const_new(1);
+        let app = axum::Router::new()
+            .route("/", axum::routing::get(|| async { "ok" }))
+            .layer(axum::middleware::from_fn_with_state(&ONE, busy_limit));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let status = async || reqwest::get(&url).await.unwrap().status().as_u16();
+        // Another request holds the only slot
+        let held = ONE.try_acquire().unwrap();
+        assert_eq!(status().await, 503);
+        drop(held);
+        assert_eq!(status().await, 200, "the slot is free again");
     }
 
     #[test]

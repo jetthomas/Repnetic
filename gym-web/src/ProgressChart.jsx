@@ -3,6 +3,7 @@ import BarChart from './BarChart';
 import ErrorMsg from './ErrorMsg';
 import { fromKg, weightUnit } from './units';
 import useLoad from './useLoad';
+import { dayKey } from './week';
 
 // Plus: an exercise's best estimated one-rep max in each workout that had it, oldest first
 export default function ProgressChart({ token, exerciseId }) {
@@ -19,9 +20,9 @@ export default function ProgressChart({ token, exerciseId }) {
     return <p className="hint">Log this exercise in 3 workouts to see your trend.</p>;
   }
   const unit = weightUnit();
-  // "2026-11-20" -> "11-20"
+  // The day each workout began here, in this phone's time zone: "2026-11-20" -> "11-20"
   const data = points.map((p) => ({
-    label: p.day.slice(5),
+    label: dayKey(new Date(p.at)).slice(5),
     value: Math.round(fromKg(p.est1rmKg, unit)),
   }));
   const best = Math.max(...data.map((d) => d.value));

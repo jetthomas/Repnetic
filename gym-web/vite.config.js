@@ -1,6 +1,28 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+// Sent with the built site (npm run preview, which the Cloudflare tunnel points at). Not by the dev
+// server: React's hot reload runs an inline script that this policy refuses
+const securityHeaders = {
+  'Content-Security-Policy': [
+    "default-src 'self'",
+    // The site's own scripts, Apple's sign-in script, and the barcode reader's WebAssembly
+    "script-src 'self' 'wasm-unsafe-eval' https://appleid.cdn-apple.com",
+    // Profile pictures and the 2FA QR code are data: images
+    "img-src 'self' data:",
+    "connect-src 'self' https://www.googleapis.com https://appleid.apple.com",
+    'frame-src https://appleid.apple.com',
+    "form-action 'self' https://appleid.apple.com",
+    "object-src 'none'",
+    "base-uri 'self'",
+    // No other site may show this one in a frame and trick a member into tapping something
+    "frame-ancestors 'none'",
+  ].join('; '),
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+};
+
 export default defineConfig({
   plugins: [react()],
   // Lists every built file, so the service worker can keep them all on install.
@@ -13,7 +35,6 @@ export default defineConfig({
     setupFiles: ['vitest.setup.js'],
   },
   server: {
-    allowedHosts: ['.trycloudflare.com'],
     proxy: {
       // http://localhost:5173/api/auth/login -> http://127.0.0.1:5080/auth/login
       '/api': {
@@ -24,5 +45,12 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },
+  },
+  // The preview server reuses the proxy above. Only it answers a Cloudflare tunnel's address: the dev
+  // server isn't made to face the internet, and has had bugs that let a visitor read any file on the Mac.
+  // .barmetric.app is the permanent named tunnel; .trycloudflare.com the throwaway quick ones
+  preview: {
+    allowedHosts: ['.barmetric.app', '.trycloudflare.com'],
+    headers: securityHeaders,
   },
 });

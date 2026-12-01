@@ -34,7 +34,16 @@ async function request(path, { method = 'GET', body, token, timeout = 20_000 } =
 
   if (!res.ok) {
     if (res.status === 401 && token) onSessionExpired();
-    const error = new Error(data || res.statusText || 'request failed');
+    // The API's errors are plain text meant for the member. Anything else isn't a message: the
+    // web page Cloudflare answers with when the Mac or its tunnel is down, or the proxy's empty 500
+    const ours = text && res.headers.get('content-type')?.startsWith('text/plain');
+    const error = new Error(
+      ours
+        ? text
+        : res.status >= 500
+          ? "BarMetric's server isn't answering. Try again in a minute."
+          : res.statusText || 'request failed',
+    );
     error.status = res.status;
     throw error;
   }
@@ -80,8 +89,9 @@ export const getExport = (token) => request('/me/export', { token });
 export const forgotPassword = (email) =>
   request('/auth/forgot', { method: 'POST', body: { email } });
 
-// The whole library; the screens search it themselves (ExerciseSearch.jsx)
-export const getExercises = (token) => request('/exercises', { token });
+// The whole library; the screens search it themselves (ExerciseSearch.jsx). `timeout` in ms: shorter
+// when a copy is kept on the phone to fall back on (exerciseCache.js)
+export const getExercises = (token, timeout) => request('/exercises', { token, timeout });
 
 // The sets from the last time the member did this exercise. A short wait: adding an exercise waits
 // on it, and the workout carries on without it
@@ -154,8 +164,9 @@ export const reactivateAccount = (email, password) =>
 export const reactivateUser = (token, userId) =>
   request(`/admin/users/${userId}/reactivate`, { method: 'POST', token });
 
-// Uses the "Stay logged in" cookie; fetch sends same-origin cookies by default
-export const refresh = () => request('/auth/refresh', { method: 'POST' });
+// Uses the "Stay logged in" cookie; fetch sends same-origin cookies by default. 6 s, not 20: opening
+// the app waits on it with a blank screen, and offline mode is there if it gives up
+export const refresh = () => request('/auth/refresh', { method: 'POST', timeout: 6000 });
 
 export const register = (firstName, lastName, email, password) =>
   request('/auth/register', { method: 'POST', body: { firstName, lastName, email, password } });

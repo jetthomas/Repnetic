@@ -7,7 +7,7 @@ use axum::{
 use tiberius::Row;
 
 use crate::models::Credentials;
-use crate::passwords::{DUMMY_HASH, password_matches};
+use crate::passwords::{DUMMY_HASH, fits, password_matches};
 use crate::state::{ApiResult, AppState, Db, allow, col, connect, internal, one_row, record};
 use crate::tokens::{read_token, session_valid};
 
@@ -145,8 +145,14 @@ pub async fn verify_credentials(db: &mut Db, c: &Credentials, ip: IpAddr) -> Api
     )
     .await?;
     let Some(row) = row else {
-        // Unknown email: still spend the time of a real check, so timing reveals nothing
+        // Unknown email: the same work as a member's wrong password below (a hash, a spent try, then
+        // the failed-login record, stood in for by a query), so timing doesn't tell members apart.
+        // An address longer than Users.Email can't be anyone's, and wouldn't fit a bucket
         password_matches(c.password.clone(), DUMMY_HASH.clone()).await?;
+        if fits(&email, 256) {
+            allow(db, &format!("login:{email}:{ip}"), 90, 10).await?;
+            one_row(db, "SELECT 1", &[]).await?;
+        }
         return Err(unauthorized());
     };
 

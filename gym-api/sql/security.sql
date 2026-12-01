@@ -116,3 +116,9 @@ USE Gym_App;
 GO
 GRANT SELECT, INSERT ON dbo.UserLogins TO gym_app;
 GO
+
+-- Lets the API see the row-level security rules above, to check at start-up that none is missing
+-- (main.rs, rls_rules). Seeing them doesn't let it change or switch off the policy.
+-- Already set up? Run just this part; with a live Stripe key the API won't start without it
+GRANT VIEW DEFINITION ON OBJECT::Security.WorkoutPolicy TO gym_app;
+GO

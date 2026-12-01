@@ -1,0 +1,16 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import config from '../vite.config.js';
+
+test('only the built site answers a tunnel, and it sends the security headers', () => {
+  // The dev server keeps Vite's default: localhost only
+  assert.equal(config.server.allowedHosts, undefined);
+  assert.deepEqual(config.preview.allowedHosts, ['.barmetric.app', '.trycloudflare.com']);
+  const headers = config.preview.headers;
+  const csp = headers['Content-Security-Policy'];
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /script-src 'self' /);
+  assert.doesNotMatch(csp, /'unsafe-(inline|eval)'/, 'no inline or eval scripts');
+  assert.equal(headers['X-Frame-Options'], 'DENY');
+  assert.equal(headers['X-Content-Type-Options'], 'nosniff');
+});

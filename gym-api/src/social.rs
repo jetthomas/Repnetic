@@ -2,12 +2,15 @@
 // website) gives the app an ID token: a JWT that Apple or Google signed, naming the person (`sub`) and
 // their email. This checks that signature and signs the member in, making the account the first time.
 // From then on the member uses BarMetric's own tokens, exactly as after a password login
-use std::sync::Arc;
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+};
 
 use axum::{
     Json,
-    extract::State,
-    http::StatusCode,
+    extract::{ConnectInfo, State},
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
 use jsonwebtoken::{
@@ -18,10 +21,13 @@ use serde::Deserialize;
 use tiberius::Row;
 
 use crate::auth::{finish_login, member_row, require_password};
-use crate::extractors::Account;
-use crate::models::{Confirmation, LoginResponse, SocialLogin};
+use crate::extractors::{Account, verify_credentials};
+use crate::models::{Confirmation, Credentials, LoginResponse, SocialLogin};
 use crate::passwords::{fits, plain, valid_email};
-use crate::state::{ApiResult, AppState, Db, bad_request, col, connect, internal, one_row};
+use crate::state::{
+    ApiResult, AppState, Db, bad_request, client_ip, col, connect, internal, one_row,
+    send_security_notice,
+};
 use crate::tokens::make_challenge;
 
 pub const GOOGLE_KEYS: &str = "https://www.googleapis.com/oauth2/v3/certs";
@@ -91,10 +97,17 @@ impl Apple {
     }
 }
 
+// How long after Apple or Google made an ID token it's taken: time enough to type a password when
+// linking (social_login), and makes confirm_member's sign-in a fresh one. A copy left behind (the
+// Google plugin keeps one in the website's storage) is soon useless, where exp alone gives it an hour
+const ID_TOKEN_MAX_AGE_SECS: i64 = 10 * 60;
+
 #[derive(Deserialize)]
 struct IdClaims {
     sub: String,
     aud: String,
+    // When it was made; both services always send it, and a token without one is refused
+    iat: i64,
     email: Option<String>,
     // Google sends true or false; Apple has sent both true and "true"
     email_verified: Option<serde_json::Value>,
@@ -114,6 +127,7 @@ fn check_id_token(token: &str, keys: &JwkSet, p: &Provider) -> Option<IdClaims> 
     decode::<IdClaims>(token, &key, &rules)
         .ok()
         .map(|t| t.claims)
+        .filter(|c| chrono::Utc::now().timestamp() - c.iat <= ID_TOKEN_MAX_AGE_SECS)
 }
 
 async fn verify(state: &AppState, p: &Provider, token: &str) -> ApiResult<IdClaims> {
@@ -174,6 +188,7 @@ async fn find_login(db: &mut Db, provider: &str, subject: &str) -> ApiResult<Opt
 // Links the Apple or Google account to the member with this email, or makes a new member.
 // `apple` is the client id and refresh token Apple issued, kept to revoke on deletion
 async fn link_or_create(
+    state: &Arc<AppState>,
     db: &mut Db,
     provider: &str,
     subject: &str,
@@ -187,7 +202,7 @@ async fn link_or_create(
         &[&email],
     )
     .await?;
-    let id: i32 = match existing {
+    let (id, existing): (i32, bool) = match existing {
         Some(row) => {
             let id = col(&row, "Id")?;
             // Whoever made this account never proved the address was theirs; its owner just has.
@@ -200,16 +215,19 @@ async fn link_or_create(
                 .await
                 .map_err(internal)?;
             }
-            id
+            (id, true)
         }
-        None => one_row(
-            db,
-            "INSERT INTO dbo.Users (FirstName, LastName, Email, EmailVerified) OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3, 1)",
-            &[&names.0, &names.1, &email],
-        )
-        .await?
-        .and_then(|r| r.get(0))
-        .ok_or_else(|| internal("insert returned no Id"))?,
+        None => (
+            one_row(
+                db,
+                "INSERT INTO dbo.Users (FirstName, LastName, Email, EmailVerified) OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3, 1)",
+                &[&names.0, &names.1, &email],
+            )
+            .await?
+            .and_then(|r| r.get(0))
+            .ok_or_else(|| internal("insert returned no Id"))?,
+            false,
+        ),
     };
     let (client_id, refresh) = apple.unzip();
     db.execute(
@@ -218,6 +236,15 @@ async fn link_or_create(
     )
     .await
     .map_err(internal)?;
+    // A new way into an account that was already there: its owner hears about it, as with a new password
+    if existing {
+        let what = if provider == "apple" {
+            "Sign in with Apple was added to your account."
+        } else {
+            "Sign in with Google was added to your account."
+        };
+        send_security_notice(state, email, what);
+    }
     Ok(id)
 }
 
@@ -330,8 +357,44 @@ pub async fn revoke_apple(state: &AppState, client_id: &str, refresh: &str) {
     }
 }
 
+// The 409 the website reads as "ask for the password, then send the sign-in again with it"
+const LINK_NEEDS_PASSWORD: &str =
+    "This email already has a BarMetric password. Enter it to add this sign-in to your account.";
+
+// Linking Apple or Google to a confirmed account that has a password needs that password. Whoever
+// confirmed the email may not be whoever chose the password (someone signs up with your address and
+// you click the link by mistake), and linking must not leave a stranger's password working beside it
+async fn check_link_password(
+    db: &mut Db,
+    email: &str,
+    password: Option<String>,
+    ip: IpAddr,
+) -> ApiResult<()> {
+    let has_password = one_row(
+        db,
+        "SELECT 1 FROM dbo.Users WHERE Email = @P1 AND EmailVerified = 1 AND PasswordHash IS NOT NULL",
+        &[&email],
+    )
+    .await?
+    .is_some();
+    if !has_password {
+        return Ok(());
+    }
+    let password =
+        password.ok_or_else(|| (StatusCode::CONFLICT, LINK_NEEDS_PASSWORD.to_string()))?;
+    // The login's own check, with its per-account limit: this is a password guess like any other
+    let c = Credentials {
+        email: email.to_string(),
+        password,
+        remember: false,
+    };
+    verify_credentials(db, &c, ip).await.map(|_| ())
+}
+
 pub async fn social_login(
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(r): Json<SocialLogin>,
 ) -> ApiResult<Response> {
     let claims = verify(&state, provider(&state, &r.provider)?, &r.id_token).await?;
@@ -342,6 +405,10 @@ pub async fn social_login(
             let email = verified_email(&claims).ok_or_else(|| {
                 bad_request("Your Apple or Google account didn't share a confirmed email.")
             })?;
+            // Before Apple's one-time code is swapped: it can't be swapped twice, and the sign-in is
+            // sent again once the member has typed the password
+            let ip = client_ip(peer.ip(), &headers);
+            check_link_password(&mut db, &email, r.password.clone(), ip).await?;
             let apple = match (&state.apple, r.provider.as_str()) {
                 (Some(a), "apple") => Some((
                     claims.aud.clone(),
@@ -353,7 +420,16 @@ pub async fn social_login(
                 clean_name(r.first_name.as_deref().or(claims.given_name.as_deref())),
                 clean_name(r.last_name.as_deref().or(claims.family_name.as_deref())),
             );
-            link_or_create(&mut db, &r.provider, &claims.sub, &email, names, apple).await?
+            link_or_create(
+                &state,
+                &mut db,
+                &r.provider,
+                &claims.sub,
+                &email,
+                names,
+                apple,
+            )
+            .await?
         }
     };
     let mut member = account(&mut db, id).await?;
@@ -431,11 +507,13 @@ pub mod tests {
 
     // An ID token signed with the test key; `claims` are added to (or override) a valid token's
     pub fn id_token(iss: &str, aud: &str, sub: &str, claims: Value) -> String {
+        let now = chrono::Utc::now().timestamp();
         let mut body = json!({
             "iss": iss,
             "aud": aud,
             "sub": sub,
-            "exp": chrono::Utc::now().timestamp() + 600,
+            "iat": now,
+            "exp": now + 600,
         });
         for (k, v) in claims.as_object().unwrap() {
             body[k] = v.clone();
@@ -480,6 +558,20 @@ pub mod tests {
                 "expired",
                 id_token(iss, "our-web-id", "g-1", json!({ "exp": 1_000_000 })),
             ),
+            // Still unexpired, but made an hour ago: a copy left behind, not a fresh sign-in
+            (
+                "made too long ago",
+                id_token(
+                    iss,
+                    "our-web-id",
+                    "g-1",
+                    json!({ "iat": chrono::Utc::now().timestamp() - 3600 }),
+                ),
+            ),
+            (
+                "no iat",
+                id_token(iss, "our-web-id", "g-1", json!({ "iat": null })),
+            ),
         ];
         for (what, token) in refused {
             assert!(
@@ -514,6 +606,7 @@ pub mod tests {
         IdClaims {
             sub: "s".into(),
             aud: "a".into(),
+            iat: 0,
             email: email.map(Into::into),
             email_verified: verified,
             given_name: None,

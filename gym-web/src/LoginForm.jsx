@@ -53,6 +53,9 @@ export default function LoginForm({
   const [remember, setRemember] = useState(true);
   // The last Apple or Google sign-in when it hit a deactivated account: Reactivate sends it again
   const [socialProof, setSocialProof] = useState(null);
+  // The last Apple or Google sign-in when its email already has a password (409): linking it to that
+  // account needs the password, so "Add ... and log in" sends it again with the one typed above
+  const [linkProof, setLinkProof] = useState(null);
 
   // A challenge means 2FA is on: the code form takes over, as after a password
   function signedIn(result) {
@@ -68,6 +71,7 @@ export default function LoginForm({
     run(async () => {
       setDeactivated(false);
       setSocialProof(null);
+      setLinkProof(null);
       try {
         signedIn(await login(email, password, remember));
       } catch (err) {
@@ -77,19 +81,25 @@ export default function LoginForm({
     });
   }
 
-  // reactivate: send the sign-in that found the account deactivated again, switching it back on
-  function handleSocial(provider, reactivate = false) {
+  // reactivate: send the sign-in that found the account deactivated again, switching it back on.
+  // linking: send the sign-in that needed the account's password again, with that password
+  function handleSocial(provider, { reactivate = false, linking = false } = {}) {
     run(async () => {
       setDeactivated(false);
-      const proof = reactivate ? socialProof : await signInWith(provider);
+      const proof = reactivate ? socialProof : linking ? linkProof : await signInWith(provider);
       if (!proof) return; // they closed the sheet
+      setLinkProof(null);
       try {
-        signedIn(await socialLogin({ ...proof, remember, reactivate }));
+        signedIn(
+          await socialLogin({ ...proof, remember, reactivate, ...(linking && { password }) }),
+        );
       } catch (err) {
         if (err.status === 403) {
           setSocialProof(proof);
           setDeactivated(true);
         }
+        // 409 = asks for the password; 401 while linking = a wrong one, so they can try again
+        if (err.status === 409 || (linking && err.status === 401)) setLinkProof(proof);
         throw err;
       }
     });
@@ -191,12 +201,22 @@ export default function LoginForm({
                 type="button"
                 onClick={() =>
                   socialProof
-                    ? handleSocial(socialProof.provider, true)
+                    ? handleSocial(socialProof.provider, { reactivate: true })
                     : onReactivateAccount(email)
                 }
                 disabled={loading}
               >
                 Reactivate account
+              </button>
+            )}
+            {linkProof && (
+              <button
+                className="link-btn"
+                type="button"
+                onClick={() => handleSocial(linkProof.provider, { linking: true })}
+                disabled={loading || !password}
+              >
+                Add {providerName(linkProof.provider)} and log in
               </button>
             )}
           </>

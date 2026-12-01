@@ -16,13 +16,14 @@ use lettre::{AsyncSmtpTransport, Tokio1Executor};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
-use crate::passwords::{MAX_TOTP_FAILURES, totp_for};
+use crate::passwords::{MAX_TOTP_FAILURES, decode_secret, make_totp, open_secret, totp_key};
 use crate::social::{
     Apple, Provider,
     tests::{EC_KEY, id_token, key_set},
 };
-use crate::state::{AppState, connect, count_rows, one_row, set_user};
-use crate::tokens::{CLEAR_REFRESH, make_verify_token};
+use crate::state::{AppState, all_rows, connect, count_rows, one_row, set_user};
+use crate::tokens::{CLEAR_REFRESH, make_reset_token, make_verify_token};
+use crate::two_factor::seal_old_secrets;
 
 // Strong enough for check_password (zxcvbn 4), and the same for every test member
 const PASSWORD: &str = "correct-Horse-battery-staple-9";
@@ -82,9 +83,52 @@ struct Api {
     state: Arc<AppState>,
     // Every form posted to Apple's token and revoke addresses: (path, form)
     apple_calls: Calls,
+    // Every email the API sent, as the mail server got it: headers, a blank line, then the body
+    mail: Mail,
 }
 
 type Calls = Arc<Mutex<Vec<(&'static str, HashMap<String, String>)>>>;
+type Mail = Arc<Mutex<Vec<String>>>;
+
+// A mail server on a spare port that takes every message and keeps it in `mail`. Just enough SMTP
+// for lettre: every command gets 250, except DATA (354, then the message up to a lone ".") and QUIT
+async fn fake_mail_server(mail: Mail) -> u16 {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((socket, _)) = listener.accept().await {
+            let mail = mail.clone();
+            tokio::spawn(async move {
+                let (read, mut write) = socket.into_split();
+                let mut lines = BufReader::new(read).lines();
+                let _ = write.write_all(b"220 fake\r\n").await;
+                while let Ok(Some(line)) = lines.next_line().await {
+                    let command = line.get(..4).unwrap_or("").to_ascii_uppercase();
+                    let reply: &[u8] = match command.as_str() {
+                        "DATA" => {
+                            let _ = write.write_all(b"354 go on\r\n").await;
+                            let mut message = String::new();
+                            while let Ok(Some(l)) = lines.next_line().await {
+                                if l == "." {
+                                    break;
+                                }
+                                message.push_str(&l);
+                                message.push('\n');
+                            }
+                            mail.lock().unwrap().push(message);
+                            b"250 kept\r\n"
+                        }
+                        "QUIT" => b"221 bye\r\n",
+                        _ => b"250 ok\r\n",
+                    };
+                    let _ = write.write_all(reply).await;
+                }
+            });
+        }
+    });
+    port
+}
 
 // BarMetric's ids with Google and Apple, in these tests
 const GOOGLE_ID: &str = "test-google-web-id";
@@ -122,12 +166,13 @@ async fn fake_apple_and_google(calls: Calls) -> String {
     base
 }
 
-// The API as main() serves it, on a port of its own. Mail goes nowhere: nothing listens on port 9,
-// so each email fails and is logged, which these tests don't need (they make links themselves)
+// The API as main() serves it, on a port of its own, mailing to fake_mail_server
 async fn api() -> Api {
     let _ = dotenvy::dotenv();
     let apple_calls = Calls::default();
     let fake = fake_apple_and_google(apple_calls.clone()).await;
+    let mail = Mail::default();
+    let mail_port = fake_mail_server(mail.clone()).await;
     let mut apple = Apple::new(
         APPLE_APP.into(),
         Some(APPLE_WEB.into()),
@@ -141,9 +186,10 @@ async fn api() -> Api {
     let state = Arc::new(AppState {
         db_config: crate::db_config(),
         jwt_secret: "api-tests-secret-that-is-at-least-32-chars".into(),
+        totp_key: totp_key("api-tests-totp-key-that-is-at-least-32-chars"),
         frontend_url: "http://localhost".into(),
         mailer: AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("127.0.0.1")
-            .port(9)
+            .port(mail_port)
             .build(),
         mail_from: "BarMetric <tests@example.com>".parse().unwrap(),
         http: reqwest::Client::new(),
@@ -173,6 +219,7 @@ async fn api() -> Api {
         http: reqwest::Client::new(),
         state,
         apple_calls,
+        mail,
     }
 }
 
@@ -249,6 +296,31 @@ impl Api {
         let body = json!({ "email": email, "password": password, "remember": remember });
         self.send(Method::POST, "/auth/login", None, ip, Some(body))
             .await
+    }
+
+    // Whether an email to `to` holding `text` arrives within 5 s: the API sends mail in the background
+    async fn mailed(&self, to: &str, text: &str) -> bool {
+        self.mailed_times(to, text, 1).await
+    }
+
+    // Whether `n` emails to `to` holding `text` have arrived within 5 s
+    async fn mailed_times(&self, to: &str, text: &str, n: usize) -> bool {
+        for _ in 0..100 {
+            let sent = self
+                .mail
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|m| {
+                    m.lines().any(|l| l.starts_with("To:") && l.contains(to)) && m.contains(text)
+                })
+                .count();
+            if sent >= n {
+                return true;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        false
     }
 
     async fn user_id(&self, email: &str) -> Option<i32> {
@@ -351,7 +423,8 @@ impl Api {
             .await;
         assert_eq!(status, StatusCode::OK, "{setup}");
         // The code the member's authenticator app would show
-        let code = totp_for(setup["secret"].as_str().unwrap(), &m.email)
+        let secret = decode_secret(setup["secret"].as_str().unwrap()).unwrap();
+        let code = make_totp(secret, &m.email)
             .unwrap()
             .generate_current()
             .unwrap();
@@ -737,6 +810,60 @@ async fn free_members_keep_to_the_free_limits_and_plus_routes_refuse_them() {
     );
 }
 
+// The Plus progress chart has a point per workout and when it began, so the app labels each in the
+// member's own time zone. Two workouts on one Sydney day stay two points, not one
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn progress_has_a_point_per_workout_with_its_start_time() {
+    let api = api().await;
+    let a = api.member().await;
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "UPDATE dbo.Users SET MembershipStatus = 'active' WHERE Id = @P1",
+        &[&a.id],
+    )
+    .await
+    .unwrap();
+    let press = api.own_exercise(&a, "Progress press").await;
+    // 10 am and 11 am in Sydney (UTC+10 in June): the same day there, and in London
+    for (at, kg) in [
+        ("2026-06-01T00:00:00Z", 60.0),
+        ("2026-06-01T01:00:00Z", 70.0),
+    ] {
+        let mut w = workout(&client_id(), press);
+        w["date"] = json!(at);
+        w["exercises"][0]["sets"][0]["weightKg"] = json!(kg);
+        let (status, text) = api.by(&a, Method::POST, "/workouts", Some(w)).await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+    }
+    let (status, points) = api
+        .by(
+            &a,
+            Method::GET,
+            &format!("/exercises/{press}/progress"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{points}");
+    let at: Vec<_> = points
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| &p["at"])
+        .collect();
+    assert_eq!(
+        at,
+        [
+            &json!("2026-06-01T00:00:00Z"),
+            &json!("2026-06-01T01:00:00Z")
+        ],
+        "{points}"
+    );
+    // Oldest first, and still the gym's day for apps from before `at`
+    assert!(points[0]["est1rmKg"].as_f64() < points[1]["est1rmKg"].as_f64());
+    assert_eq!(points[0]["day"], "2026-06-01");
+}
+
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn deleting_an_account_erases_it_and_everything_it_owns() {
@@ -775,13 +902,23 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
         None,
         "the member's row is gone"
     );
+    // Their rate-limit counts name them by email (the sign-up's confirmation mail made one). Checked
+    // before the login below, which counts a try against the now unknown email like any other
+    let mut db = connect(&api.state).await.unwrap();
+    let named = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.RateLimits WHERE CHARINDEX(@P1, Bucket) > 0",
+        &[&a.email],
+    )
+    .await
+    .unwrap();
+    assert_eq!(named, 0, "nothing with their email is left");
     assert_eq!(
         api.login(&a.email, PASSWORD, &new_ip(), false)
             .await
             .status(),
         StatusCode::UNAUTHORIZED
     );
-    let mut db = connect(&api.state).await.unwrap();
     let own = count_rows(
         &mut db,
         "SELECT COUNT(*) FROM dbo.Exercises WHERE OwnerUserId = @P1",
@@ -790,6 +927,112 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     .await
     .unwrap();
     assert_eq!(own, 0, "their own exercises went too");
+}
+
+// A delete that cascades (ON DELETE CASCADE) finds the child rows through an index on their link
+// column. Without one it reads and locks the whole child table: two members deleting their accounts
+// at once deadlocked on RoutineExercises.ExerciseId that way
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn every_cascading_delete_has_an_index_to_find_its_rows() {
+    let api = api().await;
+    let mut db = connect(&api.state).await.unwrap();
+    let unindexed: Vec<String> = all_rows(
+        &mut db,
+        "SELECT CONCAT(OBJECT_NAME(c.parent_object_id), '.', COL_NAME(c.parent_object_id, c.parent_column_id))
+         FROM sys.foreign_keys f
+         JOIN sys.foreign_key_columns c ON c.constraint_object_id = f.object_id
+         WHERE f.delete_referential_action = 1
+           AND NOT EXISTS (SELECT 1 FROM sys.index_columns i
+                           WHERE i.object_id = c.parent_object_id
+                             AND i.column_id = c.parent_column_id AND i.key_ordinal = 1)",
+        &[],
+    )
+    .await
+    .unwrap()
+    .iter()
+    .filter_map(|r| r.get::<&str, _>(0).map(String::from))
+    .collect();
+    assert_eq!(unindexed, Vec::<String>::new());
+    // gym_app sees the keys (it has rights on those tables), so an empty list means none, not hidden
+    let seen = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM sys.foreign_keys WHERE delete_referential_action = 1",
+        &[],
+    )
+    .await
+    .unwrap();
+    assert!(seen >= 6, "saw only {seen} cascading keys");
+}
+
+// Mail anyone can ask for is capped per address and per asker. A stranger asking for a member's
+// reset links over and over spends only their own share: the member's own request still sends one
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_stranger_cant_use_up_a_members_reset_emails() {
+    let api = api().await;
+    let (_, email, ip) = api.signed_up().await;
+    let forgot = async |from: &str| {
+        let body = json!({ "email": email });
+        api.call(Method::POST, "/auth/forgot", None, from, Some(body))
+            .await
+            .0
+    };
+    let stranger = new_ip();
+    for _ in 0..4 {
+        assert_eq!(forgot(&stranger).await, StatusCode::OK);
+    }
+    let reset = "Reset your BarMetric password";
+    assert!(api.mailed_times(&email, reset, 3).await, "the stranger's 3");
+    assert_eq!(forgot(&ip).await, StatusCode::OK);
+    assert!(
+        api.mailed_times(&email, reset, 4).await,
+        "the member's own request still sends a link"
+    );
+    // Waits its 5 s for a 5th
+    assert!(
+        !api.mailed_times(&email, reset, 5).await,
+        "the stranger's 4th sent nothing"
+    );
+}
+
+// A member's own exercises are theirs alone: no row-level security on Exercises, so this is the check
+// that the owner condition in every query (exercises.rs, check_exercises) is there
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn one_member_cannot_see_or_change_anothers_own_exercise() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let press = api.own_exercise(&a, "Private press").await;
+    let (_, list) = api.by(&b, Method::GET, "/exercises", None).await;
+    assert!(
+        !list.as_array().unwrap().iter().any(|e| e["id"] == press),
+        "B's list doesn't show it"
+    );
+    let edit =
+        json!({ "name": "Taken press", "primaryMuscles": ["chest"], "secondaryMuscles": [] });
+    let path = format!("/me/exercises/{press}");
+    let (status, _) = api.by(&b, Method::PUT, &path, Some(edit)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "B can't rename it");
+    let (status, _) = api.by(&b, Method::DELETE, &path, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "B can't delete it");
+    let (status, _) = api
+        .by(
+            &b,
+            Method::POST,
+            "/workouts",
+            Some(workout(&client_id(), press)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "B can't log it");
+    let (_, list) = api.by(&a, Method::GET, "/exercises", None).await;
+    assert!(
+        list.as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["id"] == press && e["name"] == "Private press"),
+        "A's is untouched"
+    );
 }
 
 // The database's own check, under the API's WHERE clauses: a connection tagged as one member sees
@@ -940,12 +1183,37 @@ async fn a_google_sign_in_makes_an_account_that_only_that_google_account_can_del
 
 #[tokio::test]
 #[ignore = "needs SQL Server"]
-async fn google_links_to_the_member_with_that_email_but_an_unconfirmed_password_stops_working() {
+async fn google_links_to_the_member_with_that_email_once_their_password_is_given() {
     let api = api().await;
-    // A confirmed member keeps their password, and now has Google too
+    // A confirmed member with a password: Google is added only with that password, so a password
+    // someone else chose (they signed up with this address, its owner confirmed by mistake) can't
+    // go on working beside the owner's Google
     let (id, email, ip) = api.signed_up().await;
-    let m = api.google_member(&format!("g-{}", unique()), &email).await;
+    let subject = format!("g-{}", unique());
+    let sign_in = |password: Option<&str>| {
+        let mut body =
+            json!({ "provider": "google", "idToken": google_token(&subject, &email, true) });
+        if let Some(p) = password {
+            body["password"] = json!(p);
+        }
+        api.social(&ip, body)
+    };
+    let (status, text) = sign_in(None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{text}");
+    let (status, text) = sign_in(Some("wrong-Password-guess-1")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{text}");
+    let (status, text) = sign_in(None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "still not linked: {text}");
+    let (status, body) = sign_in(Some(PASSWORD)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // Linked now, so later sign-ins need no password
+    let m = api.google_member(&subject, &email).await;
     assert_eq!(m.id, id);
+    // A new way into their account, so its owner is told
+    assert!(
+        api.mailed(&email, "Sign in with Google was added to your account.")
+            .await
+    );
     assert_eq!(
         api.login(&email, PASSWORD, &ip, false).await.status(),
         StatusCode::OK
@@ -990,14 +1258,42 @@ async fn signing_in_with_google_still_asks_for_the_2fa_code_and_can_reactivate()
     let m = api.member().await;
     api.turn_on_2fa(&m).await;
     let token = google_token(&format!("g-{}", unique()), &m.email, true);
+    // Their password links Google; the 2FA code is still asked for
     let (status, body) = api
-        .social(&m.ip, json!({ "provider": "google", "idToken": token }))
+        .social(
+            &m.ip,
+            json!({ "provider": "google", "idToken": token, "password": PASSWORD }),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(
         body["challenge"].is_string() && body["accessToken"].is_null(),
         "{body}"
     );
+    // The code from their authenticator app finishes it, as after a password
+    let mut db = connect(&api.state).await.unwrap();
+    let sealed = one_row(
+        &mut db,
+        "SELECT TotpSecret FROM dbo.Users WHERE Id = @P1",
+        &[&m.id],
+    )
+    .await
+    .unwrap()
+    .and_then(|r| r.get::<&str, _>(0).map(String::from))
+    .unwrap();
+    let code = make_totp(
+        open_secret(&api.state.totp_key, m.id, &sealed).unwrap(),
+        &m.email,
+    )
+    .unwrap()
+    .generate_current()
+    .unwrap();
+    let verify = json!({ "challenge": body["challenge"], "code": code });
+    let (status, signed_in) = api
+        .call(Method::POST, "/auth/2fa/verify", None, &m.ip, Some(verify))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{signed_in}");
+    assert!(signed_in["accessToken"].is_string(), "{signed_in}");
 
     // Deactivated with a Google confirmation, then switched back on by signing in again
     let (subject, email) = (
@@ -1105,4 +1401,137 @@ async fn apple_swaps_the_code_once_and_revokes_the_sign_in_when_the_account_is_d
         .find(|f| f["token"] == format!("refresh-for-code-{n}"))
         .unwrap();
     assert_eq!(revoke["client_id"], APPLE_APP);
+}
+
+// A member who joined with Google has no password, so their reset links are keyed to an empty hash.
+// Their login token must not pass as one (it would set a password and turn 2FA off without a code),
+// but an admin's real link for them still works
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_login_token_is_no_reset_link_but_an_admins_link_still_works() {
+    let api = api().await;
+    let email = format!("g-{}@test.invalid", unique());
+    let m = api.google_member(&format!("g-{}", unique()), &email).await;
+    let new_password = "fresh-Lantern-orbit-42!";
+    let reset = |token: String| {
+        let body = json!({ "token": token, "password": new_password });
+        api.call(Method::POST, "/auth/reset", None, &m.ip, Some(body))
+    };
+    let (status, text) = reset(m.token.clone()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
+    assert_eq!(
+        api.login(&email, new_password, &m.ip, false).await.status(),
+        StatusCode::UNAUTHORIZED,
+        "no password was set"
+    );
+    let link = make_reset_token(m.id, &api.state.jwt_secret, "").unwrap();
+    let (status, text) = reset(link).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(
+        api.login(&email, new_password, &m.ip, false).await.status(),
+        StatusCode::OK
+    );
+}
+
+// An unknown email spends a login try just as a member's wrong password does, so the two take as
+// long as each other and timing can't tell who has an account
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn an_unknown_email_spends_a_login_try_like_a_member() {
+    let api = api().await;
+    let email = format!("nobody-{}@test.invalid", unique());
+    let res = api.login(&email, PASSWORD, &new_ip(), false).await;
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    let mut db = connect(&api.state).await.unwrap();
+    let tries = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.RateLimits WHERE Bucket LIKE @P1",
+        &[&format!("login:{email}:%")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(tries, 1);
+    // Too long to be anyone's (or to fit a bucket): still just a wrong login, not a server error
+    let long = format!("{}@test.invalid", "x".repeat(300));
+    let res = api.login(&long, PASSWORD, &new_ip(), false).await;
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+}
+
+// The billing routes each call Stripe, whose rate limit everyone shares: 5 at once per member
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn one_member_cant_spend_the_apps_stripe_allowance() {
+    let api = api().await;
+    let a = api.member().await;
+    for _ in 0..5 {
+        // Never joined, so there's no portal for them, but the try still counts
+        let (status, text) = api.by(&a, Method::POST, "/billing/portal", None).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{text}");
+    }
+    let (status, text) = api.by(&a, Method::POST, "/billing/sync", None).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{text}");
+    let b = api.member().await;
+    let (status, text) = api.by(&b, Method::POST, "/billing/sync", None).await;
+    assert_eq!(
+        status,
+        StatusCode::NO_CONTENT,
+        "another member has their own: {text}"
+    );
+}
+
+// The database only holds sealed 2FA secrets, and a code from one still logs in. A plain one saved
+// before sealing is sealed at start-up (seal_old_secrets) and goes on working
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn two_factor_secrets_are_sealed_in_the_database() {
+    let api = api().await;
+    let a = api.member().await;
+    api.turn_on_2fa(&a).await;
+    let mut db = connect(&api.state).await.unwrap();
+    let stored = async |db: &mut crate::state::Db| -> String {
+        one_row(
+            db,
+            "SELECT TotpSecret FROM dbo.Users WHERE Id = @P1",
+            &[&a.id],
+        )
+        .await
+        .unwrap()
+        .and_then(|r| r.get::<&str, _>(0).map(String::from))
+        .unwrap()
+    };
+    let sealed = stored(&mut db).await;
+    assert_eq!(sealed.len(), 64, "{sealed}");
+    let secret = open_secret(&api.state.totp_key, a.id, &sealed).unwrap();
+    let totp = make_totp(secret.clone(), &a.email).unwrap();
+    let now = chrono::Utc::now().timestamp() as u64;
+    let log_in_with = async |code: String| {
+        let res = api.login(&a.email, PASSWORD, &a.ip, false).await;
+        let body: Value = res.json().await.unwrap();
+        let verify = json!({ "challenge": body["challenge"], "code": code });
+        api.call(Method::POST, "/auth/2fa/verify", None, &a.ip, Some(verify))
+            .await
+    };
+    let (status, text) = log_in_with(totp.generate(now)).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+
+    // As a row saved before sealing would hold it
+    let plain = totp_rs::Secret::Raw(secret.clone())
+        .to_encoded()
+        .to_string();
+    db.execute(
+        "UPDATE dbo.Users SET TotpSecret = @P1 WHERE Id = @P2",
+        &[&plain, &a.id],
+    )
+    .await
+    .unwrap();
+    assert!(seal_old_secrets(&api.state, &mut db).await.unwrap() >= 1);
+    let resealed = stored(&mut db).await;
+    assert_eq!(resealed.len(), 64, "{resealed}");
+    assert_eq!(
+        open_secret(&api.state.totp_key, a.id, &resealed).unwrap(),
+        secret
+    );
+    // The next step's code: the one above can't be used twice
+    let (status, text) = log_in_with(totp.generate(now + 30)).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
 }

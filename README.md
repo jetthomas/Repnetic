@@ -10,6 +10,8 @@ A full-stack workout tracker for a gym's members. Members log workouts set by se
 
 - [Features](#features)
 - [Getting started](#getting-started)
+- [Moving the database to another computer](#moving-the-database-to-another-computer)
+- [Automatic backups to a Windows PC](#automatic-backups-to-a-windows-pc)
 - [Configuration](#configuration)
   - [Sign in with Apple and Google](#sign-in-with-apple-and-google)
 - [Commands](#commands)
@@ -110,6 +112,7 @@ DB_USER=sa
 DB_PASSWORD=<your-password>
 DB_TRUST_CERT=true
 JWT_SECRET=<run: openssl rand -base64 48>
+TOTP_KEY=<run: openssl rand -base64 48, a different one>
 SMTP_HOST=localhost
 SMTP_PORT=1025
 MAIL_FROM=BarMetric <no-reply@localhost>
@@ -149,7 +152,7 @@ It skips exercises that are already loaded, so it's safe to run again.
 
 Run [`gym-api/sql/security.sql`](gym-api/sql/security.sql) as the admin login. It creates a `gym_app` login that can only read and write the app's tables, and turns on row-level security so a query can only see the member's own workouts.
 
-Switch `DB_USER` and `DB_PASSWORD` in `.env` to `gym_app` and restart the API.
+Switch `DB_USER` and `DB_PASSWORD` in `.env` to `gym_app` and restart the API. With a live Stripe key the API refuses to start unless every row-level security rule in `security.sql` is on, so after pulling a change to it, run the parts this database is missing.
 
 ### 7. Run the website
 
@@ -175,31 +178,145 @@ UPDATE dbo.Users SET IsAdmin = 1 WHERE Email = 'you@example.com';
 
 Log in again. After this, admins can make others admins from the Admin screen.
 
+## Moving the database to another computer
+
+The data lives in the `gymdb` container, in its `gymdb-data` volume. To run a copy on another computer, make a backup file here, copy it over, and restore it into SQL Server in Docker there. Run the commands in a macOS or Linux terminal (on Windows, in WSL). Each one asks for the `sa` password instead of taking it on the command line.
+
+**1. Make a fresh backup, on this computer.** `COPY_ONLY` takes a one-off copy without changing anything about the database, and `CHECKSUM` checks every page as it's read.
+
+```sh
+F=Gym_App_$(date +%F).bak
+docker exec -it gymdb /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa \
+  -Q "BACKUP DATABASE Gym_App TO DISK = N'/var/opt/mssql/data/$F' WITH INIT, COPY_ONLY, CHECKSUM"
+docker cp gymdb:/var/opt/mssql/data/$F .
+```
+
+The file holds every member's email, password hash and health data. Move it by USB drive or AirDrop, not email or a shared folder, and delete the copies once it's restored.
+
+**2. Start SQL Server, on the other computer.** Install Docker (on a Mac, [OrbStack](https://orbstack.dev) runs SQL Server's Intel-only image as it is; in Docker Desktop, turn on Rosetta in Settings → General). Use the same image as here: a backup restores onto the same SQL Server version or a newer one, never an older one.
+
+```sh
+docker run -d --name gymdb --restart unless-stopped \
+  -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=<a long random password>' \
+  -p 127.0.0.1:1433:1433 -v gymdb-data:/var/opt/mssql \
+  mcr.microsoft.com/mssql/server:2025-latest
+```
+
+Give it half a minute to start.
+
+**3. Restore it.** `docker cp` keeps the file's permissions, which shut out SQL Server's own user, so the `chown` hands the file to it. `RESTORE` won't overwrite a `Gym_App` that's already there; add `, REPLACE` only if you mean to throw that one away.
+
+```sh
+F=Gym_App_2026-12-01.bak   # the file you copied over
+docker cp $F gymdb:/var/opt/mssql/data/$F
+docker exec -u root gymdb chown mssql /var/opt/mssql/data/$F
+docker exec -it gymdb /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa \
+  -Q "RESTORE DATABASE Gym_App FROM DISK = N'/var/opt/mssql/data/$F' WITH CHECKSUM, RECOVERY"
+```
+
+**4. Connect the `gym_app` login (when `gym-api/.env` has `DB_USER=gym_app`).** A backup holds the database's `gym_app` user but not the server's `gym_app` login, which lives outside the database. Make the login with the `DB_PASSWORD` the API will use, and join the two:
+
+```sh
+docker exec -it gymdb /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -d Gym_App \
+  -Q "CREATE LOGIN gym_app WITH PASSWORD = '<DB_PASSWORD>'; ALTER USER gym_app WITH LOGIN = gym_app;"
+```
+
+Row-level security and `gym_app`'s rights come with the backup, so `security.sql` doesn't need running again.
+
+**5. Run the API there.** Copy `gym-api/.env` over the same careful way: it's full of secrets. Keep `TOTP_KEY` exactly as it is, because the 2FA secrets in the backup are sealed with it, and with another key no 2FA member can log in. Then `cargo run` in `gym-api` as in step 4 of Getting started.
+
+## Automatic backups to a Windows PC
+
+[`scripts/backup-db.sh`](scripts/backup-db.sh) backs up `Gym_App` once a week and sends it to a Windows PC over SSH. launchd (macOS's scheduler) runs it every hour, so if the PC was asleep or off, the backups it missed go across the next time it's on. The Mac keeps the newest 14; the PC keeps them all (a few MB each). If a backup fails, or one hasn't reached the PC in 2 days, a notification says so; the log is `~/BarMetricBackups/backup.log`. The Mac has to be on and logged in, as it is for running the site.
+
+**1. On the PC: turn on SSH.** In PowerShell, run as administrator:
+
+```powershell
+Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+Start-Service sshd
+Set-Service -Name sshd -StartupType Automatic
+# Answer only on networks marked Private (your home network), not on public Wi-Fi
+Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -Profile Private
+$env:USERNAME   # your user name for step 4
+ipconfig        # the PC's IPv4 address for step 4
+```
+
+Give the PC a fixed address in your router (often called a DHCP reservation), so the Mac always finds it.
+
+**2. On the Mac: make a key just for backups.** No passphrase, because nobody is there to type one at night:
+
+```sh
+ssh-keygen -t ed25519 -N '' -C barmetric-backup -f ~/.ssh/barmetric_backup
+echo "restrict $(cat ~/.ssh/barmetric_backup.pub)"   # copy this line for step 3
+```
+
+`restrict` lets this key copy files but not open a shell or forward ports, so a stolen copy can't do more on the PC.
+
+**3. On the PC: accept that key.** In PowerShell as administrator, with the line from step 2 pasted between the quotes. An administrator account (most home PCs) reads its keys from this one shared file, which must be readable only by administrators:
+
+```powershell
+Add-Content -Force -Path $env:ProgramData\ssh\administrators_authorized_keys -Value 'restrict ssh-ed25519 AAAA… barmetric-backup'
+icacls.exe "$env:ProgramData\ssh\administrators_authorized_keys" /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
+```
+
+A standard (non-administrator) account puts the line in `C:\Users\<you>\.ssh\authorized_keys` instead.
+
+**4. On the Mac: connect once, and save the `sa` password.** The first connection asks you to confirm it's really your PC; after that the job connects on its own and refuses any other machine. Then the `sa` password goes into your Keychain, which only this job's `security` command may read:
+
+```sh
+sftp -i ~/.ssh/barmetric_backup you@192.168.1.50   # answer yes, then type: bye
+security add-generic-password -s barmetric-db-backup -a sa -T /usr/bin/security -w
+```
+
+**5. On the Mac: start the job.** From the repo folder, with your user name and the PC's address:
+
+```sh
+mkdir -p ~/BarMetricBackups
+sed -e "s|REPO|$PWD|" -e "s|HOME|$HOME|" -e "s|YOU@YOUR-PC|you@192.168.1.50|" scripts/db-backup.plist \
+  > ~/Library/LaunchAgents/app.barmetric.db-backup.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/app.barmetric.db-backup.plist
+cat ~/BarMetricBackups/backup.log   # "made …" and "sent …"
+```
+
+It runs straight away, and the backup appears in `C:\Users\<you>\BarMetricBackups` on the PC. To restore one, follow [Moving the database to another computer](#moving-the-database-to-another-computer) from step 2. To stop the job: `launchctl bootout gui/$(id -u)/app.barmetric.db-backup`. To change a setting, edit the file in `~/Library/LaunchAgents`, then stop and start it.
+
+**When the app ships: back up every day.** In `~/Library/LaunchAgents/app.barmetric.db-backup.plist`, change `BACKUP_EVERY_DAYS` from `7` to `1`, then stop and start the job:
+
+```sh
+launchctl bootout gui/$(id -u)/app.barmetric.db-backup
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/app.barmetric.db-backup.plist
+```
+
+The next backup comes once the newest is a day old. Change `7` to `1` in `scripts/db-backup.plist` too, so a fresh install backs up daily.
+
+A backup is no use to 2FA members without `TOTP_KEY` (see step 5 of the move), and that isn't in it. Keep a copy of `gym-api/.env` somewhere safe as well, such as a password manager.
+
 ## Configuration
 
 All API settings live in `gym-api/.env`.
 
-| Variable                     | Required | Default          | What it is                                                                                                                                                                |
-| ---------------------------- | -------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DB_HOST`                    | Yes      |                  | SQL Server's address                                                                                                                                                      |
-| `DB_USER`, `DB_PASSWORD`     | Yes      |                  | An admin login until setup step 6, then `gym_app`                                                                                                                         |
-| `DB_PORT`                    | No       | `1433`           |                                                                                                                                                                           |
-| `DB_NAME`                    | No       | `Gym_App`        |                                                                                                                                                                           |
-| `DB_TRUST_CERT`              | No       | `false`          | `true` accepts SQL Server's self-signed certificate. Development only: refused with a live `STRIPE_KEY`                                                                   |
-| `JWT_SECRET`                 | Yes      |                  | Signs every token. At least 32 characters, or the API refuses to start                                                                                                    |
-| `SMTP_HOST`                  | Yes      |                  | Mail server                                                                                                                                                               |
-| `SMTP_PORT`                  | No       | `587`            | `587` uses STARTTLS, `1025` means Mailpit (no encryption), anything else uses TLS                                                                                         |
-| `SMTP_USER`, `SMTP_PASSWORD` | No       |                  | For a real mail provider                                                                                                                                                  |
-| `MAIL_FROM`                  | Yes      |                  | The From address, e.g. `BarMetric <no-reply@yourgym.com>`                                                                                                                 |
-| `FRONTEND_URL`               | Yes      |                  | Used to build links in emails and Stripe redirects (`http://localhost:5173` in development)                                                                               |
-| `BIND_ADDR`                  | No       | `127.0.0.1:5080` | Where the API listens. Keep it on `127.0.0.1` behind a proxy                                                                                                              |
-| `STRIPE_KEY`                 | Yes      |                  | Stripe secret key for Plus (`sk_test_...` in development). With a live key the API refuses to start unless it connects as `gym_app`                                       |
-| `STRIPE_PRICE_ID`            | Yes      |                  | The Plus price (`price_...`); members can't choose their own                                                                                                              |
-| `STRIPE_WEBHOOK_SECRET`      | Yes      |                  | Webhook signing secret (`whsec_...`); in development `stripe listen` prints one                                                                                           |
-| `FOOD_USER_AGENT`            | Yes      |                  | Names the app to Open Food Facts: `AppName/Version (ContactEmail)`                                                                                                        |
-| `GOOGLE_CLIENT_IDS`          | No       |                  | Switches on Sign in with Google. Comma-separated Google client ids: the web one, plus the iOS one for the iPhone app                                                      |
-| `APPLE_APP_ID`               | No       |                  | Switches on Sign in with Apple: the bundle ID, `com.barmetric.app`. Then `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY_FILE` (the `.p8` key's path) are required |
-| `APPLE_WEB_ID`               | No       |                  | The Apple Services ID the website signs in with                                                                                                                           |
+| Variable                     | Required | Default          | What it is                                                                                                                                                                                                                                      |
+| ---------------------------- | -------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DB_HOST`                    | Yes      |                  | SQL Server's address                                                                                                                                                                                                                            |
+| `DB_USER`, `DB_PASSWORD`     | Yes      |                  | An admin login until setup step 6, then `gym_app`                                                                                                                                                                                               |
+| `DB_PORT`                    | No       | `1433`           |                                                                                                                                                                                                                                                 |
+| `DB_NAME`                    | No       | `Gym_App`        |                                                                                                                                                                                                                                                 |
+| `DB_TRUST_CERT`              | No       | `false`          | `true` accepts SQL Server's self-signed certificate. Development only: refused with a live `STRIPE_KEY`                                                                                                                                         |
+| `JWT_SECRET`                 | Yes      |                  | Signs every token. At least 32 characters, or the API refuses to start                                                                                                                                                                          |
+| `TOTP_KEY`                   | Yes      |                  | Seals members' 2FA secrets in the database. At least 32 characters. Keep it: if it changes or is lost, no 2FA member can log in (not even with a recovery code) until their 2FA is turned off, with an admin reset link, or in SQL for an admin |
+| `SMTP_HOST`                  | Yes      |                  | Mail server                                                                                                                                                                                                                                     |
+| `SMTP_PORT`                  | No       | `587`            | `587` uses STARTTLS, `1025` means Mailpit (no encryption), anything else uses TLS                                                                                                                                                               |
+| `SMTP_USER`, `SMTP_PASSWORD` | No       |                  | For a real mail provider                                                                                                                                                                                                                        |
+| `MAIL_FROM`                  | Yes      |                  | The From address, e.g. `BarMetric <no-reply@yourgym.com>`                                                                                                                                                                                       |
+| `FRONTEND_URL`               | Yes      |                  | Used to build links in emails and Stripe redirects (`http://localhost:5173` in development)                                                                                                                                                     |
+| `BIND_ADDR`                  | No       | `127.0.0.1:5080` | Where the API listens. Keep it on `127.0.0.1` behind a proxy                                                                                                                                                                                    |
+| `STRIPE_KEY`                 | Yes      |                  | Stripe secret key for Plus (`sk_test_...` in development). With a live key the API refuses to start unless it connects as `gym_app`                                                                                                             |
+| `STRIPE_PRICE_ID`            | Yes      |                  | The Plus price (`price_...`); members can't choose their own                                                                                                                                                                                    |
+| `STRIPE_WEBHOOK_SECRET`      | Yes      |                  | Webhook signing secret (`whsec_...`); in development `stripe listen` prints one                                                                                                                                                                 |
+| `FOOD_USER_AGENT`            | Yes      |                  | Names the app to Open Food Facts: `AppName/Version (ContactEmail)`                                                                                                                                                                              |
+| `GOOGLE_CLIENT_IDS`          | No       |                  | Switches on Sign in with Google. Comma-separated Google client ids: the web one, plus the iOS one for the iPhone app                                                                                                                            |
+| `APPLE_APP_ID`               | No       |                  | Switches on Sign in with Apple: the bundle ID, `com.barmetric.app`. Then `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY_FILE` (the `.p8` key's path) are required                                                                       |
+| `APPLE_WEB_ID`               | No       |                  | The Apple Services ID the website signs in with                                                                                                                                                                                                 |
 
 ### Sign in with Apple and Google
 
@@ -259,7 +376,7 @@ flowchart LR
 - **The API** decides who you are, what you may do and what's valid. It's the only thing with database access.
 - **The database** stores everything. The API connects as the limited `gym_app` login, and row-level security filters workouts to the signed-in member.
 
-In development, `/api/auth/login` in the browser becomes `/auth/login` in Rust. Because the website and API share one origin, there's no CORS, and the login cookie can be `SameSite=Strict`. In production a proxy takes Vite's place.
+In development, `/api/auth/login` in the browser becomes `/auth/login` in Rust. Because the website and API share one origin, there's no CORS, and the login cookie can be `SameSite=Strict`. On the live site, `npm run preview` takes the dev server's place behind a Cloudflare tunnel, with the same proxy and the security headers in `vite.config.js`.
 
 ### Life of a request
 
@@ -292,13 +409,13 @@ A wrong _current_ password is 400, not 401, because the website treats a 401 as 
 
 The API uses JWTs: signed tokens holding a user id (`sub`), an expiry (`exp`) and a session version (`ver`). Each kind is signed with its own key, derived from `JWT_SECRET`, so one kind can never pass as another:
 
-| Token     | Lasts      | Key                      | Used for                                                         |
-| --------- | ---------- | ------------------------ | ---------------------------------------------------------------- |
-| Access    | 1 hour     | `secret`                 | Every signed-in request (`Authorization` header)                 |
-| Refresh   | 30 days    | `secret:refresh`         | "Stay logged in": an HttpOnly cookie that gets new access tokens |
-| Challenge | 5 minutes  | `secret:2fa`             | Proves the password was right while waiting for the 2FA code     |
-| Verify    | 24 hours   | `secret:verify`          | Email confirmation link                                          |
-| Reset     | 15 minutes | `secret` + password hash | Password reset links (`:self` added for member-requested ones)   |
+| Token     | Lasts      | Key                             | Used for                                                              |
+| --------- | ---------- | ------------------------------- | --------------------------------------------------------------------- |
+| Access    | 1 hour     | `secret`                        | Every signed-in request (`Authorization` header)                      |
+| Refresh   | 30 days    | `secret:refresh`                | "Stay logged in": an HttpOnly cookie that gets new access tokens      |
+| Challenge | 5 minutes  | `secret:2fa`                    | Proves the password was right while waiting for the 2FA code          |
+| Verify    | 24 hours   | `secret:verify`                 | Email confirmation link                                               |
+| Reset     | 15 minutes | `secret:reset:` + password hash | Password reset links (`secret:reset-self:` for member-requested ones) |
 
 Because the reset key includes the current password hash, a reset link stops working as soon as the password changes.
 
@@ -335,11 +452,13 @@ sequenceDiagram
 
 **Change password.** `POST /auth/password` with the current and new passwords. Other devices are signed out; this one gets a new token (and refresh cookie) in the response.
 
-**Turn on 2FA.** `POST /auth/2fa/setup` (password) returns a QR code and saves a secret with 2FA still off. `POST /auth/2fa/confirm` (a code from the app) proves it was scanned, creates 10 recovery codes (stored only as hashes and shown once), turns 2FA on and signs every session out. The answer carries a new access token, so the page that's showing the codes stays signed in until the member taps "I've saved them"; then it signs out and they log in again with a code. **Turning it off** (`POST /auth/2fa/disable`) needs the password and a current code.
+**Turn on 2FA.** `POST /auth/2fa/setup` (password) returns a QR code and saves a secret with 2FA still off. The secret is stored sealed with `TOTP_KEY` (AES-256-GCM, bound to the member's id), so a copy of the database alone can't make anyone's codes; at start-up the API seals any secret saved before that. `POST /auth/2fa/confirm` (a code from the app) proves it was scanned, creates 10 recovery codes (stored only as hashes and shown once), turns 2FA on and signs every session out. The answer carries a new access token, so the page that's showing the codes stays signed in until the member taps "I've saved them"; then it signs out and they log in again with a code. **Turning it off** (`POST /auth/2fa/disable`) needs the password and a current code.
 
 **Delete and reactivate.** `DELETE /auth/delete` (password) sets `Active = 0`; nothing is erased and every token stops working. Logging in then answers 403 and offers Reactivate (`POST /auth/reactivate`), which sets `Active = 1` without reviving old tokens. Admins can reactivate accounts too. A member with a live Plus subscription gets 409 until they cancel it in Manage membership, because deactivating doesn't stop Stripe billing. The only active admin gets 409 too, until they make someone else an admin, so there's always one. Deleting for good (`DELETE /auth/erase`) also clears the member's draft, waiting workouts and exercise list from the phone.
 
-Every security change (password, 2FA, reset) emails the member.
+**Apple or Google on an existing account.** The first Apple or Google sign-in with an email that already has a confirmed BarMetric password asks for that password before linking (409, then the form's "Add Google and log in"). Otherwise someone who signed up with your address, if you confirmed it by mistake, would keep their password beside your Google. An account that was never confirmed is linked straight away and its password stops working. ID tokens are only taken within 10 minutes of Apple or Google making them, so a copy left behind is soon useless; the website also deletes the copy the Google plugin keeps in `localStorage`.
+
+Every security change (password, 2FA, reset, a new Apple or Google sign-in on an existing account) emails the member.
 
 ### Security
 
@@ -366,9 +485,9 @@ Every security change (password, 2FA, reset) emails the member.
 | Limit            | Applies to                                                   | Rule                           |
 | ---------------- | ------------------------------------------------------------ | ------------------------------ |
 | Per IP           | `/auth/*` routes that check or hash a password, or send mail | Bursts of 30, then 1 every 2 s |
-| Per account + IP | Passwords at login and reactivate                            | 10, then 1 every 90 s          |
+| Per account + IP | Passwords at login, reactivate and linking Apple or Google   | 10, then 1 every 90 s          |
 | Per user         | 2FA codes at login                                           | 5, then 1 a minute             |
-| Per email        | Emails anyone can trigger (forgot-password counted apart)    | 3, then 1 every 20 minutes     |
+| Per email + IP   | Emails anyone can trigger (forgot-password counted apart)    | 3, then 1 every 20 minutes     |
 | Per member       | Barcode lookups not already cached (Open Food Facts calls)   | 10, then 1 every 6 s           |
 
 Every limit is counted in SQL Server (`dbo.RateLimits`), not in memory, so it holds across restarts and across every API process. The client IP is the last `X-Forwarded-For` entry, which our proxy adds; earlier entries can be faked. IPv6 addresses are grouped by /64. Security notices are never rate-limited, so they can't be silenced.
@@ -421,11 +540,11 @@ Saving is **idempotent**: if a workout with the same `clientId` was already save
 
 Logging and finishing a workout work with no signal. Everything else needs a connection.
 
-- **Opening with no signal**: if the start-up refresh can't reach the server and this phone has a "Stay logged in" member (`user-id`), the app opens straight to the workout screen. Finished workouts go to the outbox and upload once the app signs in again, which it tries whenever the browser comes back online. Logging out removes `user-id`, so this needs "Stay logged in".
+- **Opening with no signal, or with the server down**: if the start-up refresh can't reach the server within 6 s, or gets a 500-or-above answer (Cloudflare's when the Mac or its tunnel is down), and this phone has a "Stay logged in" member (`user-id`), the app opens straight to the workout screen. Finished workouts go to the outbox and upload once the app signs in again, which it tries every 30 s and whenever the browser comes back online. Logging out removes `user-id`, so this needs "Stay logged in".
 - **Outbox** (`outbox.js`): finished workouts are stored in `localStorage` with the member's user id (read from the access token). They're sent right after Finish, after login or a token refresh, and when the browser comes back online. A sent workout is removed; a network or server error leaves it for next time; a workout the server refuses (400) is kept and marked with the reason, and the dashboard offers to open it on the workout screen to fix (it's queued with its draft), or to discard it. The tick button only allows sets inside the API's limits (`setLimits.js`), so this should be rare. Only the signed-in member's workouts are sent, so a shared phone can't upload one member's workout to another's account.
 - **Waiting count**: the nav bar, dashboard and Account screen show how many workouts are waiting, through `useSyncExternalStore`. Logging out keeps them on the device.
 - **Service worker** (`public/sw.js`): on install it keeps the page and every file listed in `asset-manifest.json` (which `vite build` writes), so offline works from the first visit. Files under `/assets/` never change (their names carry a hash), so they're served from the cache first; the page is served from the cache too while a fresh copy downloads for the next open (so a new build shows one open late). Every address gets that one copy, kept under `/`, so `/?membership=done` can't keep an old build, and icons try the network first. That fresh page only replaces the kept one once every file of its build is kept too, so the next open works with no signal. Files from before the previous build are deleted at the same time; the previous build's stay, because the page on screen may still be that build and load a file late (the barcode scanner). It never caches `/api/` requests, and it's only registered in production builds.
-- **Exercise library**: the picker keeps its copy of the full list in `localStorage` and uses it when the API can't be reached.
+- **Exercise library**: the picker keeps its copy of the full list in `localStorage` and uses it when the API can't be reached, or hasn't answered within 4 s.
 
 ### Muscle map, plate calculator and admin
 
@@ -484,26 +603,26 @@ Routes are shown as the API sees them; the website calls them with an `/api` pre
 
 **Workouts and exercises**
 
-| Method | Route                      | Auth | Body / query                                                                                                                   | Returns                                                                                                                              |
-| ------ | -------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| GET    | `/workouts`                | Auth | `?offset=` (default 0) skips that many for older pages                                                                         | 200 workouts, newest first, each with `sets` count                                                                                   |
-| POST   | `/workouts`                | Auth | `name`, `date`, `notes`, `clientId`, `durationSec`, `exercises: [{ exerciseId, sets: [{ weightKg, reps, rir, side, type }] }]` | 201 with the workout, or 200 if that `clientId` was already saved                                                                    |
-| GET    | `/workouts/{id}`           | Auth |                                                                                                                                | `workout` and its `exercises` (with `equipment`) and sets                                                                            |
-| PUT    | `/workouts/{id}`           | Auth | Same as POST, without `clientId`. Leave `notes` out to keep the saved ones; `""` clears them                                   | The workout, with its exercises and sets replaced                                                                                    |
-| DELETE | `/workouts/{id}`           | Auth |                                                                                                                                | 204                                                                                                                                  |
-| GET    | `/me/workout-days`         | Auth |                                                                                                                                | When every one of your workouts started, for the streak                                                                              |
-| GET    | `/exercises`               | Auth | `?q=` name search, `?muscle=`                                                                                                  | `[{ id, name, equipment, primaryMuscles, secondaryMuscles, mine }]`, the shared library and your own                                 |
-| POST   | `/me/exercises`            | Auth | `name`, `equipment`, `primaryMuscles`, `secondaryMuscles`                                                                      | 201; an exercise only you see, or 403 past 5 without Plus (200 with it)                                                              |
-| PUT    | `/me/exercises/{id}`       | Auth | Same as POST                                                                                                                   | 200, for one of your own                                                                                                             |
-| DELETE | `/me/exercises/{id}`       | Auth |                                                                                                                                | 204, or 409 if it's in a logged workout                                                                                              |
-| GET    | `/exercises/{id}/last`     | Auth |                                                                                                                                | Your sets from the last time you did it                                                                                              |
-| GET    | `/me/muscles`              | Auth | `?days=` (default 30, max 30, or 365 with Plus)                                                                                | `[{ muscle, sets }]`                                                                                                                 |
-| GET    | `/exercises/{id}/progress` | Plus |                                                                                                                                | `[{ day, est1rmKg }]`, the last 50 workouts with it, oldest first                                                                    |
-| GET    | `/exercises/{id}/best`     | Auth |                                                                                                                                | `{ e1rmKg, bodyweightReps }`: your best estimated one-rep max, and most reps with no weight (each null if never done), for PR alerts |
-| GET    | `/routines`                | Auth |                                                                                                                                | `[{ id, name, exercises: [{ exerciseId, name, equipment, sets, reps, weightKg, rir }] }]`                                            |
-| POST   | `/routines`                | Auth | `name`, `exercises: [{ exerciseId, sets (1–20), reps (1–1000), weightKg (0–1000), rir (0–10) }]`, targets null = none          | 201, or 403 past 3 routines without Plus (100 with it)                                                                               |
-| PUT    | `/routines/{id}`           | Auth | Same as POST                                                                                                                   | 200                                                                                                                                  |
-| DELETE | `/routines/{id}`           | Auth |                                                                                                                                | 204                                                                                                                                  |
+| Method | Route                      | Auth | Body / query                                                                                                                   | Returns                                                                                                                                                                 |
+| ------ | -------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/workouts`                | Auth | `?offset=` (default 0) skips that many for older pages                                                                         | 200 workouts, newest first, each with `sets` count                                                                                                                      |
+| POST   | `/workouts`                | Auth | `name`, `date`, `notes`, `clientId`, `durationSec`, `exercises: [{ exerciseId, sets: [{ weightKg, reps, rir, side, type }] }]` | 201 with the workout, or 200 if that `clientId` was already saved                                                                                                       |
+| GET    | `/workouts/{id}`           | Auth |                                                                                                                                | `workout` and its `exercises` (with `equipment`) and sets                                                                                                               |
+| PUT    | `/workouts/{id}`           | Auth | Same as POST, without `clientId`. Leave `notes` out to keep the saved ones; `""` clears them                                   | The workout, with its exercises and sets replaced                                                                                                                       |
+| DELETE | `/workouts/{id}`           | Auth |                                                                                                                                | 204                                                                                                                                                                     |
+| GET    | `/me/workout-days`         | Auth |                                                                                                                                | When every one of your workouts started, for the streak                                                                                                                 |
+| GET    | `/exercises`               | Auth | `?q=` name search, `?muscle=`                                                                                                  | `[{ id, name, equipment, primaryMuscles, secondaryMuscles, mine }]`, the shared library and your own                                                                    |
+| POST   | `/me/exercises`            | Auth | `name`, `equipment`, `primaryMuscles`, `secondaryMuscles`                                                                      | 201; an exercise only you see, or 403 past 5 without Plus (200 with it)                                                                                                 |
+| PUT    | `/me/exercises/{id}`       | Auth | Same as POST                                                                                                                   | 200, for one of your own                                                                                                                                                |
+| DELETE | `/me/exercises/{id}`       | Auth |                                                                                                                                | 204, or 409 if it's in a logged workout                                                                                                                                 |
+| GET    | `/exercises/{id}/last`     | Auth |                                                                                                                                | Your sets from the last time you did it                                                                                                                                 |
+| GET    | `/me/muscles`              | Auth | `?days=` (default 30, max 30, or 365 with Plus)                                                                                | `[{ muscle, sets }]`                                                                                                                                                    |
+| GET    | `/exercises/{id}/progress` | Plus |                                                                                                                                | `[{ at, day, est1rmKg }]`, one per workout, the last 50 with it, oldest first; `at` is when it began (the app shows its local day); `day` (the gym's) is for older apps |
+| GET    | `/exercises/{id}/best`     | Auth |                                                                                                                                | `{ e1rmKg, bodyweightReps }`: your best estimated one-rep max, and most reps with no weight (each null if never done), for PR alerts                                    |
+| GET    | `/routines`                | Auth |                                                                                                                                | `[{ id, name, exercises: [{ exerciseId, name, equipment, sets, reps, weightKg, rir }] }]`                                                                               |
+| POST   | `/routines`                | Auth | `name`, `exercises: [{ exerciseId, sets (1–20), reps (1–1000), weightKg (0–1000), rir (0–10) }]`, targets null = none          | 201, or 403 past 3 routines without Plus (100 with it)                                                                                                                  |
+| PUT    | `/routines/{id}`           | Auth | Same as POST                                                                                                                   | 200                                                                                                                                                                     |
+| DELETE | `/routines/{id}`           | Auth |                                                                                                                                | 204                                                                                                                                                                     |
 
 **Calories and Plus**
 
@@ -546,7 +665,9 @@ Routes are shown as the API sees them; the website calls them with an `/api` pre
 gymapp/
 ├── exercises.json             Exercise data from free-exercise-db
 ├── scripts/
-│   └── exercise-seed.mjs      Turns exercises.json into seed SQL
+│   ├── exercise-seed.mjs      Turns exercises.json into seed SQL
+│   ├── backup-db.sh           Weekly database backup, sent to a Windows PC
+│   └── db-backup.plist        The launchd job that runs it every hour
 ├── gym-api/                   Rust API
 │   ├── sql/schema.sql         Every table, column and index
 │   ├── sql/security.sql       gym_app login and row-level security

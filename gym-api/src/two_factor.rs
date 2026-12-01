@@ -8,13 +8,17 @@ use crate::extractors::AuthUser;
 use crate::models::{
     CodeRequest, DisableRequest, PasswordOnly, RecoveryCodes, TotpSetup, VerifyRequest,
 };
-use crate::passwords::{hash_password, make_totp, recovery_code, totp_for, use_totp_code};
+use crate::passwords::{
+    decode_secret, hash_password, make_totp, recovery_code, seal_secret, totp_for, use_totp_code,
+};
 use crate::state::{
-    ApiResult, AppState, allow, bad_request, col, connect, internal, one_row, send_security_notice,
+    ApiResult, AppState, Db, all_rows, allow, bad_request, col, connect, internal, one_row,
+    send_security_notice,
 };
 use crate::tokens::{challenge_key, make_token, read_token};
 
 pub async fn totp_setup(
+    State(state): State<Arc<AppState>>,
     AuthUser(user_id, mut db): AuthUser,
     Json(r): Json<PasswordOnly>, // Json must be the last argument
 ) -> ApiResult<Json<TotpSetup>> {
@@ -28,6 +32,7 @@ pub async fn totp_setup(
     let bytes = Secret::generate_secret()
         .to_bytes()
         .map_err(|e| internal(format!("{e:?}")))?;
+    let sealed = seal_secret(&state.totp_key, user_id, &bytes);
     let totp = make_totp(bytes, email).map_err(internal)?;
     let secret = totp.get_secret_base32();
     let qr = totp.get_qr_base64().map_err(internal)?;
@@ -35,7 +40,7 @@ pub async fn totp_setup(
     // Saved but NOT enabled: totp_confirm switches it on once the user proves they scanned it
     db.execute(
         "UPDATE dbo.Users SET TotpSecret = @P1 WHERE Id = @P2",
-        &[&secret, &user_id],
+        &[&sealed, &user_id],
     )
     .await
     .map_err(internal)?;
@@ -63,7 +68,7 @@ pub async fn totp_confirm(
         .get("TotpSecret")
         .ok_or_else(|| bad_request("Start two-factor setup first."))?;
 
-    let totp = totp_for(secret, email)?;
+    let totp = totp_for(&state.totp_key, user_id, secret, email)?;
     if !totp.check_current(&r.code).map_err(internal)? {
         return Err(bad_request("That code didn't match. Try the newest one."));
     }
@@ -142,7 +147,7 @@ pub async fn totp_verify(
     let is_admin: bool = row.get("IsAdmin").unwrap_or(false);
     let session_version: i32 = col(&row, "SessionVersion")?;
 
-    let totp = totp_for(secret, email)?;
+    let totp = totp_for(&state.totp_key, id, secret, email)?;
     use_totp_code(&mut db, id, &totp, &r.code).await?;
     finish_login(
         &mut db,
@@ -167,7 +172,7 @@ pub async fn totp_disable(
         _ => return Err((StatusCode::CONFLICT, "Two-factor is already off.".into())),
     };
     let email: &str = col(&row, "Email")?;
-    let totp = totp_for(secret, email)?;
+    let totp = totp_for(&state.totp_key, user_id, secret, email)?;
     use_totp_code(&mut db, user_id, &totp, &r.code).await?;
     // Signs out every session, like turning it on does
     db.execute(
@@ -184,4 +189,32 @@ pub async fn totp_disable(
     .map_err(internal)?;
     send_security_notice(&state, email, "Two-factor was turned off.");
     Ok(StatusCode::OK)
+}
+
+// Seals the 2FA secrets saved before they were sealed: plain base32, 32 characters (sealed ones are 64).
+// main() runs it at every start; once every old one is sealed it finds none. Returns how many it sealed
+pub async fn seal_old_secrets(state: &AppState, db: &mut Db) -> ApiResult<usize> {
+    let rows = all_rows(
+        db,
+        "SELECT Id, TotpSecret FROM dbo.Users WHERE LEN(TotpSecret) = 32",
+        &[],
+    )
+    .await?;
+    for r in &rows {
+        let id: i32 = col(r, "Id")?;
+        let plain: &str = col(r, "TotpSecret")?;
+        let sealed = seal_secret(
+            &state.totp_key,
+            id,
+            &decode_secret(plain).map_err(internal)?,
+        );
+        // Only while it's still the plain one, so a fresh setup saved meanwhile is kept
+        db.execute(
+            "UPDATE dbo.Users SET TotpSecret = @P1 WHERE Id = @P2 AND TotpSecret = @P3",
+            &[&sealed, &id, &plain],
+        )
+        .await
+        .map_err(internal)?;
+    }
+    Ok(rows.len())
 }

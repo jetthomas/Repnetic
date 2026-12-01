@@ -41,13 +41,15 @@ pub fn make_token(
     )
 }
 
+// Labelled like every other kind: a member with no password has an empty hash, and the bare
+// `secret` + "" would be the access token's key, letting a login token pass as an admin reset link
 pub fn reset_key(secret: &str, password_hash: &str) -> Vec<u8> {
-    format!("{secret}{password_hash}").into_bytes()
+    format!("{secret}:reset:{password_hash}").into_bytes()
 }
 
 // Different from the admin key, so the server can tell the two kinds of link apart
 pub fn self_reset_key(secret: &str, password_hash: &str) -> Vec<u8> {
-    format!("{secret}{password_hash}:self").into_bytes()
+    format!("{secret}:reset-self:{password_hash}").into_bytes()
 }
 
 pub fn make_reset_token(

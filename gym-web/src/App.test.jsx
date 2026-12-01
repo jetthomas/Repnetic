@@ -34,7 +34,8 @@ const heading = (name) => screen.findByRole('heading', { level: 1, name });
 const tap = (name) => fireEvent.click(screen.getByRole('button', { name }));
 
 beforeEach(() => {
-  refresh.mockRejectedValue(noCookie);
+  // mockReset, not just the clear after each test: it also drops a once-answer a test left unused
+  refresh.mockReset().mockRejectedValue(noCookie);
 });
 
 async function logIn({ stay = true } = {}) {
@@ -146,4 +147,39 @@ test('a reset link opens its form, not the dashboard of whoever stayed logged in
   await heading('New password');
   expect(refresh, 'the cookie would sign them in').not.toHaveBeenCalled();
   expect(window.location.hash, 'the token is dropped from the address bar').toBe('');
+});
+
+// The Mac (or its tunnel) is down: Cloudflare answers, but with an error, not a sign-in
+const serverDown = Object.assign(new Error("BarMetric's server isn't answering."), { status: 530 });
+const signedIn = { accessToken: tokenFor('7'), isAdmin: false, twoFactor: false };
+
+test('with the server down, a member who stayed logged in can still log a workout', async () => {
+  localStorage.setItem('user-id', '7');
+  refresh.mockRejectedValue(serverDown);
+  render(<App />);
+  expect(await screen.findByText('No workout in progress.')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Log in' })).toBeNull();
+});
+
+test("one who didn't stay logged in gets the login form, as with no signal", async () => {
+  refresh.mockRejectedValue(serverDown);
+  render(<App />);
+  await heading('Log in');
+});
+
+test('offline mode tries every 30 s to sign in again, and stops once it has', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    localStorage.setItem('user-id', '7');
+    refresh.mockRejectedValueOnce(serverDown).mockResolvedValue(signedIn);
+    render(<App />);
+    await screen.findByText('No workout in progress.');
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(refresh, 'back: signed in').toHaveBeenCalledTimes(2);
+    await act(async () => vi.advanceTimersByTime(90_000));
+    expect(refresh, 'no more tries once signed in').toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });

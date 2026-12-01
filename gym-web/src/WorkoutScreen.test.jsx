@@ -1,9 +1,21 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { createWorkout } from './api';
+import { createWorkout, getLastSets } from './api';
 import WorkoutScreen from './WorkoutScreen';
 
-vi.mock('./api', () => ({ createWorkout: vi.fn(() => Promise.resolve({})) }));
+vi.mock('./api', () => ({
+  createWorkout: vi.fn(() => Promise.resolve({})),
+  getLastSets: vi.fn(),
+  getBest: vi.fn(() => Promise.resolve({ e1rmKg: 120 })),
+}));
+// The picker's own tests cover it; here it just picks a squat
+vi.mock('./ExercisePicker', () => ({
+  default: ({ onPick }) => (
+    <button type="button" onClick={() => onPick({ id: 2, name: 'Squat', equipment: 'barbell' })}>
+      Pick squat
+    </button>
+  ),
+}));
 
 const token = `x.${btoa(JSON.stringify({ sub: '7' }))}.y`;
 const START = Date.UTC(2026, 10, 30, 9, 0);
@@ -105,4 +117,39 @@ test("the × on an exercise's only set warns that it removes the exercise, then 
   tap('Remove set 1');
   tap('Remove exercise');
   expect(screen.queryByRole('region', { name: 'Bench press' })).toBeNull();
+});
+
+// Last time's squat sets, sent when the test says: weak signal holds them up
+function squatHistoryOnItsWay() {
+  let arrive;
+  getLastSets.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+  return (sets) => act(async () => arrive(sets));
+}
+const squat = () => within(screen.getByRole('region', { name: 'Squat' }));
+const lastTime = [
+  { weightKg: 100, reps: 5, type: 'warmup' },
+  { weightKg: 140, reps: 5 },
+];
+
+test('a picked exercise shows at once, then is laid out like last time when that arrives', async () => {
+  const arrive = squatHistoryOnItsWay();
+  open();
+  tap('Add exercise');
+  tap('Pick squat');
+  // Before the server answers: there already, so nobody adds it a second time
+  expect(squat().getAllByRole('textbox', { name: /weight/ })).toHaveLength(1);
+  await arrive(lastTime);
+  expect(squat().getAllByRole('textbox', { name: /weight/ })).toHaveLength(2);
+  expect(squat().getByRole('button', { name: /^Set W: Warm-up/ })).toBeTruthy();
+});
+
+test('a row already typed into before last time arrives is kept as it is', async () => {
+  const arrive = squatHistoryOnItsWay();
+  open();
+  tap('Add exercise');
+  tap('Pick squat');
+  fireEvent.change(squat().getByLabelText('Set 1 weight in kg'), { target: { value: '60' } });
+  await arrive(lastTime);
+  expect(squat().getAllByRole('textbox', { name: /weight/ })).toHaveLength(1);
+  expect(squat().getByLabelText('Set 1 weight in kg').value).toBe('60');
 });
