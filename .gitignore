@@ -1,5 +1,6 @@
 .env
-.env.ios
+.env.*
+!.env.example
 /gym-api/target
 node_modules
 .claude/skills
