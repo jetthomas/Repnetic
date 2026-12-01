@@ -550,6 +550,56 @@ async fn one_member_cannot_see_or_change_anothers_workout() {
     assert_eq!(detail["exercises"][0]["name"], "Isolation press");
 }
 
+// An exercise's note comes back with the workout; a blank one is stored as none
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn exercise_notes_are_saved() {
+    let api = api().await;
+    let a = api.member().await;
+    let press = api.own_exercise(&a, "Noted press").await;
+    let mut body = workout(&client_id(), press);
+    body["exercises"][0]["notes"] = json!("seat on 4");
+    let (status, saved) = api
+        .by(&a, Method::POST, "/workouts", Some(body.clone()))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let path = format!("/workouts/{}", saved["id"]);
+    let (_, detail) = api.by(&a, Method::GET, &path, None).await;
+    assert_eq!(detail["exercises"][0]["notes"], "seat on 4");
+
+    body["exercises"][0]["notes"] = json!("");
+    let (status, _) = api.by(&a, Method::PUT, &path, Some(body)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, detail) = api.by(&a, Method::GET, &path, None).await;
+    assert_eq!(detail["exercises"][0]["notes"], Value::Null);
+}
+
+// A weighted pull-up: the body weight is saved with the set, and the one-rep max counts it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn body_weight_counts_in_the_one_rep_max() {
+    let api = api().await;
+    let a = api.member().await;
+    let pull_up = api.own_exercise(&a, "Weighted pull-up").await;
+    let mut body = workout(&client_id(), pull_up);
+    body["exercises"][0]["sets"] = json!([{ "weightKg": 20.0, "reps": 6, "bodyWeightKg": 80.0 }]);
+    let (status, saved) = api.by(&a, Method::POST, "/workouts", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let (_, detail) = api
+        .by(&a, Method::GET, &format!("/workouts/{}", saved["id"]), None)
+        .await;
+    assert_eq!(detail["exercises"][0]["sets"][0]["bodyWeightKg"], 80.0);
+    let (_, best) = api
+        .by(&a, Method::GET, &format!("/exercises/{pull_up}/best"), None)
+        .await;
+    // (80 + 20) × (1 + 6 / 30)
+    assert!(
+        (best["e1rmKg"].as_f64().unwrap() - 120.0).abs() < 1e-9,
+        "{best}"
+    );
+    assert_eq!(best["bodyweightReps"], Value::Null, "the set had a load");
+}
+
 // A phone that never heard the answer sends the workout again: it must be stored once
 #[tokio::test]
 #[ignore = "needs SQL Server"]

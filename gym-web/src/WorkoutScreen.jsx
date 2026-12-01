@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { updateWorkout } from './api';
+import { getWeights, logWeight, updateWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import {
   clearDraft,
@@ -30,7 +30,8 @@ import SupersetLink from './SupersetLink';
 import { withoutExercise } from './supersets';
 import { setKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
-import { filled, newSet, suggestionFor, toWorkout, withSet } from './workout';
+import { dayKey } from './week';
+import { filled, isBodyweight, newSet, suggestionFor, toWorkout, withSet } from './workout';
 
 // The workout in progress: one card per exercise, one row per set.
 // With no draft it waits for Start, or starts one from a routine. `start` begins at once: true for
@@ -82,6 +83,20 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     if (wasResting.current && !resting && restEnds) restBuzz();
     wasResting.current = resting;
   }, [resting, restEnds]);
+
+  // A bodyweight exercise counts the member's body weight: their latest weigh-in. With none (or no
+  // signal) its card asks for it. A weight typed in before this arrives is kept
+  const needsBody =
+    !!draft?.exercises.some((e) => isBodyweight(e.equipment)) && draft.bodyKg == null;
+  useEffect(() => {
+    if (!needsBody) return;
+    getWeights(token)
+      .then((weights) => {
+        const kg = weights.at(-1)?.kg;
+        if (kg) setDraft((d) => (d.bodyKg == null ? { ...d, bodyKg: kg } : d));
+      })
+      .catch(() => {});
+  }, [needsBody, token]);
 
   if (!draft) {
     return (
@@ -163,8 +178,18 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     }));
   }
 
-  // A set as the PR check takes it: kg (exact, whatever unit shows it) and reps as numbers
-  const asNumbers = (s) => ({ kg: setKg(s, unit), reps: Number(s.reps) });
+  // Typed in on a bodyweight exercise's card: saved as today's weigh-in, then used in this workout
+  async function saveBodyWeight(kg) {
+    await logWeight(token, dayKey(new Date()), kg);
+    setDraft((d) => ({ ...d, bodyKg: kg }));
+  }
+
+  // A set as the PR check takes it: kg (exact, whatever unit shows it, plus the body weight on a
+  // bodyweight exercise) and reps as numbers
+  const asNumbers = (s, e) => ({
+    kg: setKg(s, unit) + (isBodyweight(e.equipment) ? (draft.bodyKg ?? 0) : 0),
+    reps: Number(s.reps),
+  });
 
   // `at`: when it was tapped, read in the click handler (a render must not read the clock)
   function tick(i, j, at) {
@@ -178,16 +203,17 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     // A warm-up never counts, as the set ticked or as one to beat (isPr in progression.js)
     const others = exercise.sets
       .filter((s, k) => k !== j && s.done && s.type !== 'warmup')
-      .map(asNumbers);
+      .map((s) => asNumbers(s, exercise));
     const pr =
       exercise.sets[j].type !== 'warmup' &&
-      isPr(asNumbers(set), others, exercise.best, exercise.bestReps);
+      isPr(asNumbers(set, exercise), others, exercise.best, exercise.bestReps);
     // doneAt: the workout's length runs to its last ticked set, not to when Finish is tapped
     changeSet({ ...set, done: true, doneAt: at, pr });
     if (pr) {
-      // A pull-up's PR is its reps; "0 kg × 12" would read oddly
+      // A pull-up's PR is its reps; "0 kg × 12" would read oddly. Added weight on one reads "+20 kg"
+      const plus = isBodyweight(exercise.equipment) ? '+' : '';
       const what =
-        setKg(set, unit) === 0 ? `${set.reps} reps` : `${set.weight} ${unit} × ${set.reps}`;
+        setKg(set, unit) === 0 ? `${set.reps} reps` : `${plus}${set.weight} ${unit} × ${set.reps}`;
       setPrNote({ text: `New PR · ${exercise.name} ${what}`, at });
     }
     // A workout typed in afterwards has no rests to time. In a superset, the rest comes after its
@@ -296,6 +322,8 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
             showRir={showRir}
             past={draft.past}
             suggestion={optsFor(e).suggestion}
+            bodyKg={draft.bodyKg}
+            onBodyWeight={saveBodyWeight}
             onChange={(change) => changeExercise(i, change)}
             onTick={(j) => tick(i, j, Date.now())}
             onPlates={setPlateWeight}

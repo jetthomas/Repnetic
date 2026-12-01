@@ -243,6 +243,17 @@ IF COL_LENGTH('dbo.RoutineExercises', 'SupersetWithNext') IS NULL
     ALTER TABLE dbo.RoutineExercises ADD SupersetWithNext BIT NOT NULL DEFAULT 0;
 GO
 
+-- A member's note on one exercise in one workout ("seat on 4", "left knee sore"); NULL = none
+IF COL_LENGTH('dbo.WorkoutExercises', 'Notes') IS NULL
+    ALTER TABLE dbo.WorkoutExercises ADD Notes NVARCHAR(500) NULL;
+GO
+
+-- A bodyweight exercise's set (a pull-up, a dip): the member's body weight then, on top of the
+-- added weight in WeightKg. One-rep maxes and volume count both. NULL = none (any other set)
+IF COL_LENGTH('dbo.Sets', 'BodyWeightKg') IS NULL
+    ALTER TABLE dbo.Sets ADD BodyWeightKg FLOAT NULL;
+GO
+
 -- A member's own daily macros in grams, used instead of the estimated split; their calorie target
 -- is then 4 × protein + 4 × carbs + 9 × fat. All three or none (the API checks); NULL = not set
 IF COL_LENGTH('dbo.Profiles', 'ProteinTargetG') IS NULL

@@ -1,12 +1,24 @@
-import { useId, useReducer } from 'react';
+import { useId, useReducer, useState } from 'react';
 import { clock, ownRest, restSeconds, setOwnRest } from './Draft';
+import ErrorMsg from './ErrorMsg';
+import Field from './Field';
 import { Check } from './icons';
 import { decimal, digits, rangeCheck } from './numberInput';
+import { isOneSided } from './oneSided';
 import { validSet } from './setLimits';
 import { nextType, setLabel, typeName } from './setTypes';
-import { fromKg } from './units';
+import { bodyWeightCheck, fromKg, toKg } from './units';
 import useFieldError from './useFieldError';
-import { filled, target, withNewSet, withoutSet, withSet, withUnilateral } from './workout';
+import useSubmit from './useSubmit';
+import {
+  filled,
+  isBodyweight,
+  target,
+  withNewSet,
+  withoutSet,
+  withSet,
+  withUnilateral,
+} from './workout';
 
 // The rests an exercise's card offers, in seconds; short ones for curls and raises
 const REST_CHOICES = [30, 45, 60, 90, 120, 180, 240, 300];
@@ -15,13 +27,16 @@ const REST_CHOICES = [30, 45, 60, 90, 120, 180, 240, 300];
 // `suggestion` is today's weight from Plus (workout.js), or null. `onChange(change)` applies
 // change(exercise) to it; `onTick(j)` ticks or unticks set j, which WorkoutScreen does because it
 // also checks for a PR and starts the rest. `onRemoveLastSet` is the × of its only set, which takes
-// the exercise with it, so WorkoutScreen asks first
+// the exercise with it, so WorkoutScreen asks first. On a bodyweight exercise, `bodyKg` is the
+// workout's body weight (null = not known yet), and `onBodyWeight(kg)` saves one typed in
 export default function ExerciseCard({
   exercise,
   unit,
   showRir,
   past,
   suggestion,
+  bodyKg,
+  onBodyWeight,
   onChange,
   onTick,
   onPlates,
@@ -33,12 +48,17 @@ export default function ExerciseCard({
   const e = exercise;
   const opts = { unit, showRir, suggestion };
   const anyDone = e.sets.some((s) => s.done);
+  const bodyweight = isBodyweight(e.equipment);
+  // Kept while it's on (laid out like last time), so it can still be turned off
+  const sides = isOneSided(e.name) || e.unilateral;
 
   return (
     <section className="card" aria-label={e.name}>
-      <div className="exercise-head">
+      {/* With Unilateral and Plates both there, the name gets a row of its own: a phone's card is
+          too narrow for all four */}
+      <div className={`exercise-head${sides && e.equipment === 'barbell' ? ' stacked' : ''}`}>
         <h2 className="card-title">{e.name}</h2>
-        {e.equipment !== 'barbell' && (
+        {sides && (
           <label className="check">
             <input
               type="checkbox"
@@ -73,6 +93,18 @@ export default function ExerciseCard({
           Remove
         </button>
       </div>
+      {bodyweight &&
+        (bodyKg != null ? (
+          <p className="body-weight">
+            <span>Body weight</span>{' '}
+            <strong>
+              {fromKg(bodyKg, unit)} {unit}
+            </strong>{' '}
+            <span>Any added weight goes in +{unit}</span>
+          </p>
+        ) : (
+          <BodyWeightAsk unit={unit} onSave={onBodyWeight} />
+        ))}
       {/* A typed-in workout has no rests to time */}
       {!past && (
         <label className="rest-pick">
@@ -107,7 +139,7 @@ export default function ExerciseCard({
           <tr>
             <th scope="col">Set</th>
             <th scope="col">Previous</th>
-            <th scope="col">{unit}</th>
+            <th scope="col">{bodyweight ? `+${unit}` : unit}</th>
             <th scope="col">Reps</th>
             {showRir && <th scope="col">RIR</th>}
             <th scope="col">
@@ -127,6 +159,7 @@ export default function ExerciseCard({
               label={setLabel(e.sets, j)}
               unit={unit}
               showRir={showRir}
+              bodyweight={bodyweight}
               // The grey hints: today's target for a working set, else last time's
               goal={target(e, s, suggestion)}
               ready={filled(e, j, opts)}
@@ -143,18 +176,60 @@ export default function ExerciseCard({
       <button className="add-btn" type="button" onClick={() => onChange(withNewSet)}>
         + Add set
       </button>
+      {/* 500 is the API's cap */}
+      <textarea
+        className="exercise-notes"
+        rows={1}
+        maxLength={500}
+        aria-label={`Notes on ${e.name}`}
+        placeholder="Add a note"
+        value={e.notes ?? ''}
+        onChange={(ev) => onChange((x) => ({ ...x, notes: ev.target.value }))}
+      />
     </section>
   );
 }
 
+// No weigh-in yet: asks for the member's body weight, which is saved as today's weigh-in
+function BodyWeightAsk({ unit, onSave }) {
+  const id = useId();
+  const [weight, setWeight] = useState('');
+  const { loading, message, run } = useSubmit();
+  return (
+    <>
+      <form
+        className="weigh-in"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          run(() => onSave(toKg(Number(weight), unit)));
+        }}
+      >
+        <Field
+          id={id}
+          label={`Your body weight (${unit})`}
+          {...bodyWeightCheck(weight, unit)}
+          inputMode="decimal"
+          value={weight}
+          onChange={decimal(setWeight)}
+        />
+        <button className="outline-btn" type="submit" disabled={loading || !(Number(weight) > 0)}>
+          {loading ? 'Saving…' : 'Save'}
+        </button>
+      </form>
+      <ErrorMsg>{message}</ErrorMsg>
+    </>
+  );
+}
+
 // One set: its type, last time's numbers, the boxes, and its tick. `ready` is what ticking would
-// log (workout.js filled)
+// log (workout.js filled). On a bodyweight exercise the weight box is the added weight
 function SetRow({
   set: s,
   prev,
   label,
   unit,
   showRir,
+  bodyweight,
   goal,
   ready,
   targetReps,
@@ -196,8 +271,9 @@ function SetRow({
           <input
             inputMode="decimal"
             enterKeyHint="next"
-            aria-label={`Set ${label} weight in ${unit}`}
-            placeholder={goal.kg != null ? fromKg(goal.kg, unit) : prevWeight}
+            aria-label={`Set ${label} ${bodyweight ? 'added weight' : 'weight'} in ${unit}`}
+            // What ticking would log: today's target, else last time's, else 0 added
+            placeholder={ready.weight}
             value={s.weight}
             readOnly={s.done}
             {...weight.props}

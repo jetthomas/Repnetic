@@ -79,12 +79,38 @@ test("the only set's × goes to WorkoutScreen to ask; with more sets it just rem
 });
 
 test('Add set adds a left and a right row to a unilateral exercise', () => {
-  const curl = { id: 2, name: 'Curl', equipment: 'dumbbell', previous: [], sets: [set()] };
+  const curl = {
+    id: 2,
+    name: 'Dumbbell Alternate Bicep Curl',
+    equipment: 'dumbbell',
+    previous: [],
+    sets: [set()],
+  };
   const card = renderCard({ exercise: curl });
   fireEvent.click(screen.getByRole('checkbox', { name: 'Unilateral' }));
   expect(card.exercise().sets.map((s) => s.side)).toEqual(['L', 'R']);
   fireEvent.click(screen.getByRole('button', { name: '+ Add set' }));
   expect(card.exercise().sets.map((s) => s.side)).toEqual(['L', 'R', 'L', 'R']);
+});
+
+test('only a one-sided exercise offers Unilateral, or one already laid out in left and right', () => {
+  const box = () => screen.queryByRole('checkbox', { name: 'Unilateral' });
+  renderCard({ exercise: bench({ name: 'Dumbbell Squat', equipment: 'dumbbell' }) });
+  expect(box()).toBeNull();
+  cleanup();
+  renderCard({ exercise: bench({ name: 'Dumbbell Bicep Curl', equipment: 'dumbbell' }) });
+  expect(box()).toBeTruthy();
+  cleanup();
+  renderCard({
+    exercise: bench({ name: 'Dumbbell Squat', equipment: 'dumbbell', unilateral: true }),
+  });
+  expect(box().checked).toBe(true);
+  cleanup();
+  // A barbell one has Plates too, so its name moves up to a row of its own
+  renderCard({ exercise: bench({ name: 'Barbell Walking Lunge' }) });
+  expect(box()).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Plates for Barbell Walking Lunge' })).toBeTruthy();
+  expect(document.querySelector('.exercise-head.stacked')).toBeTruthy();
 });
 
 test('the rest picked is kept for that exercise and shown at once', () => {
@@ -136,4 +162,25 @@ test("a set's weight over 1,000 says so at once, and reps of 0 once typing pause
   expect(tooHeavy()).toBeNull();
   expect(weight.getAttribute('aria-invalid')).toBe('false');
   vi.useRealTimers();
+});
+
+const pullUp = (o = {}) =>
+  bench({ name: 'Pullups', equipment: 'body only', previous: [], sets: [set()], ...o });
+
+test('a bodyweight exercise shows the body weight, and its box is the added weight, 0 if blank', () => {
+  renderCard({ exercise: pullUp(), bodyKg: 80 });
+  expect(screen.getByText('80 kg').closest('.body-weight')).toBeTruthy();
+  expect(screen.getByText('Any added weight goes in +kg')).toBeTruthy();
+  expect(screen.getByRole('columnheader', { name: '+kg' })).toBeTruthy();
+  expect(screen.getByLabelText('Set 1 added weight in kg').placeholder).toBe('0');
+});
+
+test('with no weigh-in it asks for the body weight and saves it in kg', async () => {
+  const onBodyWeight = vi.fn(() => Promise.resolve());
+  renderCard({ exercise: pullUp(), unit: 'lb', bodyKg: null, onBodyWeight });
+  fireEvent.change(screen.getByLabelText('Your body weight (lb)'), { target: { value: '176' } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  });
+  expect(onBodyWeight).toHaveBeenCalledWith(79.832);
 });

@@ -20,6 +20,10 @@ test('a section each for workouts, calories and body weight, with their own head
               { weightKg: 80, reps: 7, rir: null, side: null, type: null },
             ],
           },
+          {
+            name: 'Pullups',
+            sets: [{ weightKg: 20, reps: 6, rir: null, side: null, type: null, bodyWeightKg: 80 }],
+          },
         ],
       },
     ],
@@ -38,9 +42,10 @@ test('a section each for workouts, calories and body weight, with their own head
   });
   assert.deepEqual(out, [
     'Workouts',
-    'Date,Workout,Exercise,Set,Set type,Side,Weight (kg),Reps,RIR',
-    '2026-11-20,Push day,Bench press,1,Warm-up,,80,8,2',
-    '2026-11-20,Push day,Bench press,2,,,80,7,',
+    'Date,Workout,Exercise,Set,Set type,Side,Weight (kg),Body weight (kg),Reps,RIR',
+    '2026-11-20,Push day,Bench press,1,Warm-up,,80,,8,2',
+    '2026-11-20,Push day,Bench press,2,,,80,,7,',
+    '2026-11-20,Push day,Pullups,1,,,20,80,6,',
     '',
     'Calories',
     'Date,Meal,Food,kcal,Protein (g),Carbs (g),Fat (g)',

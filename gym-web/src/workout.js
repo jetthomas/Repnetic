@@ -5,6 +5,10 @@ import { setKg, weightField } from './units.js';
 // The workout screen's working-out, kept apart from its markup so it can be tested on its own.
 // `exercise` is one of a draft's exercises (Draft.jsx): its sets as typed, and last time's in `previous`
 
+// A pull-up, a dip, a push-up: the member's body weight is the load, and the weight box is what's
+// added on top (a belt, a vest), 0 when nothing is
+export const isBodyweight = (equipment) => equipment === 'body only';
+
 // An empty row
 export const newSet = () => ({ weight: '', reps: '', rir: '', done: false });
 
@@ -56,14 +60,14 @@ export const target = (exercise, set, suggestion) =>
   set.type === 'warmup' ? {} : { kg: suggestion?.kg ?? exercise.targetKg, rir: exercise.targetRir };
 
 // What ticking set j would log: what was typed, else today's target weight, else last time's
-// numbers; reps fall back to last time's, then the routine's target; RIR to the routine's, only while
-// RIR is shown. A weight from the server keeps its exact kg, so it's logged unchanged whatever unit
-// shows it
+// numbers, else nothing added for a bodyweight exercise; reps fall back to last time's, then the
+// routine's target; RIR to the routine's, only while RIR is shown. A weight from the server keeps
+// its exact kg, so it's logged unchanged whatever unit shows it
 export function filled(exercise, j, { unit, showRir, suggestion }) {
   const set = exercise.sets[j];
   const prev = exercise.previous[j];
   const goal = target(exercise, set, suggestion);
-  const kg = goal.kg ?? prev?.weightKg;
+  const kg = goal.kg ?? prev?.weightKg ?? (isBodyweight(exercise.equipment) ? 0 : null);
   const weight = set.weight !== '' ? { weight: set.weight } : weightField(kg, unit);
   const reps = set.reps !== '' ? set.reps : String(prev?.reps ?? exercise.targetReps ?? '');
   const rir = set.rir !== '' || !showRir ? set.rir : String(goal.rir ?? '');
@@ -78,6 +82,7 @@ export function toWorkout(draft, unit, now = Date.now()) {
     .map((e, i) => ({
       superset: ids[i],
       exerciseId: e.id,
+      notes: (e.notes ?? '').trim(),
       sets: e.sets
         .filter((s) => s.done)
         .map((s) => ({
@@ -86,6 +91,8 @@ export function toWorkout(draft, unit, now = Date.now()) {
           rir: s.rir === '' ? null : Number(s.rir),
           side: s.side ?? null,
           type: s.type ?? null,
+          // The workout's body weight (draft.bodyKg), on a bodyweight exercise only; null if unknown
+          bodyWeightKg: isBodyweight(e.equipment) ? (draft.bodyKg ?? null) : null,
         })),
     }))
     .filter((e) => e.sets.length > 0)
