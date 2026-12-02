@@ -5,6 +5,7 @@ import { eraseAccount } from './api';
 import { restSeconds, rirShown } from './Draft';
 import { keepExercises, keptExercises } from './exerciseCache';
 import { weightUnit } from './units';
+import { waterGoal } from './water';
 import { weighInEvery } from './weighIn';
 
 vi.mock('./api', () => ({ eraseAccount: vi.fn(() => Promise.resolve()) }));
@@ -88,6 +89,10 @@ test('preferences are saved where the workout and weight screens read them', () 
   expect(weighInEvery(), 'every day until changed').toBe(1);
   fireEvent.change(screen.getByLabelText(/^Weigh in/), { target: { value: '3' } });
   expect(weighInEvery()).toBe(3);
+  // In fl oz, as lb was chosen above
+  expect(screen.getByRole('option', { name: '68 oz' })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/^Water goal/), { target: { value: '3000' } });
+  expect(waterGoal()).toBe(3000);
   fireEvent.click(screen.getByRole('switch', { name: /^Show RIR on sets/ }));
   expect(rirShown()).toBe(true);
 });

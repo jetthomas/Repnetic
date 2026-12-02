@@ -304,6 +304,7 @@ BEGIN
     DELETE FROM dbo.RecoveryCodes WHERE UserId = @UserId;
     DELETE FROM dbo.UserLogins WHERE UserId = @UserId;
     DELETE FROM dbo.Events WHERE UserId = @UserId;
+    DELETE FROM dbo.WaterIntake WHERE UserId = @UserId;
     -- Their rate-limit counts, which name them by id or email (the per-IP ones aren't theirs alone).
     -- The table is made further down; a procedure may name a table that doesn't exist yet
     -- Mail counts are mail:<email>:<ip> (once mail:<email>); LEFT, not LIKE, because an email's _ or %
@@ -327,3 +328,11 @@ IF OBJECT_ID('dbo.RateLimits', 'U') IS NULL
         Tat DATETIME2 NOT NULL
     );
 GO
+
+IF OBJECT_ID('dbo.WaterIntake', 'U') IS NULL
+    CREATE TABLE dbo.WaterIntake (
+        UserId INT NOT NULL REFERENCES dbo.Users(Id),
+        [Date] DATE NOT NULL,
+        Ml INT NOT NULL,
+        PRIMARY KEY (UserId, [Date])  -- one total per member per day
+    );

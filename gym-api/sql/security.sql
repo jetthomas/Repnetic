@@ -122,3 +122,13 @@ GO
 -- Already set up? Run just this part; with a live Stripe key the API won't start without it
 GRANT VIEW DEFINITION ON OBJECT::Security.WorkoutPolicy TO gym_app;
 GO
+
+-- Water (Calories screen). Already set up? Run just this part, after schema.sql has made the table,
+-- then the VIEW DEFINITION part above isn't needed again
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.WaterIntake TO gym_app;
+GO
+ALTER SECURITY POLICY Security.WorkoutPolicy
+    ADD FILTER PREDICATE Security.fn_workout_owner(UserId) ON dbo.WaterIntake,
+    ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.WaterIntake AFTER INSERT,
+    ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.WaterIntake AFTER UPDATE;
+GO

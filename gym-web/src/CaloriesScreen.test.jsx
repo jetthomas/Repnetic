@@ -21,6 +21,8 @@ vi.mock('./api', () => ({
   addFoods: vi.fn(() => Promise.resolve()),
   getWeights: vi.fn(() => Promise.resolve([])),
   logWeight: vi.fn(() => Promise.resolve()),
+  getWater: vi.fn((_t, date) => Promise.resolve({ date, ml: 0 })),
+  setWater: vi.fn(() => Promise.resolve()),
 }));
 // Today: toast at breakfast. Yesterday: oats at breakfast and soup at lunch
 getFood.mockImplementation((_t, day) =>

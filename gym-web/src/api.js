@@ -222,6 +222,11 @@ export const getWeights = (token) => request('/me/weights', { token });
 // One weigh-in; a second on the same day replaces the first
 export const logWeight = (token, date, kg) =>
   request('/me/weights', { method: 'PUT', token, body: { date, kg } });
+// The day's water: { date, ml }, ml 0 when none is logged
+export const getWater = (token, date) => request(`/me/water?date=${date}`, { token });
+// Sets the day's total (it doesn't add to it), so sending it twice is harmless
+export const setWater = (token, date, ml) =>
+  request('/me/water', { method: 'PUT', token, body: { date, ml } });
 
 // A crash or uncaught error, for the API's log (CrashScreen.jsx, main.jsx). Never throws: a report that
 // can't be sent is dropped. Each message once, and at most 5 a visit, so an error that repeats can't flood it

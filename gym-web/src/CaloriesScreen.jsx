@@ -8,6 +8,7 @@ import targets from './targets';
 import { MACROS, MEALS, mealName, total } from './meals';
 import useSubmit from './useSubmit';
 import SwapsCard from './SwapsCard';
+import WaterCard from './WaterCard';
 import WeightCard from './WeightCard';
 import { addDays, dateText, dayKey } from './week';
 import useLoad from './useLoad';
@@ -325,6 +326,8 @@ export default function CaloriesScreen({ token, plus }) {
         })}
 
       {entries && <SwapsCard token={token} date={date} entries={entries} onChanged={reloadDay} />}
+
+      <WaterCard token={token} date={date} />
 
       <WeightCard
         token={token}

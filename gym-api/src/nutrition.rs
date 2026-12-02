@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::extractors::{AuthUser, PlusUser};
 use crate::models::{
     BodyWeight, DayQuery, Food, FoodEntry, HealthProfile, NewFood, NewFoods, NewSavedMeal,
-    SavedMeal,
+    SavedMeal, Water,
 };
 use crate::passwords::{fits, plain};
 use crate::state::{
@@ -270,6 +270,55 @@ pub async fn list_weights(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json
     Ok(Json(out))
 }
 
+const WATER_ML: std::ops::RangeInclusive<i32> = 0..=10_000;
+// The day's water in ml; 0 when none is logged
+pub async fn get_water(
+    AuthUser(user_id, mut db): AuthUser,
+    Query(q): Query<DayQuery>,
+) -> ApiResult<Json<Water>> {
+    if !sane(q.date) {
+        return Err(bad_request("That date is out of range."));
+    }
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    let rows = all_rows(
+        &mut db,
+        "SELECT Ml FROM dbo.WaterIntake WHERE UserId = @P1 AND [Date] = @P2",
+        &[&user_id, &q.date],
+    )
+    .await?;
+    let ml = match rows.first() {
+        Some(r) => col(r, "Ml")?,
+        None => 0,
+    };
+    Ok(Json(Water { date: q.date, ml }))
+}
+// Sets the day's total (it doesn't add to it), so sending it twice is harmless
+pub async fn put_water(
+    AuthUser(user_id, mut db): AuthUser,
+    Json(w): Json<Water>,
+) -> ApiResult<StatusCode> {
+    if !recent(w.date) {
+        return Err(bad_request(NOT_RECENT));
+    }
+    if !WATER_ML.contains(&w.ml) {
+        return Err(bad_request("Water must be 0 to 10,000 ml."));
+    }
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    // The same update-or-insert as log_weight (line 237), like Rails' upsert
+    db.execute(
+        "BEGIN TRANSACTION;
+         UPDATE dbo.WaterIntake WITH (UPDLOCK, HOLDLOCK) SET Ml = @P3
+         WHERE UserId = @P1 AND [Date] = @P2;
+         IF @@ROWCOUNT = 0
+            INSERT INTO dbo.WaterIntake (UserId, [Date], Ml) VALUES (@P1, @P2, @P3);
+         COMMIT;",
+        &[&user_id, &w.date, &w.ml],
+    )
+    .await
+    .map_err(internal)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 // A quick weigh-in, without the rest of the profile
 pub async fn put_weight(
     AuthUser(user_id, mut db): AuthUser,
@@ -294,6 +343,7 @@ pub async fn delete_health(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Sta
         "DELETE FROM dbo.FoodEntries WHERE UserId = @P1;
          DELETE FROM dbo.SavedMeals WHERE UserId = @P1;
          DELETE FROM dbo.BodyWeights WHERE UserId = @P1;
+         DELETE FROM dbo.WaterIntake WHERE UserId = @P1;
          DELETE FROM dbo.Profiles WHERE UserId = @P1;",
         &[&user_id],
     )

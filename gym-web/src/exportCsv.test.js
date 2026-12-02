@@ -5,7 +5,7 @@ import toCsv from './exportCsv.js';
 const empty = { workouts: [], food: [], bodyWeights: [] };
 const lines = (data) => toCsv({ ...empty, ...data }).split('\r\n');
 
-test('a section each for workouts, calories and body weight, with their own headings', () => {
+test('a section each for workouts, calories, body weight and water, with their own headings', () => {
   const out = lines({
     // Midday UTC, so the local date is the same in any timezone within ±11 h
     workouts: [
@@ -39,6 +39,7 @@ test('a section each for workouts, calories and body weight, with their own head
       },
     ],
     bodyWeights: [{ date: '2026-11-21', kg: 80.5 }],
+    water: [{ date: '2026-11-21', ml: 1750 }],
   });
   assert.deepEqual(out, [
     'Workouts',
@@ -54,9 +55,13 @@ test('a section each for workouts, calories and body weight, with their own head
     'Body weight',
     'Date,Weight (kg)',
     '2026-11-21,80.5',
+    '',
+    'Water',
+    'Date,Water (ml)',
+    '2026-11-21,1750',
   ]);
-  // Nothing logged still gives every section its headings
-  assert.equal(lines({}).length, 8);
+  // Nothing logged still gives every section its headings, even from an API too old to send water
+  assert.equal(lines({}).length, 11);
 });
 
 test('quotes commas and quotes, and stops text being read as a formula', () => {

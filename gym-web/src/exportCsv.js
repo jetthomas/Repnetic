@@ -13,10 +13,11 @@ function cell(value) {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-// GET /me/export's { workouts, food, bodyWeights } as one CSV for Excel or Numbers, in three
-// sections: a title row, that section's headings, then a row per set, food or weigh-in, oldest
-// first (the API sends them in date order). A blank row between sections
-export default function toCsv({ workouts, food, bodyWeights }) {
+// GET /me/export's { workouts, food, bodyWeights, water } as one CSV for Excel or Numbers, in four
+// sections: a title row, that section's headings, then a row per set, food, weigh-in or day's
+// water, oldest first (the API sends them in date order). A blank row between sections.
+// water = [] for an API from before water, which doesn't send it
+export default function toCsv({ workouts, food, bodyWeights, water = [] }) {
   const sections = [
     [
       'Workouts',
@@ -66,6 +67,7 @@ export default function toCsv({ workouts, food, bodyWeights }) {
       ]),
     ],
     ['Body weight', ['Date', 'Weight (kg)'], bodyWeights.map((b) => [b.date, b.kg])],
+    ['Water', ['Date', 'Water (ml)'], water.map((w) => [w.date, w.ml])],
   ];
   return sections
     .map(([title, headings, rows]) =>
