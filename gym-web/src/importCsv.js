@@ -230,12 +230,12 @@ const strip = (text, keepLines) =>
 // One workout as POST /workouts takes it, with `ids` mapping each exercise name in the file to the
 // library exercise it's saved as (left out = skipped). null when nothing in it is left to save
 export function workoutBody(w, unit, ids) {
+  // The API's limits: up to 1000 kg, 50 sets an exercise, 50 exercises and 300 sets a workout
+  let room = 300;
   const exercises = w.exercises
     .filter((e) => ids.has(e.name))
-    .map((e) => ({
-      superset: e.superset,
-      exerciseId: ids.get(e.name),
-      sets: e.sets
+    .map((e) => {
+      const sets = e.sets
         .map((s) => ({
           weightKg: toKg(s.weight, unit),
           reps: s.reps,
@@ -243,10 +243,11 @@ export function workoutBody(w, unit, ids) {
           side: null,
           type: s.type,
         }))
-        // The API's limits: up to 1000 kg, 50 sets an exercise, 50 exercises a workout
         .filter((s) => s.weightKg >= 0 && s.weightKg <= 1000)
-        .slice(0, 50),
-    }))
+        .slice(0, Math.min(50, room));
+      room -= sets.length;
+      return { superset: e.superset, exerciseId: ids.get(e.name), sets };
+    })
     .filter((e) => e.sets.length > 0)
     .slice(0, 50)
     .map(({ superset, ...e }, k, kept) => ({

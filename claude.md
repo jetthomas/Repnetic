@@ -60,6 +60,14 @@ For multi-step tasks, state a brief plan:
 
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 
+## 5. Before Committing
+
+**Every change, however small: run `npm audit` before it's committed.**
+
+- Run it in `gym-web/`. The repo root has no `package.json` or lockfile, so `npm audit` fails there.
+- Do it after the change's own tests pass, and before handing the change over to be committed.
+- Report what it finds. If `npm audit fix` can't fix an issue (its dry run changes nothing), say why and propose a fix.
+
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.

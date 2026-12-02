@@ -21,7 +21,9 @@ mod api_tests;
 use std::{env, net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
-    Router, middleware,
+    Router,
+    extract::DefaultBodyLimit,
+    middleware,
     routing::{delete, get, post, put},
 };
 use lettre::{
@@ -49,8 +51,8 @@ use crate::passwords::totp_key;
 use crate::routines::{create_routine, delete_routine, list_routines, update_routine};
 use crate::social::{Apple, GOOGLE_KEYS, Provider, social_login};
 use crate::state::{
-    ApiResult, AppState, Db, IN_FLIGHT, batch, busy_limit, connect, count_rows, internal, ip_limit,
-    one_row,
+    ApiResult, AppState, Db, IN_FLIGHT, PER_CLIENT, TIME_LIMIT, batch, busy_limit, client_error,
+    connect, count_rows, internal, ip_limit, one_row,
 };
 use crate::two_factor::{seal_old_secrets, totp_confirm, totp_disable, totp_setup, totp_verify};
 use crate::workouts::{
@@ -218,6 +220,12 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/auth/delete", delete(delete_account))
         .route("/auth/erase", delete(erase_account))
         .route("/auth/2fa/setup", post(totp_setup))
+        // Crash reports: open to anyone, as an app can crash before logging in, so limited like login.
+        // A report is a message and a stack, so 16 KB is plenty
+        .route(
+            "/client-errors",
+            post(client_error).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
         .layer(middleware::from_fn_with_state(state.clone(), ip_limit));
 
     Router::new()
@@ -276,7 +284,10 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/stripe/webhook", post(webhook))
         .merge(limited)
         // Outermost, so a request turned away never opens a database connection
-        .layer(middleware::from_fn_with_state(&IN_FLIGHT, busy_limit))
+        .layer(middleware::from_fn_with_state(
+            (&IN_FLIGHT, &PER_CLIENT, TIME_LIMIT),
+            busy_limit,
+        ))
         .with_state(state)
 }
 
@@ -335,6 +346,7 @@ async fn main() {
         frontend_url: env_required("FRONTEND_URL"),
         mailer,
         mail_from,
+        error_mail_to: env::var("ERROR_MAIL_TO").ok(),
         http: reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
             .build()

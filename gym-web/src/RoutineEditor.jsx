@@ -15,6 +15,9 @@ import useFieldError from './useFieldError';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 
+// "Suggested for an upper body day": the kinds of day whose name needs more than "a" before it
+const DAY_NAMES = { upper: 'an upper body', lower: 'a lower body', 'full body': 'a full body' };
+
 // Makes a routine, or changes `routine`: a name, and exercises in order, each with how many sets
 // and the reps, weight and RIR to aim for (blank = no target). RIR shows only with "Show RIR" on;
 // a hidden RIR is kept as it was
@@ -41,6 +44,7 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
     ? suggestFor(
         items.map((it) => it.exerciseId),
         library,
+        name,
       )
     : { suggestions: [] };
 
@@ -106,7 +110,9 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
         </button>
         {suggestions.length > 0 && (
           <>
-            <h3 className="group-title">{day ? `Suggested for a ${day} day` : 'Suggested next'}</h3>
+            <h3 className="group-title">
+              {day ? `Suggested for ${DAY_NAMES[day] ?? `a ${day}`} day` : 'Suggested next'}
+            </h3>
             <div className="group">
               {suggestions.map(({ exercise, why }) => (
                 <button

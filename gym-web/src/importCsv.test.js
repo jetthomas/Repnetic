@@ -140,6 +140,22 @@ test('a workout body: kg from the file unit, skipped exercises out, supersets ke
   assert.equal(workoutBody(push, 'lb', new Map()), null, 'nothing left to save');
 });
 
+test('an imported workout keeps to the API limit of 300 sets in all', () => {
+  const lift = (i, n) => ({
+    name: `Lift ${i}`,
+    superset: '',
+    sets: Array.from({ length: n }, () => ({ weight: 50, reps: 5, rir: null, type: null })),
+  });
+  const exercises = [50, 50, 50, 50, 50, 40, 50, 50].map((n, i) => lift(i, n));
+  const ids = new Map(exercises.map((e, i) => [e.name, i + 1]));
+  const body = workoutBody({ name: 'Long one', start: 1, notes: '', exercises }, 'kg', ids);
+  assert.deepEqual(
+    body.exercises.map((e) => e.sets.length),
+    [50, 50, 50, 50, 50, 40, 10],
+    'the 7th is cut to the 10 that fit; the 8th has none left',
+  );
+});
+
 test('an imported workout gets the same clientId every time, shaped like a UUID', async () => {
   const w = { start: 1, name: 'Push' };
   const id = await importId(w);

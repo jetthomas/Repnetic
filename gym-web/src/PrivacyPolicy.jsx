@@ -1,0 +1,189 @@
+// What BarMetric keeps, why, and who else sees it, written to the Australian Privacy Principles.
+// Shown at /privacy (the address the app stores ask for) and from Account. Keep it in step with the
+// code: a new kind of data, or a new outside service the API or the app calls, belongs in here
+const UPDATED = '2 December 2026';
+const EMAIL = 'support@barmetric.app';
+
+export default function PrivacyPolicy() {
+  const mail = <a href={`mailto:${EMAIL}`}>{EMAIL}</a>;
+  return (
+    <article className="card policy">
+      <p>Last updated {UPDATED}</p>
+      <p>
+        BarMetric is a workout and nutrition tracker run by Jet Thomas in Australia
+        (&quot;we&quot;). This policy explains what we collect, why, who else sees it, and how to
+        get a copy or delete it. We follow the Australian Privacy Principles in the Privacy Act
+        1988.
+      </p>
+
+      <h2>The short version</h2>
+      <ul>
+        <li>We keep what you put into BarMetric so the app works, and use it for nothing else.</li>
+        <li>No ads, no selling your data, and no analytics or tracking tools.</li>
+        <li>You can export your data and delete your account at any time, from Account.</li>
+      </ul>
+
+      <h2>What we collect</h2>
+      <ul>
+        <li>
+          <strong>Your account:</strong> your name, email address, password (stored only as a
+          scrambled hash that can&apos;t be read back), profile photo if you add one, and two-factor
+          sign-in settings.
+        </li>
+        <li>
+          <strong>Sign in with Apple or Google:</strong> if you use it, an ID from Apple or Google
+          that links your account, and the name and email address they share with us.
+        </li>
+        <li>
+          <strong>Your training:</strong> workouts, exercises, sets (weight, reps, reps in reserve,
+          set type), notes, routines, and exercises you add yourself.
+        </li>
+        <li>
+          <strong>Your health and nutrition:</strong> body weight, goal, birth date, sex, height,
+          activity level, calorie and macro targets, food log and saved meals.
+        </li>
+        <li>
+          <strong>Plus membership:</strong> if you join, a customer number from Stripe, your
+          membership status and when it ends. Your card details go straight to Stripe; we never see
+          or store them.
+        </li>
+        <li>
+          <strong>Sign-in records:</strong> when you log in, when a login fails, and when a workout
+          is saved. We use these to keep accounts secure and to count how many people use BarMetric.
+        </li>
+        <li>
+          <strong>Your IP address:</strong> used briefly to stop password guessing and floods of
+          requests, and deleted as soon as that limit runs out.
+        </li>
+        <li>
+          <strong>Error reports:</strong> if the app hits an error, it sends us the error message,
+          where in the app&apos;s code it happened, and your browser or phone type, so we can fix
+          it. Reports don&apos;t name you.
+        </li>
+      </ul>
+      <p>
+        Health details are sensitive information under the Privacy Act. We only have them because
+        you choose to enter them. The calorie and weight features are optional, and you can turn the
+        Calories tab off in Account.
+      </p>
+
+      <h2>What stays on your phone</h2>
+      <p>
+        So it works with poor gym signal, the app keeps some things on your device: the workout in
+        progress, finished workouts waiting to upload, and settings such as kg or lb and rest times.
+        If you tick &quot;Stay logged in&quot;, a cookie keeps you signed in for 30 days. When you
+        scan a barcode, the camera picture is read on your phone and never sent to us; only the
+        barcode number is.
+      </p>
+
+      <h2>How we use it</h2>
+      <ul>
+        <li>
+          To run the app: saving your workouts and food, showing your progress, suggesting weights
+          and working out your calorie targets.
+        </li>
+        <li>
+          To keep your account secure, and to send the emails you need: confirming your email
+          address, resetting your password, and notices about changes to your account.
+        </li>
+        <li>To manage a Plus membership.</li>
+      </ul>
+      <p>
+        We don&apos;t send marketing emails. We only look at your data in our database when you ask
+        for help, or to fix a problem.
+      </p>
+
+      <h2>Who else sees it</h2>
+      <p>
+        We don&apos;t sell your data or give it to anyone for their own use. These services handle
+        parts of it for us:
+      </p>
+      <ul>
+        <li>
+          <strong>Stripe</strong> processes Plus payments. It gets your email address and a customer
+          number.
+        </li>
+        <li>
+          <strong>Apple and Google</strong> handle sign-in if you choose Continue with Apple or
+          Continue with Google.
+        </li>
+        <li>
+          <strong>Google (Gmail)</strong> delivers the emails we send you, and error reports to us.
+        </li>
+        <li>
+          <strong>Cloudflare</strong> carries traffic between your device and our server, so it sees
+          your IP address.
+        </li>
+        <li>
+          <strong>Open Food Facts</strong> looks up scanned barcodes. Our server sends it the
+          barcode number only, nothing about you.
+        </li>
+      </ul>
+      <p>
+        BarMetric admins can see members&apos; names, email addresses, account status and sign-in
+        times, to help with accounts. They can&apos;t see your workouts, food or health details in
+        the app. We would also share information if Australian law required it.
+      </p>
+
+      <h2>Where it&apos;s stored</h2>
+      <p>
+        Our database and its backups are in Australia. Stripe, Apple, Google and Cloudflare are
+        based in the United States, and may handle the information above there or in other countries
+        where they operate.
+      </p>
+
+      <h2>How we protect it</h2>
+      <p>
+        Connections to BarMetric are encrypted, passwords are stored only as hashes, two-factor
+        sign-in is available, and the database keeps each member&apos;s records apart from everyone
+        else&apos;s. No system is perfectly secure: if a breach could cause you serious harm, we
+        will tell you as soon as we can.
+      </p>
+
+      <h2>How long we keep it</h2>
+      <ul>
+        <li>While your account is open, we keep your data so you can see your history.</li>
+        <li>
+          <strong>Deactivate</strong> (Account, Danger zone) hides your account and signs you out
+          everywhere. Your data is kept so you can come back, until you delete it.
+        </li>
+        <li>
+          <strong>Delete</strong> erases your account, workouts, food log and health details for
+          good, and disconnects Sign in with Apple. Copies in our backups are gone within 30 days.
+        </li>
+        <li>Stripe keeps payment records for as long as tax law requires.</li>
+      </ul>
+
+      <h2>Your choices</h2>
+      <ul>
+        <li>
+          <strong>See or copy your data:</strong> Account, Export data (the last 30 days), or email
+          us for everything we hold.
+        </li>
+        <li>
+          <strong>Correct it:</strong> edit it in the app, or email us.
+        </li>
+        <li>
+          <strong>Delete it:</strong> Account, Danger zone, Delete account.
+        </li>
+      </ul>
+      <p>We answer requests within 30 days.</p>
+
+      <h2>Age</h2>
+      <p>BarMetric is for people aged 16 and over.</p>
+
+      <h2>Changes</h2>
+      <p>
+        If we change this policy, we&apos;ll update the date at the top. For big changes we&apos;ll
+        tell you in the app or by email before they apply.
+      </p>
+
+      <h2>Contact and complaints</h2>
+      <p>
+        Email {mail} with any question, request or complaint. If you&apos;re not happy with our
+        answer within 30 days, you can complain to the Office of the Australian Information
+        Commissioner at <a href="https://www.oaic.gov.au">oaic.gov.au</a>.
+      </p>
+    </article>
+  );
+}

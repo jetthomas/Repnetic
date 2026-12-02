@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getExercises, login, refresh } from './api.js';
+import { getExercises, login, refresh, reportError } from './api.js';
 
 // What the next request gets back, and the time limit (ms) each request was sent with
 let answer;
 const limits = [];
-globalThis.fetch = async () => answer();
+globalThis.fetch = async (...args) => answer(...args);
 AbortSignal.timeout = (ms) => {
   limits.push(ms);
   return new AbortController().signal;
@@ -45,4 +45,19 @@ test('the login check gives up after 6 s; the library waits as long as it is tol
   await getExercises('t', 4000);
   await getExercises('t');
   assert.deepEqual(limits, [6000, 4000, 20000]);
+});
+
+test('crash reports: each message once, at most 5 a visit, and a failed send is dropped', async () => {
+  const sent = [];
+  answer = (url, init) => {
+    sent.push(JSON.parse(init.body).message);
+    return sent.length === 1 ? Promise.reject(new TypeError('offline')) : reply(204, null)();
+  };
+  const boom = new Error('boom');
+  reportError('crash', boom);
+  reportError('crash', boom);
+  reportError('rejection', 'a plain string');
+  for (const n of [1, 2, 3, 4, 5]) reportError('error', new Error(`e${n}`));
+  await new Promise((r) => setTimeout(r));
+  assert.deepEqual(sent, ['boom', 'a plain string', 'e1', 'e2', 'e3']);
 });

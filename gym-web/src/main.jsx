@@ -1,16 +1,26 @@
+import { Capacitor } from '@capacitor/core';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
+import { reportError } from './api.js';
 import App from './App.jsx';
+import CrashScreen from './CrashScreen.jsx';
 
 // Production only: in development the worker would keep serving old files while you edit.
-// Not in the iPhone app (vite build --mode ios): it carries its own files, and its web view doesn't run workers
-if (import.meta.env.PROD && import.meta.env.MODE !== 'ios' && 'serviceWorker' in navigator) {
+// Not in the phone apps (iPhone, and Android later): they carry their own files, and their web views
+// don't run workers. Asked at run time, not from the build mode, so an Android build can't miss it
+if (import.meta.env.PROD && !Capacitor.isNativePlatform() && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js');
 }
 
+// Errors nothing else caught, for the API's log. CrashScreen reports the ones that blank a screen
+window.addEventListener('error', (e) => reportError('error', e.error ?? e.message));
+window.addEventListener('unhandledrejection', (e) => reportError('rejection', e.reason));
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    <CrashScreen>
+      <App />
+    </CrashScreen>
   </StrictMode>,
 );

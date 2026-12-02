@@ -69,8 +69,9 @@ pub fn verify_signature(header: &str, body: &[u8], secret: &str, now: i64) -> bo
         }
     }
     let Some(t) = timestamp else { return false };
-    // Older than 5 minutes (Stripe's own libraries' tolerance) = maybe a replayed request
-    if (now - t).abs() > 300 {
+    // Older than 5 minutes (Stripe's own libraries' tolerance) = maybe a replayed request.
+    // abs_diff, not (now - t).abs(): a faked t far below zero would overflow, which panics in debug builds
+    if now.abs_diff(t) > 300 {
         return false;
     }
     signatures.iter().any(|sig| {
@@ -129,5 +130,11 @@ mod tests {
             "v0 is ignored"
         );
         assert!(!verify_signature("", body, secret, now), "no header");
+        for t in [i64::MIN, i64::MAX] {
+            assert!(
+                !verify_signature(&format!("t={t},v1={good}"), body, secret, now),
+                "t={t} is refused, not a panic"
+            );
+        }
     }
 }

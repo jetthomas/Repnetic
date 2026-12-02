@@ -40,7 +40,7 @@ test('a unilateral row becomes a left and a right row, keeping the rest of it', 
 });
 
 test('Plus suggests a weight from last time, but not for a past workout or a free member', () => {
-  const e = exercise({ previous: [{ weightKg: 60, reps: 8 }], targetReps: 8 });
+  const e = exercise({ next: { topKg: 60, up: true } });
   assert.deepEqual(suggestionFor(e, { plus: true, past: false, unit: 'kg' }), {
     kg: 62.5,
     up: true,

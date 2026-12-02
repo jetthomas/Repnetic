@@ -49,11 +49,10 @@ export function withUnilateral(exercise, on) {
   };
 }
 
-// Plus: today's weight from last time's sets (progression.js). None while typing in a past workout
+// Plus: today's weight from the API's word on last time's sets (`next`, progression.js). None while
+// typing in a past workout
 export const suggestionFor = (exercise, { plus, past, unit }) =>
-  plus && !past
-    ? suggest(exercise.previous, exercise.targetReps, stepKg(exercise.equipment, unit))
-    : null;
+  plus && !past ? suggest(exercise.next, stepKg(exercise.equipment, unit)) : null;
 
 // What a working set aims for today: the weight Plus suggests, else the routine's; the routine's RIR
 export const target = (exercise, set, suggestion) =>

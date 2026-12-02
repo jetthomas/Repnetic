@@ -239,6 +239,24 @@ pub struct BestLift {
     // Most reps in one set with no weight (a pull-up, a dip), whose one-rep max is always 0;
     // None = never done it at 0 kg
     pub bodyweight_reps: Option<i32>,
+    // Plus only (always None for free members): what last time's sets say about today
+    pub next: Option<NextLift>,
+}
+
+// Plus: last time's heaviest working set, and whether to go up from it. The app adds one step
+// (2 kg, 2.5 kg or 5 lb, by equipment and unit: progression.js) when `up`
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NextLift {
+    pub top_kg: f64,
+    pub up: bool,
+}
+
+// GET /exercises/{id}/best?reps=8: the reps the member's routine aims for; left out = the first
+// working set's reps last time
+#[derive(Deserialize)]
+pub struct BestQuery {
+    pub reps: Option<i32>,
 }
 
 // A routine as the app sends it: what's in it, in order
@@ -490,4 +508,13 @@ pub struct SavedMeal {
     pub id: i32,
     pub name: String,
     pub foods: Vec<Food>,
+}
+
+// A crash or uncaught error in a member's app, sent by CrashScreen.jsx and main.jsx
+#[derive(Deserialize)]
+pub struct ClientError {
+    pub kind: String,
+    pub message: String,
+    #[serde(default)]
+    pub stack: String,
 }

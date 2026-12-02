@@ -98,10 +98,11 @@ export const getExercises = (token, timeout) => request('/exercises', { token, t
 export const getLastSets = (token, exerciseId) =>
   request(`/exercises/${exerciseId}/last`, { token, timeout: 4000 });
 
-// { e1rmKg }: the member's best estimated one-rep max on it so far, null if never done; for PRs.
-// The same short wait as getLastSets
-export const getBest = (token, exerciseId) =>
-  request(`/exercises/${exerciseId}/best`, { token, timeout: 4000 });
+// { e1rmKg, bodyweightReps, next }: the member's bests on it so far (null if never done), for PRs.
+// Plus members also get `next` ({ topKg, up }, or null): what last time's sets say about today, against
+// `reps`, the routine's target (none = last time's first set's). The same short wait as getLastSets
+export const getBest = (token, exerciseId, reps) =>
+  request(`/exercises/${exerciseId}/best${reps ? `?reps=${reps}` : ''}`, { token, timeout: 4000 });
 
 // The member's routines: [{ id, name, exercises: [{ exerciseId, name, equipment, sets, reps, weightKg, rir }] }]
 export const getRoutines = (token) => request('/routines', { token });
@@ -221,3 +222,18 @@ export const getWeights = (token) => request('/me/weights', { token });
 // One weigh-in; a second on the same day replaces the first
 export const logWeight = (token, date, kg) =>
   request('/me/weights', { method: 'PUT', token, body: { date, kg } });
+
+// A crash or uncaught error, for the API's log (CrashScreen.jsx, main.jsx). Never throws: a report that
+// can't be sent is dropped. Each message once, and at most 5 a visit, so an error that repeats can't flood it
+const reported = new Set();
+export function reportError(kind, error) {
+  const message = String(error?.message ?? error).slice(0, 500);
+  if (reported.size >= 5 || reported.has(message)) return;
+  reported.add(message);
+  const stack = String(error?.stack ?? '').slice(0, 2000);
+  request('/client-errors', {
+    method: 'POST',
+    body: { kind, message, stack },
+    timeout: 5000,
+  }).catch(() => {});
+}

@@ -1,5 +1,6 @@
 .env
-.env.ios
+# Every Vite mode's file too: .env.ios, .env.production, .env.development...
+.env.*
 /gym-api/target
 node_modules
 .claude/skills

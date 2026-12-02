@@ -11,6 +11,7 @@ use axum::{
 use chrono::{DateTime, NaiveDateTime, Utc};
 use serde_json::Value;
 use tiberius::Row;
+use tokio::sync::OnceCell;
 
 use crate::extractors::{AuthUser, PLUS_STATUSES};
 use crate::models::RedirectUrl;
@@ -60,7 +61,7 @@ async fn stripe_customer(
         )
         .await?;
         let subs = subs["data"].as_array().map_or(&[][..], Vec::as_slice);
-        if !can_join(best_subscription(subs).0) {
+        if !can_join(best_subscription(subs, plus_product(state).await?).0) {
             return Err(already_joined());
         }
         return Ok(id.to_string());
@@ -266,7 +267,7 @@ async fn sync_customer(state: &AppState, customer: &str) -> ApiResult<()> {
     )
     .await?;
     let subs = list["data"].as_array().cloned().unwrap_or_default();
-    let (status, ends) = best_subscription(&subs);
+    let (status, ends) = best_subscription(&subs, plus_product(state).await?);
     let mut db = connect(state).await.map_err(internal)?;
     db.execute(
         "UPDATE dbo.Users SET MembershipStatus = @P1, MembershipEndsAt = @P2 WHERE StripeCustomerId = @P3",
@@ -277,17 +278,43 @@ async fn sync_customer(state: &AppState, customer: &str) -> ApiResult<()> {
     Ok(())
 }
 
-// The subscription that decides Plus, as its status and the end of its paid period.
-// One that gives Plus wins; otherwise the newest (Stripe lists newest first)
-fn best_subscription(subs: &[Value]) -> (Option<&str>, Option<NaiveDateTime>) {
-    let best = subs
-        .iter()
+// The Plus product: the one STRIPE_PRICE_ID is a price of. Any of its prices gives Plus, so members on
+// an older price keep it after a price change; a subscription to anything else on this Stripe account
+// (or switched to in the Customer Portal) doesn't. Asked of Stripe once, then kept until a restart
+async fn plus_product(state: &AppState) -> ApiResult<&'static str> {
+    static PRODUCT: OnceCell<String> = OnceCell::const_new();
+    PRODUCT
+        .get_or_try_init(|| async {
+            let price =
+                stripe::get(state, &format!("prices/{}", state.stripe_price_id), &[]).await?;
+            price["product"]
+                .as_str()
+                .map(String::from)
+                .ok_or_else(|| internal("STRIPE_PRICE_ID's price has no product"))
+        })
+        .await
+        .map(String::as_str)
+}
+
+// The subscription that decides Plus, as its status and the end of its paid period. Only those to
+// `product` (plus_product) count. One that gives Plus wins; otherwise the newest (Stripe lists newest first)
+fn best_subscription<'a>(
+    subs: &'a [Value],
+    product: &str,
+) -> (Option<&'a str>, Option<NaiveDateTime>) {
+    let mut plus = subs.iter().filter(|s| {
+        s["items"]["data"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|i| i["price"]["product"] == product))
+    });
+    let best = plus
+        .clone()
         .find(|s| {
             s["status"]
                 .as_str()
                 .is_some_and(|st| PLUS_STATUSES.contains(&st))
         })
-        .or(subs.first());
+        .or_else(|| plus.next());
     let status = best.and_then(|s| s["status"].as_str());
     // On current API versions the billing period lives on each subscription item
     let ends = best
@@ -301,23 +328,49 @@ fn best_subscription(subs: &[Value]) -> (Option<&str>, Option<NaiveDateTime>) {
 mod tests {
     use super::*;
 
+    fn sub_to(product: &str, status: &str, end: i64) -> Value {
+        serde_json::json!({ "status": status, "items": { "data": [
+            { "current_period_end": end, "price": { "id": "price_any", "product": product } }
+        ] } })
+    }
+
     #[test]
     fn a_subscription_that_gives_plus_wins() {
-        let sub = |status: &str, end: i64| serde_json::json!({ "status": status, "items": { "data": [{ "current_period_end": end }] } });
+        let sub = |status: &str, end: i64| sub_to("prod_plus", status, end);
         // Newest first: a newer cancelled one must not hide an older one that still gives Plus
         let subs = [
             sub("canceled", 1_800_000_000),
             sub("past_due", 1_790_000_000),
         ];
-        let (status, ends) = best_subscription(&subs);
+        let (status, ends) = best_subscription(&subs, "prod_plus");
         assert_eq!(status, Some("past_due"));
         assert_eq!(ends.map(|t| t.and_utc().timestamp()), Some(1_790_000_000));
         assert_eq!(
-            best_subscription(&[sub("canceled", 1)]).0,
+            best_subscription(&[sub("canceled", 1)], "prod_plus").0,
             Some("canceled"),
             "none gives Plus: the newest"
         );
-        assert_eq!(best_subscription(&[]), (None, None), "never joined");
+        assert_eq!(
+            best_subscription(&[], "prod_plus"),
+            (None, None),
+            "never joined"
+        );
+    }
+
+    #[test]
+    fn only_a_subscription_to_the_plus_product_counts() {
+        let other = sub_to("prod_other", "active", 1_800_000_000);
+        assert_eq!(
+            best_subscription(std::slice::from_ref(&other), "prod_plus"),
+            (None, None),
+            "something else on the account gives no Plus"
+        );
+        let subs = [other, sub_to("prod_plus", "canceled", 1_700_000_000)];
+        assert_eq!(
+            best_subscription(&subs, "prod_plus").0,
+            Some("canceled"),
+            "and doesn't hide the Plus one"
+        );
     }
 
     #[test]

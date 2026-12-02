@@ -6,15 +6,15 @@ import { ChevronDown } from './icons';
 import { rangeCheck } from './numberInput';
 import PlusLock from './PlusLock';
 import { routineExercises } from './routineBody';
-import { DAYS, GOALS, splitFor } from './splits';
+import { DAYS, EQUIPMENT, GOALS, splitFor } from './splits';
 import { weightUnit } from './units';
 import useFieldError from './useFieldError';
 import useLoad from './useLoad';
 import useModal from './useModal';
 import useSubmit from './useSubmit';
 
-// The ready-made plans sheet (splits.js): the member picks a goal and how many days a week they
-// train, makes the plan their own (swap an exercise for a substitute, change its sets and reps, or
+// The ready-made plans sheet (splits.js): the member picks a goal, how many days a week they train,
+// a split where two fit those days, and gym or bodyweight only; then makes the plan their own (swap an exercise for a substitute, change its sets and reps, or
 // take it out), and adds its routines in one tap. Weights and RIR are set later in the routine
 // editor. `free` is how many more routines they may keep (Infinity with Plus); a plan that doesn't
 // fit asks for Plus instead
@@ -22,13 +22,23 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
   const ref = useModal();
   const unit = weightUnit();
   const [goal, setGoal] = useState('muscle');
-  const [days, setDays] = useState('2-3');
-  // The member's changes to the plan on show; another goal or days starts that plan afresh
+  const [days, setDays] = useState('2');
+  const [split, setSplit] = useState('full-2');
+  const [equipment, setEquipment] = useState('gym');
+  // The splits that fit those days; another number of days keeps the split if it fits them too
+  const splits = DAYS.find(([id]) => id === days)[2];
+  const splitId = splits.some(([id]) => id === split) ? split : splits[0][0];
+  // The member's changes to the plan on show; another choice above starts that plan afresh
   const [edited, setEdited] = useState(null); // { key, plan }
   const { data: library, error } = useLoad(() => loadLibrary(token), [token]);
   const { loading, message, run } = useSubmit();
-  const key = `${goal} ${days}`;
-  const plan = edited?.key === key ? edited.plan : library ? splitFor(goal, days, library) : [];
+  const key = `${goal} ${splitId} ${equipment}`;
+  const plan =
+    edited?.key === key
+      ? edited.plan
+      : library
+        ? splitFor(goal, splitId, library, equipment === 'bodyweight')
+        : [];
   // A routine whose exercises were all taken out isn't added
   const routines = plan.filter((r) => r.exercises.length > 0);
   const fits = routines.length <= free;
@@ -53,7 +63,7 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
     event.preventDefault();
     run(async () => {
       try {
-        // One at a time, in order, so they're listed Push, Pull, Legs
+        // One at a time, in order, so they're listed as the plan shows them
         for (const r of routines)
           await createRoutine(token, {
             name: r.name,
@@ -100,9 +110,14 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
             Close
           </button>
         </div>
-        <p>Pick your goal and how often you train. Tap an exercise to swap it for a substitute.</p>
+        <p>
+          Pick your goal, how often you train, and where. Tap an exercise to swap it for a
+          substitute.
+        </p>
         {picker('Goal', 'split-goal', GOALS, goal, setGoal)}
         {picker('Days a week', 'split-days', DAYS, days, setDays)}
+        {splits.length > 1 && picker('Split', 'split-kind', splits, splitId, setSplit)}
+        {picker('Equipment', 'split-equipment', EQUIPMENT, equipment, setEquipment)}
         <ErrorMsg>{message || error}</ErrorMsg>
         {library === undefined && !error && <p className="msg">Loading exercises…</p>}
         {plan.map((r, ri) => (

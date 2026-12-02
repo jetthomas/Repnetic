@@ -67,16 +67,79 @@ test('a pull day and a leg day get their own parts', () => {
   });
 });
 
-test('a bench press and a row make an upper body day: push and pull parts take turns', () => {
+test('a bench press and a row make an upper body day: the big lifts first, then arms', () => {
   assert.deepEqual(suggested(['Barbell Bench Press - Medium Grip', 'Bent Over Barbell Row']), {
-    day: null,
+    day: 'upper',
     list: [
-      'Upper chest: Barbell Incline Bench Press - Medium Grip',
-      'Vertical pull: Pullups',
       'Shoulder press: Dumbbell Shoulder Press',
+      'Vertical pull: Pullups',
+      'Triceps: Triceps Pushdown',
       'Biceps: Barbell Curl',
     ],
   });
+});
+
+test('legs and upper body together make a full body day', () => {
+  assert.deepEqual(suggested(['Barbell Squat', 'Barbell Bench Press - Medium Grip']), {
+    day: 'full body',
+    list: [
+      'Row: Bent Over Barbell Row',
+      'Hip hinge: Romanian Deadlift',
+      'Shoulder press: Dumbbell Shoulder Press',
+      'Vertical pull: Pullups',
+    ],
+  });
+});
+
+test('one side with more than twice the other keeps its own day', () => {
+  const legs = ['Barbell Squat', 'Romanian Deadlift', 'Leg Press', 'Dumbbell Shoulder Press'];
+  assert.equal(suggested(legs).day, 'leg');
+  const pulls = [
+    'Pullups',
+    'Seated Cable Rows',
+    'Barbell Curl',
+    'Barbell Bench Press - Medium Grip',
+  ];
+  assert.equal(suggested(pulls).day, 'pull');
+});
+
+test("the routine's name says the day, even before it has an exercise", () => {
+  const byName = (name, names = []) => {
+    const { day, suggestions } = suggestFor(names.map(id), library, name);
+    return { day, list: suggestions.map((s) => `${s.why}: ${s.exercise.name}`) };
+  };
+  assert.deepEqual(byName('Pull day'), {
+    day: 'pull',
+    list: [
+      'Vertical pull: Pullups',
+      'Row: Bent Over Barbell Row',
+      'Biceps: Barbell Curl',
+      'Rear delts: Face Pull',
+    ],
+  });
+  assert.deepEqual(byName('Lower body'), {
+    day: 'lower',
+    list: [
+      'Squat: Barbell Squat',
+      'Hip hinge: Romanian Deadlift',
+      'Hamstring curl: Lying Leg Curls',
+      'Single leg: Dumbbell Lunges',
+    ],
+  });
+  // A bench press alone is a push day, but not in a routine called Upper
+  assert.deepEqual(byName('Upper A', ['Barbell Bench Press - Medium Grip']), {
+    day: 'upper',
+    list: [
+      'Row: Bent Over Barbell Row',
+      'Shoulder press: Dumbbell Shoulder Press',
+      'Vertical pull: Pullups',
+      'Triceps: Triceps Pushdown',
+    ],
+  });
+  assert.equal(byName('Full body C').day, 'full body');
+  assert.equal(byName('Legs').day, 'leg');
+  assert.equal(byName('Push').day, 'push');
+  assert.equal(byName('Sunday session').day, null, 'a name that says nothing');
 });
 
 test('the kind of day with the most exercises wins: face pulls on a pull day stay a pull day', () => {
