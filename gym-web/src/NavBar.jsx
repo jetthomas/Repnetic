@@ -1,4 +1,5 @@
 import { Dumbbell, Grid, Shield, Utensils } from './icons';
+import logo from './logo.svg';
 import { displayName, initials } from './names';
 import { useWaiting } from './outbox';
 import SegmentedNav from './SegmentedNav';
@@ -26,9 +27,7 @@ export default function NavBar({
   return (
     <header className="nav">
       <span className="nav-brand">
-        <span className="logo-mark" aria-hidden="true">
-          <Dumbbell size={20} />
-        </span>
+        <img className="logo-mark" src={logo} alt="" />
         BarMetric
       </span>
       <SegmentedNav

@@ -786,15 +786,11 @@ form > .hint:first-child {
   letter-spacing: 0.02em;
 }
 
+/* The app's mark (src/logo.svg), which carries its own colour and room for its shadow */
 .logo-mark {
-  display: grid;
   flex-shrink: 0;
-  place-items: center;
   width: 36px;
   height: 36px;
-  color: var(--primary-foreground);
-  background: var(--primary);
-  border-radius: 50%;
 }
 
 /* SegmentedNav: a pill track whose open button has one white pill sliding behind it.
@@ -4146,6 +4142,18 @@ p.superset-link {
   place-items: center;
   min-height: 100dvh;
   animation: card-in 300ms ease-out 400ms both;
+}
+
+/* While it loads: the mark big, with the name under it, in the middle (the nav's start doesn't apply) */
+.splash .nav-brand {
+  justify-self: center;
+  flex-direction: column;
+  font-size: 1.25rem;
+}
+
+.splash .logo-mark {
+  width: 112px;
+  height: 112px;
 }
 
 /* ---------- Privacy policy ---------- */
