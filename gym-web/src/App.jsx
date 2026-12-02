@@ -11,12 +11,13 @@ import HomeScreen from './HomeScreen';
 import ImportCard from './ImportCard';
 import MuscleMap from './musclemap';
 import NavBar from './NavBar';
+import PrivacyPolicy from './PrivacyPolicy';
 import ResetPasswordForm from './ResetPasswordForm';
 import { getProfile, logout, refresh, setOnSessionExpired, syncBilling, verifyEmail } from './api';
 import { flush, rememberUser, userIdOf } from './outbox';
 import WeeklySets from './WeeklySets';
 import WorkoutScreen from './WorkoutScreen';
-import { ChevronLeft } from './icons';
+import { ChevronLeft, Dumbbell } from './icons';
 
 export default function App() {
   // Who is signed in, as the API's login answer has it: { accessToken, isAdmin, twoFactor,
@@ -273,6 +274,8 @@ export default function App() {
         return fromAccount('My exercises', <ExerciseLibrary token={token} mine plus={plus} />);
       case 'import':
         return fromAccount('Import workouts', <ImportCard token={token} />);
+      case 'privacy':
+        return fromAccount('Privacy policy', <PrivacyPolicy />);
       case 'calories':
         if (tabs.calories) return <CaloriesScreen token={token} plus={plus} />;
         break;
@@ -293,7 +296,37 @@ export default function App() {
     );
   }
 
-  if (checking) return null;
+  // The address the app stores link to: readable with no account, so it comes before signing in.
+  // A link, not go(): a full page load, as the visitor may have arrived from outside the app
+  if (window.location.pathname === '/privacy') {
+    return (
+      <div className="admin-page">
+        <main className="admin-content">
+          <a className="ghost-btn back-btn" href="/">
+            <ChevronLeft size={18} /> BarMetric
+          </a>
+          <div className="page-head">
+            <h1 className="page-title">Privacy policy</h1>
+          </div>
+          <PrivacyPolicy />
+        </main>
+      </div>
+    );
+  }
+
+  // Trying the "Stay logged in" cookie takes up to 6 s on weak gym signal: the logo, not a blank screen
+  if (checking) {
+    return (
+      <div className="splash">
+        <span className="nav-brand">
+          <span className="logo-mark" aria-hidden="true">
+            <Dumbbell size={20} />
+          </span>
+          BarMetric
+        </span>
+      </div>
+    );
+  }
 
   if (offline) {
     return (

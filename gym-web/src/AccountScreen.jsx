@@ -488,6 +488,9 @@ export default function AccountScreen({
                   {exporting.loading ? 'Exporting…' : 'Export'}
                 </button>
               </div>
+              {pageRow('Privacy policy', 'What BarMetric keeps and who sees it', () =>
+                onOpen('privacy'),
+              )}
             </div>
             <ErrorMsg>{exporting.message}</ErrorMsg>
           </section>

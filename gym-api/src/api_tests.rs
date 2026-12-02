@@ -192,6 +192,7 @@ async fn api() -> Api {
             .port(mail_port)
             .build(),
         mail_from: "BarMetric <tests@example.com>".parse().unwrap(),
+        error_mail_to: Some("errors@test.invalid".into()),
         http: reqwest::Client::new(),
         stripe_key: "sk_test_none".into(),
         stripe_price_id: "price_none".into(),
@@ -203,6 +204,17 @@ async fn api() -> Api {
         )),
         apple: Some(apple),
     });
+    // Every sign-up here spends the mail allowance everyone shares (may_mail), which outlasts a run in
+    // dbo.RateLimits: without this, runs close together on one database would find it spent
+    connect(&state)
+        .await
+        .unwrap()
+        .execute(
+            "DELETE FROM dbo.RateLimits WHERE Bucket = N'mail-anon'",
+            &[],
+        )
+        .await
+        .unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let app = crate::routes(state.clone());
@@ -860,6 +872,57 @@ async fn free_members_keep_to_the_free_limits_and_plus_routes_refuse_them() {
     );
 }
 
+// The Plus extras the app shows come from the server, so a changed app can't show them to a free
+// member: the weekly sets card (/me/muscles?days=7) and the weight to try next (`next` from /best)
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn plus_extras_come_only_from_the_server() {
+    let api = api().await;
+    let a = api.member().await;
+    let press = api.own_exercise(&a, "Extras press").await;
+    // Today, and 10 days ago: inside 30 days, outside 7
+    for days_ago in [0, 10] {
+        let mut w = workout(&client_id(), press);
+        w["date"] = json!((chrono::Utc::now() - chrono::Duration::days(days_ago)).to_rfc3339());
+        let (status, text) = api.by(&a, Method::POST, "/workouts", Some(w)).await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+    }
+    let best = format!("/exercises/{press}/best");
+    let extras = async || {
+        let (_, muscles) = api.by(&a, Method::GET, "/me/muscles?days=7", None).await;
+        let (_, bests) = api
+            .by(&a, Method::GET, &format!("{best}?reps=8"), None)
+            .await;
+        (muscles, bests["next"].clone())
+    };
+    let (muscles, next) = extras().await;
+    assert_eq!(
+        muscles,
+        json!([{ "muscle": "chest", "sets": 2.0 }]),
+        "free: always 30 days"
+    );
+    assert_eq!(next, Value::Null, "free: no suggestion");
+
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "UPDATE dbo.Users SET MembershipStatus = 'active' WHERE Id = @P1",
+        &[&a.id],
+    )
+    .await
+    .unwrap();
+    let (muscles, next) = extras().await;
+    assert_eq!(
+        muscles,
+        json!([{ "muscle": "chest", "sets": 1.0 }]),
+        "Plus: the 7 days asked for"
+    );
+    assert_eq!(next, json!({ "topKg": 60.0, "up": true }), "every rep hit");
+    let (_, bests) = api
+        .by(&a, Method::GET, &format!("{best}?reps=10"), None)
+        .await;
+    assert_eq!(bests["next"]["up"], false, "short of the routine's 10");
+}
+
 // The Plus progress chart has a point per workout and when it began, so the app labels each in the
 // member's own time zone. Two workouts on one Sydney day stay two points, not one
 #[tokio::test]
@@ -1112,6 +1175,40 @@ async fn row_level_security_hides_other_members_workouts() {
     assert_eq!(count_rows(&mut as_b, sql, &[&a.id]).await.unwrap(), 0);
     let mut untagged = connect(&api.state).await.unwrap();
     assert_eq!(count_rows(&mut untagged, sql, &[&a.id]).await.unwrap(), 0);
+}
+
+// Without a cap, a member who saved thousands of workouts in a month would make one export build
+// every set of every one in memory
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn an_export_holds_the_newest_200_workouts_oldest_first() {
+    let api = api().await;
+    let m = api.member().await;
+    let mut db = connect(&api.state).await.unwrap();
+    set_user(&mut db, m.id).await.unwrap();
+    // 201 workouts; "Bulk n" began n minutes ago, so "Bulk 1" is the newest
+    db.execute(
+        "INSERT INTO dbo.Workouts (UserId, [Date], Name)
+         SELECT @P1, DATEADD(minute, -n, SYSUTCDATETIME()), CONCAT(N'Bulk ', n)
+         FROM (SELECT a.d * 100 + b.d * 10 + c.d + 1 AS n
+               FROM (VALUES (0), (1), (2)) a(d),
+                    (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) b(d),
+                    (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) c(d)) t
+         WHERE n <= 201",
+        &[&m.id],
+    )
+    .await
+    .unwrap();
+    let (status, export) = api.by(&m, Method::GET, "/me/export", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let names: Vec<&str> = export["workouts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names.len(), 200);
+    assert_eq!((names[0], names[199]), ("Bulk 200", "Bulk 1"));
 }
 
 #[tokio::test]
@@ -1584,4 +1681,89 @@ async fn two_factor_secrets_are_sealed_in_the_database() {
     // The next step's code: the one above can't be used twice
     let (status, text) = log_in_with(totp.generate(now + 30)).await;
     assert_eq!(status, StatusCode::OK, "{text}");
+}
+
+// The app's crash reports: taken without logging in (an app can crash before it), size-capped, and
+// under the per-IP limit, so nobody can flood the log
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn crash_reports_are_taken_capped_and_limited() {
+    let api = api().await;
+    let ip = new_ip();
+    let report = json!({ "kind": "crash", "message": "boom\nfake log line", "stack": "at x" });
+    let (status, _) = api
+        .call(
+            Method::POST,
+            "/client-errors",
+            None,
+            &ip,
+            Some(report.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    // No message: not a report
+    let (status, _) = api
+        .call(
+            Method::POST,
+            "/client-errors",
+            None,
+            &ip,
+            Some(json!({ "kind": "crash" })),
+        )
+        .await;
+    assert!(status.is_client_error(), "{status}");
+    let big = json!({ "kind": "crash", "message": "x".repeat(20_000) });
+    let (status, _) = api
+        .call(Method::POST, "/client-errors", None, &ip, Some(big))
+        .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    // The login limit's burst is 30, and three are spent above
+    let mut limited = false;
+    for _ in 0..30 {
+        let (status, _) = api
+            .call(
+                Method::POST,
+                "/client-errors",
+                None,
+                &ip,
+                Some(report.clone()),
+            )
+            .await;
+        limited |= status == StatusCode::TOO_MANY_REQUESTS;
+    }
+    assert!(limited, "a flood of reports from one IP is turned away");
+}
+
+// A crash report is emailed to ERROR_MAIL_TO, but the same error only once a day
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_crash_report_is_emailed_once() {
+    let api = api().await;
+    // Earlier runs on this database may have used up the hourly allowance
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "DELETE FROM dbo.RateLimits WHERE Bucket = 'error-mail'",
+        &[],
+    )
+    .await
+    .unwrap();
+    let message = format!("boom {}", unique());
+    let report = json!({ "kind": "crash", "message": message, "stack": "at x" });
+    for _ in 0..2 {
+        let (status, _) = api
+            .call(
+                Method::POST,
+                "/client-errors",
+                None,
+                &new_ip(),
+                Some(report.clone()),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    assert!(api.mailed("errors@test.invalid", &message).await);
+    assert!(
+        !api.mailed_times("errors@test.invalid", &message, 2).await,
+        "the same error is emailed once a day"
+    );
 }

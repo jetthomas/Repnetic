@@ -90,13 +90,19 @@ export const editDraft = (workout, unit) => ({
 
 // What an exercise added to a workout needs from the server: last time's sets (the grey
 // "previous" column) and the bests so far, for PRs: `best` the estimated one-rep max, `bestReps`
-// the most reps with no weight (an API before that field sends none: null). No signal = neither
-export async function lastAndBest(token, exerciseId) {
+// the most reps with no weight (an API before that field sends none: null). For Plus, `next`: the
+// API's word on going up from last time against `targetReps` (getBest). No signal = none of them
+export async function lastAndBest(token, exerciseId, targetReps) {
   const [previous, bests] = await Promise.all([
     getLastSets(token, exerciseId).catch(() => []),
-    getBest(token, exerciseId).catch(() => ({})),
+    getBest(token, exerciseId, targetReps).catch(() => ({})),
   ]);
-  return { previous, best: bests.e1rmKg ?? null, bestReps: bests.bodyweightReps ?? null };
+  return {
+    previous,
+    best: bests.e1rmKg ?? null,
+    bestReps: bests.bodyweightReps ?? null,
+    next: bests.next ?? null,
+  };
 }
 
 // A new workout laid out from a plan: a routine, or a past workout to do again.
@@ -113,7 +119,7 @@ export async function plannedDraft(token, name, plan) {
       targetRir: p.rir ?? null,
       unilateral: p.sets.some((s) => s.side),
       withNext: !!p.withNext,
-      ...(await lastAndBest(token, p.id)),
+      ...(await lastAndBest(token, p.id, p.reps)),
       sets: p.sets.map((s) => ({ ...newSet(), type: s.type, side: s.side })),
     })),
   );

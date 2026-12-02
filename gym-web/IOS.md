@@ -114,7 +114,7 @@ Good to know:
 | `capacitor.config.json` | The app's ID and name. `CapacitorHttp` sends requests through iOS's own networking, so the API doesn't need CORS. |
 | `.env.ios`              | `VITE_API_URL`, the address the app calls, ending in `/api`. Read by `vite build --mode ios`.                     |
 | `src/api.js`            | Uses `VITE_API_URL` when it's set; otherwise `/api`, which Vite forwards in the browser.                          |
-| `src/main.jsx`          | Skips the offline service worker in the iOS build; the app carries its own files.                                 |
+| `src/main.jsx`          | Skips the offline service worker in the phone apps; they carry their own files.                                   |
 | `ios/`                  | The Xcode project Capacitor made. Commit it. `npx cap sync ios` updates the web files inside it.                  |
 
 ## When something goes wrong

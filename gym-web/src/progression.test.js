@@ -2,31 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { e1rm, isPr, stepKg, suggest } from './progression.js';
 
-const set = (weightKg, reps, extra = {}) => ({ weightKg, reps, rir: null, type: null, ...extra });
-
-test('every set hit its reps: one step up from the heaviest', () => {
-  assert.deepEqual(suggest([set(80, 8), set(80, 8), set(80, 8)], null, 2.5), {
-    kg: 82.5,
+// Whether to go up is the API's call (workouts.rs, next_lift, tested there); this adds the step
+test('up: one step on from the heaviest; otherwise the same weight', () => {
+  assert.deepEqual(suggest({ topKg: 80, up: true }, 2.5), { kg: 82.5, up: true });
+  assert.deepEqual(suggest({ topKg: 80, up: false }, 2.5), { kg: 80, up: false });
+  assert.deepEqual(suggest({ topKg: 60, up: true }, stepKg('barbell', 'lb')), {
+    kg: 62.268,
     up: true,
   });
 });
 
-test('a set short of the reps, or all-out, stays at the same weight', () => {
-  assert.deepEqual(suggest([set(80, 8), set(80, 6)], null, 2.5), { kg: 80, up: false });
-  assert.deepEqual(suggest([set(80, 8, { rir: 0 })], null, 2.5), { kg: 80, up: false });
-  assert.deepEqual(suggest([set(80, 8, { type: 'failure' })], null, 2.5), { kg: 80, up: false });
-});
-
-test("a routine's target reps decide, and warm-ups don't count", () => {
-  const sets = [set(40, 10, { type: 'warmup' }), set(80, 8), set(80, 8)];
-  assert.deepEqual(suggest(sets, 10, 2.5), { kg: 80, up: false }, 'short of the 10 aimed for');
-  assert.deepEqual(suggest(sets, 8, 2.5), { kg: 82.5, up: true });
-});
-
-test('nothing to go on, or no weight to add: no suggestion', () => {
-  assert.equal(suggest([], null, 2.5), null);
-  assert.equal(suggest([set(40, 10, { type: 'warmup' })], null, 2.5), null);
-  assert.equal(suggest([set(0, 12)], null, stepKg('body only', 'kg')), null);
+test('no word from the API (a free member, never done), or no weight to add: no suggestion', () => {
+  assert.equal(suggest(null, 2.5), null);
+  assert.equal(suggest(undefined, 2.5), null, 'a draft from before `next`');
+  assert.equal(suggest({ topKg: 0, up: true }, stepKg('body only', 'kg')), null);
 });
 
 test('steps: 2 kg dumbbells, 2.5 kg otherwise, 5 lb in lb', () => {

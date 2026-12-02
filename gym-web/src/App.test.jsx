@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { login, logout, refresh, verify2fa } from './api';
 import App from './App';
 
@@ -182,4 +182,20 @@ test('offline mode tries every 30 s to sign in again, and stops once it has', as
   } finally {
     vi.useRealTimers();
   }
+});
+
+test('the privacy policy opens at /privacy without logging in', async () => {
+  window.history.replaceState(null, '', '/privacy');
+  onTestFinished(() => window.history.replaceState(null, '', '/'));
+  render(<App />);
+  await heading('Privacy policy');
+  expect(screen.getByText(/support@barmetric\.app/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: /BarMetric/ }).getAttribute('href')).toBe('/');
+});
+
+test('while the "Stay logged in" cookie is tried, the logo shows instead of a blank screen', async () => {
+  refresh.mockReturnValue(new Promise(() => {}));
+  render(<App />);
+  expect(screen.getByText('BarMetric')).toBeTruthy();
+  expect(screen.queryByLabelText('Email address')).toBeNull();
 });

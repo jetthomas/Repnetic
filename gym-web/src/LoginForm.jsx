@@ -259,6 +259,9 @@ export default function LoginForm({
         >
           New here? Create an account
         </button>
+        <a className="link-btn" href="/privacy">
+          Privacy policy
+        </a>
       </form>
     </div>
   );

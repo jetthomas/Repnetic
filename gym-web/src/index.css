@@ -2976,7 +2976,8 @@ html:has(.rest-bar) {
 
   .link-btn,
   .check,
-  .chip {
+  .chip,
+  .set-type {
     min-height: 44px;
   }
 
@@ -4125,4 +4126,53 @@ p.superset-link {
 
 .import-columns td:last-child {
   color: var(--muted-foreground);
+}
+
+/* ---------- Opening the app ---------- */
+
+/* While the "Stay logged in" cookie is tried: the brand in the middle of the screen. It fades in only
+   after 0.4 s, so the usual quick answer doesn't flash it. Not limited to prefers-reduced-motion like
+   the other animations: it's a fade, not movement, and it's what stops the flash */
+.splash {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  animation: card-in 300ms ease-out 400ms both;
+}
+
+/* ---------- Privacy policy ---------- */
+
+/* Long reading text in one card, at a readable line length */
+.policy {
+  max-width: 72ch;
+}
+.policy h2 {
+  margin: 32px 0 8px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.policy p,
+.policy li {
+  margin: 0 0 8px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+.policy ul {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.policy strong,
+.policy a {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+/* The crash screen's line between its headline and Reload */
+.empty-state .hint {
+  margin: -16px 0 32px;
+}
+
+/* The public policy page's way back: a link styled as the back button */
+a.ghost-btn {
+  text-decoration: none;
 }

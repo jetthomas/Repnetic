@@ -1,15 +1,13 @@
-// Plus: the weight to try today, from last time's sets, as Boostcamp's auto progression does.
-// If every working set reached the target reps (the routine's, else the first set's) and none was
-// all-out (RIR 0, or marked as to failure): one step up from the heaviest. Otherwise stay at it.
-// Returns { kg, up }, or null when there's nothing to go on
-export function suggest(previous, targetReps, stepKg) {
-  const working = previous.filter((s) => s.type !== 'warmup');
-  if (!working.length || !stepKg) return null;
-  const target = targetReps ?? working[0].reps;
-  const top = Math.max(...working.map((s) => s.weightKg));
-  const hard = working.some((s) => s.rir === 0 || s.type === 'failure');
-  const up = !hard && working.every((s) => s.reps >= target);
-  return { kg: up ? Math.round((top + stepKg) * 1000) / 1000 : top, up };
+// Plus: the weight to try today. `next` is the API's word on last time's sets ({ topKg, up }, from
+// GET /exercises/{id}/best; workouts.rs next_lift decides it, so only Plus gets it): one step up from
+// the heaviest working set when `up`, else the same weight.
+// Returns { kg, up }, or null with nothing to go on (no `next`, or no weight to add)
+export function suggest(next, stepKg) {
+  if (!next || !stepKg) return null;
+  return {
+    kg: next.up ? Math.round((next.topKg + stepKg) * 1000) / 1000 : next.topKg,
+    up: next.up,
+  };
 }
 
 const NO_WEIGHT = ['body only', 'bands', 'exercise ball', 'foam roll', 'medicine ball'];

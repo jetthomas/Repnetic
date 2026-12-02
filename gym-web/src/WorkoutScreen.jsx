@@ -155,7 +155,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
       ],
     }));
     // No history (or no signal) just means an empty "previous" column and no PRs
-    const { previous, best, bestReps } = await lastAndBest(token, exercise.id);
+    const { previous, best, bestReps, next } = await lastAndBest(token, exercise.id);
     setDraft((d) => ({
       ...d,
       exercises: d.exercises.map((e) =>
@@ -166,6 +166,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
               previous,
               best,
               bestReps,
+              next,
               // Laid out like last time (as many rows, warm-ups where they were, L/R rows if it was
               // unilateral), unless the member has already started on the one empty row
               ...(previous.length &&

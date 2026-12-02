@@ -1,12 +1,14 @@
 use std::{
+    collections::BTreeMap,
     net::{IpAddr, SocketAddr},
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
 use axum::{
+    Json,
     extract::{ConnectInfo, Request, State},
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header::USER_AGENT},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -17,6 +19,7 @@ use tiberius::{Client, Config, Row, ToSql};
 use tokio::{net::TcpStream, sync::Semaphore};
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
+use crate::models::ClientError;
 use crate::social::{Apple, Provider};
 use crate::tokens::make_verify_token;
 
@@ -28,6 +31,8 @@ pub struct AppState {
     pub frontend_url: String,
     pub mailer: AsyncSmtpTransport<Tokio1Executor>,
     pub mail_from: Mailbox,
+    // Where crash reports from members' apps are emailed (ERROR_MAIL_TO); None = only logged
+    pub error_mail_to: Option<String>,
     pub http: reqwest::Client,
     pub stripe_key: String,
     pub stripe_price_id: String,
@@ -91,19 +96,86 @@ pub async fn ip_limit(
 // connections. The app's outbox keeps a workout through a 503 like any server error
 pub static IN_FLIGHT: Semaphore = Semaphore::const_new(100);
 
+// The longest a request may hold its slot. Without it, a client sending its body a byte at a time
+// would keep the slot as long as it liked, and 100 of them would turn every member away.
+// A transaction cut off here is undone, because its connection closes. 503, so the outbox tries again
+pub const TIME_LIMIT: Duration = Duration::from_secs(30);
+
+// Requests one client (an IP, as the rate limits see it) may have in flight at once. Without it one
+// client could hold every IN_FLIGHT slot (a member's script, or slow uploads) and turn everyone away.
+// In memory, as IN_FLIGHT is: it counts this process's requests
+pub struct PerClient {
+    max: u32,
+    open: Mutex<BTreeMap<IpAddr, u32>>,
+}
+
+// 20 is plenty for a whole gym on one Wi-Fi: a request takes milliseconds
+pub static PER_CLIENT: PerClient = PerClient::new(20);
+
+impl PerClient {
+    pub const fn new(max: u32) -> PerClient {
+        PerClient {
+            max,
+            open: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    // One of the client's places, or None when it has them all
+    fn take(&'static self, ip: IpAddr) -> Option<Place> {
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        let n = open.entry(ip).or_insert(0);
+        if *n >= self.max {
+            return None;
+        }
+        *n += 1;
+        Some(Place(self, ip))
+    }
+}
+
+// A client's place, given back when its request ends, however it ends
+struct Place(&'static PerClient, IpAddr);
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut open = self.0.open.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(n) = open.get_mut(&self.1) {
+            *n -= 1;
+            if *n == 0 {
+                open.remove(&self.1);
+            }
+        }
+    }
+}
+
 pub async fn busy_limit(
-    State(slots): State<&'static Semaphore>,
+    State((slots, clients, limit)): State<(&'static Semaphore, &'static PerClient, Duration)>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     req: Request,
     next: Next,
 ) -> Response {
-    let Ok(_slot) = slots.try_acquire() else {
-        return (
+    let busy = || {
+        (
             StatusCode::SERVICE_UNAVAILABLE,
             "The server is busy. Try again in a moment.",
         )
-            .into_response();
+            .into_response()
     };
-    next.run(req).await
+    // The client's own cap first, so a client at it never takes one of everyone's slots
+    let Some(_place) = clients.take(client_ip(peer.ip(), req.headers())) else {
+        return busy();
+    };
+    let Ok(_slot) = slots.try_acquire() else {
+        return busy();
+    };
+    tokio::time::timeout(limit, next.run(req))
+        .await
+        .unwrap_or_else(|_| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "That took too long. Try again in a moment.",
+            )
+                .into_response()
+        })
 }
 
 // The API only listens on 127.0.0.1 behind a proxy (Vite or Caddy), so the client IP is the last
@@ -266,6 +338,51 @@ pub fn internal<E: std::fmt::Display>(e: E) -> (StatusCode, String) {
     )
 }
 
+// A member's app crashed or hit an uncaught error (POST /client-errors): written to the log, so errors
+// reach us without anyone having to report them. Nothing in it names the member. Each part is cut
+// short and printed with {:?}, so a report can't flood the log or forge a line in it
+pub async fn client_error(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(e): Json<ClientError>,
+) -> StatusCode {
+    let cut = |s: &str, n: usize| s.chars().take(n).collect::<String>();
+    let ua = headers
+        .get(USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    let (kind, message, stack, ua) = (
+        cut(&e.kind, 20),
+        cut(&e.message, 500),
+        cut(&e.stack, 2000),
+        cut(ua, 200),
+    );
+    eprintln!("client error: {kind:?} {message:?} stack={stack:?} ua={ua:?}");
+    // Emailed too, but sparingly: the API mails through Gmail, whose daily cap also has to carry
+    // members' password resets. Each error once a day, and 20 at once at most, then one an hour.
+    // The log above still gets every report
+    if let Some(to) = &state.error_mail_to
+        && let Ok(mut db) = connect(&state).await
+        && allow(
+            &mut db,
+            &format!("error-mail:{}", cut(&message, 200)),
+            86_400,
+            1,
+        )
+        .await
+        .unwrap_or(false)
+        && allow(&mut db, "error-mail", 3_600, 20)
+            .await
+            .unwrap_or(false)
+    {
+        let body = format!(
+            "A member's app reported an error.\n\nKind: {kind}\nMessage: {message}\nPhone or browser: {ua}\n\nWhere in the code:\n{stack}\n\nThe same error isn't emailed again for a day; the API log has every report."
+        );
+        send_mail(state.clone(), to.clone(), "BarMetric app error", body);
+    }
+    StatusCode::NO_CONTENT
+}
+
 // Sends in the background: the response must not wait, or its timing would reveal who has an account
 pub fn send_mail(state: Arc<AppState>, to: String, subject: &'static str, body: String) {
     tokio::spawn(async move {
@@ -297,9 +414,20 @@ pub fn send_mail(state: Arc<AppState>, to: String, subject: &'static str, body: 
 // address and IP: per address alone, a stranger asking once every 20 minutes would use up the share
 // and the member's own "Forgot password?" would never send a link. "forgot" is counted apart from
 // "mail" (sign-up), because forgot_password spends it for any address typed, and that mustn't hold up
-// the sign-up email of whoever registers the address later
+// the sign-up email of whoever registers the address later.
+// Then per IP and for everyone together, or signing up made-up addresses would spend the mail
+// provider's daily cap (Gmail's is about 500) and stop every member's reset links and security notices.
+// Those notices and admin reset links don't come through here, so they keep what's left.
+// shortcut: "mail-anon" is sized for Gmail; raise it when mail moves to a provider with a bigger cap
 pub async fn may_mail(db: &mut Db, kind: &str, email: &str, ip: IpAddr) -> ApiResult<bool> {
-    allow(db, &format!("{kind}:{email}:{ip}"), 20 * 60, 3).await
+    // Narrowest first, so a try one bucket turns away doesn't spend the wider ones
+    Ok(
+        allow(db, &format!("{kind}:{email}:{ip}"), 20 * 60, 3).await?
+        // 20 from one IP, then 1 every 3 minutes
+        && allow(db, &format!("mail-ip:{ip}"), 3 * 60, 20).await?
+        // 100 from everyone, then 1 every 5 minutes: under 400 a day
+        && allow(db, "mail-anon", 5 * 60, 100).await?,
+    )
 }
 
 // The same confirmation email for a new sign-up and for a login before the address is confirmed
@@ -357,21 +485,162 @@ mod tests {
         );
     }
 
+    // An app with these slots and per-client places and a 200 ms limit: "/" answers at once,
+    // "/slow" after 10 s
+    async fn test_app(slots: &'static Semaphore, clients: &'static PerClient) -> String {
+        let app = axum::Router::new()
+            .route("/", axum::routing::get(|| async { "ok" }))
+            .route(
+                "/slow",
+                axum::routing::get(|| async {
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    "late"
+                }),
+            )
+            .layer(axum::middleware::from_fn_with_state(
+                (slots, clients, Duration::from_millis(200)),
+                busy_limit,
+            ));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .await
+            .unwrap()
+        });
+        url
+    }
+
+    async fn status(url: String) -> u16 {
+        reqwest::get(url).await.unwrap().status().as_u16()
+    }
+
+    // As our proxy sends it on: the client's IP in X-Forwarded-For
+    async fn status_from(url: &str, ip: &str) -> u16 {
+        reqwest::Client::new()
+            .get(url)
+            .header("x-forwarded-for", ip)
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16()
+    }
+
+    #[tokio::test]
+    async fn one_client_at_its_cap_is_turned_away_and_others_are_not() {
+        static SLOTS: Semaphore = Semaphore::const_new(10);
+        static ONE_EACH: PerClient = PerClient::new(1);
+        let url = test_app(&SLOTS, &ONE_EACH).await;
+        // A request of theirs still running holds their only place
+        let held = ONE_EACH.take("203.0.113.9".parse().unwrap()).unwrap();
+        assert_eq!(status_from(&url, "203.0.113.9").await, 503);
+        assert_eq!(
+            status_from(&url, "198.51.100.7").await,
+            200,
+            "another client"
+        );
+        drop(held);
+        assert_eq!(
+            status_from(&url, "203.0.113.9").await,
+            200,
+            "their place is back once it's done"
+        );
+        assert!(
+            ONE_EACH.open.lock().unwrap().is_empty(),
+            "a client with nothing in flight takes no room"
+        );
+    }
+
     #[tokio::test]
     async fn past_the_cap_a_request_is_turned_away_at_once() {
         static ONE: Semaphore = Semaphore::const_new(1);
-        let app = axum::Router::new()
-            .route("/", axum::routing::get(|| async { "ok" }))
-            .layer(axum::middleware::from_fn_with_state(&ONE, busy_limit));
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}/", listener.local_addr().unwrap());
-        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        let status = async || reqwest::get(&url).await.unwrap().status().as_u16();
+        static CLIENTS: PerClient = PerClient::new(20);
+        let url = test_app(&ONE, &CLIENTS).await;
         // Another request holds the only slot
         let held = ONE.try_acquire().unwrap();
-        assert_eq!(status().await, 503);
+        assert_eq!(status(format!("{url}/")).await, 503);
         drop(held);
-        assert_eq!(status().await, 200, "the slot is free again");
+        assert_eq!(
+            status(format!("{url}/")).await,
+            200,
+            "the slot is free again"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_request_past_the_time_limit_is_cut_off_and_frees_its_slot() {
+        static ONE: Semaphore = Semaphore::const_new(1);
+        static CLIENTS: PerClient = PerClient::new(20);
+        let url = test_app(&ONE, &CLIENTS).await;
+        let started = std::time::Instant::now();
+        assert_eq!(status(format!("{url}/slow")).await, 503);
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "cut off at the limit"
+        );
+        assert_eq!(
+            status(format!("{url}/")).await,
+            200,
+            "its slot is free again"
+        );
+        assert!(
+            CLIENTS.open.lock().unwrap().is_empty(),
+            "and its client's place"
+        );
+    }
+
+    // Mail anyone can trigger: 20 from one IP, then that IP waits while others don't; and none from
+    // anyone once everyone together has spent the shared allowance. In a transaction rolled back at the
+    // end, so the run spends nothing (other tests waiting on "mail-anon" just wait their turn)
+    #[tokio::test]
+    #[ignore = "needs SQL Server"]
+    async fn anonymous_mail_is_capped_per_ip_and_for_everyone() {
+        let _ = dotenvy::dotenv();
+        let config = crate::db_config();
+        let tcp = TcpStream::connect(config.get_addr()).await.unwrap();
+        let mut db = Client::connect(config, tcp.compat_write()).await.unwrap();
+        batch(&mut db, "BEGIN TRANSACTION").await.unwrap();
+        // The whole shared allowance, whatever earlier runs spent
+        db.execute(
+            "DELETE FROM dbo.RateLimits WHERE Bucket = N'mail-anon'",
+            &[],
+        )
+        .await
+        .unwrap();
+        let pid = std::process::id();
+        let ip = |n: u32| -> IpAddr {
+            format!("2001:db8:{:x}:{n}::1", pid & 0xffff)
+                .parse()
+                .unwrap()
+        };
+        let email = |n: u32| format!("cap-{pid}-{n}@test.invalid");
+        for n in 0..20 {
+            assert!(may_mail(&mut db, "mail", &email(n), ip(1)).await.unwrap());
+        }
+        assert!(
+            !may_mail(&mut db, "mail", &email(20), ip(1)).await.unwrap(),
+            "a 21st address from the same IP"
+        );
+        assert!(
+            may_mail(&mut db, "mail", &email(21), ip(2)).await.unwrap(),
+            "another IP"
+        );
+        // A day of tries ahead: past its 100 (about 8 hours' worth)
+        db.execute(
+            "UPDATE dbo.RateLimits SET Tat = DATEADD(DAY, 1, SYSUTCDATETIME()) WHERE Bucket = N'mail-anon'",
+            &[],
+        )
+        .await
+        .unwrap();
+        assert!(
+            !may_mail(&mut db, "mail", &email(22), ip(3)).await.unwrap(),
+            "everyone's allowance spent"
+        );
+        batch(&mut db, "ROLLBACK").await.unwrap();
     }
 
     #[test]

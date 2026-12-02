@@ -52,3 +52,27 @@ test('a free member without room for the split is told what to do instead of add
   expect(screen.queryByRole('button', { name: /Add these/ })).toBeNull();
   expect(screen.getByText(/delete 2 of yours first, or get Plus/)).toBeTruthy();
 });
+
+test('3 days, body parts, bodyweight only: a calisthenics plan, added in order', async () => {
+  const onClose = vi.fn();
+  render(<ReadySplits token={token} free={3} onAdded={vi.fn()} onClose={onClose} />);
+  fireEvent.click(await screen.findByLabelText('3 days'));
+  expect(screen.getByRole('heading', { name: 'Full body C' })).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('Body parts'));
+  fireEvent.click(screen.getByLabelText('Bodyweight only'));
+  expect(screen.getByRole('heading', { name: 'Chest & triceps' })).toBeTruthy();
+  expect(screen.getByLabelText('Pushups, or a substitute')).toBeTruthy();
+  // 5–6 days fits the body-part split too, so it stays
+  fireEvent.click(screen.getByLabelText('5–6 days'));
+  expect(screen.getByRole('heading', { name: 'Back & biceps' })).toBeTruthy();
+  createRoutine.mockClear();
+  fireEvent.click(screen.getByRole('button', { name: 'Add these 3 routines' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(createRoutine.mock.calls.map(([, r]) => r.name)).toEqual([
+    'Chest & triceps',
+    'Back & biceps',
+    'Legs & shoulders',
+  ]);
+  const pushups = library.find((e) => e.name === 'Pushups');
+  expect(createRoutine.mock.calls[0][1].exercises[0].exerciseId).toBe(pushups.id);
+});

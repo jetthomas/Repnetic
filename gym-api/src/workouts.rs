@@ -10,8 +10,8 @@ use tiberius::Row;
 
 use crate::extractors::{AuthUser, Member, PlusUser};
 use crate::models::{
-    BestLift, BodyWeight, DatedFood, DaysQuery, Export, LoggedExercise, LoggedSet, MuscleSets,
-    NewWorkout, PageQuery, ProgressPoint, Workout, WorkoutDetail,
+    BestLift, BestQuery, BodyWeight, DatedFood, DaysQuery, Export, LoggedExercise, LoggedSet,
+    MuscleSets, NewWorkout, NextLift, PageQuery, ProgressPoint, Workout, WorkoutDetail,
 };
 use crate::nutrition::to_food;
 use crate::passwords::{fits, plain};
@@ -34,6 +34,10 @@ const WORKOUT_COLS: &str = "w.Id, w.[Date], w.Name, w.Notes, w.DurationSec,
 const EST_1RM: &str = "(s.WeightKg + ISNULL(s.BodyWeightKg, 0)) * (1 + s.Reps / 30e0)";
 // A working set: warm-ups don't count toward one-rep maxes or the muscle map
 const WORKING_SET: &str = "(s.Type IS NULL OR s.Type <> 'warmup')";
+// Sets in one workout, all exercises together (check_workout)
+const MAX_SETS: usize = 300;
+// Workouts in one export, the newest; a month of real training is well under it
+const EXPORT_WORKOUTS: i32 = 200;
 
 fn to_workout(r: &Row) -> Workout {
     Workout {
@@ -96,8 +100,13 @@ pub fn check_workout(w: &NewWorkout) -> Result<&str, String> {
     if w.exercises.is_empty() || w.exercises.iter().any(|e| e.sets.is_empty()) {
         return Err("a workout needs at least one exercise, each with at least one set".into());
     }
-    if w.exercises.len() > 50 || w.exercises.iter().any(|e| e.sets.len() > 50) {
-        return Err("a workout holds up to 50 exercises of 50 sets".into());
+    // A total as well: 50 × 50 = 2500 sets a workout would let one account store millions of rows
+    // and make one export build gigabytes. A real workout is about 30
+    let total: usize = w.exercises.iter().map(|e| e.sets.len()).sum();
+    if w.exercises.len() > 50 || w.exercises.iter().any(|e| e.sets.len() > 50) || total > MAX_SETS {
+        return Err(format!(
+            "a workout holds up to 50 exercises of 50 sets, and {MAX_SETS} sets in all"
+        ));
     }
     // The column is NVARCHAR(500)
     if w.exercises
@@ -452,11 +461,15 @@ async fn workout_detail(db: &mut Db, user_id: i32, id: i32) -> ApiResult<Workout
 // sets, every food logged and every weigh-in
 pub async fn export_data(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Export>> {
     set_user(&mut db, user_id).await.map_err(internal)?;
+    // Capped: each one costs two queries and all its sets in memory (EXPORT_WORKOUTS)
     let ids = all_rows(
         &mut db,
-        "SELECT Id FROM dbo.Workouts
-         WHERE UserId = @P1 AND [Date] >= DATEADD(day, -30, SYSUTCDATETIME()) ORDER BY [Date]",
-        &[&user_id],
+        "SELECT Id FROM (
+           SELECT TOP (@P2) Id, [Date] FROM dbo.Workouts
+           WHERE UserId = @P1 AND [Date] >= DATEADD(day, -30, SYSUTCDATETIME())
+           ORDER BY [Date] DESC, Id DESC
+         ) w ORDER BY [Date], Id",
+        &[&user_id, &EXPORT_WORKOUTS],
     )
     .await?;
     let mut workouts = Vec::new();
@@ -510,8 +523,13 @@ pub async fn last_sets(
     Path(exercise_id): Path<i32>,
 ) -> ApiResult<Json<Vec<LoggedSet>>> {
     set_user(&mut db, user_id).await.map_err(internal)?;
+    Ok(Json(previous_sets(&mut db, user_id, exercise_id).await?))
+}
+
+// last_sets' sets, which best_lift also reads for Plus. The connection must be tagged (set_user)
+async fn previous_sets(db: &mut Db, user_id: i32, exercise_id: i32) -> ApiResult<Vec<LoggedSet>> {
     let rows = all_rows(
-        &mut db,
+        db,
         "SELECT s.WeightKg, s.Reps, s.Rir, s.Side, s.Type, s.BodyWeightKg FROM dbo.Sets s
          WHERE s.WorkoutExerciseId = (
             SELECT TOP 1 we.Id FROM dbo.WorkoutExercises we
@@ -522,14 +540,35 @@ pub async fn last_sets(
         &[&user_id, &exercise_id],
     )
     .await?;
-    Ok(Json(rows.iter().map(to_set).collect::<ApiResult<_>>()?))
+    rows.iter().map(to_set).collect()
+}
+
+// Plus: the weight to try today, from last time's sets, as Boostcamp's auto progression does. Up from
+// the heaviest working set when every one reached the target reps (the routine's, else the first
+// set's) and none was all-out (RIR 0, or marked as to failure). None = no working sets last time.
+// Here and not in the app, so Plus decides it and a changed app can't
+pub fn next_lift(previous: &[LoggedSet], target_reps: Option<i32>) -> Option<NextLift> {
+    let working: Vec<&LoggedSet> = previous
+        .iter()
+        .filter(|s| s.set_type.as_deref() != Some("warmup"))
+        .collect();
+    let target = target_reps.unwrap_or(working.first()?.reps);
+    let hard = working
+        .iter()
+        .any(|s| s.rir == Some(0) || s.set_type.as_deref() == Some("failure"));
+    Some(NextLift {
+        top_kg: working.iter().map(|s| s.weight_kg).fold(0.0, f64::max),
+        up: !hard && working.iter().all(|s| s.reps >= target),
+    })
 }
 
 // The member's best estimated one-rep max on an exercise so far (EST_1RM), and the most reps in a
-// set with no weight at all (no added weight and no body weight saved), from working sets only. The workout screen calls a set that beats one a PR
+// set with no weight at all (no added weight and no body weight saved), from working sets only. The workout screen calls a set that beats one a PR.
+// Plus members also get `next` (next_lift), so adding an exercise is still one call for its numbers
 pub async fn best_lift(
-    AuthUser(user_id, mut db): AuthUser,
+    Member(user_id, plus, mut db): Member,
     Path(exercise_id): Path<i32>,
+    Query(q): Query<BestQuery>,
 ) -> ApiResult<Json<BestLift>> {
     set_user(&mut db, user_id).await.map_err(internal)?;
     let row = one_row(
@@ -545,9 +584,15 @@ pub async fn best_lift(
         &[&user_id, &exercise_id],
     )
     .await?;
+    let next = if plus {
+        next_lift(&previous_sets(&mut db, user_id, exercise_id).await?, q.reps)
+    } else {
+        None
+    };
     Ok(Json(BestLift {
         e1rm_kg: row.as_ref().and_then(|r| r.get("Best")),
         bodyweight_reps: row.as_ref().and_then(|r| r.get("BodyweightReps")),
+        next,
     }))
 }
 
@@ -556,8 +601,13 @@ pub async fn muscle_sets(
     Member(user_id, plus, mut db): Member,
     Query(q): Query<DaysQuery>,
 ) -> ApiResult<Json<Vec<MuscleSets>>> {
-    // Free members see up to 30 days; Plus up to a year
-    let days = q.days.unwrap_or(30).clamp(1, if plus { 365 } else { 30 });
+    // Free members see the last 30 days, whatever they ask for; Plus picks 1 to 365. Shorter windows are
+    // Plus too: the 7-day one is the weekly sets card (WeeklySets.jsx)
+    let days = if plus {
+        q.days.unwrap_or(30).clamp(1, 365)
+    } else {
+        30
+    };
     set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
         &mut db,
@@ -665,6 +715,31 @@ mod tests {
         assert!(check_workout(&no_sets).is_err(), "an exercise with no sets");
         no_sets.exercises.clear();
         assert!(check_workout(&no_sets).is_err(), "no exercises");
+        let sized = |exercises: usize, sets: usize| {
+            let mut w = workout(40.0, 10, None);
+            w.exercises = (0..exercises)
+                .map(|_| NewWorkoutExercise {
+                    exercise_id: 1,
+                    sets: (0..sets)
+                        .map(|_| NewSet {
+                            weight_kg: 40.0,
+                            reps: 10,
+                            rir: None,
+                            side: None,
+                            set_type: None,
+                            body_weight_kg: None,
+                        })
+                        .collect(),
+                    superset_with_next: false,
+                    notes: None,
+                })
+                .collect();
+            w
+        };
+        assert!(check_workout(&sized(6, 50)).is_ok(), "300 sets in all");
+        assert!(check_workout(&sized(7, 50)).is_err(), "350 sets in all");
+        assert!(check_workout(&sized(1, 51)).is_err(), "51 sets of one");
+        assert!(check_workout(&sized(51, 1)).is_err(), "51 exercises");
         let mut with_notes = workout(62.5, 8, None);
         with_notes.notes = Some("felt strong\nup 2.5 kg next time".into());
         assert!(
@@ -720,5 +795,55 @@ mod tests {
         assert!(check_workout(&later).is_ok(), "a phone clock a little fast");
         later.date = chrono::Utc::now() + chrono::Duration::days(2);
         assert!(check_workout(&later).is_err(), "in the future");
+    }
+
+    fn logged(weight_kg: f64, reps: i32, rir: Option<i32>, set_type: Option<&str>) -> LoggedSet {
+        LoggedSet {
+            weight_kg,
+            reps,
+            rir,
+            side: None,
+            set_type: set_type.map(String::from),
+            body_weight_kg: None,
+        }
+    }
+
+    #[test]
+    fn plus_goes_up_only_when_every_working_set_hit_its_reps() {
+        let set = |kg, reps| logged(kg, reps, None, None);
+        let next = |top_kg, up| Some(NextLift { top_kg, up });
+        assert_eq!(
+            next_lift(&[set(77.5, 8), set(80.0, 8)], None),
+            next(80.0, true),
+            "from the heaviest"
+        );
+        assert_eq!(
+            next_lift(&[set(80.0, 8), set(80.0, 6)], None),
+            next(80.0, false),
+            "a set short of the first set's reps"
+        );
+        for all_out in [
+            logged(80.0, 8, Some(0), None),
+            logged(80.0, 8, None, Some("failure")),
+        ] {
+            assert_eq!(next_lift(&[all_out], None), next(80.0, false), "all-out");
+        }
+        let with_warmup = [
+            logged(40.0, 5, None, Some("warmup")),
+            set(80.0, 8),
+            set(80.0, 8),
+        ];
+        assert_eq!(
+            next_lift(&with_warmup, Some(10)),
+            next(80.0, false),
+            "short of the routine's 10; the warm-up's 5 reps and 40 kg don't count"
+        );
+        assert_eq!(next_lift(&with_warmup, Some(8)), next(80.0, true));
+        assert_eq!(next_lift(&[], None), None, "never done");
+        assert_eq!(
+            next_lift(&[logged(40.0, 10, None, Some("warmup"))], None),
+            None,
+            "only warm-ups"
+        );
     }
 }
