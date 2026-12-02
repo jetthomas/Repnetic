@@ -44,8 +44,8 @@ use crate::exercises::{
 };
 use crate::nutrition::{
     add_food, add_foods, barcode_food, create_saved_meal, delete_food, delete_health,
-    delete_saved_meal, get_health, list_food, list_saved_meals, list_weights, put_health,
-    put_weight, recent_food, update_food,
+    delete_saved_meal, get_health, get_water, list_food, list_saved_meals, list_weights,
+    put_health, put_water, put_weight, recent_food, update_food,
 };
 use crate::passwords::totp_key;
 use crate::routines::{create_routine, delete_routine, list_routines, update_routine};
@@ -139,7 +139,7 @@ fn db_config() -> Config {
 }
 
 // The row-level security rules sql/security.sql makes: every ADD ... PREDICATE in it
-const RLS_RULES: i32 = 17;
+const RLS_RULES: i32 = 20;
 
 // How many of those rules are switched on in the database. security.sql is run a part at a time, so
 // a skipped part would leave the API running with one less check and nothing to say so.
@@ -282,6 +282,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/food/barcode/{code}", get(barcode_food))
         .route("/exercises/{id}/progress", get(exercise_progress))
         .route("/stripe/webhook", post(webhook))
+        .route("/me/water", get(get_water).put(put_water))
         .merge(limited)
         // Outermost, so a request turned away never opens a database connection
         .layer(middleware::from_fn_with_state(

@@ -11,7 +11,7 @@ use tiberius::Row;
 use crate::extractors::{AuthUser, Member, PlusUser};
 use crate::models::{
     BestLift, BestQuery, BodyWeight, DatedFood, DaysQuery, Export, LoggedExercise, LoggedSet,
-    MuscleSets, NewWorkout, NextLift, PageQuery, ProgressPoint, Workout, WorkoutDetail,
+    MuscleSets, NewWorkout, NextLift, PageQuery, ProgressPoint, Water, Workout, WorkoutDetail,
 };
 use crate::nutrition::to_food;
 use crate::passwords::{fits, plain};
@@ -458,7 +458,7 @@ async fn workout_detail(db: &mut Db, user_id: i32, id: i32) -> ApiResult<Workout
 }
 
 // The member's last 30 days, saved as a file from the Account screen: every workout with its
-// sets, every food logged and every weigh-in
+// sets, every food logged, every weigh-in and each day's water
 pub async fn export_data(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Export>> {
     set_user(&mut db, user_id).await.map_err(internal)?;
     // Capped: each one costs two queries and all its sets in memory (EXPORT_WORKOUTS)
@@ -510,10 +510,28 @@ pub async fn export_data(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<
         })
     })
     .collect::<ApiResult<_>>()?;
+    // A day taken back down to 0 is still a row; it's left out like a day with none
+    let water = all_rows(
+        &mut db,
+        "SELECT [Date], Ml FROM dbo.WaterIntake
+         WHERE UserId = @P1 AND Ml > 0 AND [Date] >= DATEADD(day, -30, CAST(SYSUTCDATETIME() AS DATE))
+         ORDER BY [Date]",
+        &[&user_id],
+    )
+    .await?
+    .iter()
+    .map(|r| -> ApiResult<Water> {
+        Ok(Water {
+            date: col(r, "Date")?,
+            ml: col(r, "Ml")?,
+        })
+    })
+    .collect::<ApiResult<_>>()?;
     Ok(Json(Export {
         workouts,
         food,
         body_weights,
+        water,
     }))
 }
 

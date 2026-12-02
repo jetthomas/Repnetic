@@ -827,6 +827,54 @@ async fn own_macros_are_kept_and_an_older_app_can_still_save() {
 
 #[tokio::test]
 #[ignore = "needs SQL Server"]
+async fn water_is_one_total_a_day_that_only_its_member_sees() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let today = chrono::Utc::now().date_naive();
+    let day = |d: chrono::NaiveDate| format!("/me/water?date={d}");
+    let put = |d: chrono::NaiveDate, ml: i32| Some(json!({ "date": d.to_string(), "ml": ml }));
+
+    let (status, w) = api.by(&a, Method::GET, &day(today), None).await;
+    assert_eq!(
+        (status, &w["ml"]),
+        (StatusCode::OK, &json!(0)),
+        "none logged"
+    );
+    for ml in [500, 750] {
+        let (status, text) = api.by(&a, Method::PUT, "/me/water", put(today, ml)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    }
+    let (_, w) = api.by(&a, Method::GET, &day(today), None).await;
+    assert_eq!(w["ml"], 750, "the second total replaces the first");
+    let yesterday = today - chrono::Duration::days(1);
+    let (_, w) = api.by(&a, Method::GET, &day(yesterday), None).await;
+    assert_eq!(w["ml"], 0, "another day is untouched");
+    let (_, w) = api.by(&b, Method::GET, &day(today), None).await;
+    assert_eq!(w["ml"], 0, "another member doesn't see it");
+
+    for body in [
+        put(today, -1),
+        put(today, 10_001),
+        put(today - chrono::Duration::days(730), 500),
+    ] {
+        let (status, _) = api.by(&a, Method::PUT, "/me/water", body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    let (_, export) = api.by(&a, Method::GET, "/me/export", None).await;
+    assert_eq!(
+        export["water"],
+        json!([{ "date": today.to_string(), "ml": 750 }])
+    );
+
+    let (status, _) = api.by(&a, Method::DELETE, "/me/health", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, w) = api.by(&a, Method::GET, &day(today), None).await;
+    assert_eq!(w["ml"], 0, "deleting health data deletes water");
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
 async fn free_members_keep_to_the_free_limits_and_plus_routes_refuse_them() {
     let api = api().await;
     let a = api.member().await;
@@ -995,6 +1043,11 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
             "/me/weights",
             json!({ "date": today, "kg": 80.0 }),
         ),
+        (
+            Method::PUT,
+            "/me/water",
+            json!({ "date": today, "ml": 500 }),
+        ),
         (Method::POST, "/routines", routine),
     ] {
         let (status, text) = api.by(&a, method, path, Some(body)).await;
@@ -1040,6 +1093,16 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     .await
     .unwrap();
     assert_eq!(own, 0, "their own exercises went too");
+    // Row-level security hides water from an untagged connection, so this one is tagged as them
+    set_user(&mut db, a.id).await.unwrap();
+    let water = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.WaterIntake WHERE UserId = @P1",
+        &[&a.id],
+    )
+    .await
+    .unwrap();
+    assert_eq!(water, 0, "their water went too");
 }
 
 // A delete that cascades (ON DELETE CASCADE) finds the child rows through an index on their link

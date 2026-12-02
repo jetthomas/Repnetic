@@ -3251,26 +3251,33 @@ html:has(.rest-bar) {
   margin-top: 0;
 }
 
-/* The weigh-in box and its Log button on one line */
+/* The weigh-in box and its Log button on one line, and the Water card's typed amount and its Add */
 /* The label, then the box with the button beside it, then any error under both: a grid, so an
    error line can't push the button out of line with the box */
-.weigh-in {
+:is(.weigh-in, .water-custom) {
   display: grid;
   grid-template-columns: 1fr auto;
   column-gap: 8px;
   margin-top: 12px;
 }
 
-.weigh-in .field {
+:is(.weigh-in, .water-custom) .field {
   display: contents;
 }
 
-.weigh-in :is(label, .field-error) {
+:is(.weigh-in, .water-custom) :is(label, .field-error) {
   grid-column: 1 / -1;
 }
 
-.weigh-in button {
+:is(.weigh-in, .water-custom) button {
   grid-area: 2 / 2;
+}
+
+/* The Water card's +glass, +bottle and −last-added buttons, under its bar */
+.water-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 /* The weight trend (WeightCard.jsx): a readout, then the line between its top and bottom weights */

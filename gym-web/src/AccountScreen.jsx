@@ -24,6 +24,7 @@ import { forget, userIdOf, useWaiting } from './outbox';
 import saveFile from './saveFile';
 import { saveWeightUnit, weightUnit } from './units';
 import { everyText, saveWeighInEvery, weighInEvery } from './weighIn';
+import { saveWaterGoal, waterGoal, waterText, waterUnit } from './water';
 import useSubmit from './useSubmit';
 import { dayKey } from './week';
 
@@ -61,6 +62,7 @@ export default function AccountScreen({
   // The same reading and default the workout timer uses
   const [restSeconds, setRestSeconds] = useState(() => String(savedRestSeconds()));
   const [weighIn, setWeighIn] = useState(() => String(weighInEvery()));
+  const [waterGoalMl, setWaterGoalMl] = useState(() => String(waterGoal()));
   const [unit, setUnit] = useState(weightUnit);
   const waiting = useWaiting(token);
   const photo = useSubmit();
@@ -433,6 +435,27 @@ export default function AccountScreen({
                   {[1, 2, 3, 4, 5, 6, 7].map((days) => (
                     <option key={days} value={days}>
                       {everyText(days)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="row static">
+                <label className="row-text" htmlFor="water-goal">
+                  Water goal
+                  <span className="row-sub">The Water card on Calories</span>
+                </label>
+                <select
+                  id="water-goal"
+                  className="role-select"
+                  value={waterGoalMl}
+                  onChange={(e) => {
+                    setWaterGoalMl(e.target.value);
+                    saveWaterGoal(e.target.value);
+                  }}
+                >
+                  {[1500, 2000, 2500, 3000, 3500, 4000].map((ml) => (
+                    <option key={ml} value={ml}>
+                      {waterText(ml, waterUnit(unit))}
                     </option>
                   ))}
                 </select>

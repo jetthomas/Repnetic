@@ -471,6 +471,7 @@ pub struct Export {
     pub workouts: Vec<WorkoutDetail>,
     pub food: Vec<DatedFood>,
     pub body_weights: Vec<BodyWeight>,
+    pub water: Vec<Water>,
 }
 
 #[derive(Serialize)]
@@ -486,6 +487,13 @@ pub struct DatedFood {
 pub struct BodyWeight {
     pub date: NaiveDate,
     pub kg: f64,
+}
+
+// One day's water total: GET /me/water?date=…, PUT /me/water
+#[derive(Serialize, Deserialize)]
+pub struct Water {
+    pub date: NaiveDate,
+    pub ml: i32,
 }
 
 // POST /me/food/many: several foods into one meal at once (copying a day, logging a saved meal)
