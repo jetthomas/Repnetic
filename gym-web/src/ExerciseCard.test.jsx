@@ -127,6 +127,45 @@ test("Plates opens with the next set's weight", () => {
   expect(card.onPlates).toHaveBeenCalledWith('80');
 });
 
+test("Warm-up adds warm-up sets from the first working set's weight, before it", () => {
+  const warmup = () => screen.getByRole('button', { name: 'Warm-up sets for Bench press' });
+  renderCard({ exercise: bench({ previous: [] }) });
+  expect(warmup().disabled, 'no weight yet').toBe(true);
+  cleanup();
+  const card = renderCard({
+    exercise: bench({ previous: [], sets: [set({ weight: '100' }), set()] }),
+  });
+  fireEvent.click(warmup());
+  expect(card.exercise().sets.map((s) => [s.type, s.weight, s.reps])).toEqual([
+    ['warmup', '20', '10'],
+    ['warmup', '40', '5'],
+    ['warmup', '60', '3'],
+    ['warmup', '80', '2'],
+    [undefined, '100', ''],
+    [undefined, '', ''],
+  ]);
+});
+
+test("last time's weight is enough for Warm-up, but not once the first set is ticked", () => {
+  renderCard();
+  const warmup = () => screen.getByRole('button', { name: 'Warm-up sets for Bench press' });
+  expect(warmup().disabled, '80 kg from last time').toBe(false);
+  cleanup();
+  renderCard({ exercise: bench({ sets: [set({ weight: '80', reps: '8', done: true }), set()] }) });
+  expect(warmup().disabled).toBe(true);
+});
+
+test('a warm-up the button added shows no previous set', () => {
+  renderCard({
+    exercise: bench({
+      sets: [set({ type: 'warmup', weight: '20', reps: '10' }), set()],
+      previous: [{}, { weightKg: 80, reps: 8 }],
+    }),
+  });
+  const cells = [...document.querySelectorAll('td.prev')].map((td) => td.textContent);
+  expect(cells).toEqual(['–', '80\u00a0× 8']);
+});
+
 test("a set's weight over 1,000 says so at once, and reps of 0 once typing pauses", () => {
   vi.useFakeTimers();
   // Re-renders as the workout screen does, so the boxes hold what was typed

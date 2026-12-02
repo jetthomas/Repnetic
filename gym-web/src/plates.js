@@ -3,6 +3,13 @@ export const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
 // And in lb. Every one is a whole number of 1.25 steps, so plates() below works for them unchanged
 export const LB_PLATES = [45, 35, 25, 10, 5, 2.5];
 
+// The plates and bars in each unit (the first bar is the usual one), and where this device
+// remembers the biggest plate to load. The Plates sheet and the warm-up sets use them
+export const KIT = {
+  kg: { plates: PLATES, bars: [20, 15], key: 'top-plate' },
+  lb: { plates: LB_PLATES, bars: [45, 35], key: 'top-plate-lb' },
+};
+
 // The fewest plates for EACH side of the bar, heaviest first, and the weight they really make.
 // `have` is the plates the gym has. `total` is under `target` when the target can't be made (61 kg),
 // or the bar alone when it's too light.

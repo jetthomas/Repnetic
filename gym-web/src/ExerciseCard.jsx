@@ -5,11 +5,13 @@ import Field from './Field';
 import { Check } from './icons';
 import { decimal, digits, rangeCheck } from './numberInput';
 import { isOneSided } from './oneSided';
+import { KIT } from './plates';
 import { validSet } from './setLimits';
 import { nextType, setLabel, typeName } from './setTypes';
 import { bodyWeightCheck, fromKg, toKg } from './units';
 import useFieldError from './useFieldError';
 import useSubmit from './useSubmit';
+import warmups from './warmups';
 import {
   filled,
   isBodyweight,
@@ -18,6 +20,7 @@ import {
   withoutSet,
   withSet,
   withUnilateral,
+  withWarmups,
 } from './workout';
 
 // The rests an exercise's card offers, in seconds; short ones for curls and raises
@@ -51,6 +54,13 @@ export default function ExerciseCard({
   const bodyweight = isBodyweight(e.equipment);
   // Kept while it's on (laid out like last time), so it can still be turned off
   const sides = isOneSided(e.name) || e.unilateral;
+  // A barbell's warm-ups, from the first working set's weight on the usual bar. None once that set
+  // or a warm-up before it is ticked, or when it's no heavier than the bar
+  const first = e.sets.findIndex((s) => s.type !== 'warmup');
+  const warmupSets =
+    e.equipment === 'barbell' && first !== -1 && !e.sets.slice(0, first + 1).some((s) => s.done)
+      ? warmups(Number(filled(e, first, opts).weight), KIT[unit].bars[0], KIT[unit].plates)
+      : [];
 
   return (
     <section className="card" aria-label={e.name}>
@@ -173,9 +183,22 @@ export default function ExerciseCard({
           ))}
         </tbody>
       </table>
-      <button className="add-btn" type="button" onClick={() => onChange(withNewSet)}>
-        + Add set
-      </button>
+      <div className="set-actions">
+        <button className="add-btn" type="button" onClick={() => onChange(withNewSet)}>
+          + Add set
+        </button>
+        {e.equipment === 'barbell' && (
+          <button
+            className="outline-btn"
+            type="button"
+            aria-label={`Warm-up sets for ${e.name}`}
+            disabled={!warmupSets.length}
+            onClick={() => onChange((x) => withWarmups(x, warmupSets))}
+          >
+            Warm-up
+          </button>
+        )}
+      </div>
       {/* 500 is the API's cap */}
       <textarea
         className="exercise-notes"
@@ -237,7 +260,9 @@ function SetRow({
   onTick,
   onRemove,
 }) {
-  const prevWeight = prev ? fromKg(prev.weightKg, unit) : '';
+  // A warm-up the Warm-up button added has an empty one (workout.js withWarmups)
+  const had = prev?.reps != null;
+  const prevWeight = had ? fromKg(prev.weightKg, unit) : '';
   // As typed, like validSet; a blank box is fine, as ticking fills it from its hint
   const id = useId();
   const weightCheck = rangeCheck(s.weight, 0, 1000, `Weight must be 0 to 1,000 ${unit}.`);
@@ -266,7 +291,7 @@ function SetRow({
             {label}
           </button>
         </th>
-        <td className="prev">{prev ? `${prevWeight}\u00a0× ${prev.reps}` : '–'}</td>
+        <td className="prev">{had ? `${prevWeight}\u00a0× ${prev.reps}` : '–'}</td>
         <td className="weight">
           <input
             inputMode="decimal"
