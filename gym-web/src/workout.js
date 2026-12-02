@@ -30,6 +30,26 @@ export const withNewSet = (exercise) => ({
   sets: [...exercise.sets, ...(exercise.unilateral ? pair(newSet()) : [newSet()])],
 });
 
+// Warm-up rows (warmups.js: [{ weight, reps }] in the member's unit) before the first working set,
+// in place of any warm-up rows already there (a draft copies last time's, blank). Those rows' "previous"
+// go with them, and each new row gets an empty one, so the working sets keep their own. Empty, not
+// null: withUnilateral pairs and filters them by side
+export function withWarmups(exercise, sets) {
+  const first = exercise.sets.findIndex((s) => s.type !== 'warmup');
+  const rows = sets.flatMap(({ weight, reps }) => {
+    const row = { ...newSet(), type: 'warmup', weight: String(weight), reps: String(reps) };
+    return exercise.unilateral ? pair(row) : [row];
+  });
+  return {
+    ...exercise,
+    sets: [...rows, ...exercise.sets.slice(first)],
+    previous: [
+      ...rows.map((r) => (r.side ? { side: r.side } : {})),
+      ...exercise.previous.slice(first),
+    ],
+  };
+}
+
 // Set j taken out. Last time's set goes too, so the rows below keep their own "previous"
 export const withoutSet = (exercise, j) => ({
   ...exercise,

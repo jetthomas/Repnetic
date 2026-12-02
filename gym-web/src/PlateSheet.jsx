@@ -1,13 +1,7 @@
 import { useState } from 'react';
 import { decimal } from './numberInput';
-import plates, { LB_PLATES, PLATES } from './plates';
+import plates, { KIT } from './plates';
 import useModal, { closeOnBackdrop } from './useModal';
-
-// The plates and bars in each unit, and where this device remembers the biggest plate to load
-const KIT = {
-  kg: { plates: PLATES, bars: [20, 15], key: 'top-plate' },
-  lb: { plates: LB_PLATES, bars: [45, 35], key: 'top-plate-lb' },
-};
 
 // Shows which plates go on each side of the bar for a weight, in the workout's unit
 export default function PlateSheet({ weight, unit, onClose }) {

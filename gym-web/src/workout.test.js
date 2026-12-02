@@ -11,6 +11,7 @@ import {
   withoutSet,
   withSet,
   withUnilateral,
+  withWarmups,
 } from './workout.js';
 
 const set = (o = {}) => ({ weight: '', reps: '', rir: '', done: false, ...o });
@@ -256,4 +257,54 @@ test('unilateral splits each row into left and right, and back again', () => {
     ],
   );
   assert.equal(back.previous.length, 1);
+});
+
+test("warm-ups go before the first working set, in place of blank ones, and rows keep last time's set", () => {
+  const e = exercise({
+    sets: [set({ type: 'warmup' }), set({ weight: '100' })],
+    previous: [
+      { weightKg: 40, reps: 5, type: 'warmup' },
+      { weightKg: 100, reps: 5 },
+    ],
+  });
+  const w = withWarmups(e, [
+    { weight: 20, reps: 10 },
+    { weight: 40, reps: 5 },
+  ]);
+  assert.deepEqual(
+    w.sets.map((s) => [s.type, s.weight, s.reps]),
+    [
+      ['warmup', '20', '10'],
+      ['warmup', '40', '5'],
+      [undefined, '100', ''],
+    ],
+  );
+  assert.deepEqual(w.previous, [{}, {}, { weightKg: 100, reps: 5 }]);
+});
+
+test('on a unilateral exercise each warm-up is a pair, and Unilateral off keeps the rows in line', () => {
+  const e = exercise({
+    unilateral: true,
+    sets: [set({ side: 'L', weight: '60' }), set({ side: 'R' })],
+    previous: [
+      { weightKg: 60, reps: 8, side: 'L' },
+      { weightKg: 60, reps: 8, side: 'R' },
+    ],
+  });
+  const w = withWarmups(e, [{ weight: 20, reps: 10 }]);
+  assert.deepEqual(
+    w.sets.map((s) => [s.side, s.type, s.weight]),
+    [
+      ['L', 'warmup', '20'],
+      ['R', 'warmup', '20'],
+      ['L', undefined, '60'],
+      ['R', undefined, ''],
+    ],
+  );
+  const back = withUnilateral(w, false);
+  assert.deepEqual(
+    back.sets.map((s) => s.type),
+    ['warmup', undefined],
+  );
+  assert.deepEqual(back.previous, [{ side: null }, { weightKg: 60, reps: 8, side: null }]);
 });

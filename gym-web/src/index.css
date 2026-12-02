@@ -3239,14 +3239,15 @@ html:has(.rest-bar) {
   padding: 8px 0;
 }
 
-/* A meal's + Add food, with Copy previous day or Save as meal beside it */
-.meal-actions {
+/* A meal's + Add food, with Copy previous day or Save as meal beside it; a barbell's + Add set,
+   with Warm-up beside it */
+:is(.meal-actions, .set-actions) {
   display: flex;
   gap: 8px;
   margin-top: 12px;
 }
 
-.meal-actions > .add-btn {
+:is(.meal-actions, .set-actions) > .add-btn {
   flex: 1;
   margin-top: 0;
 }
