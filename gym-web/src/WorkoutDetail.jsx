@@ -1,8 +1,9 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { createRoutine, deleteWorkout, getWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, plannedDraft } from './Draft';
 import ErrorMsg from './ErrorMsg';
+import { exportWorkoutImage } from './ExportImage';
 import { ChevronLeft } from './icons';
 import { userIdOf } from './outbox';
 import PlusLock from './PlusLock';
@@ -13,6 +14,7 @@ import { fromKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
 import { dateText, duration } from './week';
 import useLoad from './useLoad';
+import WorkoutShareCard from './WorkoutShareCard';
 
 // One finished workout: its totals, then every set. Edit opens it on the workout screen;
 // Do this again starts a new workout laid out the same way (`onRepeat` gets the new draft)
@@ -23,6 +25,8 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
   const [notice, setNotice] = useState('');
   const repeating = useSubmit();
   const saving = useSubmit();
+  const exporting = useSubmit();
+  const cardRef = useRef(null); // the off-screen share card that gets turned into an image
   const unit = weightUnit();
 
   // The same exercises with the same sets (warm-ups and sides too); last time's numbers fill in
@@ -68,6 +72,11 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
       });
       setNotice('Saved as a routine. Start it from the Workout tab.');
     });
+  }
+
+  // The share card as a PNG: the phone's share sheet where there is one, otherwise a download
+  function exportImage() {
+    exporting.run(() => exportWorkoutImage(cardRef.current, { name: workout.name }));
   }
 
   const { data: workout, error: loadError } = useLoad(() => getWorkout(token, id), [token, id]);
@@ -122,6 +131,14 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
               >
                 Save as routine
               </button>
+              <button
+                className="outline-btn"
+                type="button"
+                disabled={exporting.loading}
+                onClick={exportImage}
+              >
+                {exporting.loading ? 'Preparing…' : 'Export image'}
+              </button>
               <button className="outline-btn" type="button" onClick={() => onEdit(workout)}>
                 Edit
               </button>
@@ -130,7 +147,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
               </button>
             </div>
           </div>
-          <ErrorMsg>{repeating.message || saving.message}</ErrorMsg>
+          <ErrorMsg>{repeating.message || saving.message || exporting.message}</ErrorMsg>
           {notice && (
             <p className="msg success" role="status">
               {notice}
@@ -199,6 +216,10 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
                 {e.supersetWithNext && i < workout.exercises.length - 1 && <SupersetLink on />}
               </Fragment>
             ))}
+          </div>
+          {/* Never seen: off to the side, only here so the export can turn it into an image */}
+          <div style={{ position: 'fixed', left: -99999, top: 0 }} aria-hidden="true">
+            <WorkoutShareCard ref={cardRef} workout={workout} unit={unit} volume={volume} />
           </div>
         </>
       )}

@@ -4192,3 +4192,39 @@ p.superset-link {
 a.ghost-btn {
   text-decoration: none;
 }
+
+/* ---------- Share image (WorkoutShareCard.jsx) ---------- */
+
+/* Exported at 1.6x (exportImage.js): 675 x 843.75 becomes 1080 x 1350, 4:5. Taller if there are
+   many exercises. The page's own classes do the rest */
+.share-card {
+  display: flex;
+  flex-direction: column;
+  width: 675px;
+  min-height: 843.75px;
+  padding: 56px 40px 40px;
+  color: var(--foreground);
+  background:
+    radial-gradient(
+        70rem 28rem at 50% -12rem,
+        color-mix(in oklab, var(--primary) 6%, transparent),
+        transparent
+      )
+      no-repeat,
+    var(--background);
+  font-family: var(--font-body);
+}
+
+.share-card .stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 24px;
+}
+
+.share-card .account-cards {
+  flex: 1;
+  align-content: start;
+}
+
+.share-card .nav-brand {
+  margin-top: 32px;
+}
