@@ -3,7 +3,7 @@ import { createRoutine, deleteWorkout, getWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, plannedDraft } from './Draft';
 import ErrorMsg from './ErrorMsg';
-import { exportWorkoutImage } from './exportImage';
+import { exportWorkoutImage } from './ExportImage';
 import { ChevronLeft } from './icons';
 import { userIdOf } from './outbox';
 import PlusLock from './PlusLock';
