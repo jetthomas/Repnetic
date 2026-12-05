@@ -17,6 +17,7 @@
     "@capacitor/local-notifications": "^9.0.0",
     "@capgo/capacitor-social-login": "^9.0.0",
     "barcode-detector": "^3.2.5",
+    "html-to-image": "^1.11.13",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
