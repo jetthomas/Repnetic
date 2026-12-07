@@ -27,6 +27,7 @@ import { everyText, saveWeighInEvery, weighInEvery } from './weighIn';
 import { saveWaterGoal, waterGoal, waterText, waterUnit } from './water';
 import useSubmit from './useSubmit';
 import { dayKey } from './week';
+import { setTheme, useTheme } from './theme';
 
 // Settings behind the home screen: short labelled groups of rows, with the bigger parts (My exercises,
 // Import, Progress, Admin) on pages of their own. Its state resets whenever it closes, including on logout.
@@ -65,6 +66,7 @@ export default function AccountScreen({
   const [waterGoalMl, setWaterGoalMl] = useState(() => String(waterGoal()));
   const [unit, setUnit] = useState(weightUnit);
   const waiting = useWaiting(token);
+  const theme = useTheme();
   const photo = useSubmit();
   const [photoSavedAt, setPhotoSavedAt] = useState(0); // a new value restarts the 3 s timer
 
@@ -460,6 +462,13 @@ export default function AccountScreen({
                   ))}
                 </select>
               </div>
+              {switchRow(
+                'dark-mode',
+                'Dark mode',
+                "Starts with your phone's setting",
+                theme === 'dark',
+                (on) => setTheme(on ? 'dark' : 'light'),
+              )}
               {switchRow(
                 'show-rir',
                 'Show RIR on sets',

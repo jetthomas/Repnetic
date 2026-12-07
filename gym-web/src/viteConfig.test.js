@@ -12,6 +12,9 @@ test('only the built site answers a tunnel, and it sends the security headers', 
   assert.match(csp, /frame-ancestors 'none'/);
   assert.match(csp, /script-src 'self' /);
   assert.doesNotMatch(csp, /'unsafe-(inline|eval)'/, 'no inline or eval scripts');
+  // The captcha's script and frame
+  assert.match(csp, /script-src [^;]*https:\/\/challenges\.cloudflare\.com/);
+  assert.match(csp, /frame-src [^;]*https:\/\/challenges\.cloudflare\.com/);
   assert.equal(headers['X-Frame-Options'], 'DENY');
   assert.equal(headers['X-Content-Type-Options'], 'nosniff');
   assert.match(headers['Strict-Transport-Security'], /max-age=63072000/);

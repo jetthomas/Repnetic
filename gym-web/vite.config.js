@@ -6,12 +6,13 @@ import react from '@vitejs/plugin-react';
 const securityHeaders = {
   'Content-Security-Policy': [
     "default-src 'self'",
-    // The site's own scripts, Apple's sign-in script, and the barcode reader's WebAssembly
-    "script-src 'self' 'wasm-unsafe-eval' https://appleid.cdn-apple.com",
+    // The site's own scripts, Apple's sign-in script, the captcha's, and the barcode reader's WebAssembly
+    "script-src 'self' 'wasm-unsafe-eval' https://appleid.cdn-apple.com https://challenges.cloudflare.com",
     // Profile pictures and the 2FA QR code are data: images
     "img-src 'self' data:",
     "connect-src 'self' https://www.googleapis.com https://appleid.apple.com",
-    'frame-src https://appleid.apple.com',
+    // Apple's sign-in and the captcha (Cloudflare Turnstile) each open in a frame
+    'frame-src https://appleid.apple.com https://challenges.cloudflare.com',
     "form-action 'self' https://appleid.apple.com",
     "object-src 'none'",
     "base-uri 'self'",
@@ -54,6 +55,8 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['src/**/*.test.jsx'],
     setupFiles: ['vitest.setup.js'],
+    // No captcha unless a test turns it on (Captcha.test.jsx), whatever key .env has
+    env: { VITE_TURNSTILE_SITE_KEY: '' },
   },
   server: {
     proxy: {

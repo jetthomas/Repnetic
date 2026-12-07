@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { login, socialLogin, verify2fa } from './api';
+import Captcha from './Captcha';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
 import PasswordInput from './PasswordInput';
 import { providerName, signInWith, socialProviders } from './socialSignIn';
 import TotpField from './TotpField';
+import { captchaOn } from './turnstile';
 import useSubmit from './useSubmit';
 
 // The services' own marks, which their buttons must carry. Apple's takes the text colour
@@ -48,6 +50,8 @@ export default function LoginForm({
   const [password, setPassword] = useState('');
   const [challenge, setChallenge] = useState(null);
   const [code, setCode] = useState('');
+  const [captcha, setCaptcha] = useState('');
+  const [tries, setTries] = useState(0);
   const { loading, message, setMessage, run } = useSubmit();
   const [deactivated, setDeactivated] = useState(false);
   const [remember, setRemember] = useState(true);
@@ -72,8 +76,12 @@ export default function LoginForm({
       setDeactivated(false);
       setSocialProof(null);
       setLinkProof(null);
+      if (captchaOn && !captcha)
+        throw new Error("Checking you're not a robot… try again in a moment.");
+      // A token works once: whatever the answer, the next try needs a new one
+      setTries((n) => n + 1);
       try {
-        signedIn(await login(email, password, remember));
+        signedIn(await login(email, password, remember, captcha));
       } catch (err) {
         setDeactivated(err.status === 403); // the API answers 403 only for a deactivated account
         throw err;
@@ -262,6 +270,8 @@ export default function LoginForm({
         <a className="link-btn" href="/privacy">
           Privacy policy
         </a>
+
+        <Captcha key={tries} onToken={setCaptcha} />
       </form>
     </main>
   );

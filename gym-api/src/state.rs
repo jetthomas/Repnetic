@@ -19,6 +19,7 @@ use tiberius::{Client, Config, Row, ToSql};
 use tokio::{net::TcpStream, sync::Semaphore};
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
+use crate::captcha::Turnstile;
 use crate::models::ClientError;
 use crate::social::{Apple, Provider};
 use crate::tokens::make_verify_token;
@@ -42,6 +43,8 @@ pub struct AppState {
     // Sign in with Google or Apple; None until .env sets it up, and then it's refused
     pub google: Option<Provider>,
     pub apple: Option<Apple>,
+    // The captcha on sign-up and forgot password; None until .env sets it up, and then it isn't checked
+    pub turnstile: Option<Turnstile>,
 }
 
 // True while `bucket` has tries left: up to `burst` at once, then one more every `every_secs`.

@@ -1,7 +1,7 @@
 // What BarMetric keeps, why, and who else sees it, written to the Australian Privacy Principles.
 // Shown at /privacy (the address the app stores ask for) and from Account. Keep it in step with the
 // code: a new kind of data, or a new outside service the API or the app calls, belongs in here
-const UPDATED = '2 December 2026';
+const UPDATED = '7 December 2026';
 const EMAIL = 'support@barmetric.app';
 
 export default function PrivacyPolicy() {
@@ -112,7 +112,9 @@ export default function PrivacyPolicy() {
         </li>
         <li>
           <strong>Cloudflare</strong> carries traffic between your device and our server, so it sees
-          your IP address.
+          your IP address. When you log in, create an account, reactivate your account or reset your
+          password, its Turnstile check also looks at your browser and device to tell people from
+          bots.
         </li>
         <li>
           <strong>Open Food Facts</strong> looks up scanned barcodes. Our server sends it the

@@ -86,8 +86,8 @@ export const eraseAccount = (token, confirmation) =>
 // { workouts, food, bodyWeights } from the last 30 days, for the Account screen's Export
 export const getExport = (token) => request('/me/export', { token });
 
-export const forgotPassword = (email) =>
-  request('/auth/forgot', { method: 'POST', body: { email } });
+export const forgotPassword = (email, captcha) =>
+  request('/auth/forgot', { method: 'POST', body: { email, captcha } });
 
 // The whole library; the screens search it themselves (ExerciseSearch.jsx). `timeout` in ms: shorter
 // when a copy is kept on the phone to fall back on (exerciseCache.js)
@@ -147,8 +147,8 @@ export const updateMyExercise = (token, id, exercise) =>
 export const deleteMyExercise = (token, id) =>
   request(`/me/exercises/${id}`, { method: 'DELETE', token });
 
-export const login = (email, password, remember) =>
-  request('/auth/login', { method: 'POST', body: { email, password, remember } });
+export const login = (email, password, remember, captcha) =>
+  request('/auth/login', { method: 'POST', body: { email, password, remember, captcha } });
 
 // Signs in with what Apple's or Google's sheet gave (socialSignIn.js), plus remember and, after
 // "Account is deactivated.", reactivate. Answers as login does
@@ -159,8 +159,8 @@ export const logout = (token) => request('/auth/logout', { method: 'POST', token
 export const putAvatar = (token, image) =>
   request('/account/avatar', { method: 'PUT', token, body: { image } });
 
-export const reactivateAccount = (email, password) =>
-  request('/auth/reactivate', { method: 'POST', body: { email, password } });
+export const reactivateAccount = (email, password, captcha) =>
+  request('/auth/reactivate', { method: 'POST', body: { email, password, captcha } });
 
 export const reactivateUser = (token, userId) =>
   request(`/admin/users/${userId}/reactivate`, { method: 'POST', token });
@@ -169,8 +169,11 @@ export const reactivateUser = (token, userId) =>
 // the app waits on it with a blank screen, and offline mode is there if it gives up
 export const refresh = () => request('/auth/refresh', { method: 'POST', timeout: 6000 });
 
-export const register = (firstName, lastName, email, password) =>
-  request('/auth/register', { method: 'POST', body: { firstName, lastName, email, password } });
+export const register = (firstName, lastName, email, password, captcha) =>
+  request('/auth/register', {
+    method: 'POST',
+    body: { firstName, lastName, email, password, captcha },
+  });
 
 export const resetPassword = (resetToken, password, code) =>
   request('/auth/reset', { method: 'POST', body: { token: resetToken, password, code } });
