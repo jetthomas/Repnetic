@@ -13,6 +13,7 @@ import MuscleMap from './musclemap';
 import NavBar from './NavBar';
 import PrivacyPolicy from './PrivacyPolicy';
 import ResetPasswordForm from './ResetPasswordForm';
+import ThemeButton from './ThemeButton';
 import { getProfile, logout, refresh, setOnSessionExpired, syncBilling, verifyEmail } from './api';
 import { flush, rememberUser, userIdOf } from './outbox';
 import WeeklySets from './WeeklySets';
@@ -347,20 +348,27 @@ export default function App() {
     );
   }
 
+  // Signed out, every page has the light or dark button in the corner
+  const signedOut = (form) => (
+    <>
+      {form}
+      <ThemeButton />
+    </>
+  );
   if (!token && page === 'create') {
-    return <CreateAccountForm initialEmail={email} onBack={backToLogin} />;
+    return signedOut(<CreateAccountForm initialEmail={email} onBack={backToLogin} />);
   }
   if (!token && page === 'reactivate') {
-    return <ReactivateAccountForm initialEmail={email} onBack={backToLogin} />;
+    return signedOut(<ReactivateAccountForm initialEmail={email} onBack={backToLogin} />);
   }
   if (!token && page === 'forgot') {
-    return <ForgotPasswordForm initialEmail={email} onBack={backToLogin} />;
+    return signedOut(<ForgotPasswordForm initialEmail={email} onBack={backToLogin} />);
   }
   if (!token && page === 'reset') {
-    return <ResetPasswordForm token={resetToken} onBack={backToLogin} />;
+    return signedOut(<ResetPasswordForm token={resetToken} onBack={backToLogin} />);
   }
   if (!token) {
-    return (
+    return signedOut(
       <LoginForm
         initialEmail={email}
         notice={notice}
@@ -374,7 +382,7 @@ export default function App() {
         onCreateAccount={(e) => openPage('create', e)}
         onReactivateAccount={(e) => openPage('reactivate', e)}
         onForgotPassword={(e) => openPage('forgot', e)}
-      />
+      />,
     );
   }
   return (

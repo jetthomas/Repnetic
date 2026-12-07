@@ -203,6 +203,7 @@ async fn api() -> Api {
             format!("{fake}/keys"),
         )),
         apple: Some(apple),
+        turnstile: None,
     });
     // Every sign-up here spends the mail allowance everyone shares (may_mail), which outlasts a run in
     // dbo.RateLimits: without this, runs close together on one database would find it spent

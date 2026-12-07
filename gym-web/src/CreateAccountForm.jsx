@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { register } from './api';
+import Captcha from './Captcha';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import NewPasswordField from './NewPasswordField';
+import { captchaOn } from './turnstile';
 import useSubmit from './useSubmit';
 
 export default function CreateAccountForm({ onBack, initialEmail = '' }) {
@@ -11,12 +13,18 @@ export default function CreateAccountForm({ onBack, initialEmail = '' }) {
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
+  const [captcha, setCaptcha] = useState('');
+  const [tries, setTries] = useState(0);
   const { loading, message, run } = useSubmit();
 
   function handleSubmit(event) {
     event.preventDefault();
     run(async () => {
-      await register(firstName, lastName, email, password);
+      if (captchaOn && !captcha)
+        throw new Error("Wait for the robot check's tick, then try again.");
+      // A token works once: whatever the answer, the next try needs a new one
+      setTries((n) => n + 1);
+      await register(firstName, lastName, email, password, captcha);
       // The API answers the same for an email that's already registered, so don't claim a new account
       onBack(email, 'Thanks for signing up, please check your email to confirm your email');
     });
@@ -60,6 +68,8 @@ export default function CreateAccountForm({ onBack, initialEmail = '' }) {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
+
+        <Captcha key={tries} onToken={setCaptcha} />
 
         <ErrorMsg>{message}</ErrorMsg>
 

@@ -86,8 +86,8 @@ export const eraseAccount = (token, confirmation) =>
 // { workouts, food, bodyWeights } from the last 30 days, for the Account screen's Export
 export const getExport = (token) => request('/me/export', { token });
 
-export const forgotPassword = (email) =>
-  request('/auth/forgot', { method: 'POST', body: { email } });
+export const forgotPassword = (email, captcha) =>
+  request('/auth/forgot', { method: 'POST', body: { email, captcha } });
 
 // The whole library; the screens search it themselves (ExerciseSearch.jsx). `timeout` in ms: shorter
 // when a copy is kept on the phone to fall back on (exerciseCache.js)
@@ -169,8 +169,11 @@ export const reactivateUser = (token, userId) =>
 // the app waits on it with a blank screen, and offline mode is there if it gives up
 export const refresh = () => request('/auth/refresh', { method: 'POST', timeout: 6000 });
 
-export const register = (firstName, lastName, email, password) =>
-  request('/auth/register', { method: 'POST', body: { firstName, lastName, email, password } });
+export const register = (firstName, lastName, email, password, captcha) =>
+  request('/auth/register', {
+    method: 'POST',
+    body: { firstName, lastName, email, password, captcha },
+  });
 
 export const resetPassword = (resetToken, password, code) =>
   request('/auth/reset', { method: 'POST', body: { token: resetToken, password, code } });

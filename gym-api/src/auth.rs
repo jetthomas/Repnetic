@@ -37,6 +37,9 @@ pub async fn register(
     Json(c): Json<NewUser>,
 ) -> ApiResult<StatusCode> {
     let ip = client_ip(peer.ip(), &headers);
+    if let Some(t) = &state.turnstile {
+        t.check(&state.http, c.captcha.as_deref(), ip).await?;
+    }
     let first_name = c.first_name.trim();
     let last_name = c.last_name.trim();
     if first_name.is_empty() || last_name.is_empty() {
@@ -179,6 +182,9 @@ pub async fn forgot_password(
     Json(r): Json<ForgotRequest>,
 ) -> ApiResult<StatusCode> {
     let ip = client_ip(peer.ip(), &headers);
+    if let Some(t) = &state.turnstile {
+        t.check(&state.http, r.captcha.as_deref(), ip).await?;
+    }
     let email = r.email.to_lowercase();
     let mut db = connect(&state).await.map_err(internal)?;
     let row = one_row(

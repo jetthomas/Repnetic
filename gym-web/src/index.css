@@ -28,7 +28,7 @@
 /* ---------- Tokens ---------- */
 
 :root {
-  /* Dark only, black and white: the one colour is red, for destructive actions */
+  /* Black and white, dark here and light below: the one colour is red, for destructive actions */
   color-scheme: dark;
   /* Motion: custom curves, never ease-in. Entering or leaving eases out; moving on screen eases in-out */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -68,6 +68,7 @@
   --track: #111111;
   --track-border: #262626;
   /* The open tab's white pill: a thin dark ring just inside its edge */
+  --pill: #ffffff;
   --pill-ring: inset 0 0 0 2px #ffffff, inset 0 0 0 3.5px #1a1a1a;
 }
 
@@ -75,6 +76,51 @@
   :root {
     --gutter: 32px;
   }
+}
+
+/* Light: the same black and white the other way round. theme.js sets data-theme from the member's
+   choice, or from the phone's setting until they make one */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --background: oklch(0.97 0 0);
+  --surface: oklch(0.985 0 0);
+  --card: oklch(1 0 0);
+  --foreground: oklch(0.18 0 0);
+  --muted: oklch(0.92 0 0);
+  --muted-foreground: oklch(0.5 0 0); /* 4.7:1 on --muted, 6:1 on a card */
+  --accent: oklch(0.94 0 0);
+  --primary: oklch(0.2 0 0);
+  --primary-foreground: oklch(0.98 0 0);
+  --border: oklch(0 0 0 / 10%);
+  --input: oklch(0 0 0 / 16%);
+  --field: oklch(0 0 0 / 45%); /* 3.3:1 on a card */
+  --ring: oklch(0.35 0 0);
+  --destructive: oklch(0.55 0.2 27);
+  --positive: oklch(0.52 0.15 150);
+  /* Darker, so the macro numbers read on white (4.5:1) */
+  --protein: #0b74ad;
+  --carbs: #7445d6;
+  --fat: #b35409;
+  /* Dark with light initials */
+  --avatar: linear-gradient(145deg, oklch(0.42 0 0), oklch(0.24 0 0));
+  --track: #ebebeb;
+  --track-border: #dcdcdc;
+  --pill: oklch(0.2 0 0);
+  --pill-ring: inset 0 0 0 2px oklch(0.2 0 0), inset 0 0 0 3.5px #ebebeb;
+}
+
+/* Before theme.js runs: a phone set to light doesn't flash the dark page first */
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) body {
+    background: oklch(0.97 0 0);
+  }
+}
+
+/* Switching theme (theme.js): the new page is wiped open over the old, so no cross-fade between them */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
 /* ---------- Base ---------- */
@@ -322,6 +368,7 @@ label:has(> input[type='file']:focus-visible) {
 
 .eye-btn {
   position: absolute;
+  color: var(--muted-foreground);
   top: 50%;
   right: 4px;
   transform: translateY(-50%);
@@ -654,41 +701,56 @@ form > .hint:first-child {
 
 .login-page {
   min-height: 100dvh;
-  padding: 16px;
+  /* Room at the bottom, so the end of a long form scrolls clear of the theme button */
+  padding: 16px 16px calc(76px + env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-/* The log-in pages (and create account, forgot, reset, reactivate) are a cooler slate than the rest
-   of the app: the colour tokens change inside the card. The field border stays 3:1 on the card */
+/* Cloudflare's 300px captcha box, centred; on a narrow phone it reaches into the card's padding */
+.captcha {
+  display: flex;
+  justify-content: center;
+  min-height: 65px;
+}
+
+/* Light or dark, in the bottom right corner of the signed-out pages */
+.theme-btn {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  padding: 12px;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .theme-btn:hover {
+    background: var(--accent);
+  }
+}
+
 .login-card {
-  --foreground: #eef3f9;
-  --muted-foreground: #c6d0de;
-  --surface: #111318;
-  --field: #5a6472;
-  --input: #3b444d;
-  --border: #252c38;
   width: 100%;
   max-width: 432px;
   /* 40px at the sides, less on a narrow phone so the fields keep their width */
   padding: 40px min(40px, 8vw);
-  color: var(--foreground);
-  background: linear-gradient(#0f1316, #0b0e11);
+  background: var(--card);
   border: 1px solid var(--border);
   border-radius: 16px;
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
 }
 
-/* 5.8:1 on the field. Firefox fades placeholders by default, which would take it below that */
-.login-card ::placeholder {
-  color: #88919c;
-  opacity: 1;
-}
-
-/* A faint sheen: white at the top, cool grey at the bottom */
+/* A faint sheen: the button's colour at the top, a touch toward grey at the bottom */
 .login-card .login-btn {
-  background: linear-gradient(#f7f9fb, #e6ecf2);
+  background: linear-gradient(
+    var(--primary),
+    color-mix(in oklab, var(--primary) 90%, var(--muted-foreground))
+  );
   border-color: transparent;
 }
 
@@ -863,7 +925,7 @@ form > .hint:first-child {
   top: 4px;
   bottom: 4px;
   left: 0;
-  background: #ffffff;
+  background: var(--pill);
   border-radius: 999px;
   box-shadow: var(--pill-ring);
   /* Forced colours drop the background and shadow; this outline only shows up there */
@@ -922,7 +984,7 @@ form > .hint:first-child {
 @media (hover: hover) and (pointer: fine) {
   .seg-nav-btn:not([aria-current='page']):hover,
   .nav-account:not([aria-current='page']):hover {
-    color: #cfcfcf;
+    color: color-mix(in oklab, var(--foreground) 60%, var(--muted-foreground));
   }
 }
 
@@ -965,7 +1027,7 @@ form > .hint:first-child {
 /* The same white double-ring pill as the open tab. One button, so it fades in rather than slides */
 .nav-account[aria-current='page'] {
   color: var(--primary-foreground);
-  background: #ffffff;
+  background: var(--pill);
   box-shadow: var(--pill-ring);
 }
 
@@ -977,7 +1039,7 @@ form > .hint:first-child {
 }
 
 .nav-account .avatar {
-  border: 2px solid #000000;
+  border: 2px solid var(--track);
 }
 
 /* Phones and small tablets: the tabs leave the top bar for a bar along the bottom, icon above label.
@@ -1361,8 +1423,6 @@ button.row:focus-visible {
   font: inherit;
   /* 16px, not the label's size, or iPhone zooms in when it's tapped */
   font-size: 1rem;
-  /* The phone's calendar opens dark to match */
-  color-scheme: dark;
 }
 
 .last-login {
@@ -1976,6 +2036,11 @@ span.role-select {
   color: oklch(0.5 0.19 27);
 }
 
+/* In light mode the card is black, so the dark theme's red reads */
+:root[data-theme='light'] .plus .msg.error {
+  color: oklch(0.72 0.17 27);
+}
+
 .plus :focus-visible {
   outline-color: var(--primary-foreground);
 }
@@ -2514,7 +2579,8 @@ html:has(dialog:modal) {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 700;
-  color: var(--primary-foreground);
+  /* Dark in both themes: white on the orange is only 3.3:1 */
+  color: oklch(0.14 0 0);
   background: var(--rest);
   border-radius: 999px;
   box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.7);
@@ -3895,7 +3961,7 @@ html:has(.rest-bar) {
 
 @media (hover: hover) and (pointer: fine) {
   .lens-btn:not([aria-pressed='true']):hover {
-    background: rgb(255 255 255 / 0.15);
+    background: color-mix(in oklab, var(--foreground) 15%, transparent);
   }
 }
 

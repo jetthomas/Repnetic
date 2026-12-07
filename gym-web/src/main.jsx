@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
+import './theme.js';
 import { reportError } from './api.js';
 import App from './App.jsx';
 import CrashScreen from './CrashScreen.jsx';

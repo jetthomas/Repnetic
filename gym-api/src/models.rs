@@ -43,6 +43,9 @@ pub struct MuscleSets {
 #[derive(Deserialize)]
 pub struct ForgotRequest {
     pub email: String,
+    // The captcha's token (captcha.rs); absent from apps built before it
+    #[serde(default)]
+    pub captcha: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -52,6 +55,8 @@ pub struct NewUser {
     pub last_name: String,
     pub email: String,
     pub password: String,
+    #[serde(default)]
+    pub captcha: Option<String>,
 }
 
 #[derive(Serialize, Default)]

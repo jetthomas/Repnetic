@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import eyeIcon from './assets/eye.svg';
-import eyeOffIcon from './assets/eye-off.svg';
+import { Eye, EyeOff } from './icons';
 import useFieldError from './useFieldError';
 
 // A required password box with a show/hide button and a Caps Lock warning; other props go to the
@@ -63,7 +62,7 @@ export default function PasswordInput({ error, wait, ...props }) {
           onClick={() => setShow(!show)}
           aria-label={show ? 'Hide password' : 'Show password'}
         >
-          <img src={show ? eyeOffIcon : eyeIcon} alt="" width={20} height={20} />
+          {show ? <EyeOff /> : <Eye />}
         </button>
       </div>
       {caps && (

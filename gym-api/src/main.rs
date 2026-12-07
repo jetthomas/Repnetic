@@ -1,6 +1,7 @@
 mod admin;
 mod auth;
 mod billing;
+mod captcha;
 mod exercises;
 mod extractors;
 mod models;
@@ -175,6 +176,10 @@ async fn init_db(state: &AppState) {
     // gym_app login (sql/security.sql), and its certificate checked: skipping that would let anyone
     // in between read and change every query
     if state.stripe_key.contains("_live_") {
+        assert!(
+            state.turnstile.is_some(),
+            "With a live Stripe key sign-up needs its captcha: set TURNSTILE_SECRET"
+        );
         let owner = one_row(&mut db, "SELECT IS_MEMBER('db_owner')", &[])
             .await
             .expect("could not check the database login")
@@ -360,6 +365,12 @@ async fn main() {
             .ok()
             .map(|ids| Provider::google(id_list(&ids), GOOGLE_KEYS.into())),
         apple: env::var("APPLE_APP_ID").ok().map(apple_from_env),
+        turnstile: env::var("TURNSTILE_SECRET")
+            .ok()
+            .map(|secret| captcha::Turnstile {
+                secret,
+                verify_url: captcha::VERIFY_URL.into(),
+            }),
     });
 
     init_db(&state).await;
