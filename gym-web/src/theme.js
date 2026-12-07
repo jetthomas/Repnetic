@@ -14,6 +14,8 @@ const apply = () => {
   window.dispatchEvent(new Event('theme'));
 };
 
+let lastWipe;
+
 // The new theme opens out from a line down the middle of the screen, over the old one. Straight
 // there with reduced motion, or in a browser without view transitions (iPhones before iOS 18)
 export const setTheme = (t) => {
@@ -21,9 +23,14 @@ export const setTheme = (t) => {
   if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     return apply();
   }
-  document
-    .startViewTransition(apply)
-    .ready.then(() =>
+  // The wipe's snapshots leave out the bars' blur, so the page showed through them: solid until it ends
+  const root = document.documentElement;
+  root.classList.add('theme-wipe');
+  const wipe = (lastWipe = document.startViewTransition(apply));
+  // Not if a second tap started another wipe, which still needs them solid
+  wipe.finished.finally(() => wipe === lastWipe && root.classList.remove('theme-wipe'));
+  wipe.ready
+    .then(() =>
       document.documentElement.animate(
         { clipPath: ['inset(0 50% 0 50%)', 'inset(0 0 0 0)'] },
         {

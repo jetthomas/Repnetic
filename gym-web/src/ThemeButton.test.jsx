@@ -29,7 +29,14 @@ test('a tap opens the new theme out from a line down the middle, unless motion i
   const { default: ThemeButton } = await import('./ThemeButton');
   let reduced = false;
   vi.stubGlobal('matchMedia', (q) => ({ matches: reduced && q.includes('reduce') }));
-  document.startViewTransition = (update) => (update(), { ready: Promise.resolve() });
+  const solid = () => document.documentElement.classList.contains('theme-wipe');
+  let solidAtSnapshot;
+  const ends = [];
+  document.startViewTransition = (update) => {
+    solidAtSnapshot = solid();
+    update();
+    return { ready: Promise.resolve(), finished: new Promise((end) => ends.push(end)) };
+  };
   const animate = vi.fn();
   document.documentElement.animate = animate;
   render(<ThemeButton />);
@@ -41,6 +48,13 @@ test('a tap opens the new theme out from a line down the middle, unless motion i
     { clipPath: ['inset(0 50% 0 50%)', 'inset(0 0 0 0)'] },
     expect.objectContaining({ duration: 700, pseudoElement: '::view-transition-new(root)' }),
   );
+  expect(solidAtSnapshot, 'the bars are solid when the old page is snapshotted').toBe(true);
+
+  await tap();
+  await act(async () => ends[0]());
+  expect(solid(), "the first wipe ending doesn't clear the second's").toBe(true);
+  await act(async () => ends[1]());
+  expect(solid(), 'see-through again once the wipe is done').toBe(false);
 
   reduced = true;
   animate.mockClear();

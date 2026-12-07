@@ -899,6 +899,11 @@ form > .hint:first-child {
   backdrop-filter: blur(16px);
 }
 
+/* Mid theme wipe (theme.js): its snapshots drop the blur, so the page would show through */
+.theme-wipe .nav::before {
+  background: var(--background);
+}
+
 .nav-brand {
   display: flex;
   align-items: center;
@@ -1111,6 +1116,10 @@ form > .hint:first-child {
     border: none;
     border-top: 1px solid var(--border);
     border-radius: 0;
+  }
+
+  .theme-wipe .nav-links {
+    background: var(--background);
   }
 
   .nav-links .seg-nav-btn {
