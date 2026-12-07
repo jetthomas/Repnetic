@@ -1,0 +1,157 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
+import { addFood, createRecipe, deleteRecipe, getRecipes, updateRecipe } from './api';
+import { RECIPES, serving } from './recipes';
+import RecipesScreen from './RecipesScreen';
+import { dayKey } from './week';
+
+vi.mock('./api', () => ({
+  addFood: vi.fn(() => Promise.resolve()),
+  getRecipes: vi.fn(() => Promise.resolve([])),
+  createRecipe: vi.fn(() => Promise.resolve()),
+  updateRecipe: vi.fn(() => Promise.resolve()),
+  deleteRecipe: vi.fn(() => Promise.resolve()),
+  // The Add food sheet, which picks a recipe's ingredients
+  getRecentFood: vi.fn(() => Promise.resolve([])),
+  getSavedMeals: vi.fn(() => Promise.resolve([])),
+}));
+
+const type = (label, value) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const tap = (name) => fireEvent.click(screen.getByRole('button', { name }));
+
+const shake = {
+  id: 5,
+  name: 'Shake',
+  servings: 1,
+  method: '',
+  foods: [{ name: 'Whey', kcal: 120, proteinG: 24, carbsG: 3, fatG: 1 }],
+};
+
+test('without Plus, recipes are locked, and none are asked for', () => {
+  render(<RecipesScreen token="t" plus={false} />);
+  expect(screen.getByText('Recipes is part of BarMetric Plus.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Chicken pasta/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'New recipe' })).toBeNull();
+  expect(getRecipes).not.toHaveBeenCalled();
+});
+
+test('a recipe shows its method, and logs the servings eaten to today as one food', async () => {
+  render(<RecipesScreen token="t" plus />);
+  fireEvent.click(screen.getByRole('button', { name: /^Chicken pasta/ }));
+  const dialog = screen.getByRole('dialog', { name: 'Chicken pasta' });
+  expect(dialog.textContent).toContain('Makes 2 servings');
+  expect(dialog.textContent).toContain('Chicken breast, cooked (300 g)');
+  expect(dialog.textContent).toContain('toss with the pasta');
+  // Its own meal unless another is picked
+  expect(screen.getByLabelText('Meal').value).toBe('dinner');
+  type('Meal', 'lunch');
+  type('Servings eaten', '1.25');
+  type('Servings eaten', '1.255');
+  expect(screen.getByLabelText('Servings eaten').value, 'up to 2 places').toBe('1.25');
+  type('Servings eaten', '1.5');
+  tap('Log to today');
+  await waitFor(() =>
+    expect(screen.getByRole('status').textContent).toBe(
+      'Chicken pasta (1.5 servings) logged to lunch today.',
+    ),
+  );
+  const recipe = RECIPES.find((r) => r.name === 'Chicken pasta');
+  expect(addFood).toHaveBeenCalledWith('t', {
+    date: dayKey(new Date()),
+    meal: 'lunch',
+    ...serving(recipe, 1.5),
+  });
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('a ready-made recipe is copied to change, and saved as your own', async () => {
+  render(<RecipesScreen token="t" plus />);
+  await screen.findByText(/^None yet/);
+  fireEvent.click(screen.getByRole('button', { name: /^Turkey and hummus wrap/ }));
+  tap('Copy and edit');
+  expect(screen.getByRole('heading', { name: 'New recipe' })).toBeTruthy();
+  expect(screen.getByLabelText('Name').value).toBe('Turkey and hummus wrap');
+  type('Name', 'Turkey wrap');
+  type('Servings it makes', '2');
+  tap('Remove Hummus (30 g)');
+  // An ingredient typed into the Add food sheet comes back here, not into the food log
+  tap('+ Add ingredient');
+  const sheet = screen.getByRole('dialog', { name: 'Add ingredient' });
+  type('Food', 'Mustard');
+  type('Calories', '10');
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Add' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByText('Mustard')).toBeTruthy();
+  tap('Save recipe');
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Saved to My recipes.'));
+  const wrap = RECIPES.find((r) => r.name === 'Turkey and hummus wrap');
+  expect(createRecipe).toHaveBeenCalledWith('t', {
+    name: 'Turkey wrap',
+    servings: 2,
+    method: wrap.method,
+    foods: [
+      ...wrap.foods.filter((f) => f.name !== 'Hummus (30 g)'),
+      { name: 'Mustard', kcal: 10, proteinG: 0, carbsG: 0, fatG: 0 },
+    ],
+  });
+  expect(addFood).not.toHaveBeenCalled();
+  expect(getRecipes, 'My recipes loads again').toHaveBeenCalledTimes(2);
+});
+
+test('your own recipe is changed in place, or deleted after asking', async () => {
+  getRecipes.mockResolvedValue([shake]);
+  render(<RecipesScreen token="t" plus />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Shake/ }));
+  // No method written, so no Method heading
+  expect(screen.queryByRole('heading', { name: 'Method' })).toBeNull();
+  // It has no meal of its own: it logs to the one the list shows
+  expect(screen.getByLabelText('Meal').value).toBe('breakfast');
+  tap('Log to today');
+  await waitFor(() => expect(addFood).toHaveBeenCalled());
+  expect(addFood.mock.calls[0][1].meal).toBe('breakfast');
+  fireEvent.click(screen.getByRole('button', { name: /^Shake/ }));
+  tap('Edit');
+  type('Servings it makes', '3');
+  tap('Save changes');
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Recipe saved.'));
+  expect(updateRecipe).toHaveBeenCalledWith('t', 5, {
+    name: 'Shake',
+    servings: 3,
+    method: '',
+    foods: shake.foods,
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: /^Shake/ }));
+  tap('Edit');
+  tap('Delete recipe');
+  expect(deleteRecipe, 'it asks first').not.toHaveBeenCalled();
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: 'Delete Shake?' })).getByRole('button', {
+      name: 'Delete',
+    }),
+  );
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Shake deleted.'));
+  expect(deleteRecipe).toHaveBeenCalledWith('t', 5);
+});
+
+test('one switch at the top hides every ready-made recipe, and it stays off on this phone', () => {
+  const { unmount } = render(<RecipesScreen token="t" plus />);
+  const toggle = () => screen.getByRole('switch', { name: 'Show the high-protein recipes' });
+  expect(toggle().checked).toBe(true);
+  fireEvent.click(toggle());
+  expect(screen.queryByRole('button', { name: /^Chicken pasta/ })).toBeNull();
+  expect(screen.getByText(/^Hidden here and in Add food/)).toBeTruthy();
+  unmount();
+
+  render(<RecipesScreen token="t" plus />);
+  expect(toggle().checked, 'still off').toBe(false);
+  expect(screen.queryByRole('button', { name: /^Chicken pasta/ })).toBeNull();
+  fireEvent.click(toggle());
+  expect(screen.getByRole('button', { name: /^Chicken pasta/ })).toBeTruthy();
+});
+
+test('without Plus there is no switch, only the lock', () => {
+  render(<RecipesScreen token="t" plus={false} />);
+  expect(screen.queryByRole('switch')).toBeNull();
+});

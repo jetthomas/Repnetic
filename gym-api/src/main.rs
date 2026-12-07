@@ -44,9 +44,10 @@ use crate::exercises::{
     update_exercise, update_my_exercise,
 };
 use crate::nutrition::{
-    add_food, add_foods, barcode_food, create_saved_meal, delete_food, delete_health,
-    delete_saved_meal, get_health, get_water, list_food, list_saved_meals, list_weights,
-    put_health, put_water, put_weight, recent_food, update_food,
+    add_food, add_foods, barcode_food, create_recipe, create_saved_meal, delete_food,
+    delete_health, delete_recipe, delete_saved_meal, get_health, get_water, list_food,
+    list_recipes, list_saved_meals, list_weights, put_health, put_water, put_weight, recent_food,
+    update_food, update_recipe,
 };
 use crate::passwords::totp_key;
 use crate::routines::{create_routine, delete_routine, list_routines, update_routine};
@@ -140,7 +141,7 @@ fn db_config() -> Config {
 }
 
 // The row-level security rules sql/security.sql makes: every ADD ... PREDICATE in it
-const RLS_RULES: i32 = 20;
+const RLS_RULES: i32 = 21;
 
 // How many of those rules are switched on in the database. security.sql is run a part at a time, so
 // a skipped part would leave the API running with one less check and nothing to say so.
@@ -283,6 +284,8 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/me/food/many", post(add_foods))
         .route("/me/meals", get(list_saved_meals).post(create_saved_meal))
         .route("/me/meals/{id}", delete(delete_saved_meal))
+        .route("/me/recipes", get(list_recipes).post(create_recipe))
+        .route("/me/recipes/{id}", put(update_recipe).delete(delete_recipe))
         .route("/me/weights", get(list_weights).put(put_weight))
         .route("/me/food/{id}", put(update_food).delete(delete_food))
         .route("/billing/checkout", post(create_checkout))

@@ -10,8 +10,8 @@ use serde_json::Value;
 
 use crate::extractors::{AuthUser, PlusUser};
 use crate::models::{
-    BodyWeight, DayQuery, Food, FoodEntry, HealthProfile, NewFood, NewFoods, NewSavedMeal,
-    SavedMeal, Water,
+    BodyWeight, DayQuery, Food, FoodEntry, HealthProfile, NewFood, NewFoods, NewRecipe,
+    NewSavedMeal, SavedMeal, Water,
 };
 use crate::passwords::{fits, plain};
 use crate::state::{
@@ -29,6 +29,7 @@ const WEIGHT_KG: std::ops::RangeInclusive<f64> = 20.0..=500.0;
 // Caps so one account can't fill the database's disk
 const DAY_LIMIT: i32 = 100; // foods logged on one day
 const MAX_SAVED_MEALS: i32 = 100;
+const MAX_RECIPES: i32 = 100;
 const MEAL_FOODS: usize = 30; // foods sent at once, or kept in one saved meal
 
 // Far-off years make the database driver panic, and no member was born in 1850
@@ -149,6 +150,29 @@ pub fn check_saved_meal(m: &NewSavedMeal) -> Result<(&str, Vec<&str>), &'static 
         return Err("Meal name can't contain hidden or control characters.");
     }
     Ok((name, check_food_list(&m.foods)?))
+}
+
+// Checks a recipe before it is kept; returns its trimmed name and method and its foods' trimmed names.
+// The name stops at 80, so a logged serving's " (1.5 servings)" still fits a food's 100
+pub fn check_recipe(r: &NewRecipe) -> Result<(&str, &str, Vec<&str>), &'static str> {
+    let name = r.name.trim();
+    if name.is_empty() || !fits(name, 80) {
+        return Err("Recipe name must be 1 to 80 characters.");
+    }
+    if !plain(name, false) {
+        return Err("Recipe name can't contain hidden or control characters.");
+    }
+    if !(1..=50).contains(&r.servings) {
+        return Err("A recipe makes 1 to 50 servings.");
+    }
+    let method = r.method.trim();
+    if !fits(method, 2000) {
+        return Err("The method must be 2,000 characters or fewer.");
+    }
+    if !plain(method, true) {
+        return Err("The method can't contain hidden characters.");
+    }
+    Ok((name, method, check_food_list(&r.foods)?))
 }
 
 // A food's name, calories and macros, from a FoodEntries (or SavedMealFoods) row
@@ -471,18 +495,20 @@ pub async fn add_foods(
     Ok(StatusCode::CREATED)
 }
 
-// The member's saved meals ("My foods" in the food sheet), by name
-pub async fn list_saved_meals(
-    AuthUser(user_id, mut db): AuthUser,
-) -> ApiResult<Json<Vec<SavedMeal>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
+// The member's saved meals, plain ones ("My foods" in the food sheet) or recipes, by name, each with
+// its foods in order
+async fn saved(db: &mut Db, user_id: i32, recipes: bool) -> ApiResult<Vec<SavedMeal>> {
+    let kind = if recipes { "IS NOT NULL" } else { "IS NULL" };
     let rows = all_rows(
-        &mut db,
-        "SELECT m.Id, m.Name AS MealName, f.Name, f.Kcal, f.ProteinG, f.CarbsG, f.FatG
-         FROM dbo.SavedMeals m
-         JOIN dbo.SavedMealFoods f ON f.SavedMealId = m.Id
-         WHERE m.UserId = @P1
-         ORDER BY m.Name, m.Id, f.Position",
+        db,
+        &format!(
+            "SELECT m.Id, m.Name AS MealName, m.Servings, m.Method,
+                    f.Name, f.Kcal, f.ProteinG, f.CarbsG, f.FatG
+             FROM dbo.SavedMeals m
+             JOIN dbo.SavedMealFoods f ON f.SavedMealId = m.Id
+             WHERE m.UserId = @P1 AND m.Servings {kind}
+             ORDER BY m.Name, m.Id, f.Position"
+        ),
         &[&user_id],
     )
     .await?;
@@ -494,6 +520,8 @@ pub async fn list_saved_meals(
             out.push(SavedMeal {
                 id,
                 name: col::<&str>(r, "MealName")?.to_string(),
+                servings: r.get("Servings"),
+                method: r.get::<&str, _>("Method").map(str::to_string),
                 foods: vec![],
             });
         }
@@ -501,35 +529,12 @@ pub async fn list_saved_meals(
             meal.foods.push(to_food(r)?);
         }
     }
-    Ok(Json(out))
+    Ok(out)
 }
 
-pub async fn create_saved_meal(
-    AuthUser(user_id, mut db): AuthUser,
-    Json(m): Json<NewSavedMeal>,
-) -> ApiResult<StatusCode> {
-    let (name, names) = check_saved_meal(&m).map_err(bad_request)?;
-    set_user(&mut db, user_id).await.map_err(internal)?;
-    let count = count_rows(
-        &mut db,
-        "SELECT COUNT(*) FROM dbo.SavedMeals WHERE UserId = @P1",
-        &[&user_id],
-    )
-    .await?;
-    if count >= MAX_SAVED_MEALS {
-        return Err(bad_request("You can keep up to 100 saved meals."));
-    }
-    // Same as add_foods: an early return closes the connection, which undoes the transaction
-    batch(&mut db, "BEGIN TRANSACTION").await?;
-    let id: i32 = one_row(
-        &mut db,
-        "INSERT INTO dbo.SavedMeals (UserId, Name) OUTPUT INSERTED.Id VALUES (@P1, @P2)",
-        &[&user_id, &name],
-    )
-    .await?
-    .and_then(|r| r.get(0))
-    .ok_or_else(|| internal("insert returned no Id"))?;
-    for (i, (food_name, food)) in names.iter().zip(&m.foods).enumerate() {
+// A saved meal's foods, in order, inside its caller's transaction
+async fn insert_foods(db: &mut Db, id: i32, names: &[&str], foods: &[Food]) -> ApiResult<()> {
+    for (i, (food_name, food)) in names.iter().zip(foods).enumerate() {
         db.execute(
             "INSERT INTO dbo.SavedMealFoods (SavedMealId, Position, Name, Kcal, ProteinG, CarbsG, FatG)
              VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7)",
@@ -546,6 +551,44 @@ pub async fn create_saved_meal(
         .await
         .map_err(internal)?;
     }
+    Ok(())
+}
+
+// The member's saved meals ("My foods" in the food sheet), by name. Not recipes: an older app would
+// log a recipe's every serving at once
+pub async fn list_saved_meals(
+    AuthUser(user_id, mut db): AuthUser,
+) -> ApiResult<Json<Vec<SavedMeal>>> {
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    Ok(Json(saved(&mut db, user_id, false).await?))
+}
+
+pub async fn create_saved_meal(
+    AuthUser(user_id, mut db): AuthUser,
+    Json(m): Json<NewSavedMeal>,
+) -> ApiResult<StatusCode> {
+    let (name, names) = check_saved_meal(&m).map_err(bad_request)?;
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    let count = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.SavedMeals WHERE UserId = @P1 AND Servings IS NULL",
+        &[&user_id],
+    )
+    .await?;
+    if count >= MAX_SAVED_MEALS {
+        return Err(bad_request("You can keep up to 100 saved meals."));
+    }
+    // Same as add_foods: an early return closes the connection, which undoes the transaction
+    batch(&mut db, "BEGIN TRANSACTION").await?;
+    let id: i32 = one_row(
+        &mut db,
+        "INSERT INTO dbo.SavedMeals (UserId, Name) OUTPUT INSERTED.Id VALUES (@P1, @P2)",
+        &[&user_id, &name],
+    )
+    .await?
+    .and_then(|r| r.get(0))
+    .ok_or_else(|| internal("insert returned no Id"))?;
+    insert_foods(&mut db, id, &names, &m.foods).await?;
     batch(&mut db, "COMMIT").await?;
     Ok(StatusCode::CREATED)
 }
@@ -565,6 +608,95 @@ pub async fn delete_saved_meal(
         .map_err(internal)?;
     if done.total() == 0 {
         return Err((StatusCode::NOT_FOUND, "Saved meal not found.".into()));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// The member's recipes (Plus), by name
+pub async fn list_recipes(PlusUser(user_id, mut db): PlusUser) -> ApiResult<Json<Vec<SavedMeal>>> {
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    Ok(Json(saved(&mut db, user_id, true).await?))
+}
+
+pub async fn create_recipe(
+    PlusUser(user_id, mut db): PlusUser,
+    Json(r): Json<NewRecipe>,
+) -> ApiResult<StatusCode> {
+    let (name, method, names) = check_recipe(&r).map_err(bad_request)?;
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    let count = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.SavedMeals WHERE UserId = @P1 AND Servings IS NOT NULL",
+        &[&user_id],
+    )
+    .await?;
+    if count >= MAX_RECIPES {
+        return Err(bad_request("You can keep up to 100 recipes."));
+    }
+    // Same as add_foods: an early return closes the connection, which undoes the transaction
+    batch(&mut db, "BEGIN TRANSACTION").await?;
+    let id: i32 = one_row(
+        &mut db,
+        "INSERT INTO dbo.SavedMeals (UserId, Name, Servings, Method) OUTPUT INSERTED.Id
+         VALUES (@P1, @P2, @P3, @P4)",
+        &[&user_id, &name, &r.servings, &method],
+    )
+    .await?
+    .and_then(|r| r.get(0))
+    .ok_or_else(|| internal("insert returned no Id"))?;
+    insert_foods(&mut db, id, &names, &r.foods).await?;
+    batch(&mut db, "COMMIT").await?;
+    Ok(StatusCode::CREATED)
+}
+
+// Replaces a recipe: its name, servings and method, and all its foods
+pub async fn update_recipe(
+    PlusUser(user_id, mut db): PlusUser,
+    Path(id): Path<i32>,
+    Json(r): Json<NewRecipe>, // Json must be the last argument
+) -> ApiResult<StatusCode> {
+    let (name, method, names) = check_recipe(&r).map_err(bad_request)?;
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    // Same as update_routine: an early return closes the connection, which undoes the transaction
+    batch(&mut db, "BEGIN TRANSACTION").await?;
+    // Only the member's own, and only a recipe: a plain saved meal can't be turned into one here
+    let updated = db
+        .execute(
+            "UPDATE dbo.SavedMeals SET Name = @P3, Servings = @P4, Method = @P5
+             WHERE Id = @P1 AND UserId = @P2 AND Servings IS NOT NULL",
+            &[&id, &user_id, &name, &r.servings, &method],
+        )
+        .await
+        .map_err(internal)?;
+    if updated.total() == 0 {
+        return Err((StatusCode::NOT_FOUND, "Recipe not found.".into()));
+    }
+    db.execute(
+        "DELETE FROM dbo.SavedMealFoods WHERE SavedMealId = @P1",
+        &[&id],
+    )
+    .await
+    .map_err(internal)?;
+    insert_foods(&mut db, id, &names, &r.foods).await?;
+    batch(&mut db, "COMMIT").await?;
+    Ok(StatusCode::OK)
+}
+
+pub async fn delete_recipe(
+    PlusUser(user_id, mut db): PlusUser,
+    Path(id): Path<i32>,
+) -> ApiResult<StatusCode> {
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    // Its foods cascade
+    let done = db
+        .execute(
+            "DELETE FROM dbo.SavedMeals WHERE Id = @P1 AND UserId = @P2 AND Servings IS NOT NULL",
+            &[&id, &user_id],
+        )
+        .await
+        .map_err(internal)?;
+    if done.total() == 0 {
+        return Err((StatusCode::NOT_FOUND, "Recipe not found.".into()));
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -798,6 +930,51 @@ mod tests {
             carbs_g: 0.0,
             fat_g: 0.0,
         }
+    }
+
+    #[test]
+    fn recipes_are_checked() {
+        let recipe = |name: &str, servings: i32, method: &str| NewRecipe {
+            name: name.into(),
+            servings,
+            method: method.into(),
+            foods: vec![plain_food(" Chicken ", 500)],
+        };
+        assert_eq!(
+            check_recipe(&recipe(" Chicken pasta ", 2, " Cook it.\nServe. ")),
+            Ok(("Chicken pasta", "Cook it.\nServe.", vec!["Chicken"]))
+        );
+        assert!(
+            check_recipe(&recipe("Chicken pasta", 1, "")).is_ok(),
+            "no method is fine"
+        );
+        assert!(
+            check_recipe(&recipe(&"a".repeat(80), 50, "")).is_ok(),
+            "80 characters, 50 servings"
+        );
+        for (bad, why) in [
+            (recipe(" ", 2, ""), "no name"),
+            (
+                recipe(&"a".repeat(81), 2, ""),
+                "a name too long for its servings to fit",
+            ),
+            (recipe("Pasta\nsoup", 2, ""), "a name on two lines"),
+            (recipe("Chicken pasta", 0, ""), "no servings"),
+            (recipe("Chicken pasta", 51, ""), "too many servings"),
+            (
+                recipe("Chicken pasta", 2, &"a".repeat(2001)),
+                "a method too long",
+            ),
+            (
+                recipe("Chicken pasta", 2, "Cook\u{202E}"),
+                "a hidden character",
+            ),
+        ] {
+            assert!(check_recipe(&bad).is_err(), "{why}");
+        }
+        let mut empty = recipe("Chicken pasta", 2, "");
+        empty.foods.clear();
+        assert!(check_recipe(&empty).is_err(), "no foods");
     }
 
     #[test]

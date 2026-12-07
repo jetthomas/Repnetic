@@ -40,6 +40,25 @@ export function Meter({ value, max }) {
   );
 }
 
+// Protein, carbs and fat, each in its colour: eaten out of the goal. One copy for the dashboard's
+// card and the share image, so the two look the same
+export function MacroTiles({ entries, target }) {
+  return (
+    <dl className="macro-tiles">
+      {MACROS.map(([label, field]) => (
+        <div key={field}>
+          <dt>{label}</dt>
+          <dd>
+            <strong>{Math.round(total(entries, field))}</strong>
+            <span>/ {target[field]} g</span>
+          </dd>
+          <Meter value={total(entries, field)} max={target[field]} />
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 // A circle that fills clockwise from the top: `value` out of `max`, with `children` in the middle
 export function Ring({ value, max, big, children }) {
   return (
@@ -124,17 +143,7 @@ const CaloriesShareCard = forwardRef(function CaloriesShareCard({ date, entries,
         ))}
       </dl>
 
-      <dl className="macros">
-        {MACROS.map(([label, field]) => (
-          <div key={field}>
-            <dt>{label}</dt>
-            <Meter value={total(entries, field)} max={target[field]} />
-            <dd>
-              {Math.round(total(entries, field))} / {target[field]} g
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <MacroTiles entries={entries} target={target} />
 
       <ol className="share-sections">
         {MEALS.map(([meal, label]) => {

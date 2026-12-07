@@ -1,4 +1,4 @@
-import { Dumbbell, Grid, Shield, Utensils } from './icons';
+import { Book, Dumbbell, Grid, Shield, Utensils } from './icons';
 import logo from './logo.svg';
 import { displayName, initials } from './names';
 import { useWaiting } from './outbox';
@@ -15,6 +15,7 @@ export default function NavBar({
   isAdmin,
   showCalories,
   showWorkout,
+  showRecipes,
   onNavigate,
 }) {
   const waiting = useWaiting(token);
@@ -22,6 +23,8 @@ export default function NavBar({
     { value: 'home', label: 'Dashboard', icon: <Grid /> },
     showWorkout && { value: 'workout', label: 'Workout', icon: <Dumbbell /> },
     showCalories && { value: 'calories', label: 'Calories', icon: <Utensils /> },
+    // Plus: free members see it too, and find it locked (RecipesScreen.jsx)
+    showRecipes && { value: 'recipes', label: 'Recipes', icon: <Book /> },
     isAdmin && { value: 'admin', label: 'Admin', icon: <Shield /> },
   ].filter(Boolean);
 

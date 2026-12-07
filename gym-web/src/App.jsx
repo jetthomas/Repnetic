@@ -12,6 +12,7 @@ import ImportCard from './ImportCard';
 import MuscleMap from './musclemap';
 import NavBar from './NavBar';
 import PrivacyPolicy from './PrivacyPolicy';
+import RecipesScreen from './RecipesScreen';
 import ResetPasswordForm from './ResetPasswordForm';
 import ThemeButton from './ThemeButton';
 import { getProfile, logout, refresh, setOnSessionExpired, syncBilling, verifyEmail } from './api';
@@ -52,11 +53,12 @@ export default function App() {
   const [offline, setOffline] = useState(false);
   const [offlineDone, setOfflineDone] = useState(false);
 
-  // The Workout and Calories tabs: each on unless the member turned it off in Account. The nav, the
-  // dashboard's cards and the pages themselves all read them
+  // The Workout, Calories and Recipes tabs: each on unless the member turned it off in Account. The
+  // nav, the dashboard's cards and the pages themselves all read them
   const [tabs, setTabs] = useState(() => ({
     workout: localStorage.getItem('show-workout') !== '0',
     calories: localStorage.getItem('show-calories') !== '0',
+    recipes: localStorage.getItem('show-recipes') !== '0',
   }));
   function showTab(tab, on) {
     setTabs((t) => ({ ...t, [tab]: on }));
@@ -281,6 +283,9 @@ export default function App() {
       case 'calories':
         if (tabs.calories) return <CaloriesScreen token={token} plus={plus} />;
         break;
+      case 'recipes':
+        if (tabs.recipes) return <RecipesScreen token={token} plus={plus} />;
+        break;
       case 'workout':
         if (tabs.workout)
           return <WorkoutScreen token={token} plus={plus} onDone={() => go('home')} />;
@@ -396,6 +401,7 @@ export default function App() {
         isAdmin={session.isAdmin}
         showCalories={tabs.calories}
         showWorkout={tabs.workout}
+        showRecipes={tabs.recipes}
         onNavigate={go}
       />
       {signedInPage()}

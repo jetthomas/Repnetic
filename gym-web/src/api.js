@@ -220,6 +220,15 @@ export const saveMeal = (token, meal) =>
   request('/me/meals', { method: 'POST', token, body: meal });
 export const deleteSavedMeal = (token, id) =>
   request(`/me/meals/${id}`, { method: 'DELETE', token });
+// The member's recipes (Plus): [{ id, name, servings, method, foods }], by name
+export const getRecipes = (token) => request('/me/recipes', { token });
+export const createRecipe = (token, recipe) =>
+  request('/me/recipes', { method: 'POST', token, body: recipe });
+// Replaces it: name, servings, method and every food
+export const updateRecipe = (token, id, recipe) =>
+  request(`/me/recipes/${id}`, { method: 'PUT', token, body: recipe });
+export const deleteRecipe = (token, id) =>
+  request(`/me/recipes/${id}`, { method: 'DELETE', token });
 // The last 90 weigh-ins, oldest first: [{ date, kg }]
 export const getWeights = (token) => request('/me/weights', { token });
 // One weigh-in; a second on the same day replaces the first

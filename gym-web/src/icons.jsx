@@ -96,6 +96,13 @@ export const Utensils = (p) => (
   </Icon>
 );
 
+// An open book: Recipes
+export const Book = (p) => (
+  <Icon {...p}>
+    <path d="M12 6.5C10 4.5 7 4 3 4v14c4 0 7 .5 9 2.5 2-2 5-2.5 9-2.5V4c-4 0-7 .5-9 2.5zM12 6.5v14" />
+  </Icon>
+);
+
 export const Shield = (p) => (
   <Icon {...p}>
     <path d="M12 3 5 6v5c0 4.5 3 8.5 7 10 4-1.5 7-5.5 7-10V6l-7-3Z" />

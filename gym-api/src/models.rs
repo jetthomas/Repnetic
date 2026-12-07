@@ -523,6 +523,22 @@ pub struct NewSavedMeal {
 pub struct SavedMeal {
     pub id: i32,
     pub name: String,
+    // A recipe's (/me/recipes); a plain saved meal has neither, so /me/meals sends what it always did
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub servings: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
+    pub foods: Vec<Food>,
+}
+
+// A recipe (Plus): a saved meal that makes `servings` portions, with how to make it. Its own type,
+// not NewSavedMeal's, so /me/meals, which any member can use, can't make one
+#[derive(Deserialize)]
+pub struct NewRecipe {
+    pub name: String,
+    pub servings: i32,
+    #[serde(default)]
+    pub method: String,
     pub foods: Vec<Food>,
 }
 

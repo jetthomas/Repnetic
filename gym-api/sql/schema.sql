@@ -235,6 +235,14 @@ IF OBJECT_ID('dbo.SavedMealFoods', 'U') IS NULL
     );
 GO
 
+-- Recipes (Plus): a saved meal with the servings it makes and how to make it. NULL Servings is a
+-- plain saved meal, which /me/meals lists; a number is a recipe, which /me/recipes lists
+IF COL_LENGTH('dbo.SavedMeals', 'Servings') IS NULL
+    ALTER TABLE dbo.SavedMeals ADD Servings INT NULL;
+IF COL_LENGTH('dbo.SavedMeals', 'Method') IS NULL
+    ALTER TABLE dbo.SavedMeals ADD Method NVARCHAR(2000) NULL;
+GO
+
 -- Supersets: 1 = done as a superset with the exercise after it (the next Position); 0 = not,
 -- as every exercise before this. Adjacent linked exercises make one superset
 IF COL_LENGTH('dbo.WorkoutExercises', 'SupersetWithNext') IS NULL

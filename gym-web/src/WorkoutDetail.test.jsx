@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { toBlob } from 'html-to-image';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { clearDraft, plannedDraft, saveDraft } from './Draft';
+import { loadLibrary } from './exerciseCache';
 import { userIdOf } from './outbox';
 import saveFile from './saveFile';
 import WorkoutDetail from './WorkoutDetail';
@@ -13,8 +14,16 @@ vi.mock('./api', () => ({
       date: '2026-12-05T09:00:00Z',
       durationSec: 3600,
       sets: 1,
-      exercises: [{ name: 'Bench Press', sets: [{ weightKg: 80, reps: 8, type: null }] }],
+      exercises: [
+        { exerciseId: 7, name: 'Bench Press', sets: [{ weightKg: 80, reps: 8, type: null }] },
+      ],
     }),
+  ),
+}));
+// The library the card's body is filled in from
+vi.mock('./exerciseCache', () => ({
+  loadLibrary: vi.fn(() =>
+    Promise.resolve([{ id: 7, primaryMuscles: ['chest'], secondaryMuscles: ['triceps'] }]),
   ),
 }));
 // jsdom can't draw, so the picture is faked; saving goes through saveFile (share sheet in the apps)
@@ -40,6 +49,15 @@ test('Export image saves the share card as a PNG named after the workout', async
   await exportImage();
   await waitFor(() => expect(saveFile).toHaveBeenCalledWith('push-day-1.png', 'image/png', png));
   expect(toBlob.mock.calls[0][0].className).toBe('share-card');
+  expect(toBlob.mock.calls[0][0].querySelector('.share-body')).not.toBeNull();
+});
+
+test('with no library to fill it in, the image is still made, without the body', async () => {
+  loadLibrary.mockRejectedValueOnce(new Error('offline'));
+  toBlob.mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
+  await exportImage();
+  await waitFor(() => expect(saveFile).toHaveBeenCalled());
+  expect(toBlob.mock.lastCall[0].querySelector('.share-body')).toBeNull();
 });
 
 test('an image the browser could not make is an error, not an empty file', async () => {

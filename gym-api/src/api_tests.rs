@@ -921,6 +921,93 @@ async fn free_members_keep_to_the_free_limits_and_plus_routes_refuse_them() {
     );
 }
 
+// Recipes are Plus only, kept apart from plain saved meals (an older app would log a recipe's every
+// serving at once), and only their owner can change or delete one
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn recipes_are_plus_only_and_apart_from_saved_meals() {
+    let api = api().await;
+    let a = api.member().await;
+    let b = api.member().await;
+    let chicken =
+        json!({ "name": "Chicken", "kcal": 500, "proteinG": 90.0, "carbsG": 0.0, "fatG": 10.0 });
+    let recipe = |servings: i32| json!({ "name": " Chicken pasta ", "servings": servings, "method": "Cook.\nServe.", "foods": [chicken] });
+    let (status, _) = api.by(&a, Method::GET, "/me/recipes", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "free: no recipes");
+    let (status, _) = api
+        .by(&a, Method::POST, "/me/recipes", Some(recipe(2)))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "free: can't make one");
+
+    let mut db = connect(&api.state).await.unwrap();
+    for m in [&a, &b] {
+        db.execute(
+            "UPDATE dbo.Users SET MembershipStatus = 'active' WHERE Id = @P1",
+            &[&m.id],
+        )
+        .await
+        .unwrap();
+    }
+    let (status, text) = api
+        .by(&a, Method::POST, "/me/recipes", Some(recipe(2)))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+    let oats = json!({ "name": "Oats", "foods": [chicken] });
+    let (status, text) = api.by(&a, Method::POST, "/me/meals", Some(oats)).await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+
+    let (_, recipes) = api.by(&a, Method::GET, "/me/recipes", None).await;
+    let id = recipes[0]["id"].as_i64().unwrap();
+    assert_eq!(
+        recipes,
+        json!([{ "id": id, "name": "Chicken pasta", "servings": 2, "method": "Cook.\nServe.", "foods": [chicken] }])
+    );
+    let (_, meals) = api.by(&a, Method::GET, "/me/meals", None).await;
+    let oats_id = meals[0]["id"].as_i64().unwrap();
+    assert_eq!(
+        meals,
+        json!([{ "id": oats_id, "name": "Oats", "foods": [chicken] }]),
+        "no recipe, and no servings or method: what an older app expects"
+    );
+
+    // Editing replaces the name, servings, method and foods
+    let rice = json!({ "name": "Rice", "kcal": 300, "proteinG": 6.0, "carbsG": 66.0, "fatG": 1.0 });
+    let edited = json!({ "name": "Chicken rice", "servings": 4, "foods": [chicken, rice] });
+    let at = format!("/me/recipes/{id}");
+    let (status, text) = api.by(&a, Method::PUT, &at, Some(edited)).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let (_, recipes) = api.by(&a, Method::GET, "/me/recipes", None).await;
+    assert_eq!(
+        recipes,
+        json!([{ "id": id, "name": "Chicken rice", "servings": 4, "method": "", "foods": [chicken, rice] }])
+    );
+    // A plain saved meal isn't a recipe, and can't be made one
+    let (status, _) = api
+        .by(
+            &a,
+            Method::PUT,
+            &format!("/me/recipes/{oats_id}"),
+            Some(recipe(2)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Another member can't change or delete it
+    let (status, _) = api.by(&b, Method::PUT, &at, Some(recipe(1))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = api.by(&b, Method::DELETE, &at, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, recipes) = api.by(&a, Method::GET, "/me/recipes", None).await;
+    assert_eq!(recipes[0]["name"], "Chicken rice", "still a's, unchanged");
+
+    let (status, _) = api.by(&a, Method::DELETE, &at, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, recipes) = api.by(&a, Method::GET, "/me/recipes", None).await;
+    assert_eq!(recipes, json!([]));
+    let (_, meals) = api.by(&a, Method::GET, "/me/meals", None).await;
+    assert_eq!(meals.as_array().unwrap().len(), 1, "the saved meal stays");
+}
+
 // The Plus extras the app shows come from the server, so a changed app can't show them to a free
 // member: the weekly sets card (/me/muscles?days=7) and the weight to try next (`next` from /best)
 #[tokio::test]

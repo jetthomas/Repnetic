@@ -132,3 +132,11 @@ ALTER SECURITY POLICY Security.WorkoutPolicy
     ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.WaterIntake AFTER INSERT,
     ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.WaterIntake AFTER UPDATE;
 GO
+
+-- Recipes: editing one (PUT /me/recipes/{id}). Already set up? Run just this part: the UPDATE
+-- right, and the same owner check as routines, so a recipe can't be moved to another member
+GRANT UPDATE ON dbo.SavedMeals TO gym_app;
+GO
+ALTER SECURITY POLICY Security.WorkoutPolicy
+    ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.SavedMeals AFTER UPDATE;
+GO

@@ -12,6 +12,7 @@ export default function UpgradeDialog({ token, onClose }) {
       <h2 id="upgrade-title">Upgrade to BarMetric Plus</h2>
       <ul>
         <li>Scan a barcode to fill in a food, in grams</li>
+        <li>High-protein recipes, and recipes of your own</li>
         <li>Progress charts for every exercise</li>
         <li>Weekly sets per muscle against a target</li>
         <li>Up to a year of muscle history</li>

@@ -40,7 +40,8 @@ export default function PrivacyPolicy() {
         </li>
         <li>
           <strong>Your health and nutrition:</strong> body weight, goal, birth date, sex, height,
-          activity level, calorie and macro targets, food log, saved meals and water intake.
+          activity level, calorie and macro targets, food log, saved meals, recipes and water
+          intake.
         </li>
         <li>
           <strong>Plus membership:</strong> if you join, a customer number from Stripe, your

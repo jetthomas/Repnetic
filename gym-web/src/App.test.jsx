@@ -139,6 +139,11 @@ test('turning a tab off in Account hides it, and it stays off next time', async 
   expect(screen.queryByRole('button', { name: 'Calories' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Workout' })).toBeTruthy();
   expect(localStorage.getItem('show-calories')).toBe('0');
+  // Recipes has a switch of its own, not Calories'
+  expect(screen.getByRole('button', { name: 'Recipes' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('switch', { name: /^Recipes tab/ }));
+  expect(screen.queryByRole('button', { name: 'Recipes' })).toBeNull();
+  expect(localStorage.getItem('show-recipes')).toBe('0');
 });
 
 test('a reset link opens its form, not the dashboard of whoever stayed logged in on this phone', async () => {

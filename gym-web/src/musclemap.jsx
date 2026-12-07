@@ -70,7 +70,7 @@ const halves = (shape) => [shape, shape.map(([x, y]) => [200 - x, y])].map((h) =
 // Sets in the period -> how strongly the muscle is filled in; 40 is about 10 sets a week
 const shade = (sets) => (sets >= 40 ? 1 : sets >= 20 ? 0.7 : sets > 0 ? 0.4 : 0);
 
-function Figure({ shapes, sets, dx, label, hovered, onHover }) {
+function Figure({ shapes, shades, dx, label, hovered, onHover }) {
   return (
     // The card colour as the outline is what cuts the body into facets
     <g transform={`translate(${dx})`} stroke="var(--card)" strokeWidth="1.5" strokeLinejoin="round">
@@ -78,14 +78,14 @@ function Figure({ shapes, sets, dx, label, hovered, onHover }) {
         <polygon key={points} points={points} fill="var(--border)" />
       ))}
       {Object.entries(shapes).map(([muscle, list]) => {
-        const opacity = shade(sets[muscle] ?? 0);
+        const opacity = shades[muscle] ?? 0;
         return (
           // A light outline marks the muscle under the pointer, on both figures
           <g
             key={muscle}
             stroke={muscle === hovered ? 'var(--foreground)' : undefined}
-            onMouseEnter={() => onHover(muscle)}
-            onMouseLeave={() => onHover(null)}
+            onMouseEnter={() => onHover?.(muscle)}
+            onMouseLeave={() => onHover?.(null)}
           >
             {list.flatMap(halves).map((points) => (
               <g key={points}>
@@ -102,6 +102,31 @@ function Figure({ shapes, sets, dx, label, hovered, onHover }) {
         {label}
       </text>
     </g>
+  );
+}
+
+// Front and back, each muscle filled in as strongly as `shades` says ({ chest: 0.7 }, 0 to 1).
+// Here and on the workout share card (WorkoutShareCard.jsx), which has no pointer to follow
+export function Body({ shades, hovered, onHover }) {
+  return (
+    <svg viewBox="36 0 278 332">
+      <Figure
+        shapes={FRONT}
+        shades={shades}
+        dx={0}
+        label="Front"
+        hovered={hovered}
+        onHover={onHover}
+      />
+      <Figure
+        shapes={BACK}
+        shades={shades}
+        dx={150}
+        label="Back"
+        hovered={hovered}
+        onHover={onHover}
+      />
+    </svg>
   );
 }
 
@@ -154,24 +179,11 @@ export default function MuscleMap({ token, plus }) {
       <div className="muscle-map">
         {/* The figure is a picture; the list beside it carries the same numbers as text */}
         <div className="muscle-figure" aria-hidden="true">
-          <svg viewBox="36 0 278 332">
-            <Figure
-              shapes={FRONT}
-              sets={sets}
-              dx={0}
-              label="Front"
-              hovered={hovered}
-              onHover={setHovered}
-            />
-            <Figure
-              shapes={BACK}
-              sets={sets}
-              dx={150}
-              label="Back"
-              hovered={hovered}
-              onHover={setHovered}
-            />
-          </svg>
+          <Body
+            shades={Object.fromEntries(MUSCLES.map((m) => [m, shade(sets[m] ?? 0)]))}
+            hovered={hovered}
+            onHover={setHovered}
+          />
           <p className="muscle-hover">
             {hovered ? (
               <>

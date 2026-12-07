@@ -40,7 +40,7 @@ export default function AccountScreen({
   onProfileChanged,
   onTokenChanged,
   onOpen, // opens another page: 'admin', 'progress', 'exercises' or 'import'
-  tabs, // { workout, calories }: whether each tab shows
+  tabs, // { workout, calories, recipes }: whether each tab shows
   onTabChanged, // (tab, on)
   onLogOut,
   onSignedOut,
@@ -92,7 +92,7 @@ export default function AccountScreen({
     if (status === 'past_due') return 'Your last payment failed. Update your card to keep Plus.';
     if (status === 'trialing') return `Free trial until ${until}`;
     if (plus) return `Paid until ${until}`;
-    return 'Barcode scanner, progress charts, weekly sets against a target and a year of muscle history.';
+    return 'Barcode scanner, recipes, progress charts, weekly sets against a target and a year of muscle history.';
   }
 
   // Sends the browser to Stripe's Customer Portal to change card or cancel
@@ -492,6 +492,13 @@ export default function AccountScreen({
                 'Your entries are kept either way',
                 tabs.calories,
                 (on) => onTabChanged('calories', on),
+              )}
+              {switchRow(
+                'show-recipes',
+                'Recipes tab',
+                plus ? 'Your own recipes are kept either way' : 'Part of BarMetric Plus',
+                tabs.recipes,
+                (on) => onTabChanged('recipes', on),
               )}
             </div>
           </section>
