@@ -116,8 +116,13 @@ async fn fake_mail_server(mail: Mail) -> u16 {
                                 message.push_str(&l);
                                 message.push('\n');
                             }
-                            mail.lock().unwrap().push(message);
-                            b"250 kept\r\n"
+                            // A message saying so is turned away, as a real server might
+                            if message.contains("Refuse this one.") {
+                                b"554 refused\r\n"
+                            } else {
+                                mail.lock().unwrap().push(message);
+                                b"250 kept\r\n"
+                            }
                         }
                         "QUIT" => b"221 bye\r\n",
                         _ => b"250 ok\r\n",
@@ -1388,6 +1393,19 @@ async fn a_member_can_write_to_support_a_few_times_an_hour() {
         .call(Method::POST, "/account/support", None, &m.ip, Some(anyone))
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+// Support mail the mail server turns away is a server error, not "sent", so the app keeps the message
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_support_message_that_cant_be_mailed_isnt_reported_as_sent() {
+    let api = api().await;
+    let m = api.member().await;
+    let message = json!({ "message": "Refuse this one." });
+    let (status, text) = api
+        .by(&m, Method::POST, "/account/support", Some(message))
+        .await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{text}");
 }
 
 // Mail anyone can ask for is capped per address and per asker. A stranger asking for a member's

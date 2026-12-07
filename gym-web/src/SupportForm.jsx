@@ -26,7 +26,8 @@ export default function SupportForm({ token, email }) {
     if (!text.trim()) return; // Send again on the emptied box: the error shows instead
     run(async () => {
       await sendSupport(token, text);
-      setText('');
+      // Typed while it was sending? Keep that: it's a new message, not the one that went
+      setText((now) => (now === text ? '' : now));
       setSent(true);
     });
   }

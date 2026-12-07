@@ -456,13 +456,16 @@ pub async fn send_support(
         "BarMetric support: {}",
         if name.is_empty() { email } else { &name }
     );
+    // Waited for, unlike other mail: if it doesn't go, the member is told and the app keeps their message
     send_mail_reply_to(
-        state.clone(),
-        state.support_mail_to.clone(),
+        &state,
+        &state.support_mail_to,
         email.parse().ok(),
         subject,
         body,
-    );
+    )
+    .await
+    .map_err(|e| internal(format!("mail error: {e}")))?;
     Ok(StatusCode::NO_CONTENT)
 }
 

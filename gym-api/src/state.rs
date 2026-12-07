@@ -399,38 +399,30 @@ pub async fn client_error(
 
 // Sends in the background: the response must not wait, or its timing would reveal who has an account
 pub fn send_mail(state: Arc<AppState>, to: String, subject: &'static str, body: String) {
-    send_mail_reply_to(state, to, None, subject.into(), body);
-}
-
-// send_mail, with answers going to `reply_to`: the member who wrote to support
-pub fn send_mail_reply_to(
-    state: Arc<AppState>,
-    to: String,
-    reply_to: Option<Mailbox>,
-    subject: String,
-    body: String,
-) {
     tokio::spawn(async move {
-        // Logged without the address: the server log is no place for members' emails
-        let Ok(to) = to.parse() else {
-            eprintln!("mail error: not a valid address");
-            return;
-        };
-        let mut msg = Message::builder().from(state.mail_from.clone()).to(to);
-        if let Some(reply_to) = reply_to {
-            msg = msg.reply_to(reply_to);
-        }
-        let msg = match msg.subject(subject).body(body) {
-            Ok(msg) => msg,
-            Err(e) => {
-                eprintln!("mail error: {e}");
-                return;
-            }
-        };
-        if let Err(e) = state.mailer.send(msg).await {
+        if let Err(e) = send_mail_reply_to(&state, &to, None, subject.into(), body).await {
             eprintln!("mail error: {e}");
         }
     });
+}
+
+// Sends now and waits for the mail server to take it, with answers going to `reply_to`: the member
+// who wrote to support. The error leaves out the address: the server log is no place for members' emails
+pub async fn send_mail_reply_to(
+    state: &AppState,
+    to: &str,
+    reply_to: Option<Mailbox>,
+    subject: String,
+    body: String,
+) -> Result<(), String> {
+    let to = to.parse().map_err(|_| "not a valid address")?;
+    let mut msg = Message::builder().from(state.mail_from.clone()).to(to);
+    if let Some(reply_to) = reply_to {
+        msg = msg.reply_to(reply_to);
+    }
+    let msg = msg.subject(subject).body(body).map_err(|e| e.to_string())?;
+    state.mailer.send(msg).await.map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 // False once an address has had its share of one kind of mail that anyone can trigger, asked for from

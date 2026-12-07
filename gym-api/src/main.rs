@@ -206,6 +206,21 @@ async fn init_db(state: &AppState) {
             rules, RLS_RULES,
             "With a live Stripe key every row-level security rule must be on: run the parts of sql/security.sql this database is missing (the last one lets the API see them)"
         );
+        // The recipes part grants UPDATE only after its rule, so the count above can't tell a part
+        // stopped between the two, which leaves members unable to save an edited recipe
+        let can_edit_recipes = one_row(
+            &mut db,
+            "SELECT HAS_PERMS_BY_NAME('dbo.SavedMeals', 'OBJECT', 'UPDATE')",
+            &[],
+        )
+        .await
+        .expect("could not check gym_app's rights")
+        .and_then(|r| r.get::<i32, _>(0));
+        assert_eq!(
+            can_edit_recipes,
+            Some(1),
+            "gym_app can't update dbo.SavedMeals: run the Recipes part of sql/security.sql to the end"
+        );
     }
 }
 

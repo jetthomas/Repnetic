@@ -33,6 +33,19 @@ test('a message is sent, the box empties, and the member is told where the reply
   expect(sendSupport).toHaveBeenCalledTimes(1);
 });
 
+test('what was typed while it was sending stays once it has gone', async () => {
+  let done;
+  sendSupport.mockImplementationOnce(() => new Promise((resolve) => (done = resolve)));
+  render(<SupportForm token="t" email="jet@example.com" />);
+  fireEvent.change(box(), { target: { value: 'The timer stops.' } });
+  send();
+  fireEvent.change(box(), { target: { value: 'The timer stops. Also the chart is blank.' } });
+  done();
+  await screen.findByText('Sent. We’ll get back to you by email.');
+  expect(sendSupport).toHaveBeenCalledWith('t', 'The timer stops.');
+  expect(box().value).toBe('The timer stops. Also the chart is blank.');
+});
+
 test("the server's reason shows when it refuses, and what was typed stays", async () => {
   sendSupport.mockRejectedValueOnce(new Error("You've sent a few already. Try again in an hour."));
   render(<SupportForm token="t" email="jet@example.com" />);
