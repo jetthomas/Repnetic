@@ -3,7 +3,7 @@ import saveFile from './saveFile';
 
 // Turns the share card's DOM node into a PNG and saves it: the share sheet in the phone apps,
 // a download on the web (saveFile.js). Pixel ratio 1.6 makes the 675 px card 1080 px wide
-export async function exportWorkoutImage(node, { name }) {
+export async function exportCardImage(node, { name }) {
   // Inter is a web font: wait for it, or the image can fall back to the system font
   if (document.fonts?.ready) await document.fonts.ready;
   // The logo has to be decoded first, or Safari can export it blank

@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { forwardRef, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { addFoods, deleteFood, getFood, getHealth, saveMeal } from './api';
 import ErrorMsg from './ErrorMsg';
+import { exportCardImage } from './ExportImage';
 import FoodSheet from './FoodSheet';
 import { ChevronLeft, ChevronRight, Sliders } from './icons';
+import logo from './logo.svg';
 import ProfileForm from './ProfileForm';
 import targets from './targets';
 import { MACROS, MEALS, mealName, total } from './meals';
@@ -82,6 +85,87 @@ export function RingSummary({ eaten, goal, big }) {
   );
 }
 
+// The day as a picture to share, laid out like the workout one (see .share-card in index.css):
+// eaten against the goal, the macros, then each meal's foods
+const CaloriesShareCard = forwardRef(function CaloriesShareCard({ date, entries, target }, ref) {
+  const eaten = total(entries, 'kcal');
+  const kcal = (n) => `${Math.round(n).toLocaleString()} kcal`;
+  const stats = [
+    ['Eaten', kcal(eaten)],
+    ['Goal', kcal(target.kcal)],
+    [eaten > target.kcal ? 'Over' : 'Left', kcal(Math.abs(target.kcal - eaten))],
+  ];
+
+  return (
+    <div ref={ref} className="share-card">
+      <header>
+        <p className="eyebrow">
+          {dateText(`${date}T12:00:00`, {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          })}
+        </p>
+        <h1 className="share-title">Calories</h1>
+      </header>
+
+      <dl className="share-stats">
+        {stats.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <dl className="macros">
+        {MACROS.map(([label, field]) => (
+          <div key={field}>
+            <dt>{label}</dt>
+            <Meter value={total(entries, field)} max={target[field]} />
+            <dd>
+              {Math.round(total(entries, field))} / {target[field]} g
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      <ol className="share-sections">
+        {MEALS.map(([meal, label]) => {
+          const foods = entries.filter((e) => e.meal === meal);
+          return (
+            foods.length > 0 && (
+              <li key={meal}>
+                <h2>
+                  {label}
+                  <span className="share-muted">{kcal(total(foods, 'kcal'))}</span>
+                </h2>
+                <ul className="share-rows">
+                  {foods.map((f) => (
+                    <li key={f.id}>
+                      {f.name}
+                      <span className="share-muted">{kcal(f.kcal)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            )
+          );
+        })}
+      </ol>
+
+      <footer className="share-foot">
+        <span className="nav-brand">
+          <img className="logo-mark" src={logo} alt="" />
+          BarMetric
+        </span>
+        barmetric.app
+      </footer>
+    </div>
+  );
+});
+
 // Today's calories: what's left, the macros, then each meal
 export default function CaloriesScreen({ token, plus }) {
   const [editing, setEditing] = useState(false);
@@ -93,6 +177,9 @@ export default function CaloriesScreen({ token, plus }) {
   const mealAction = useSubmit(); // Copy previous day, or Save as meal
   const [actionFor, setActionFor] = useState(''); // date + meal of the card that ran it, for its message
   const [notice, setNotice] = useState('');
+  const exporting = useSubmit();
+  const [sharing, setSharing] = useState(false); // the share card is drawn only while it's exported
+  const cardRef = useRef(null);
 
   // profile: undefined = loading; null = nothing saved yet
   const {
@@ -114,7 +201,7 @@ export default function CaloriesScreen({ token, plus }) {
       ),
     [token, date],
   );
-  const shownError = error || dayError || profileError;
+  const shownError = error || dayError || profileError || exporting.message;
 
   const target = profile && targets(profile);
   // Another day's entries are not shown while this day's are loading
@@ -154,6 +241,19 @@ export default function CaloriesScreen({ token, plus }) {
     mealAction.run(async () => {
       await saveMeal(token, { name: mealName(foods), foods });
       setNotice('Saved to My foods. Log it again from + Add food.');
+    });
+  }
+
+  // The day as a PNG: the share sheet in the phone apps, a download on the web. The card is drawn
+  // first (flushSync), and taken away after, so the page never holds each food twice
+  function exportImage() {
+    exporting.run(async () => {
+      flushSync(() => setSharing(true));
+      try {
+        await exportCardImage(cardRef.current, { name: `calories-${date}` });
+      } finally {
+        setSharing(false);
+      }
     });
   }
 
@@ -226,6 +326,14 @@ export default function CaloriesScreen({ token, plus }) {
           <button className="outline-btn" type="button" onClick={() => setEditing(true)}>
             <Sliders size={18} />
             Edit target
+          </button>
+          <button
+            className="outline-btn"
+            type="button"
+            disabled={!entries || exporting.loading}
+            onClick={exportImage}
+          >
+            {exporting.loading ? 'Preparing…' : 'Export image'}
           </button>
         </div>
       </div>
@@ -336,6 +444,13 @@ export default function CaloriesScreen({ token, plus }) {
         // The calorie target is worked out from the latest weight
         onLogged={reloadProfile}
       />
+
+      {sharing && entries && (
+        // Never seen: off to the side, only here so the export can turn it into an image
+        <div style={{ position: 'fixed', left: -99999, top: 0 }} aria-hidden="true">
+          <CaloriesShareCard ref={cardRef} date={date} entries={entries} target={target} />
+        </div>
+      )}
 
       {(addingTo || editingFood) && (
         <FoodSheet

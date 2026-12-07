@@ -4193,10 +4193,10 @@ a.ghost-btn {
   text-decoration: none;
 }
 
-/* ---------- Share image (WorkoutShareCard.jsx) ---------- */
+/* ---------- Share images (WorkoutShareCard.jsx, CaloriesShareCard in CaloriesScreen.jsx) ---------- */
 
 /* Exported at 1.6x (ExportImage.js): 675 x 843.75 becomes 1080 x 1350, 4:5. Taller if there are
-   many exercises */
+   many exercises or foods */
 .share-card {
   display: flex;
   flex-direction: column;
@@ -4259,7 +4259,7 @@ a.ghost-btn {
   font-variant-numeric: tabular-nums;
 }
 
-.share-exercises {
+.share-sections {
   display: grid;
   gap: 24px;
   margin: 0;
@@ -4267,7 +4267,11 @@ a.ghost-btn {
   list-style: none;
 }
 
-.share-exercises h2 {
+/* A meal's total sits at the end of its heading */
+.share-sections h2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
   margin: 0 0 8px;
   font-size: 1.0625rem;
   font-weight: 600;
@@ -4293,6 +4297,36 @@ a.ghost-btn {
 
 .share-muted {
   color: var(--muted-foreground);
+}
+
+/* The macro bars, as on the Calories page, without that card's divider: the stats above have one */
+.share-card .macros {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* The card is drawn just before it's pictured: a bar still filling in would come out empty */
+.share-card .meter span {
+  transition: none;
+  animation: none;
+}
+
+/* A meal's foods, the kcal at the end of each */
+.share-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.share-rows li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
 }
 
 /* Pinned to the bottom, so the card always ends on the brand */

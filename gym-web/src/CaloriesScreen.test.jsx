@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { toBlob } from 'html-to-image';
 import { expect, test, vi } from 'vitest';
 import { addFoods, deleteFood, getFood, getHealth } from './api';
 import CaloriesScreen from './CaloriesScreen';
+import saveFile from './saveFile';
 import { dayKey } from './week';
 
 const today = dayKey(new Date());
@@ -32,6 +34,9 @@ getFood.mockImplementation((_t, day) =>
       : [food(2, 'breakfast', 'Oats'), food(3, 'lunch', 'Soup')],
   ),
 );
+// jsdom can't draw, so the picture is faked; saving goes through saveFile (share sheet in the apps)
+vi.mock('html-to-image', () => ({ toBlob: vi.fn() }));
+vi.mock('./saveFile', () => ({ default: vi.fn(() => Promise.resolve()) }));
 const meal = (name) => within(screen.getByRole('region', { name }));
 
 test('Copy previous day is offered only on an empty meal that had food the day before', async () => {
@@ -86,4 +91,22 @@ test("the day before is only for that button: if it can't load, the day still sh
   await screen.findByText('Toast');
   expect(screen.queryByRole('button', { name: 'Copy previous day' })).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('Export image saves the day as a PNG, then takes the hidden card away again', async () => {
+  const png = new Blob(['png'], { type: 'image/png' });
+  toBlob.mockResolvedValue(png);
+  HTMLImageElement.prototype.decode = () => Promise.resolve();
+  render(<CaloriesScreen token="t" />);
+  await screen.findByText('Toast');
+  fireEvent.click(screen.getByRole('button', { name: 'Export image' }));
+  await waitFor(() =>
+    expect(saveFile).toHaveBeenCalledWith(`calories-${today}.png`, 'image/png', png),
+  );
+  // The picture: each meal with food, its total, then its foods
+  const card = toBlob.mock.calls[0][0];
+  expect(card.textContent).toContain('Breakfast200 kcalToast200 kcal');
+  expect(card.textContent).not.toContain('Lunch');
+  // The page holds each food once again
+  await waitFor(() => expect(screen.getAllByText('Toast')).toHaveLength(1));
 });

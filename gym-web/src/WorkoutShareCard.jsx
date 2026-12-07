@@ -47,7 +47,7 @@ const WorkoutShareCard = forwardRef(function WorkoutShareCard({ workout, unit, v
         ))}
       </dl>
 
-      <ol className="share-exercises">
+      <ol className="share-sections">
         {exercises.map((e, i) => (
           <li key={i}>
             <h2>{e.name}</h2>
