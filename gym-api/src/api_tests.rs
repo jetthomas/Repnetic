@@ -1105,6 +1105,48 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     assert_eq!(water, 0, "their water went too");
 }
 
+// One food, then two at once: each comes back on its day, in its meal, with its own numbers
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn logged_foods_come_back_as_they_were_sent() {
+    let api = api().await;
+    let a = api.member().await;
+    let today = chrono::Utc::now().date_naive().to_string();
+    let oats =
+        json!({ "name": "Oats", "kcal": 300, "proteinG": 10.0, "carbsG": 50.0, "fatG": 5.0 });
+    let eggs = json!({ "name": "Eggs", "kcal": 140, "proteinG": 12.0, "carbsG": 1.0, "fatG": 9.5 });
+    let rice = json!({ "name": "Rice", "kcal": 200, "proteinG": 4.0, "carbsG": 44.0, "fatG": 0.5 });
+    let with = |food: &Value, meal: &str| {
+        let mut f = food.clone();
+        f["meal"] = json!(meal);
+        f
+    };
+
+    let mut one = with(&oats, "breakfast");
+    one["date"] = json!(today);
+    let (status, text) = api.by(&a, Method::POST, "/me/food", Some(one)).await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+    let many = json!({ "date": today, "meal": "dinner", "foods": [eggs, rice] });
+    let (status, text) = api.by(&a, Method::POST, "/me/food/many", Some(many)).await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+
+    let (status, mut list) = api
+        .by(&a, Method::GET, &format!("/me/food?date={today}"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    for entry in list.as_array_mut().unwrap() {
+        entry.as_object_mut().unwrap().remove("id");
+    }
+    assert_eq!(
+        list,
+        json!([
+            with(&oats, "breakfast"),
+            with(&eggs, "dinner"),
+            with(&rice, "dinner")
+        ])
+    );
+}
+
 // A delete that cascades (ON DELETE CASCADE) finds the child rows through an index on their link
 // column. Without one it reads and locks the whole child table: two members deleting their accounts
 // at once deadlocked on RoutineExercises.ExerciseId that way

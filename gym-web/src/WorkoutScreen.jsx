@@ -21,6 +21,7 @@ import ExerciseCard from './ExerciseCard';
 import ExercisePicker from './ExercisePicker';
 import { Dumbbell, Play } from './icons';
 import PlateSheet from './PlateSheet';
+import Odometer from './Odometer';
 import { flush, queue, userIdOf } from './outbox';
 import { isPr } from './progression';
 import RestBar from './RestBar';
@@ -275,7 +276,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
         </div>
         {!draft.past && (
           <div className="page-title workout-clock" role="timer" aria-label="Workout time">
-            {clock(now - draft.startedAt)}
+            <Odometer text={clock(now - draft.startedAt)} />
           </div>
         )}
       </div>

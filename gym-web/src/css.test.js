@@ -29,9 +29,11 @@ test('index.css parses into rules', () => {
   assert.ok(rules.length > 300);
 });
 
-test('hover styles only apply on a real pointer, so a tap on a phone leaves none stuck', () => {
+test('hover styles only apply with a mouse or trackpad, so a tap on a phone leaves none stuck', () => {
   const stray = rules.filter(
-    (r) => r.selector.includes(':hover') && !r.within.includes('@media (hover: hover)'),
+    (r) =>
+      r.selector.includes(':hover') &&
+      !r.within.includes('@media (hover: hover) and (pointer: fine)'),
   );
   assert.deepEqual(
     stray.map((r) => r.selector),
@@ -60,4 +62,73 @@ test('spacing sits on the 8-point grid: multiples of 8px, or 4px for a half-step
     }
   }
   assert.deepEqual(off, []);
+});
+
+// Every transition and animation, one item each: a comma inside var() or cubic-bezier() doesn't split
+const motion = rules.flatMap((r) =>
+  [...r.body.matchAll(/(?:^|;)\s*(transition|animation)\s*:([^;]+)/g)].flatMap(
+    ([, property, value]) =>
+      value
+        .split(/,(?![^(]*\))/)
+        .map((item) => item.trim())
+        .filter((item) => item !== 'none')
+        .map((item) => ({ item, where: `${r.selector} { ${property}: ${item} }` })),
+  ),
+);
+
+test('UI motion stays under 300ms', () => {
+  // The first time in an item is its duration; a second one is its delay
+  const ms = (item) => {
+    const [, n, unit] = item.match(/(\d*\.?\d+)(ms|s)(?![\w-])/);
+    return unit === 's' ? n * 1000 : Number(n);
+  };
+  assert.deepEqual(
+    motion.filter(({ item }) => ms(item) >= 300).map(({ where }) => where),
+    [],
+  );
+});
+
+test("motion uses the app's own curves, never CSS's built-in ones or ease-in", () => {
+  assert.ok(motion.length > 10);
+  assert.deepEqual(
+    motion.filter(({ item }) => !/var\(--ease-(out|in-out)\)/.test(item)).map(({ where }) => where),
+    [],
+  );
+});
+
+test('entrances start at scale 0.95, never 0, and a press scales to 0.97', () => {
+  const scales = (r) =>
+    [...r.body.matchAll(/(?:^|;)\s*scale\s*:\s*([^;]+)/g)].map(([, v]) => v.trim());
+  const keyframes = rules.filter((r) => r.within.some((w) => w.startsWith('@keyframes')));
+  assert.deepEqual(
+    keyframes.flatMap(scales).filter((v) => v !== '0.95'),
+    [],
+  );
+  assert.deepEqual(
+    rules
+      .filter((r) => r.selector.includes(':active'))
+      .flatMap(scales)
+      .filter((v) => v !== '0.97'),
+    [],
+  );
+  // `scale`, not transform: scale(), so a press adds to a control's own transform
+  assert.deepEqual(
+    rules.filter((r) => /scale\(/.test(r.body)).map((r) => r.selector),
+    [],
+  );
+});
+
+test('a hover never moves the hovered element itself, which would flicker under the pointer', () => {
+  const moves =
+    /(?:^|;)\s*(transform|translate|scale|rotate|top|left|right|bottom|margin[\w-]*)\s*:/;
+  const stray = rules.filter(
+    (r) =>
+      moves.test(r.body) &&
+      // A part of the selector whose last compound is the hovered one
+      r.selector.split(',').some((part) => /:hover[^\s>+~]*$/.test(part.trim())),
+  );
+  assert.deepEqual(
+    stray.map((r) => r.selector),
+    [],
+  );
 });

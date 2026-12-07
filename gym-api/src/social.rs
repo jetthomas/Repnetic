@@ -11,7 +11,7 @@ use axum::{
     Json,
     extract::{ConnectInfo, State},
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use jsonwebtoken::{
     Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, decode_header, encode,
@@ -20,15 +20,14 @@ use jsonwebtoken::{
 use serde::Deserialize;
 use tiberius::Row;
 
-use crate::auth::{finish_login, member_row, require_password};
+use crate::auth::{login_or_challenge, member_row, require_password};
 use crate::extractors::{Account, verify_credentials};
-use crate::models::{Confirmation, Credentials, LoginResponse, SocialLogin};
+use crate::models::{Confirmation, Credentials, SocialLogin};
 use crate::passwords::{fits, plain, valid_email};
 use crate::state::{
     ApiResult, AppState, Db, bad_request, client_ip, col, connect, internal, one_row,
     send_security_notice,
 };
-use crate::tokens::make_challenge;
 
 pub const GOOGLE_KEYS: &str = "https://www.googleapis.com/oauth2/v3/certs";
 pub const APPLE_KEYS: &str = "https://appleid.apple.com/auth/keys";
@@ -447,24 +446,7 @@ pub async fn social_login(
         member = account(&mut db, id).await?;
     }
     // Apple or Google stands in for the password, not for the 2FA code
-    if member.totp_enabled {
-        let challenge = make_challenge(id, &state.jwt_secret).map_err(internal)?;
-        return Ok(Json(LoginResponse {
-            challenge: Some(challenge),
-            ..Default::default()
-        })
-        .into_response());
-    }
-    finish_login(
-        &mut db,
-        &state,
-        id,
-        member.is_admin,
-        member.session_version,
-        false,
-        r.remember,
-    )
-    .await
+    login_or_challenge(&mut db, &state, &member, r.remember).await
 }
 
 // Checks it's really the member before they deactivate or delete: their password, or a fresh sign-in

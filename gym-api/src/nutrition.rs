@@ -406,23 +406,31 @@ pub async fn add_food(
     if day_count(&mut db, user_id, f.date).await? >= DAY_LIMIT {
         return Err(bad_request("That day is full: 100 entries is the limit."));
     }
+    let macros = [f.protein_g, f.carbs_g, f.fat_g];
+    insert_food(&mut db, user_id, f.date, &f.meal, name, f.kcal, macros).await?;
+    Ok(StatusCode::CREATED)
+}
+
+// One logged food, its name already checked
+async fn insert_food(
+    db: &mut Db,
+    user_id: i32,
+    day: NaiveDate,
+    meal: &str,
+    name: &str,
+    kcal: i32,
+    [protein_g, carbs_g, fat_g]: [f64; 3],
+) -> ApiResult<()> {
     db.execute(
         "INSERT INTO dbo.FoodEntries (UserId, [Date], Meal, Name, Kcal, ProteinG, CarbsG, FatG)
          VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8)",
         &[
-            &user_id,
-            &f.date,
-            &f.meal.as_str(),
-            &name,
-            &f.kcal,
-            &f.protein_g,
-            &f.carbs_g,
-            &f.fat_g,
+            &user_id, &day, &meal, &name, &kcal, &protein_g, &carbs_g, &fat_g,
         ],
     )
     .await
     .map_err(internal)?;
-    Ok(StatusCode::CREATED)
+    Ok(())
 }
 
 // How many foods the member has logged on `day`, for the per-day cap
@@ -456,22 +464,8 @@ pub async fn add_foods(
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
     batch(&mut db, "BEGIN TRANSACTION").await?;
     for (name, food) in names.iter().zip(&f.foods) {
-        db.execute(
-            "INSERT INTO dbo.FoodEntries (UserId, [Date], Meal, Name, Kcal, ProteinG, CarbsG, FatG)
-             VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8)",
-            &[
-                &user_id,
-                &f.date,
-                &f.meal.as_str(),
-                name,
-                &food.kcal,
-                &food.protein_g,
-                &food.carbs_g,
-                &food.fat_g,
-            ],
-        )
-        .await
-        .map_err(internal)?;
+        let macros = [food.protein_g, food.carbs_g, food.fat_g];
+        insert_food(&mut db, user_id, f.date, &f.meal, name, food.kcal, macros).await?;
     }
     batch(&mut db, "COMMIT").await?;
     Ok(StatusCode::CREATED)
