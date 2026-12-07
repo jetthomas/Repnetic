@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { createRoutine, getRoutines, updateRoutine } from './api';
+import { plannedDraft } from './Draft';
 import RoutineList from './RoutineList';
 
 const token = `x.${btoa(JSON.stringify({ sub: '7' }))}.y`;
@@ -26,6 +27,11 @@ vi.mock('./api', () => ({
   getExercises: vi.fn(),
   createRoutine: vi.fn(() => Promise.resolve()),
   updateRoutine: vi.fn(() => Promise.resolve()),
+}));
+// Last time's numbers are fetched for a start; here the test says when they arrive
+vi.mock('./Draft', async (importOriginal) => ({
+  ...(await importOriginal()),
+  plannedDraft: vi.fn(),
 }));
 beforeEach(async () => {
   const { getExercises } = await import('./api');
@@ -150,4 +156,31 @@ test('without the library (no signal, nothing kept), the editor works with no su
   await new Promise((r) => setTimeout(r, 20));
   expect(screen.queryByText(/^Suggested/)).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+// The list left (a workout started, or a past one opened) while a start loads: it's dropped, or it
+// would replace whatever was started since
+test('Start hands over the laid-out workout, unless the list was left while it loaded', async () => {
+  getRoutines.mockResolvedValue([
+    { id: 9, name: 'Push A', exercises: [{ exerciseId: 1, name: 'Bench', sets: 3 }] },
+  ]);
+  const onStart = vi.fn();
+  const start = async () => {
+    let arrive;
+    plannedDraft.mockReturnValueOnce(new Promise((r) => (arrive = r)));
+    const view = render(<RoutineList token={token} plus onStart={onStart} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start' }));
+    return { view, arrive: (draft) => act(async () => arrive(draft)) };
+  };
+
+  const stayed = await start();
+  await stayed.arrive({ name: 'stayed' });
+  expect(onStart).toHaveBeenCalledWith({ name: 'stayed' });
+  stayed.view.unmount();
+
+  onStart.mockClear();
+  const left = await start();
+  left.view.unmount();
+  await left.arrive({ name: 'left' });
+  expect(onStart).not.toHaveBeenCalled();
 });

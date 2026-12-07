@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { deleteRoutine, getRoutines } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import { plannedDraft } from './Draft';
@@ -23,24 +23,33 @@ export default function RoutineList({ token, plus, onStart }) {
   // routines: undefined = still loading
   const { data: routines, error: loadError, reload } = useLoad(() => getRoutines(token), [token]);
 
+  // The list left while a start loads (a workout started, or a past one opened): it's dropped, or
+  // it would replace whatever was started since
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false; // StrictMode mounts twice
+    return () => {
+      left.current = true;
+    };
+  }, []);
+
   async function start(routine) {
     setStarting(routine.id);
-    onStart(
-      await plannedDraft(
-        token,
-        routine.name,
-        routine.exercises.map((e) => ({
-          id: e.exerciseId,
-          name: e.name,
-          equipment: e.equipment,
-          reps: e.reps,
-          weightKg: e.weightKg,
-          rir: e.rir,
-          sets: Array.from({ length: e.sets }, () => ({})),
-          withNext: e.supersetWithNext,
-        })),
-      ),
+    const draft = await plannedDraft(
+      token,
+      routine.name,
+      routine.exercises.map((e) => ({
+        id: e.exerciseId,
+        name: e.name,
+        equipment: e.equipment,
+        reps: e.reps,
+        weightKg: e.weightKg,
+        rir: e.rir,
+        sets: Array.from({ length: e.sets }, () => ({})),
+        withNext: e.supersetWithNext,
+      })),
     );
+    if (!left.current) onStart(draft);
   }
 
   function done() {

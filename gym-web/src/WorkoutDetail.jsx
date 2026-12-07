@@ -39,10 +39,13 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
 
   // The same exercises with the same sets (warm-ups and sides too); last time's numbers fill in
   function repeat() {
-    repeating.run(async () => {
+    const inProgress = () => {
       if (loadDraft(userIdOf(token))) {
         throw new Error('Finish or discard the workout in progress first.');
       }
+    };
+    repeating.run(async () => {
+      inProgress();
       const next = await plannedDraft(
         token,
         workout.name,
@@ -54,7 +57,9 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
           withNext: e.supersetWithNext,
         })),
       );
-      if (!left.current) onRepeat(next);
+      if (left.current) return;
+      inProgress(); // one started in another tab while this loaded is kept
+      onRepeat(next);
     });
   }
 
