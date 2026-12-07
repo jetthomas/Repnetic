@@ -20,10 +20,17 @@ test('a message is sent, the box empties, and the member is told where the reply
   render(<SupportForm token="t" email="jet@example.com" />);
   expect(screen.getByText('We’ll reply to jet@example.com.')).toBeTruthy();
   fireEvent.change(box(), { target: { value: 'The timer stops when my phone locks.' } });
+  fireEvent.blur(box()); // a tap on Send takes the focus off the box
   send();
   await screen.findByText('Sent. We’ll get back to you by email.');
   expect(sendSupport).toHaveBeenCalledWith('t', 'The timer stops when my phone locks.');
   expect(box().value).toBe('');
+  expect(screen.queryByText('Write what went wrong.'), 'emptied because it went').toBeNull();
+  // Send again on the emptied box: now it says so, and nothing goes
+  send();
+  expect(screen.getByText('Write what went wrong.')).toBeTruthy();
+  expect(screen.queryByText('Sent. We’ll get back to you by email.')).toBeNull();
+  expect(sendSupport).toHaveBeenCalledTimes(1);
 });
 
 test("the server's reason shows when it refuses, and what was typed stays", async () => {

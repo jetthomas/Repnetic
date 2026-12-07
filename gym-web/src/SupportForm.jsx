@@ -9,7 +9,8 @@ export default function SupportForm({ token, email }) {
   const [text, setText] = useState('');
   const [sent, setSent] = useState(false);
   const { loading, message, run } = useSubmit();
-  const error = text.trim() ? '' : 'Write what went wrong.';
+  // Not just after a send: the box is empty because the message went
+  const error = text.trim() || sent ? '' : 'Write what went wrong.';
   const { shown, props } = useFieldError({
     error,
     errorId: 'support-text-error',
@@ -22,6 +23,7 @@ export default function SupportForm({ token, email }) {
   function send(event) {
     event.preventDefault();
     setSent(false);
+    if (!text.trim()) return; // Send again on the emptied box: the error shows instead
     run(async () => {
       await sendSupport(token, text);
       setText('');
