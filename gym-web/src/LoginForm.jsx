@@ -124,7 +124,7 @@ export default function LoginForm({
 
   if (challenge) {
     return (
-      <div className="login-page">
+      <main className="login-page">
         <form key="code" className="login-card" onSubmit={handleCode}>
           <h1>Enter your code</h1>
           <TotpField
@@ -154,12 +154,12 @@ export default function LoginForm({
             Back
           </button>
         </form>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="login-page">
+    <main className="login-page">
       <form key="password" className="login-card" onSubmit={handleLogin}>
         <h1>Log in</h1>
         <EmailField value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -263,6 +263,6 @@ export default function LoginForm({
           Privacy policy
         </a>
       </form>
-    </div>
+    </main>
   );
 }

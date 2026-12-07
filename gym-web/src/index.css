@@ -660,13 +660,53 @@ form > .hint:first-child {
   justify-content: center;
 }
 
+/* The log-in pages (and create account, forgot, reset, reactivate) are a cooler slate than the rest
+   of the app: the colour tokens change inside the card. The field border stays 3:1 on the card */
 .login-card {
+  --foreground: #eef3f9;
+  --muted-foreground: #c6d0de;
+  --surface: #111318;
+  --field: #5a6472;
+  --input: #3b444d;
+  --border: #252c38;
   width: 100%;
-  max-width: 400px;
-  padding: 40px 32px;
-  background: var(--card);
+  max-width: 432px;
+  /* 40px at the sides, less on a narrow phone so the fields keep their width */
+  padding: 40px min(40px, 8vw);
+  color: var(--foreground);
+  background: linear-gradient(#0f1316, #0b0e11);
   border: 1px solid var(--border);
   border-radius: 16px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+}
+
+/* 5.8:1 on the field. Firefox fades placeholders by default, which would take it below that */
+.login-card ::placeholder {
+  color: #88919c;
+  opacity: 1;
+}
+
+/* A faint sheen: white at the top, cool grey at the bottom */
+.login-card .login-btn {
+  background: linear-gradient(#f7f9fb, #e6ecf2);
+  border-color: transparent;
+}
+
+.login-card :is(.login-btn, .outline-btn) {
+  font-size: 1rem;
+}
+
+.login-card .link-btn {
+  font-size: 0.9375rem;
+}
+
+.login-card .check {
+  font-size: 0.9375rem;
+}
+
+.login-card .check input {
+  width: 20px;
+  height: 20px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -691,9 +731,9 @@ form > .hint:first-child {
 }
 
 .login-card h1 {
-  margin: 0 0 32px;
+  margin: 0 0 24px;
   text-align: center;
-  font-size: 2rem;
+  font-size: 2.375rem;
   text-wrap: balance;
   font-weight: 700;
   line-height: 1.1;
@@ -709,10 +749,20 @@ form > .hint:first-child {
 }
 
 .social-login .or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin: 0;
-  text-align: center;
   font-size: 0.875rem;
   color: var(--muted-foreground);
+}
+
+/* A line either side of "or" */
+.social-login .or::before,
+.social-login .or::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--input);
 }
 
 .social-login .login-btn {

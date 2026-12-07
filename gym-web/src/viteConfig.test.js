@@ -5,7 +5,8 @@ import config from '../vite.config.js';
 test('only the built site answers a tunnel, and it sends the security headers', () => {
   // The dev server keeps Vite's default: localhost only
   assert.equal(config.server.allowedHosts, undefined);
-  assert.deepEqual(config.preview.allowedHosts, ['.barmetric.app', '.trycloudflare.com']);
+  // Not .trycloudflare.com: a quick tunnel would skip the Cloudflare rules on barmetric.app
+  assert.deepEqual(config.preview.allowedHosts, ['.barmetric.app']);
   const headers = config.preview.headers;
   const csp = headers['Content-Security-Policy'];
   assert.match(csp, /frame-ancestors 'none'/);

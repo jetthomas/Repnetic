@@ -69,3 +69,11 @@ test('a plain Google sign-in sends no password', async () => {
   await act(async () => fireEvent.click(screen.getByText('Continue with Google')));
   expect(socialLogin.mock.calls[0][0]).not.toHaveProperty('password');
 });
+
+test('the whole page is one main landmark, so screen readers can jump to it', async () => {
+  const { container } = render(<LoginForm onLoggedIn={vi.fn()} />);
+  expect(screen.getByRole('main')).toBe(container.firstChild);
+  await act(async () => fireEvent.click(screen.getByText('Continue with Google')));
+  expect(screen.getByRole('heading', { name: 'Enter your code' })).toBeTruthy();
+  expect(screen.getByRole('main')).toBe(container.firstChild);
+});
