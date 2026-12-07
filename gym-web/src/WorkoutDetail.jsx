@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { createRoutine, deleteWorkout, getWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, plannedDraft } from './Draft';
@@ -28,6 +28,14 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
   const exporting = useSubmit();
   const cardRef = useRef(null); // the off-screen share card that gets turned into an image
   const unit = weightUnit();
+  // Back tapped while a repeat loads: it's dropped, or it would replace a workout started since
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false; // StrictMode mounts twice
+    return () => {
+      left.current = true;
+    };
+  }, []);
 
   // The same exercises with the same sets (warm-ups and sides too); last time's numbers fill in
   function repeat() {
@@ -35,19 +43,18 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
       if (loadDraft(userIdOf(token))) {
         throw new Error('Finish or discard the workout in progress first.');
       }
-      onRepeat(
-        await plannedDraft(
-          token,
-          workout.name,
-          workout.exercises.map((e) => ({
-            id: e.exerciseId,
-            name: e.name,
-            equipment: e.equipment,
-            sets: e.sets.map((s) => ({ type: s.type, side: s.side })),
-            withNext: e.supersetWithNext,
-          })),
-        ),
+      const next = await plannedDraft(
+        token,
+        workout.name,
+        workout.exercises.map((e) => ({
+          id: e.exerciseId,
+          name: e.name,
+          equipment: e.equipment,
+          sets: e.sets.map((s) => ({ type: s.type, side: s.side })),
+          withNext: e.supersetWithNext,
+        })),
       );
+      if (!left.current) onRepeat(next);
     });
   }
 

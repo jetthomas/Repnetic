@@ -66,7 +66,10 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   // Recent workouts, with no workout in progress; loads again on coming back to the list.
   // Offline it fails and the section is left out, so starting a workout still works
   const listing = !draft && !viewing;
-  const { data: recent } = useLoad(() => (listing ? getWorkouts(token) : null), [token, listing]);
+  const { data: recent, error: recentError } = useLoad(
+    () => (listing ? getWorkouts(token) : null),
+    [token, listing],
+  );
 
   useEffect(() => {
     // An edit lives only on this screen, so it never replaces a workout in progress
@@ -145,7 +148,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
           </button>
         </section>
         <RoutineList token={token} plus={plus} onStart={setDraft} />
-        {recent?.length > 0 && (
+        {!recentError && recent?.length > 0 && (
           <section className="card" aria-labelledby="recent-title">
             <div className="section-head">
               <h2 id="recent-title" className="section-title">

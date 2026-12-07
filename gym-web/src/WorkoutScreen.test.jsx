@@ -215,3 +215,12 @@ test('with no workout, Recent workouts lists the last five; one opens, Back retu
   tap('Do 2 again');
   expect(screen.getByText('Bench press')).toBeTruthy();
 });
+
+test('Recent workouts is left out, not shown stale, when loading it again fails', async () => {
+  getWorkouts.mockResolvedValueOnce([{ id: 1, name: 'Workout 1', date: '2026-11-29', sets: 3 }]);
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Workout 1/ }));
+  getWorkouts.mockRejectedValueOnce(new Error('offline'));
+  tap('Back from 1');
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Recent workouts' })).toBeNull());
+});
