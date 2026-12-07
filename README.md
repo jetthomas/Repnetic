@@ -357,7 +357,7 @@ Log in, Create account, Forgot password and Reactivate account run a Cloudflare 
    TURNSTILE_SECRET=0x…
    ```
 
-Set both or neither: with only the secret, every sign-up is refused. For development, Cloudflare's test keys always pass: site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`.
+Set both or neither: with only the secret, every log in, sign-up, reset and reactivate is refused. The same goes for an app built without the site key. A browser fixes that by reloading, but an installed iPhone app needs a new release, so set the secret only once every app build members can still run has the site key (today: before the first App Store release). With a live `STRIPE_KEY` the API won't start with Cloudflare's test secret. For development, Cloudflare's test keys always pass: site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`.
 
 ## Commands
 

@@ -44,4 +44,6 @@ const onThemeChange = (onChange) => {
 export const useTheme = () => useSyncExternalStore(onThemeChange, theme);
 
 phoneLight?.addEventListener('change', apply);
+// Picked, or storage cleared (key null), in another tab
+window.addEventListener('storage', (e) => (e.key === 'theme' || e.key === null) && apply());
 apply();

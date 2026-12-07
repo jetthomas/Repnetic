@@ -99,3 +99,21 @@ test('reactivate sends the robot check token', async () => {
   );
   expect(reactivateAccount).toHaveBeenCalledWith('sam@example.com', 'pw', 'token-1');
 });
+
+test('a robot check that failed to load can be tried again', async () => {
+  vi.resetModules(); // a fresh turnstile.js, with no script loaded yet
+  const widgets = captchaWidgets();
+  const { default: Captcha } = await import('./Captcha');
+  render(<Captcha onToken={vi.fn()} />);
+  const lastScript = () => [...document.querySelectorAll('script[src*="turnstile"]')].at(-1);
+  const failed = lastScript();
+  await act(async () => failed.dispatchEvent(new Event('error')));
+  expect(screen.getByRole('alert').textContent).toContain("Couldn't load the robot check.");
+  expect(failed.isConnected, 'the failed script goes').toBe(false);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(lastScript(), 'a new script, not the cached failure').not.toBe(failed);
+  await act(async () => lastScript().dispatchEvent(new Event('load')));
+  expect(widgets).toHaveLength(1);
+  expect(screen.queryByRole('alert')).toBeNull();
+});

@@ -112,8 +112,9 @@ export default function PrivacyPolicy() {
         </li>
         <li>
           <strong>Cloudflare</strong> carries traffic between your device and our server, so it sees
-          your IP address. When you create an account or reset your password, its Turnstile check
-          also looks at your browser and device to tell people from bots.
+          your IP address. When you log in, create an account, reactivate your account or reset your
+          password, its Turnstile check also looks at your browser and device to tell people from
+          bots.
         </li>
         <li>
           <strong>Open Food Facts</strong> looks up scanned barcodes. Our server sends it the
