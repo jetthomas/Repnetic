@@ -1,34 +1,28 @@
-import { toBlob, toJpeg } from 'html-to-image';
+import { toBlob } from 'html-to-image';
+import saveFile from './saveFile';
 
-// Turns the card's DOM node into an image file and downloads it.
-// format: 'png' | 'jpg'. pixelRatio 1 gives exactly 1080 px wide; 2 gives a sharper 2160 px one.
-async function render(node, format, pixelRatio) {
-  // System fonts only, but this costs nothing and guards against a custom font being added later
+// Turns the share card's DOM node into a PNG and saves it: the share sheet in the phone apps,
+// a download on the web (saveFile.js). Pixel ratio 1.6 makes the 675 px card 1080 px wide
+export async function exportCardImage(node, { name }) {
+  // Inter is a web font: wait for it, or the image can fall back to the system font
   if (document.fonts?.ready) await document.fonts.ready;
   // The logo has to be decoded first, or Safari can export it blank
   await Promise.all([...node.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
 
-  if (format === 'jpg') {
-    const dataUrl = await toJpeg(node, { quality: 0.92, pixelRatio, backgroundColor: '#ffffff' });
-    return (await fetch(dataUrl)).blob();
-  }
-  return toBlob(node, { pixelRatio });
-}
+  const blob = await toBlob(node, {
+    pixelRatio: 1.6,
+    // Every style but corner-*-shape: Safari writes those and border-radius as one `corner`
+    // shorthand it can't read back, and the cards lose their rounded corners
+    includeStyleProperties: [...getComputedStyle(document.documentElement)].filter(
+      (p) => !p.startsWith('corner'),
+    ),
+  });
+  // null when the browser can't make a canvas that big
+  if (!blob) throw new Error("Couldn't make the image. Try again.");
 
-export async function exportWorkoutImage(node, { name, format = 'png', pixelRatio = 1.6 } = {}) {
   const safe = (name || 'workout')
     .replace(/[^\w-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .toLowerCase();
-  const filename = `${safe || 'workout'}.${format}`;
-  const blob = await render(node, format, pixelRatio);
-
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  await saveFile(`${safe || 'workout'}.png`, 'image/png', blob);
 }

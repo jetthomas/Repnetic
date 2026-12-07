@@ -3,7 +3,7 @@ import { createRoutine, deleteWorkout, getWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, plannedDraft } from './Draft';
 import ErrorMsg from './ErrorMsg';
-import { exportWorkoutImage } from './ExportImage';
+import { exportCardImage } from './ExportImage';
 import { ChevronLeft } from './icons';
 import { userIdOf } from './outbox';
 import PlusLock from './PlusLock';
@@ -76,7 +76,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
 
   // The share card as a PNG: the phone's share sheet where there is one, otherwise a download
   function exportImage() {
-    exporting.run(() => exportWorkoutImage(cardRef.current, { name: workout.name }));
+    exporting.run(() => exportCardImage(cardRef.current, { name: workout.name }));
   }
 
   const { data: workout, error: loadError } = useLoad(() => getWorkout(token, id), [token, id]);
