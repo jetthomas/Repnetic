@@ -29,3 +29,34 @@ test('each set is a chip: warm-ups left out, a bodyweight set as BW, its type an
     'L · 30 kg × 10',
   ]);
 });
+
+test('the body fills in the muscles worked: full where aimed at, dimmer where only helped', () => {
+  const workout = {
+    name: 'Push',
+    date: '2026-12-05',
+    sets: 2,
+    exercises: [
+      { exerciseId: 1, name: 'Bench', sets: [set(80, 8)] },
+      { exerciseId: 2, name: 'Dip', sets: [set(0, 10)] },
+      // Warm-ups only: its muscles stay grey
+      { exerciseId: 3, name: 'Curl', sets: [set(10, 10, { type: 'warmup' })] },
+    ],
+  };
+  const library = [
+    { id: 1, primaryMuscles: ['chest'], secondaryMuscles: ['triceps'] },
+    { id: 2, primaryMuscles: ['triceps'], secondaryMuscles: ['chest', 'shoulders'] },
+    { id: 3, primaryMuscles: ['biceps'], secondaryMuscles: [] },
+  ];
+  const opacities = (library) => {
+    const { container } = render(
+      <WorkoutShareCard workout={workout} unit="kg" volume={0} library={library} />,
+    );
+    return [...container.querySelectorAll('[fill-opacity]')].map((p) =>
+      p.getAttribute('fill-opacity'),
+    );
+  };
+  // Chest (front), triceps (back) full; shoulders (front and back) dimmer; each drawn twice, mirrored
+  expect(opacities(library).sort()).toEqual(['0.4', '0.4', '0.4', '0.4', '1', '1', '1', '1']);
+  // No library, no body
+  expect(opacities(null)).toEqual([]);
+});

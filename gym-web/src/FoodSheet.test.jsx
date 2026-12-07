@@ -1,11 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { addFood } from './api';
+import { addFood, getRecipes, getSavedMeals } from './api';
+import { RECIPES, serving, showReadyMade } from './recipes';
 import FoodSheet from './FoodSheet';
 
 vi.mock('./api', () => ({
   getRecentFood: vi.fn(() => Promise.resolve([])),
   getSavedMeals: vi.fn(() => Promise.resolve([])),
+  getRecipes: vi.fn(() => Promise.resolve([])),
   addFood: vi.fn(() => Promise.resolve()),
 }));
 
@@ -137,4 +139,81 @@ test('Add stops on too many calories, and on a blank name, and says why', () => 
   expect(screen.getByText('Calories must be 0 to 10,000.')).toBeTruthy();
   expect(screen.getByText('Enter a name for the food.')).toBeTruthy();
   expect(addFood).not.toHaveBeenCalled();
+});
+
+test('picking a recipe ingredient hands the foods back, a saved meal as all of its, and logs nothing', async () => {
+  const oats = { name: 'Oats', kcal: 150, proteinG: 5, carbsG: 27, fatG: 3 };
+  const milk = { name: 'Milk', kcal: 100, proteinG: 7, carbsG: 10, fatG: 4 };
+  getSavedMeals.mockResolvedValueOnce([{ id: 1, name: 'Oats, Milk', foods: [oats, milk] }]);
+  const onPick = vi.fn();
+  render(<FoodSheet token="t" onPick={onPick} onClose={vi.fn()} />);
+  expect(screen.getByRole('heading', { name: 'Add ingredient' })).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: 'Add Oats, Milk' }));
+  expect(onPick).toHaveBeenLastCalledWith([oats, milk]);
+  type('Food', 'Honey drizzle');
+  type('Calories', '30');
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+  await waitFor(() =>
+    expect(onPick).toHaveBeenLastCalledWith([
+      { name: 'Honey drizzle', kcal: 30, proteinG: 0, carbsG: 0, fatG: 0 },
+    ]),
+  );
+  expect(addFood).not.toHaveBeenCalled();
+});
+
+test("Plus: recipes log a serving to the meal, the member's own first, then this meal's ready-made ones", async () => {
+  const shake = {
+    id: 5,
+    name: 'Shake',
+    servings: 2,
+    method: '',
+    foods: [{ name: 'Whey', kcal: 240, proteinG: 48, carbsG: 6, fatG: 2 }],
+  };
+  getRecipes.mockResolvedValue([shake]);
+  const onAdded = vi.fn();
+  const { unmount } = render(
+    <FoodSheet token="t" plus date="2026-11-30" meal="lunch" onAdded={onAdded} onClose={vi.fn()} />,
+  );
+  const adds = async () =>
+    (await screen.findAllByRole('button', { name: /^Add a serving of / })).map((b) =>
+      b.getAttribute('aria-label').replace('Add a serving of ', ''),
+    );
+  await waitFor(async () => expect((await adds())[0]).toBe('Shake'));
+  expect(await adds()).toEqual([
+    'Shake',
+    ...RECIPES.filter((r) => r.meal === 'lunch').map((r) => r.name),
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'Add a serving of Shake' }));
+  await waitFor(() => expect(onAdded).toHaveBeenCalled());
+  expect(addFood).toHaveBeenCalledWith('t', {
+    date: '2026-11-30',
+    meal: 'lunch',
+    ...serving(shake),
+  });
+  unmount();
+
+  // The Recipes page's switch turns the ready-made ones off here too
+  showReadyMade(false);
+  render(<FoodSheet token="t" plus date="2026-11-30" meal="lunch" onClose={vi.fn()} />);
+  await waitFor(async () => expect(await adds()).toEqual(['Shake']));
+});
+
+test('no recipes without Plus, while editing a food, or while picking ingredients', () => {
+  const food = {
+    id: 9,
+    name: 'Oats',
+    meal: 'breakfast',
+    kcal: 150,
+    proteinG: 5,
+    carbsG: 27,
+    fatG: 3,
+  };
+  for (const props of [{ plus: false }, { plus: true, food }, { plus: true, onPick: vi.fn() }]) {
+    const { unmount } = render(
+      <FoodSheet token="t" date="2026-11-30" meal="lunch" onClose={vi.fn()} {...props} />,
+    );
+    expect(screen.queryByRole('heading', { name: 'Recipes' })).toBeNull();
+    unmount();
+  }
+  expect(getRecipes).not.toHaveBeenCalled();
 });

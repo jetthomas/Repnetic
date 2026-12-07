@@ -5,6 +5,7 @@ import {
   addFoods,
   deleteSavedMeal,
   getRecentFood,
+  getRecipes,
   getSavedMeals,
   lookupBarcode,
   saveMeal,
@@ -16,19 +17,30 @@ import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { forGrams, total } from './meals';
 import { decimal, digits, rangeCheck } from './numberInput';
+import { readyMadeShown, RECIPES, serving } from './recipes';
 import UpgradeDialog from './UpgradeDialog';
 import useModal from './useModal';
 import useSubmit from './useSubmit';
 import useLoad from './useLoad';
 
 // Adds one food to a meal (type it in, or tap a saved one or one logged before), or edits `food`,
-// one already logged
-export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, food }) {
+// one already logged. With `onPick(foods)` it picks a recipe's ingredients instead (RecipeEditor.jsx):
+// the foods are handed back, not logged
+export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, food, onPick }) {
   const ref = useModal();
   // Shortcuts: the form works without them, so a failure just leaves them out
   const recent = useLoad(() => getRecentFood(token), [token]).data ?? [];
   // My foods: saved meals, and single foods kept with the tick box
   const { data: saved = [], setData: setSaved } = useLoad(() => getSavedMeals(token), [token]);
+  // Recipes (Plus), a serving at a time: the member's own, then the ready-made ones for this meal unless
+  // they're switched off. Only when logging, not when editing a food or picking a recipe's ingredients
+  const logging = !food && !onPick;
+  const mine =
+    useLoad(() => (plus && logging ? getRecipes(token) : null), [token, plus, logging]).data ?? [];
+  const recipes =
+    plus && logging
+      ? [...mine, ...(readyMadeShown() ? RECIPES.filter((r) => r.meal === meal) : [])]
+      : [];
   const [keep, setKeep] = useState(false); // "Save to My foods"
   const kept = useRef(false); // already saved, so a retry after the add failed doesn't save it twice
   const [scanning, setScanning] = useState(false);
@@ -63,6 +75,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
         await saveMeal(token, { name: f.name, foods: [f] });
         kept.current = true;
       }
+      if (onPick) return onPick([f]);
       if (food) await updateFood(token, food.id, { date, meal, ...f });
       else await addFood(token, { date, meal, ...f });
       onAdded();
@@ -85,6 +98,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
 
   // Every food in a saved meal, into this meal in one go
   function addSaved(m) {
+    if (onPick) return onPick(m.foods);
     run(async () => {
       await addFoods(token, { date, meal, foods: m.foods });
       onAdded();
@@ -142,7 +156,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
     <>
       <dialog ref={ref} className="sheet picker" aria-labelledby="food-title" onCancel={onClose}>
         <form onSubmit={handleSubmit}>
-          <h2 id="food-title">{food ? 'Edit food' : 'Add food'}</h2>
+          <h2 id="food-title">{food ? 'Edit food' : onPick ? 'Add ingredient' : 'Add food'}</h2>
           <Field
             id="food-name"
             label="Food"
@@ -262,6 +276,35 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
             </button>
           </div>
         </form>
+        {recipes.length > 0 && (
+          <>
+            <h3 className="group-title">Recipes</h3>
+            <div className="group">
+              {recipes.map((r) => {
+                const one = serving(r);
+                return (
+                  <div className="row static" key={r.id ?? r.name}>
+                    <span className="row-text">
+                      {r.name}
+                      <span className="row-sub">
+                        {one.kcal} kcal · {Math.round(one.proteinG)} g protein a serving
+                      </span>
+                    </span>
+                    <button
+                      className="ghost-btn"
+                      type="button"
+                      aria-label={`Add a serving of ${r.name}`}
+                      disabled={loading}
+                      onClick={() => add(one)}
+                    >
+                      Add
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
         {/* Not while editing: Add would log new foods instead of changing the one being edited */}
         {!food && saved.length > 0 && (
           <>

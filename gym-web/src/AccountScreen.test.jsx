@@ -31,7 +31,7 @@ function renderAccount(props = {}) {
       has2fa={false}
       plus={false}
       profile={profile()}
-      tabs={{ workout: true, calories: true }}
+      tabs={{ workout: true, calories: true, recipes: true }}
       onProfileChanged={vi.fn()}
       onTokenChanged={vi.fn()}
       onLogOut={vi.fn()}
@@ -103,6 +103,8 @@ test('the tab switches tell App, which keeps them', () => {
   expect(app.onTabChanged).toHaveBeenLastCalledWith('calories', false);
   fireEvent.click(screen.getByRole('switch', { name: /^Workout tab/ }));
   expect(app.onTabChanged).toHaveBeenLastCalledWith('workout', false);
+  fireEvent.click(screen.getByRole('switch', { name: /^Recipes tab/ }));
+  expect(app.onTabChanged).toHaveBeenLastCalledWith('recipes', false);
 });
 
 test('the Your data rows open their pages, and admins also get Manage users', () => {

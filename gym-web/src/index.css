@@ -795,6 +795,14 @@ form > .hint:first-child {
   }
 }
 
+/* A pill at the bottom rises from that edge. `translate`, as their `transform` centres them */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 100%;
+  }
+}
+
 .login-card h1 {
   margin: 0 0 24px;
   text-align: center;
@@ -889,6 +897,11 @@ form > .hint:first-child {
   background: color-mix(in oklab, var(--background) 80%, transparent);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
+}
+
+/* Mid theme wipe (theme.js): its snapshots drop the blur, so the page would show through */
+.theme-wipe .nav::before {
+  background: var(--background);
 }
 
 .nav-brand {
@@ -1053,9 +1066,27 @@ form > .hint:first-child {
   padding: 0;
 }
 
-/* Phones and small tablets: the tabs leave the top bar for a bar along the bottom, icon above label.
-   860px, not 768: below it an admin's four tabs run into the account button */
-@media (max-width: 859px) {
+/* The account button's name, cut short so a long one can't push into the tabs */
+.nav-name {
+  max-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Too narrow for the name beside five tabs (an admin's): the avatar alone, as on a small phone */
+@media (min-width: 1000px) and (max-width: 1209px) {
+  .nav-name {
+    display: none;
+  }
+
+  .nav-account {
+    padding-left: 4px;
+  }
+}
+
+/* Phones and tablets: the tabs leave the top bar for a bar along the bottom, icon above label.
+   1000px, not 768: below it five tabs (an admin's) run into the account button */
+@media (max-width: 999px) {
   /* The tabs have moved to the bottom, so the top bar can be shorter */
   .nav {
     grid-template-columns: 1fr auto;
@@ -1085,6 +1116,10 @@ form > .hint:first-child {
     border: none;
     border-top: 1px solid var(--border);
     border-radius: 0;
+  }
+
+  .theme-wipe .nav-links {
+    background: var(--background);
   }
 
   .nav-links .seg-nav-btn {
@@ -1533,7 +1568,7 @@ button.row:focus-visible {
 
 .user-table {
   width: 100%;
-  /* Below this the table scrolls sideways inside its card */
+  /* Below this it would squash; phones get the stacked layout further down instead */
   min-width: 780px;
   border-collapse: collapse;
   font-size: 0.9375rem;
@@ -1719,6 +1754,76 @@ span.role-select {
 
 .user-table .outline-btn {
   min-width: 132px;
+}
+
+/* Phones: each user is a block of its own, its cells one under another, so nothing scrolls
+   sideways. No column titles: the cells say what they are, and the controls have their own labels.
+   860px: below it the page's gutters leave less than the wide table's 780px */
+@media (max-width: 860px) {
+  .user-table {
+    min-width: 0;
+  }
+
+  .user-table thead {
+    display: none;
+  }
+
+  .user-table,
+  .user-table tbody,
+  .user-table tr,
+  .user-table th,
+  .user-table td {
+    display: block;
+  }
+
+  .user-table tbody tr {
+    padding: 16px 20px;
+  }
+
+  .user-table tbody tr:first-child {
+    border-top: none;
+  }
+
+  .user-table tbody tr.detail-row {
+    padding-top: 0;
+  }
+
+  /* The wide table's own selectors, so these win over its padding */
+  .user-table th,
+  .user-table td,
+  .user-table th:first-child,
+  .user-table td:first-child,
+  .user-table th:last-child,
+  .user-table td:last-child {
+    padding: 0;
+    white-space: normal;
+  }
+
+  .user-table tr > * + * {
+    margin-top: 12px;
+  }
+
+  .user-table .user-email {
+    overflow-wrap: anywhere;
+  }
+
+  /* A badge that doesn't fit beside the name goes under it, whole */
+  .user-table .user-name {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .user-table .badge {
+    white-space: nowrap;
+  }
+
+  .user-table .actions {
+    text-align: left;
+  }
+
+  .user-table .outline-btn {
+    width: 100%;
+  }
 }
 
 /* Admin activity charts (BarChart.jsx) */
@@ -2119,7 +2224,9 @@ html:has(dialog:modal) {
   letter-spacing: -0.01em;
 }
 
-.sheet p {
+/* Not a box's error (Field.jsx), which keeps its own red and its place under the box. :where adds
+   nothing to the weight, so .msg.error still wins as before */
+.sheet p:where(:not(.field-error)) {
   margin: 0;
   font-size: 0.9375rem;
   line-height: 1.45;
@@ -2204,13 +2311,18 @@ html:has(dialog:modal) {
 }
 
 /* The title level with Close: the gap .sheet h2 leaves under it would lift it */
-.sheet.picker h2 {
+.sheet.picker .section-head h2 {
   margin: 0;
+}
+
+/* A form's own title (Add food, Add ingredient, a recipe): clear of the box or text under it */
+.sheet.picker form > h2 {
+  margin-bottom: 16px;
 }
 
 /* "No matches", "Loading exercises…" and "Showing 50 of …" keep a gap from what's above them,
    which .sheet p takes away */
-.sheet.picker p {
+.sheet.picker p:where(:not(.field-error)) {
   margin-top: 16px;
 }
 
@@ -2223,6 +2335,24 @@ html:has(dialog:modal) {
    substitutes) then sets × reps, so a whole plan doesn't read as a wall of boxes */
 .plan-sheet .section-head + p {
   margin: 4px 0 16px;
+}
+
+/* A recipe (RecipesScreen.jsx): what goes in and the method as plain lists, then the log form */
+.recipe-sheet ul,
+.recipe-sheet ol {
+  margin: 0 0 20px;
+  padding-left: 20px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.recipe-sheet li + li {
+  margin-top: 4px;
+}
+
+/* The recipe editor (RecipeEditor.jsx): the method clear of the ingredients and their total above */
+.recipe-method {
+  margin-top: 20px;
 }
 
 .plan-head {
@@ -2351,8 +2481,9 @@ html:has(dialog:modal) {
   margin-bottom: 16px;
 }
 
-/* Recent workouts: room between the title and the first row's hover fill, as Routines has */
-.workout .section-head + .list {
+/* Recent workouts and My recipes: room between the title and the first row, as Routines has */
+.workout .section-head + .list,
+.my-recipes {
   margin-top: 16px;
 }
 
@@ -2602,7 +2733,7 @@ html:has(dialog:modal) {
   box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.7);
 }
 
-@media (max-width: 859px) {
+@media (max-width: 999px) {
   .admin-page:has(> .nav) .pr-toast {
     bottom: calc(152px + env(safe-area-inset-bottom));
   }
@@ -2661,7 +2792,8 @@ html:has(dialog:modal) {
   outline: 2px solid transparent;
 }
 
-.routine-name {
+.routine-name,
+.recipe-name {
   margin-top: 20px;
 }
 
@@ -2787,7 +2919,7 @@ html:has(dialog:modal) {
 }
 
 /* Above the bottom tabs on a phone */
-@media (max-width: 859px) {
+@media (max-width: 999px) {
   .admin-page:has(> .nav) .rest-bar {
     bottom: calc(88px + env(safe-area-inset-bottom));
   }
@@ -2795,6 +2927,17 @@ html:has(dialog:modal) {
 
 html:has(.rest-bar) {
   scroll-padding-bottom: 160px;
+}
+
+/* The rest bar comes after nearly every set, so it's quick; a PR is rare, so it takes a beat longer */
+@media (prefers-reduced-motion: no-preference) {
+  .rest-bar {
+    animation: rise-in 200ms var(--ease-out);
+  }
+
+  .pr-toast {
+    animation: rise-in 250ms var(--ease-out);
+  }
 }
 
 /* A phone needs every pixel for the sets: tighter cards, cells and headings, so every column fits */
@@ -4391,6 +4534,13 @@ a.ghost-btn {
   font-variant-numeric: tabular-nums;
 }
 
+/* The muscles the workout hit (Body in musclemap.jsx), front and back, centred */
+.share-body svg {
+  display: block;
+  width: 240px;
+  margin: 0 auto;
+}
+
 .share-sections {
   display: grid;
   gap: 24px;
@@ -4431,11 +4581,9 @@ a.ghost-btn {
   color: var(--muted-foreground);
 }
 
-/* The macro bars, as on the Calories page, without that card's divider: the stats above have one */
-.share-card .macros {
+/* The macro tiles, as on the home screen; the card's gap spaces them */
+.share-card .macro-tiles {
   margin: 0;
-  padding: 0;
-  border: 0;
 }
 
 /* The card is drawn just before it's pictured: a bar still filling in would come out empty */

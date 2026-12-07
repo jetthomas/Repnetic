@@ -36,7 +36,8 @@ use tiberius::{AuthMethod, Config};
 use crate::admin::{admin_stats, list_users, reactivate_user, send_reset_link, set_admin};
 use crate::auth::{
     change_password, delete_account, delete_avatar, erase_account, forgot_password, get_profile,
-    login, logout, put_avatar, reactivate_account, refresh, register, reset_password, verify_email,
+    login, logout, put_avatar, reactivate_account, refresh, register, reset_password, send_support,
+    verify_email,
 };
 use crate::billing::{create_checkout, create_portal, sync_billing, webhook};
 use crate::exercises::{
@@ -44,9 +45,10 @@ use crate::exercises::{
     update_exercise, update_my_exercise,
 };
 use crate::nutrition::{
-    add_food, add_foods, barcode_food, create_saved_meal, delete_food, delete_health,
-    delete_saved_meal, get_health, get_water, list_food, list_saved_meals, list_weights,
-    put_health, put_water, put_weight, recent_food, update_food,
+    add_food, add_foods, barcode_food, create_recipe, create_saved_meal, delete_food,
+    delete_health, delete_recipe, delete_saved_meal, get_health, get_water, list_food,
+    list_recipes, list_saved_meals, list_weights, put_health, put_water, put_weight, recent_food,
+    update_food, update_recipe,
 };
 use crate::passwords::totp_key;
 use crate::routines::{create_routine, delete_routine, list_routines, update_routine};
@@ -140,7 +142,7 @@ fn db_config() -> Config {
 }
 
 // The row-level security rules sql/security.sql makes: every ADD ... PREDICATE in it
-const RLS_RULES: i32 = 20;
+const RLS_RULES: i32 = 21;
 
 // How many of those rules are switched on in the database. security.sql is run a part at a time, so
 // a skipped part would leave the API running with one less check and nothing to say so.
@@ -204,6 +206,21 @@ async fn init_db(state: &AppState) {
             rules, RLS_RULES,
             "With a live Stripe key every row-level security rule must be on: run the parts of sql/security.sql this database is missing (the last one lets the API see them)"
         );
+        // The recipes part grants UPDATE only after its rule, so the count above can't tell a part
+        // stopped between the two, which leaves members unable to save an edited recipe
+        let can_edit_recipes = one_row(
+            &mut db,
+            "SELECT HAS_PERMS_BY_NAME('dbo.SavedMeals', 'OBJECT', 'UPDATE')",
+            &[],
+        )
+        .await
+        .expect("could not check gym_app's rights")
+        .and_then(|r| r.get::<i32, _>(0));
+        assert_eq!(
+            can_edit_recipes,
+            Some(1),
+            "gym_app can't update dbo.SavedMeals: run the Recipes part of sql/security.sql to the end"
+        );
     }
 }
 
@@ -245,6 +262,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/auth/logout", post(logout))
         .route("/account", get(get_profile))
         .route("/account/avatar", put(put_avatar).delete(delete_avatar))
+        .route("/account/support", post(send_support))
         .route("/auth/2fa/confirm", post(totp_confirm))
         .route("/admin/users", get(list_users))
         .route("/admin/stats", get(admin_stats))
@@ -283,6 +301,8 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/me/food/many", post(add_foods))
         .route("/me/meals", get(list_saved_meals).post(create_saved_meal))
         .route("/me/meals/{id}", delete(delete_saved_meal))
+        .route("/me/recipes", get(list_recipes).post(create_recipe))
+        .route("/me/recipes/{id}", put(update_recipe).delete(delete_recipe))
         .route("/me/weights", get(list_weights).put(put_weight))
         .route("/me/food/{id}", put(update_food).delete(delete_food))
         .route("/billing/checkout", post(create_checkout))
@@ -355,6 +375,10 @@ async fn main() {
         // Required: a forgotten one would quietly put localhost links in every email and Stripe redirect
         frontend_url: env_required("FRONTEND_URL"),
         mailer,
+        // Set it when MAIL_FROM's inbox is the account that sends: Gmail files a message it sent to
+        // itself under Sent only, not the inbox
+        support_mail_to: env::var("SUPPORT_MAIL_TO")
+            .unwrap_or_else(|_| mail_from.email.to_string()),
         mail_from,
         error_mail_to: env::var("ERROR_MAIL_TO").ok(),
         http: reqwest::Client::builder()

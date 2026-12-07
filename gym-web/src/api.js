@@ -159,6 +159,10 @@ export const logout = (token) => request('/auth/logout', { method: 'POST', token
 export const putAvatar = (token, image) =>
   request('/account/avatar', { method: 'PUT', token, body: { image } });
 
+// Account > Help: emailed to support, who reply to the member's email
+export const sendSupport = (token, message) =>
+  request('/account/support', { method: 'POST', token, body: { message } });
+
 export const reactivateAccount = (email, password, captcha) =>
   request('/auth/reactivate', { method: 'POST', body: { email, password, captcha } });
 
@@ -220,6 +224,15 @@ export const saveMeal = (token, meal) =>
   request('/me/meals', { method: 'POST', token, body: meal });
 export const deleteSavedMeal = (token, id) =>
   request(`/me/meals/${id}`, { method: 'DELETE', token });
+// The member's recipes (Plus): [{ id, name, servings, method, foods }], by name
+export const getRecipes = (token) => request('/me/recipes', { token });
+export const createRecipe = (token, recipe) =>
+  request('/me/recipes', { method: 'POST', token, body: recipe });
+// Replaces it: name, servings, method and every food
+export const updateRecipe = (token, id, recipe) =>
+  request(`/me/recipes/${id}`, { method: 'PUT', token, body: recipe });
+export const deleteRecipe = (token, id) =>
+  request(`/me/recipes/${id}`, { method: 'DELETE', token });
 // The last 90 weigh-ins, oldest first: [{ date, kg }]
 export const getWeights = (token) => request('/me/weights', { token });
 // One weigh-in; a second on the same day replaces the first

@@ -40,7 +40,8 @@ export default function PrivacyPolicy() {
         </li>
         <li>
           <strong>Your health and nutrition:</strong> body weight, goal, birth date, sex, height,
-          activity level, calorie and macro targets, food log, saved meals and water intake.
+          activity level, calorie and macro targets, food log, saved meals, recipes and water
+          intake.
         </li>
         <li>
           <strong>Plus membership:</strong> if you join, a customer number from Stripe, your
@@ -59,6 +60,10 @@ export default function PrivacyPolicy() {
           <strong>Error reports:</strong> if the app hits an error, it sends us the error message,
           where in the app&apos;s code it happened, and your browser or phone type, so we can fix
           it. Reports don&apos;t name you.
+        </li>
+        <li>
+          <strong>Help messages:</strong> if you write to us from Account, we get what you write by
+          email, with your name, email address and browser or phone type, so we can reply.
         </li>
       </ul>
       <p>
@@ -108,7 +113,8 @@ export default function PrivacyPolicy() {
           Continue with Google.
         </li>
         <li>
-          <strong>Google (Gmail)</strong> delivers the emails we send you, and error reports to us.
+          <strong>Google (Gmail)</strong> delivers the emails we send you, and error reports and
+          help messages to us.
         </li>
         <li>
           <strong>Cloudflare</strong> carries traffic between your device and our server, so it sees

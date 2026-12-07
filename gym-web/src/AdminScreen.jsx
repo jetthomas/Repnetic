@@ -240,7 +240,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
             {users?.length > 0 && shown.length === 0 && <p className="msg">No matches</p>}
 
             {shown?.length > 0 && (
-              // Scrolls sideways on a phone rather than hiding columns
+              // On a phone each row stacks into a block of its own (index.css), hiding nothing
               <div className="table-wrap">
                 <table className="user-table">
                   <thead>

@@ -107,6 +107,8 @@ test('Export image saves the day as a PNG, then takes the hidden card away again
   const card = toBlob.mock.calls[0][0];
   expect(card.textContent).toContain('Breakfast200 kcalToast200 kcal');
   expect(card.textContent).not.toContain('Lunch');
+  // The macros as the home screen shows them, each in its colour
+  expect(card.querySelector('.macro-tiles')).not.toBeNull();
   // The page holds each food once again
   await waitFor(() => expect(screen.getAllByText('Toast')).toHaveLength(1));
 });

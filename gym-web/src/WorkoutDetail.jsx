@@ -3,6 +3,7 @@ import { createRoutine, deleteWorkout, getWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, plannedDraft } from './Draft';
 import ErrorMsg from './ErrorMsg';
+import { loadLibrary } from './exerciseCache';
 import { exportCardImage } from './ExportImage';
 import { ChevronLeft } from './icons';
 import { userIdOf } from './outbox';
@@ -27,6 +28,9 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
   const saving = useSubmit();
   const exporting = useSubmit();
   const cardRef = useRef(null); // the off-screen share card that gets turned into an image
+  // The exercises' muscles, for the card's body. Loaded now, not on Export image: the share sheet
+  // opens only within a few seconds of the tap. With no signal and no copy kept, no body
+  const { data: library } = useLoad(() => loadLibrary(token), [token]);
   const unit = weightUnit();
   // Back tapped while a repeat loads: it's dropped, or it would replace a workout started since
   const left = useRef(false);
@@ -231,7 +235,13 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
           </div>
           {/* Never seen: off to the side, only here so the export can turn it into an image */}
           <div style={{ position: 'fixed', left: -99999, top: 0 }} aria-hidden="true">
-            <WorkoutShareCard ref={cardRef} workout={workout} unit={unit} volume={volume} />
+            <WorkoutShareCard
+              ref={cardRef}
+              workout={workout}
+              unit={unit}
+              volume={volume}
+              library={library}
+            />
           </div>
         </>
       )}

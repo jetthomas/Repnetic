@@ -1,6 +1,6 @@
-import { Meter, RingSummary } from './CaloriesScreen';
+import { MacroTiles, RingSummary } from './CaloriesScreen';
 import targets from './targets';
-import { MACROS, MEALS, total } from './meals';
+import { MEALS, total } from './meals';
 
 // Today's calories at a glance; the Calories page has the detail. HomeScreen loads profile and
 // entries, which LastEntryCard shares. profile: undefined = loading; null = nothing saved yet
@@ -46,18 +46,7 @@ export default function CaloriesCard({ profile, entries, onOpen }) {
           );
         })}
       </ul>
-      <dl className="macro-tiles">
-        {MACROS.map(([label, field]) => (
-          <div key={field}>
-            <dt>{label}</dt>
-            <dd>
-              <strong>{Math.round(total(entries, field))}</strong>
-              <span>/ {target[field]} g</span>
-            </dd>
-            <Meter value={total(entries, field)} max={target[field]} />
-          </div>
-        ))}
-      </dl>
+      <MacroTiles entries={entries} target={target} />
       <button className="outline-btn wide" type="button" onClick={onOpen}>
         + Log a meal
       </button>
