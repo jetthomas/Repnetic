@@ -1,13 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTheme } from './theme';
 import { captchaOn, loadTurnstile, siteKey } from './turnstile';
 
-// Usually just a tick once Cloudflare is sure a person is here; a puzzle only when it isn't.
+// Cloudflare checks out of sight; its box only shows, across the form, when it wants a click.
 // onToken gets the token, or '' once it expires. A token works once: give the captcha a new key
 // after each send for a fresh one
 export default function Captcha({ onToken }) {
   const box = useRef(null);
   const theme = useTheme();
+  // Cloudflare's box can't be styled, but the room above it can: only while it shows
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     if (!captchaOn) return;
     let id;
@@ -17,6 +19,9 @@ export default function Captcha({ onToken }) {
       id = t.render(box.current, {
         sitekey: siteKey,
         theme,
+        size: 'flexible',
+        appearance: 'interaction-only',
+        'before-interactive-callback': () => setAsking(true),
         callback: onToken,
         'expired-callback': () => onToken(''),
         'error-callback': () => onToken(''),
@@ -28,5 +33,5 @@ export default function Captcha({ onToken }) {
       onToken('');
     };
   }, [theme, onToken]);
-  return captchaOn && <div ref={box} className="captcha" />;
+  return captchaOn && <div ref={box} className={asking ? 'captcha asking' : 'captcha'} />;
 }

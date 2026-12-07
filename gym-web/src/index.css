@@ -708,11 +708,9 @@ form > .hint:first-child {
   justify-content: center;
 }
 
-/* Cloudflare's 300px captcha box, centred; on a narrow phone it reaches into the card's padding */
-.captcha {
-  display: flex;
-  justify-content: center;
-  min-height: 65px;
+/* Cloudflare's captcha box, at the bottom of the form, once it wants a click (Captcha.jsx) */
+.captcha.asking {
+  margin-top: 24px;
 }
 
 /* Light or dark, in the bottom right corner of the signed-out pages */

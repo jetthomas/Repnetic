@@ -77,7 +77,7 @@ export default function LoginForm({
       setSocialProof(null);
       setLinkProof(null);
       if (captchaOn && !captcha)
-        throw new Error("Wait for the robot check's tick, then try again.");
+        throw new Error("Checking you're not a robot… try again in a moment.");
       // A token works once: whatever the answer, the next try needs a new one
       setTries((n) => n + 1);
       try {
@@ -200,8 +200,6 @@ export default function LoginForm({
           Stay logged in for 30 days
         </label>
 
-        <Captcha key={tries} onToken={setCaptcha} />
-
         {message ? (
           <>
             <ErrorMsg>{message}</ErrorMsg>
@@ -272,6 +270,8 @@ export default function LoginForm({
         <a className="link-btn" href="/privacy">
           Privacy policy
         </a>
+
+        <Captcha key={tries} onToken={setCaptcha} />
       </form>
     </main>
   );

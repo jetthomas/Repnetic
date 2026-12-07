@@ -318,7 +318,7 @@ All API settings live in `gym-api/.env`.
 | `GOOGLE_CLIENT_IDS`          | No       |                  | Switches on Sign in with Google. Comma-separated Google client ids: the web one, plus the iOS one for the iPhone app                                                                                                                            |
 | `APPLE_APP_ID`               | No       |                  | Switches on Sign in with Apple: the bundle ID, `com.barmetric.app`. Then `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY_FILE` (the `.p8` key's path) are required                                                                       |
 | `APPLE_WEB_ID`               | No       |                  | The Apple Services ID the website signs in with                                                                                                                                                                                                 |
-| `TURNSTILE_SECRET`           | No       |                  | Switches on the captcha on sign-up and forgot password: the Cloudflare Turnstile widget's secret key. Required with a live `STRIPE_KEY`                                                                                                         |
+| `TURNSTILE_SECRET`           | No       |                  | Switches on the captcha on login, sign-up, forgot password and reactivate: the Cloudflare Turnstile widget's secret key. Required with a live `STRIPE_KEY`                                                                                      |
 
 ### Sign in with Apple and Google
 
@@ -345,7 +345,7 @@ Each button shows once its ids are in `gym-web/.env`, and the API accepts that s
 
 ### Captcha
 
-Create account and Forgot password show a Cloudflare Turnstile check, which is usually just a tick, so bots can't make accounts or send reset emails by the thousand.
+Log in, Create account, Forgot password and Reactivate account run a Cloudflare Turnstile check, so bots can't guess passwords, make accounts or send reset emails by the thousand. It runs out of sight: its box only shows, across the bottom of the form, when Cloudflare wants a click.
 
 1. In the Cloudflare dashboard, go to **Turnstile** and select **Add widget**. Name it `BarMetric`, add the hostnames `barmetric.app` and `localhost` (the iPhone app's pages are served from `localhost`), and leave the mode on **Managed**.
 2. Add its keys, then restart the API and rebuild the site:

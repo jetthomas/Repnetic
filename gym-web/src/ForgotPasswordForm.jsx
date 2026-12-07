@@ -16,7 +16,7 @@ export default function ForgotPasswordForm({ onBack, initialEmail = '' }) {
     event.preventDefault();
     run(async () => {
       if (captchaOn && !captcha)
-        throw new Error("Wait for the robot check's tick, then try again.");
+        throw new Error("Checking you're not a robot… try again in a moment.");
       // A token works once: whatever the answer, the next try needs a new one
       setTries((n) => n + 1);
       await forgotPassword(email, captcha);
@@ -32,8 +32,6 @@ export default function ForgotPasswordForm({ onBack, initialEmail = '' }) {
 
         <EmailField value={email} onChange={(e) => setEmail(e.target.value)} />
 
-        <Captcha key={tries} onToken={setCaptcha} />
-
         <ErrorMsg>{message}</ErrorMsg>
 
         <button className="login-btn" type="submit" disabled={loading}>
@@ -43,6 +41,8 @@ export default function ForgotPasswordForm({ onBack, initialEmail = '' }) {
         <button className="link-btn" type="button" onClick={() => onBack()} disabled={loading}>
           Back to login
         </button>
+
+        <Captcha key={tries} onToken={setCaptcha} />
       </form>
     </main>
   );

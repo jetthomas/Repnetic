@@ -55,6 +55,8 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['src/**/*.test.jsx'],
     setupFiles: ['vitest.setup.js'],
+    // No captcha unless a test turns it on (Captcha.test.jsx), whatever key .env has
+    env: { VITE_TURNSTILE_SITE_KEY: '' },
   },
   server: {
     proxy: {

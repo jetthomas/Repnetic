@@ -55,9 +55,7 @@ impl Turnstile {
         if answer.success {
             Ok(())
         } else {
-            Err(bad_request(
-                "The robot check didn't pass. Wait for its tick, then try again.",
-            ))
+            Err(bad_request("The robot check didn't pass. Try again."))
         }
     }
 }
