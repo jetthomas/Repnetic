@@ -386,6 +386,7 @@ async fn check_link_password(
         email: email.to_string(),
         password,
         remember: false,
+        captcha: None, // Apple or Google's sign-in already showed a person is here
     };
     verify_credentials(db, &c, ip).await.map(|_| ())
 }

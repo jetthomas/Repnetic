@@ -147,8 +147,8 @@ export const updateMyExercise = (token, id, exercise) =>
 export const deleteMyExercise = (token, id) =>
   request(`/me/exercises/${id}`, { method: 'DELETE', token });
 
-export const login = (email, password, remember) =>
-  request('/auth/login', { method: 'POST', body: { email, password, remember } });
+export const login = (email, password, remember, captcha) =>
+  request('/auth/login', { method: 'POST', body: { email, password, remember, captcha } });
 
 // Signs in with what Apple's or Google's sheet gave (socialSignIn.js), plus remember and, after
 // "Account is deactivated.", reactivate. Answers as login does
@@ -159,8 +159,8 @@ export const logout = (token) => request('/auth/logout', { method: 'POST', token
 export const putAvatar = (token, image) =>
   request('/account/avatar', { method: 'PUT', token, body: { image } });
 
-export const reactivateAccount = (email, password) =>
-  request('/auth/reactivate', { method: 'POST', body: { email, password } });
+export const reactivateAccount = (email, password, captcha) =>
+  request('/auth/reactivate', { method: 'POST', body: { email, password, captcha } });
 
 export const reactivateUser = (token, userId) =>
   request(`/admin/users/${userId}/reactivate`, { method: 'POST', token });

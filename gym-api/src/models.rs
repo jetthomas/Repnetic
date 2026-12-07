@@ -8,6 +8,9 @@ pub struct Credentials {
     // "Stay logged in"; old requests without the field still work
     #[serde(default)]
     pub remember: bool,
+    // The captcha's token (captcha.rs) on login and reactivate; absent from apps built before it
+    #[serde(default)]
+    pub captcha: Option<String>,
 }
 
 #[derive(Deserialize)]

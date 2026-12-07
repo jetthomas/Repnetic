@@ -103,8 +103,11 @@ pub async fn login(
     headers: HeaderMap,
     Json(c): Json<Credentials>,
 ) -> ApiResult<Response> {
-    let mut db = connect(&state).await.map_err(internal)?;
     let ip = client_ip(peer.ip(), &headers);
+    if let Some(t) = &state.turnstile {
+        t.check(&state.http, c.captcha.as_deref(), ip).await?;
+    }
+    let mut db = connect(&state).await.map_err(internal)?;
     let account = verify_credentials(&mut db, &c, ip).await?;
     // Checked after the password so a stranger can't probe which emails are deactivated
     if !account.active {
@@ -304,8 +307,12 @@ pub async fn reactivate_account(
     headers: HeaderMap,
     Json(c): Json<Credentials>,
 ) -> ApiResult<StatusCode> {
-    let mut db = connect(&state).await.map_err(internal)?;
     let ip = client_ip(peer.ip(), &headers);
+    // Like login: it checks the password too, so a bot stopped at login would guess here instead
+    if let Some(t) = &state.turnstile {
+        t.check(&state.http, c.captcha.as_deref(), ip).await?;
+    }
+    let mut db = connect(&state).await.map_err(internal)?;
     let account = verify_credentials(&mut db, &c, ip).await?;
     // Bump SessionVersion so tokens from before the deactivation don't come back to life.
     // Active = 0 means an already-active account isn't touched, so this can't sign anyone out.

@@ -59,7 +59,7 @@ test("logging in keeps the API's answer: admin tab, last login, and no stay-logg
   });
   await logIn({ stay: false });
   await heading('Today');
-  expect(login).toHaveBeenCalledWith('ana@x.com', 'secret', false);
+  expect(login).toHaveBeenCalledWith('ana@x.com', 'secret', false, '');
   expect(localStorage.getItem('user-id'), 'not remembered for offline mode').toBeNull();
   tap('Admin');
   await heading('Admin');
