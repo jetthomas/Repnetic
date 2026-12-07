@@ -11,6 +11,15 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="BarMetric" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <!-- The page font starts with the HTML, not once the CSS that names it arrives. Latin only: every
+         page's text uses it. crossorigin, or the browser downloads it a second time for the CSS -->
+    <link
+      rel="preload"
+      href="/src/assets/inter-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <title>BarMetric</title>
     <meta name="description" content="Log your workouts and calories, and see your progress." />
     <!-- The card a shared link shows in Messages, WhatsApp and social apps -->

@@ -21,10 +21,31 @@ const securityHeaders = {
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
+  // HTTPS only, for 2 years. Browsers already force it for every .app address; this covers other clients
+  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
+  // Only the barcode scanner needs a device (video only); nothing may ask for the rest
+  'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()',
+};
+
+// The sign-in plugin's website code is its own file, which the app asks for as soon as it starts
+// (socialSignIn.js). Preloading it from the HTML starts it with the app's script, not after it
+const preloadSocialLogin = {
+  name: 'preload-social-login',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html, { bundle }) {
+      const chunk = Object.values(bundle ?? {}).find((c) =>
+        c.facadeModuleId?.includes('capacitor-social-login/dist/esm/web.js'),
+      );
+      return chunk
+        ? [{ tag: 'link', attrs: { rel: 'modulepreload', href: `/${chunk.fileName}` } }]
+        : [];
+    },
+  },
 };
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), preloadSocialLogin],
   // Lists every built file, so the service worker can keep them all on install.
   // Not the default .vite/ folder: static servers often hide dot folders
   build: { manifest: 'asset-manifest.json' },
@@ -48,9 +69,10 @@ export default defineConfig({
   },
   // The preview server reuses the proxy above. Only it answers a Cloudflare tunnel's address: the dev
   // server isn't made to face the internet, and has had bugs that let a visitor read any file on the Mac.
-  // .barmetric.app is the permanent named tunnel; .trycloudflare.com the throwaway quick ones
+  // Only the named tunnel's barmetric.app: a quick tunnel (.trycloudflare.com) would skip the zone's
+  // Cloudflare rules (rate limit, WAF, HTTPS redirect) on the way to this same Mac
   preview: {
-    allowedHosts: ['.barmetric.app', '.trycloudflare.com'],
+    allowedHosts: ['.barmetric.app'],
     headers: securityHeaders,
   },
 });

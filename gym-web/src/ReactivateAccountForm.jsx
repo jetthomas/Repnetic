@@ -19,7 +19,7 @@ export default function ReactivateAccountForm({ onBack, initialEmail = '' }) {
   }
 
   return (
-    <div className="login-page">
+    <main className="login-page">
       <form className="login-card" onSubmit={handleSubmit}>
         <h1>Reactivate account</h1>
 
@@ -46,6 +46,6 @@ export default function ReactivateAccountForm({ onBack, initialEmail = '' }) {
           Back to login
         </button>
       </form>
-    </div>
+    </main>
   );
 }

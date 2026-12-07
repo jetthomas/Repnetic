@@ -77,20 +77,12 @@ That ID is the iPhone 18 Pro simulator on this Mac. A plugged-in iPhone shows up
 
 ### Each time
 
-1. **Make the API reachable from the phone.** `localhost` on the phone means the phone itself, so give the site's `/api` a public `https://` address with a Cloudflare tunnel. The tunnel goes to the preview server (the built site), not the dev server: only the preview server answers a tunnel's address, because the dev server isn't made to face the internet. In one terminal, in place of `npm run dev`:
-   ```sh
-   npm run build && npm run preview
+1. **Make sure the live site is up.** `localhost` on the phone means the phone itself, so the phone calls the API at `https://barmetric.app/api`: the preview server on this Mac, reached through the `barmetric` Cloudflare tunnel. Check that both are running: `npm run build && npm run preview`, and `cloudflared tunnel run barmetric` unless the tunnel runs as a service. Quick tunnels (`cloudflared tunnel --url …`) don't work: the preview server only answers barmetric.app, so nothing reaches the Mac around Cloudflare's rules. Anything you do in the app is real data on the live site.
+2. **Put that address in `.env.ios`:**
    ```
-   And in another:
-   ```sh
-   cloudflared tunnel --url http://localhost:4173
+   VITE_API_URL=https://barmetric.app/api
    ```
-   It prints an address like `https://some-random-words.trycloudflare.com`. Keep both terminals open while you use the app.
-2. **Put that address in `.env.ios`, with `/api` on the end:**
-   ```
-   VITE_API_URL=https://some-random-words.trycloudflare.com/api
-   ```
-   The address changes every time you start the tunnel, so repeat this step each time. The Simulator works with it too, or switch back to `http://localhost:5173/api`.
+   It doesn't change, so this is needed once. The Simulator works with it too, or switch back to `http://localhost:5173/api`.
 3. **Build and run it**, the same command as for the Simulator. When it asks which device, pick your iPhone; it's the line without "(simulator)":
    ```sh
    npx vite build --mode ios && npx cap run ios
@@ -123,8 +115,8 @@ Good to know:
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `unable to find utility "simctl"`                        | The command-line tools point at the standalone Command Line Tools, not Xcode. Run step 2 of the one-time setup.                                                                                                                                            |
 | The app won't log in, and nothing seems to happen        | The app on the Simulator or phone is an old build. Rebuild with `npx vite build --mode ios && npx cap run ios`, or `cap sync` then ▶. Also check that the API is running, and `npm run dev` (Simulator) or `npm run preview` (iPhone, through the tunnel). |
-| You have to log in every time the app opens              | `VITE_API_URL` in `.env.ios` doesn't end in `/api`, so the "Stay logged in" cookie is never sent. Over the Simulator's plain `http://` it may still not stick; over the tunnel's `https://` it should.                                                     |
-| Login fails on a real iPhone, but works in the Simulator | `.env.ios` still says `localhost`, or the tunnel isn't running, or its address changed. Redo steps 1–3 of "Each time".                                                                                                                                     |
+| You have to log in every time the app opens              | `VITE_API_URL` in `.env.ios` doesn't end in `/api`, so the "Stay logged in" cookie is never sent. Over the Simulator's plain `http://` it may still not stick; over `https://barmetric.app` it should.                                                     |
+| Login fails on a real iPhone, but works in the Simulator | `.env.ios` still says `localhost`, or barmetric.app is down (the preview server or the `barmetric` tunnel isn't running). Redo steps 1–3 of "Each time".                                                                                                   |
 | Xcode's console mentions **App Transport Security**      | iOS blocked a plain `http://` address. Use the tunnel's `https://` address. For the Simulator only, you can instead add **App Transport Security Settings → Allows Local Networking = YES** in the app's Info tab.                                         |
 | A Mac pop-up asks to let Xcode use a **github.com** key  | Xcode wants your saved GitHub login, to download packages or check your repo. **Always Allow** is fine.                                                                                                                                                    |
 | The app crashes when you tap scan barcode                | iOS closes an app that asks for the camera without saying why. The reason is `NSCameraUsageDescription` in `ios/App/App/Info.plist`; put it back if something removed it.                                                                                  |

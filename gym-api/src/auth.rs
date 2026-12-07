@@ -9,7 +9,7 @@ use axum::{
 use jsonwebtoken::{DecodingKey, Validation, decode};
 
 use crate::billing::can_join;
-use crate::extractors::{AuthUser, has_plus, verify_credentials};
+use crate::extractors::{Account, AuthUser, has_plus, verify_credentials};
 use crate::models::{
     Claims, Confirmation, Credentials, ForgotRequest, LoginResponse, NewAvatar, NewUser,
     PasswordChange, Profile, ResetRequest, TokenRequest,
@@ -115,6 +115,17 @@ pub async fn login(
             "Check your email: we've sent a new link to finish signing up.".into(),
         ));
     }
+    login_or_challenge(&mut db, &state, &account, c.remember).await
+}
+
+// After the password, or Apple or Google: a member with 2FA on gets a challenge to answer with
+// their code, anyone else is logged in now
+pub async fn login_or_challenge(
+    db: &mut Db,
+    state: &AppState,
+    account: &Account,
+    remember: bool,
+) -> ApiResult<Response> {
     if account.totp_enabled {
         let challenge = make_challenge(account.id, &state.jwt_secret).map_err(internal)?;
         return Ok(Json(LoginResponse {
@@ -124,13 +135,13 @@ pub async fn login(
         .into_response());
     }
     finish_login(
-        &mut db,
-        &state,
+        db,
+        state,
         account.id,
         account.is_admin,
         account.session_version,
         false,
-        c.remember,
+        remember,
     )
     .await
 }
@@ -621,7 +632,6 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs SQL Server"]
     async fn the_only_admin_cant_leave() {
-        use tokio_util::compat::TokioAsyncWriteCompatExt;
         async fn add_admin(db: &mut Db, email: &str, hash: &str) -> i32 {
             one_row(
                 db,
@@ -634,14 +644,7 @@ mod tests {
             .and_then(|r| r.get(0))
             .unwrap()
         }
-        let _ = dotenvy::dotenv();
-        let config = crate::db_config();
-        let tcp = tokio::net::TcpStream::connect(config.get_addr())
-            .await
-            .unwrap();
-        let mut db = tiberius::Client::connect(config, tcp.compat_write())
-            .await
-            .unwrap();
+        let mut db = crate::state::test_db().await;
         crate::state::batch(&mut db, "BEGIN TRANSACTION")
             .await
             .unwrap();

@@ -23,7 +23,7 @@ export default function CreateAccountForm({ onBack, initialEmail = '' }) {
   }
 
   return (
-    <div className="login-page">
+    <main className="login-page">
       <form className="login-card" onSubmit={handleSubmit}>
         <h1>Create account</h1>
 
@@ -71,6 +71,6 @@ export default function CreateAccountForm({ onBack, initialEmail = '' }) {
           Back to login
         </button>
       </form>
-    </div>
+    </main>
   );
 }

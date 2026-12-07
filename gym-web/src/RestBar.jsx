@@ -1,6 +1,7 @@
 import { Ring } from './CaloriesScreen';
 import { clock } from './Draft';
 import { Timer } from './icons';
+import Odometer from './Odometer';
 
 // The rest timer: a pill at the bottom while a rest runs. `left` and `total` are in ms;
 // onMove(ms) moves the end of the rest by ms; onSkip ends it now
@@ -13,7 +14,7 @@ export default function RestBar({ left, total, onMove, onSkip }) {
       <Ring value={left} max={total} />
       <span className="rest-label">Rest</span>
       <span className="rest-time" role="timer" aria-label="Rest time left">
-        {clock(left)}
+        <Odometer text={clock(left)} />
       </span>
       {/* Dropping below zero just ends the rest, like Skip */}
       <button

@@ -26,7 +26,7 @@ export default function ResetPasswordForm({ token, onBack }) {
   }
 
   return (
-    <div className="login-page">
+    <main className="login-page">
       <form className="login-card" onSubmit={handleSubmit}>
         <h1>New password</h1>
 
@@ -49,6 +49,6 @@ export default function ResetPasswordForm({ token, onBack }) {
           Back to login
         </button>
       </form>
-    </div>
+    </main>
   );
 }

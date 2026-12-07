@@ -4,6 +4,7 @@ import { Meter } from './CaloriesScreen';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { digits, rangeCheck } from './numberInput';
+import Odometer from './Odometer';
 import { weightUnit } from './units';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
@@ -51,7 +52,7 @@ export default function WaterCard({ token, date }) {
         Water
       </h2>
       <p className="row-sub">
-        {fromMl(ml ?? 0, unit).toLocaleString()} of {waterText(goal, unit)}
+        <Odometer text={fromMl(ml ?? 0, unit).toLocaleString()} /> of {waterText(goal, unit)}
       </p>
       <Meter value={ml ?? 0} max={goal} />
       <div className="water-buttons">

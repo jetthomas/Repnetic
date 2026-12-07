@@ -30,6 +30,9 @@
 :root {
   /* Dark only, black and white: the one colour is red, for destructive actions */
   color-scheme: dark;
+  /* Motion: custom curves, never ease-in. Entering or leaving eases out; moving on screen eases in-out */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.645, 0.045, 0.355, 1);
   --background: oklch(0.13 0 0); /* page */
   --surface: oklch(0.165 0 0); /* inputs, inset boxes */
   --card: oklch(0.185 0 0); /* panels */
@@ -161,11 +164,6 @@ label:has(> input[type='file']:focus-visible) {
   border: 1px solid var(--input);
   border-radius: 999px;
   cursor: pointer;
-  transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s,
-    transform 0.1s;
 }
 
 .login-btn,
@@ -202,7 +200,7 @@ label:has(> input[type='file']:focus-visible) {
   padding: 0;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .pill-btn:hover:not(:disabled),
   .outline-btn:hover:not(:disabled) {
     background: var(--accent);
@@ -220,10 +218,16 @@ label:has(> input[type='file']:focus-visible) {
   }
 }
 
-.login-btn:active:not(:disabled),
-.pill-btn:active:not(:disabled),
-.outline-btn:active:not(:disabled) {
-  transform: scale(0.98);
+/* Every button gives a little on press, a link drawn as one too. Not list rows: a full-width row
+   shrinking reads as a glitch. `scale`, not `transform`, so it adds to a button's own transform */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button:not(.row), a.pill-btn, a.outline-btn, a.ghost-btn) {
+    transition: scale 100ms var(--ease-out);
+  }
+
+  :where(button:not(.row), a.pill-btn, a.outline-btn, a.ghost-btn):active:not(:disabled) {
+    scale: 0.97;
+  }
 }
 
 /* No border or fill until hovered: Edit, remove and back */
@@ -244,9 +248,6 @@ label:has(> input[type='file']:focus-visible) {
   border: none;
   border-radius: 999px;
   cursor: pointer;
-  transition:
-    color 0.15s,
-    background-color 0.15s;
 }
 
 .ghost-btn.icon {
@@ -259,7 +260,7 @@ label:has(> input[type='file']:focus-visible) {
   color: var(--destructive);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ghost-btn:hover:not(:disabled) {
     color: var(--foreground);
     background: var(--accent);
@@ -291,7 +292,6 @@ label:has(> input[type='file']:focus-visible) {
   background: none;
   border: none;
   cursor: pointer;
-  transition: opacity 0.1s;
 }
 
 .link-btn.danger {
@@ -318,10 +318,6 @@ label:has(> input[type='file']:focus-visible) {
   border: 1px dashed var(--input);
   border-radius: 12px;
   cursor: pointer;
-  transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s;
 }
 
 .eye-btn {
@@ -334,11 +330,10 @@ label:has(> input[type='file']:focus-visible) {
   border: none;
   background: none;
   cursor: pointer;
-  transition: opacity 0.1s;
 }
 
 /* hover only on real pointers, so a tap on iPhone doesn't leave a stuck hover state */
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .link-btn:hover:not(:disabled) {
     text-decoration: underline;
   }
@@ -417,8 +412,8 @@ fieldset.field .field {
   border-radius: 8px;
   outline: none;
   transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+    border-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out);
 }
 
 .field input,
@@ -548,9 +543,9 @@ form > .hint:first-child {
   border-radius: 999px;
   cursor: pointer;
   transition:
-    background-color 0.2s,
-    background-position 0.2s,
-    border-color 0.2s;
+    background-color 200ms var(--ease-in-out),
+    background-position 200ms var(--ease-in-out),
+    border-color 200ms var(--ease-in-out);
 }
 
 .switch:checked {
@@ -598,9 +593,6 @@ form > .hint:first-child {
   color: var(--muted-foreground);
   border-radius: 8px;
   cursor: pointer;
-  transition:
-    color 0.15s,
-    background-color 0.15s;
 }
 
 .segmented input {
@@ -621,7 +613,7 @@ form > .hint:first-child {
   outline-offset: 2px;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .field .segmented label:not(:has(:checked)):hover {
     color: var(--foreground);
   }
@@ -668,32 +660,80 @@ form > .hint:first-child {
   justify-content: center;
 }
 
+/* The log-in pages (and create account, forgot, reset, reactivate) are a cooler slate than the rest
+   of the app: the colour tokens change inside the card. The field border stays 3:1 on the card */
 .login-card {
+  --foreground: #eef3f9;
+  --muted-foreground: #c6d0de;
+  --surface: #111318;
+  --field: #5a6472;
+  --input: #3b444d;
+  --border: #252c38;
   width: 100%;
-  max-width: 400px;
-  padding: 40px 32px;
-  background: var(--card);
+  max-width: 432px;
+  /* 40px at the sides, less on a narrow phone so the fields keep their width */
+  padding: 40px min(40px, 8vw);
+  color: var(--foreground);
+  background: linear-gradient(#0f1316, #0b0e11);
   border: 1px solid var(--border);
   border-radius: 16px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+}
+
+/* 5.8:1 on the field. Firefox fades placeholders by default, which would take it below that */
+.login-card ::placeholder {
+  color: #88919c;
+  opacity: 1;
+}
+
+/* A faint sheen: white at the top, cool grey at the bottom */
+.login-card .login-btn {
+  background: linear-gradient(#f7f9fb, #e6ecf2);
+  border-color: transparent;
+}
+
+.login-card :is(.login-btn, .outline-btn) {
+  font-size: 1rem;
+}
+
+.login-card .link-btn {
+  font-size: 0.9375rem;
+}
+
+.login-card .check {
+  font-size: 0.9375rem;
+}
+
+.login-card .check input {
+  width: 20px;
+  height: 20px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .login-card,
   .msg {
-    animation: card-in 150ms ease-out;
+    animation: pop-in 150ms var(--ease-out);
   }
 }
 
-@keyframes card-in {
+/* How things enter: from 0.95 and transparent, never from nothing */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+
+@keyframes fade-in {
   from {
     opacity: 0;
   }
 }
 
 .login-card h1 {
-  margin: 0 0 32px;
+  margin: 0 0 24px;
   text-align: center;
-  font-size: 2rem;
+  font-size: 2.375rem;
   text-wrap: balance;
   font-weight: 700;
   line-height: 1.1;
@@ -709,10 +749,20 @@ form > .hint:first-child {
 }
 
 .social-login .or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin: 0;
-  text-align: center;
   font-size: 0.875rem;
   color: var(--muted-foreground);
+}
+
+/* A line either side of "or" */
+.social-login .or::before,
+.social-login .or::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--input);
 }
 
 .social-login .login-btn {
@@ -837,8 +887,11 @@ form > .hint:first-child {
   border: none;
   border-radius: 999px;
   cursor: pointer;
-  /* Not motion, so it stays when reduced motion is on */
-  transition: color 300ms ease;
+  /* Not motion, so it stays when reduced motion is on; with the pill's timing. The press's own too,
+     as this transition replaces the one every button has */
+  transition:
+    color 250ms var(--ease-in-out),
+    scale 100ms var(--ease-out);
 }
 
 .seg-nav-btn[aria-current='page'] {
@@ -852,15 +905,12 @@ form > .hint:first-child {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* It glides often, so it's kept on its own layer and doesn't shake */
   .seg-nav-pill {
     transition:
-      transform 480ms cubic-bezier(0.65, 0, 0.25, 1.15),
-      width 480ms cubic-bezier(0.65, 0, 0.25, 1.15);
-  }
-
-  .seg-nav-btn:active,
-  .nav-account:active {
-    transform: scale(0.97);
+      transform 250ms var(--ease-in-out),
+      width 250ms var(--ease-in-out);
+    will-change: transform;
   }
 }
 
@@ -869,7 +919,7 @@ form > .hint:first-child {
   transition: none;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .seg-nav-btn:not([aria-current='page']):hover,
   .nav-account:not([aria-current='page']):hover {
     color: #cfcfcf;
@@ -910,10 +960,6 @@ form > .hint:first-child {
   border: none;
   border-radius: 999px;
   cursor: pointer;
-  transition:
-    color 300ms ease,
-    background-color 300ms ease,
-    box-shadow 300ms ease;
 }
 
 /* The same white double-ring pill as the open tab. One button, so it fades in rather than slides */
@@ -1204,7 +1250,7 @@ form > .hint:first-child {
   padding: 16px 0 0;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   button.row:hover {
     background: var(--accent);
   }
@@ -1876,17 +1922,14 @@ span.role-select {
   color: var(--muted-foreground);
 }
 
-/* Shown for 3 s after a photo saves; fades out over the last half second */
+/* Shown for 3 s after a photo saves; fades out over the last 0.2 s */
 @media (prefers-reduced-motion: no-preference) {
   .photo-saved {
-    animation: photo-saved 3s forwards;
+    animation: photo-saved 200ms var(--ease-out) 2.8s forwards;
   }
 }
 
 @keyframes photo-saved {
-  83% {
-    opacity: 1;
-  }
   to {
     opacity: 0;
   }
@@ -1937,7 +1980,7 @@ span.role-select {
   outline-color: var(--primary-foreground);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .plus .pill-btn.filled:hover:not(:disabled) {
     background: color-mix(in oklab, var(--primary-foreground) 82%, var(--primary));
   }
@@ -2059,7 +2102,7 @@ html:has(dialog:modal) {
   visibility: visible;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .pill-btn.locked:hover .tip {
     visibility: visible;
   }
@@ -2067,18 +2110,11 @@ html:has(dialog:modal) {
 
 @media (prefers-reduced-motion: no-preference) {
   .sheet[open] {
-    animation: sheet-in 200ms ease-out;
+    animation: pop-in 200ms var(--ease-out);
   }
 
   .sheet[open]::backdrop {
-    animation: card-in 200ms ease-out;
-  }
-}
-
-@keyframes sheet-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
+    animation: fade-in 200ms var(--ease-out);
   }
 }
 
@@ -2400,6 +2436,7 @@ html:has(dialog:modal) {
 
 /* The set's number is a button: one tap steps its type (W warm-up, D drop set, F to failure) */
 .set-type {
+  position: relative;
   min-width: 32px;
   min-height: 36px;
   padding: 0 4px;
@@ -2422,7 +2459,7 @@ html:has(dialog:modal) {
   color: var(--muted-foreground);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .set-type:hover {
     background: var(--accent);
   }
@@ -2553,6 +2590,7 @@ html:has(dialog:modal) {
 
 /* Done: a square that turns solid white with a dark tick */
 .tick {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 44px;
@@ -2563,10 +2601,6 @@ html:has(dialog:modal) {
   border: 1px solid var(--input);
   border-radius: 10px;
   cursor: pointer;
-  transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s;
 }
 
 .tick[aria-pressed='true'] {
@@ -2637,7 +2671,6 @@ html:has(dialog:modal) {
   border: none;
   border-radius: 999px;
   cursor: pointer;
-  transition: background-color 0.15s;
 }
 
 .rest-bar :focus-visible {
@@ -2659,7 +2692,7 @@ html:has(dialog:modal) {
   stroke: var(--rest);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .rest-btn:hover {
     background: color-mix(in oklab, var(--primary-foreground) 82%, var(--primary));
   }
@@ -2928,9 +2961,6 @@ html:has(.rest-bar) {
   border: 1px solid var(--input);
   border-radius: 999px;
   cursor: pointer;
-  transition:
-    color 0.15s,
-    background-color 0.15s;
 }
 
 .chip[aria-pressed='true'] {
@@ -2952,7 +2982,7 @@ html:has(.rest-bar) {
   cursor: pointer;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .remove-set:not(:disabled):hover {
     color: var(--destructive);
   }
@@ -2973,8 +3003,27 @@ html:has(.rest-bar) {
   .link-btn,
   .check,
   .chip,
-  .set-type {
+  .set-type,
+  .field .segmented label,
+  .superset-link {
     min-height: 44px;
+  }
+
+  /* Too narrow to grow in their rows: a hit area round them instead, so the layout stays put */
+  .set-type::before,
+  .tick::before,
+  .cal-day.trained::before {
+    content: '';
+    position: absolute;
+    inset: 0 -8px;
+  }
+
+  .tick::before {
+    inset: 0 -4px;
+  }
+
+  .cal-day.trained::before {
+    inset: -4px;
   }
 
   /* The gap stands in for the space before an arrow, which a flex box drops */
@@ -3081,13 +3130,13 @@ html:has(.rest-bar) {
 /* Bars and rings fill in when they appear and slide when the number changes */
 @media (prefers-reduced-motion: no-preference) {
   .meter span {
-    transition: width 0.5s ease;
-    animation: meter-in 0.5s ease-out;
+    transition: width 250ms var(--ease-in-out);
+    animation: meter-in 250ms var(--ease-out);
   }
 
   .ring-fill {
-    transition: stroke-dashoffset 0.5s ease;
-    animation: ring-in 0.5s ease-out;
+    transition: stroke-dashoffset 250ms var(--ease-in-out);
+    animation: ring-in 250ms var(--ease-out);
   }
 }
 
@@ -3832,9 +3881,6 @@ html:has(.rest-bar) {
   border: none;
   border-radius: 999px;
   cursor: pointer;
-  transition:
-    background-color 0.2s,
-    color 0.2s;
 }
 
 .lens-btn[aria-pressed='true'] {
@@ -3847,7 +3893,7 @@ html:has(.rest-bar) {
   outline-offset: 2px;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .lens-btn:not([aria-pressed='true']):hover {
     background: rgb(255 255 255 / 0.15);
   }
@@ -3887,9 +3933,6 @@ html:has(.rest-bar) {
   border: 1px dashed var(--input);
   border-radius: 999px;
   cursor: pointer;
-  transition:
-    color 0.15s,
-    background-color 0.15s;
 }
 
 .superset-link.on {
@@ -3903,7 +3946,7 @@ p.superset-link {
   cursor: default;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   button.superset-link:hover {
     color: var(--foreground);
   }
@@ -3971,6 +4014,7 @@ p.superset-link {
 }
 
 .cal-day.trained {
+  position: relative;
   font-weight: 600;
   color: var(--primary-foreground);
   background: var(--primary);
@@ -4044,11 +4088,11 @@ p.superset-link {
 
 @media (prefers-reduced-motion: no-preference) {
   .import-help summary svg {
-    transition: rotate 0.2s;
+    transition: rotate 200ms var(--ease-in-out);
   }
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .import-help summary:hover {
     background: var(--accent);
   }
@@ -4141,7 +4185,13 @@ p.superset-link {
   display: grid;
   place-items: center;
   min-height: 100dvh;
-  animation: card-in 300ms ease-out 400ms both;
+  animation: fade-in 250ms var(--ease-out) 400ms both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .splash {
+    animation-name: pop-in;
+  }
 }
 
 /* While it loads: the mark big, with the name under it, in the middle (the nav's start doesn't apply) */
@@ -4342,4 +4392,42 @@ a.ghost-btn {
 
 .share-foot .nav-brand {
   color: var(--foreground);
+}
+
+/* ---------- Rolling numbers (Odometer.jsx) ---------- */
+
+/* A digit rolls to its new value like an odometer. The digit itself stays in the page (copied, read
+   aloud, tested) but clear; what's seen is a 0 to 9 strip drawn over it, clipped to one digit.
+   Same-width digits, so the strip lines up whichever one is showing */
+.odo-digit {
+  position: relative;
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Only where the strip can have empty alt text, so screen readers skip it. Without that (Safari
+   before 17.4) VoiceOver would read all ten digits: there the plain digit shows and doesn't roll */
+@supports (content: '' / '') {
+  .odo-digit {
+    clip-path: inset(0);
+    -webkit-text-fill-color: transparent;
+  }
+
+  .odo-digit::before {
+    content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9' / '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    text-align: center;
+    white-space: pre;
+    -webkit-text-fill-color: currentColor;
+    translate: 0 calc(var(--d) * -1lh);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .odo-digit::before {
+    transition: translate 250ms var(--ease-in-out);
+  }
 }

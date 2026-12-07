@@ -6,6 +6,7 @@ import { exportCardImage } from './ExportImage';
 import FoodSheet from './FoodSheet';
 import { ChevronLeft, ChevronRight, Sliders } from './icons';
 import logo from './logo.svg';
+import Odometer from './Odometer';
 import ProfileForm from './ProfileForm';
 import targets from './targets';
 import { MACROS, MEALS, mealName, total } from './meals';
@@ -68,7 +69,9 @@ export function RingSummary({ eaten, goal, big }) {
   return (
     <div className="ring-summary">
       <Ring value={eaten} max={goal} big={big}>
-        <span className="ring-value">{Math.abs(goal - eaten).toLocaleString()}</span>
+        <span className="ring-value">
+          <Odometer text={Math.abs(goal - eaten).toLocaleString()} />
+        </span>
         <span className="eyebrow">{eaten > goal ? 'kcal over' : 'kcal left'}</span>
       </Ring>
       <dl className="figures">
@@ -78,7 +81,9 @@ export function RingSummary({ eaten, goal, big }) {
         </div>
         <div>
           <dt className="eyebrow">Eaten</dt>
-          <dd>{eaten.toLocaleString()}</dd>
+          <dd>
+            <Odometer text={eaten.toLocaleString()} />
+          </dd>
         </div>
       </dl>
     </div>

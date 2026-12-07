@@ -231,6 +231,15 @@ pub async fn connect(state: &AppState) -> Result<Db, tiberius::error::Error> {
     Client::connect(state.db_config.clone(), tcp.compat_write()).await
 }
 
+// A connection for the database tests, set up from gym-api/.env as the API's own is
+#[cfg(test)]
+pub async fn test_db() -> Db {
+    let _ = dotenvy::dotenv();
+    let config = crate::db_config();
+    let tcp = TcpStream::connect(config.get_addr()).await.unwrap();
+    Client::connect(config, tcp.compat_write()).await.unwrap()
+}
+
 // Tags the connection so row-level security knows which user it belongs to
 pub async fn set_user(db: &mut Db, user_id: i32) -> Result<(), tiberius::error::Error> {
     db.execute(
@@ -599,10 +608,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs SQL Server"]
     async fn anonymous_mail_is_capped_per_ip_and_for_everyone() {
-        let _ = dotenvy::dotenv();
-        let config = crate::db_config();
-        let tcp = TcpStream::connect(config.get_addr()).await.unwrap();
-        let mut db = Client::connect(config, tcp.compat_write()).await.unwrap();
+        let mut db = test_db().await;
         batch(&mut db, "BEGIN TRANSACTION").await.unwrap();
         // The whole shared allowance, whatever earlier runs spent
         db.execute(

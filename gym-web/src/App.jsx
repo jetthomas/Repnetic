@@ -318,12 +318,12 @@ export default function App() {
   // Trying the "Stay logged in" cookie takes up to 6 s on weak gym signal: the logo, not a blank screen
   if (checking) {
     return (
-      <div className="splash">
+      <main className="splash">
         <span className="nav-brand">
           <img className="logo-mark" src={logo} alt="" />
           BarMetric
         </span>
-      </div>
+      </main>
     );
   }
 

@@ -432,15 +432,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs SQL Server"]
     async fn every_row_level_security_rule_is_on_and_seen() {
-        use tokio_util::compat::TokioAsyncWriteCompatExt;
-        let _ = dotenvy::dotenv();
-        let config = db_config();
-        let tcp = tokio::net::TcpStream::connect(config.get_addr())
-            .await
-            .unwrap();
-        let mut db = tiberius::Client::connect(config, tcp.compat_write())
-            .await
-            .unwrap();
+        let mut db = state::test_db().await;
         assert_eq!(rls_rules(&mut db).await.unwrap(), RLS_RULES);
     }
 
@@ -448,15 +440,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs SQL Server"]
     async fn a_rate_limit_allows_its_burst_then_refills() {
-        use tokio_util::compat::TokioAsyncWriteCompatExt;
-        let _ = dotenvy::dotenv();
-        let config = db_config();
-        let tcp = tokio::net::TcpStream::connect(config.get_addr())
-            .await
-            .unwrap();
-        let mut db = tiberius::Client::connect(config, tcp.compat_write())
-            .await
-            .unwrap();
+        let mut db = state::test_db().await;
         let bucket = format!("test:{}", std::process::id());
         let other = format!("{bucket}:other");
         // 2 at once, then one more every second
