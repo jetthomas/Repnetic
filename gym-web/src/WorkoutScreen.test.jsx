@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { createWorkout, getLastSets } from './api';
+import { createWorkout, getLastSets, getWorkouts } from './api';
 import WorkoutScreen from './WorkoutScreen';
 
 vi.mock('./api', () => ({
@@ -8,7 +8,22 @@ vi.mock('./api', () => ({
   getLastSets: vi.fn(),
   getBest: vi.fn(() => Promise.resolve({ e1rmKg: 120 })),
   getWeights: vi.fn(() => Promise.resolve([{ date: '2026-11-29', kg: 80 }])),
+  getWorkouts: vi.fn(),
   logWeight: vi.fn(),
+}));
+// Their own tests cover them; here the detail is just its Back and Do this again
+vi.mock('./RoutineList', () => ({ default: () => null }));
+vi.mock('./WorkoutDetail', () => ({
+  default: ({ id, onBack, onRepeat }) => (
+    <>
+      <button type="button" onClick={onBack}>
+        Back from {id}
+      </button>
+      <button type="button" onClick={() => onRepeat(draft([set()]))}>
+        Do {id} again
+      </button>
+    </>
+  ),
 }));
 // The picker's own tests cover it; here it just picks a squat
 vi.mock('./ExercisePicker', () => ({
@@ -184,4 +199,28 @@ test("a bodyweight set's PR counts the body weight", () => {
   openPullUp({ bodyKg: 80 });
   tap('Set 1 done');
   expect(screen.getByText('New PR · Pullups 8 reps')).toBeTruthy();
+});
+
+test('with no workout, Recent workouts lists the last five; one opens, Back returns, Do this again starts it', async () => {
+  getWorkouts.mockResolvedValue(
+    [1, 2, 3, 4, 5, 6].map((id) => ({ id, name: `Workout ${id}`, date: '2026-11-29', sets: 3 })),
+  );
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  const recent = await screen.findByRole('region', { name: 'Recent workouts' });
+  expect(within(recent).getAllByRole('button')).toHaveLength(5);
+
+  fireEvent.click(within(recent).getByRole('button', { name: /Workout 2/ }));
+  tap('Back from 2');
+  fireEvent.click(await screen.findByRole('button', { name: /Workout 2/ }));
+  tap('Do 2 again');
+  expect(screen.getByText('Bench press')).toBeTruthy();
+});
+
+test('Recent workouts is left out, not shown stale, when loading it again fails', async () => {
+  getWorkouts.mockResolvedValueOnce([{ id: 1, name: 'Workout 1', date: '2026-11-29', sets: 3 }]);
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Workout 1/ }));
+  getWorkouts.mockRejectedValueOnce(new Error('offline'));
+  tap('Back from 1');
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Recent workouts' })).toBeNull());
 });

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { getWeights, logWeight, updateWorkout } from './api';
+import { getWeights, getWorkouts, logWeight, updateWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import {
   clearDraft,
@@ -30,9 +30,11 @@ import RoutineList from './RoutineList';
 import SupersetLink from './SupersetLink';
 import { withoutExercise } from './supersets';
 import { setKg, weightUnit } from './units';
+import useLoad from './useLoad';
 import useSubmit from './useSubmit';
-import { dayKey } from './week';
+import { dayKey, duration, shortDate } from './week';
 import { filled, isBodyweight, newSet, suggestionFor, toWorkout, withSet } from './workout';
+import WorkoutDetail from './WorkoutDetail';
 
 // The workout in progress: one card per exercise, one row per set.
 // With no draft it waits for Start, or starts one from a routine. `start` begins at once: true for
@@ -59,6 +61,15 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   // was tapped
   const [removing, setRemoving] = useState(null);
   const [prNote, setPrNote] = useState(null); // { text, at }: the last PR, shown for a few seconds
+  const [viewing, setViewing] = useState(null); // the id of a past workout opened from Recent workouts
+  const [editing, setEditing] = useState(null); // that workout, open for editing
+  // Recent workouts, with no workout in progress; loads again on coming back to the list.
+  // Offline it fails and the section is left out, so starting a workout still works
+  const listing = !draft && !viewing;
+  const { data: recent, error: recentError } = useLoad(
+    () => (listing ? getWorkouts(token) : null),
+    [token, listing],
+  );
 
   useEffect(() => {
     // An edit lives only on this screen, so it never replaces a workout in progress
@@ -100,6 +111,27 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   }, [needsBody, token]);
 
   if (!draft) {
+    // As on the dashboard: Save or Cancel goes back to the workout it came from
+    if (editing) {
+      return (
+        <WorkoutScreen token={token} plus={plus} saved={editing} onDone={() => setEditing(null)} />
+      );
+    }
+    if (viewing) {
+      return (
+        <WorkoutDetail
+          token={token}
+          plus={plus}
+          id={viewing}
+          onBack={() => setViewing(null)}
+          onEdit={setEditing}
+          onRepeat={(next) => {
+            setViewing(null);
+            setDraft(next);
+          }}
+        />
+      );
+    }
     return (
       <main className="admin-content workout">
         <section className="card empty-state">
@@ -116,6 +148,33 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
           </button>
         </section>
         <RoutineList token={token} plus={plus} onStart={setDraft} />
+        {!recentError && recent?.length > 0 && (
+          <section className="card" aria-labelledby="recent-title">
+            <div className="section-head">
+              <h2 id="recent-title" className="section-title">
+                Recent workouts
+              </h2>
+            </div>
+            <div className="list">
+              {recent.slice(0, 5).map((w) => (
+                <button className="row" type="button" key={w.id} onClick={() => setViewing(w.id)}>
+                  <span className="row-text">
+                    {w.name}
+                    <span className="row-sub">{shortDate(w.date)}</span>
+                  </span>
+                  <span className="row-end">
+                    {[
+                      `${w.sets} ${w.sets === 1 ? 'set' : 'sets'}`,
+                      w.durationSec && duration(w.durationSec),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
       </main>
     );
   }

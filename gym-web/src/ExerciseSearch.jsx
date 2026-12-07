@@ -40,6 +40,12 @@ export function ExerciseRows({ library, q, muscle, shown, onPick }) {
       e.name.toLowerCase().includes(words) &&
       (!muscle || [...e.primaryMuscles, ...e.secondaryMuscles].includes(muscle)),
   );
+  // Closest first: the exact name, then names starting with the search; the sort keeps A–Z within each
+  const rank = (e) => {
+    const name = e.name.toLowerCase();
+    return name === words ? 0 : name.startsWith(words) ? 1 : 2;
+  };
+  matches.sort((a, b) => rank(a) - rank(b));
   if (matches.length === 0) return <p className="msg">No matches</p>;
   return (
     <>

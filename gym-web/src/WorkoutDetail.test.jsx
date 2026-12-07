@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { toBlob } from 'html-to-image';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { clearDraft, plannedDraft, saveDraft } from './Draft';
+import { userIdOf } from './outbox';
 import saveFile from './saveFile';
 import WorkoutDetail from './WorkoutDetail';
 
@@ -18,6 +20,11 @@ vi.mock('./api', () => ({
 // jsdom can't draw, so the picture is faked; saving goes through saveFile (share sheet in the apps)
 vi.mock('html-to-image', () => ({ toBlob: vi.fn() }));
 vi.mock('./saveFile', () => ({ default: vi.fn(() => Promise.resolve()) }));
+// Last time's numbers are fetched for a repeat; here the test says when they arrive
+vi.mock('./Draft', async (importOriginal) => ({
+  ...(await importOriginal()),
+  plannedDraft: vi.fn(),
+}));
 beforeEach(() => {
   HTMLImageElement.prototype.decode = () => Promise.resolve();
 });
@@ -40,4 +47,45 @@ test('an image the browser could not make is an error, not an empty file', async
   await exportImage();
   await screen.findByText("Couldn't make the image. Try again.");
   expect(saveFile).not.toHaveBeenCalled();
+});
+
+// plannedDraft answers when the test says: returns arrive(draft)
+const later = () => {
+  let arrive;
+  plannedDraft.mockReturnValueOnce(new Promise((r) => (arrive = r)));
+  return (draft) => act(async () => arrive(draft));
+};
+const doAgain = async (onRepeat) => {
+  const view = render(
+    <WorkoutDetail token="x.e30.y" id={1} onBack={() => {}} onRepeat={onRepeat} />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Do this again' }));
+  return view;
+};
+
+// Back during the load, then a new workout started: the late repeat must not replace it
+test('Do this again starts the workout, unless Back was tapped while it loaded', async () => {
+  const onRepeat = vi.fn();
+  let arrive = later();
+  const stayed = await doAgain(onRepeat);
+  await arrive({ name: 'stayed' });
+  expect(onRepeat).toHaveBeenCalledWith({ name: 'stayed' });
+  stayed.unmount();
+
+  onRepeat.mockClear();
+  arrive = later();
+  (await doAgain(onRepeat)).unmount();
+  await arrive({ name: 'left' });
+  expect(onRepeat).not.toHaveBeenCalled();
+});
+
+test('a workout started in another tab while Do this again loaded is kept', async () => {
+  const onRepeat = vi.fn();
+  const arrive = later();
+  await doAgain(onRepeat);
+  saveDraft(userIdOf('x.e30.y'), { exercises: [] });
+  await arrive({ name: 'repeat' });
+  expect(onRepeat).not.toHaveBeenCalled();
+  expect(screen.getByText('Finish or discard the workout in progress first.')).toBeTruthy();
+  clearDraft(userIdOf('x.e30.y'));
 });

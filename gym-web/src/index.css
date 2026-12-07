@@ -2351,6 +2351,11 @@ html:has(dialog:modal) {
   margin-bottom: 16px;
 }
 
+/* Recent workouts: room between the title and the first row's hover fill, as Routines has */
+.workout .section-head + .list {
+  margin-top: 16px;
+}
+
 /* Nothing running: one centred panel with the big Start button */
 .empty-state {
   display: grid;
