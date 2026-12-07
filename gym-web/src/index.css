@@ -4353,22 +4353,27 @@ a.ghost-btn {
   position: relative;
   display: inline-block;
   font-variant-numeric: tabular-nums;
-  clip-path: inset(0);
-  -webkit-text-fill-color: transparent;
 }
 
-.odo-digit::before {
-  /* The second has empty alt text, so screen readers skip the strip; browsers without it keep the first */
-  content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9';
-  content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9' / '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  text-align: center;
-  white-space: pre;
-  -webkit-text-fill-color: currentColor;
-  translate: 0 calc(var(--d) * -1lh);
+/* Only where the strip can have empty alt text, so screen readers skip it. Without that (Safari
+   before 17.4) VoiceOver would read all ten digits: there the plain digit shows and doesn't roll */
+@supports (content: '' / '') {
+  .odo-digit {
+    clip-path: inset(0);
+    -webkit-text-fill-color: transparent;
+  }
+
+  .odo-digit::before {
+    content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9' / '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    text-align: center;
+    white-space: pre;
+    -webkit-text-fill-color: currentColor;
+    translate: 0 calc(var(--d) * -1lh);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

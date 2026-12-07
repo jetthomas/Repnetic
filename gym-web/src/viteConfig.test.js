@@ -13,4 +13,7 @@ test('only the built site answers a tunnel, and it sends the security headers', 
   assert.doesNotMatch(csp, /'unsafe-(inline|eval)'/, 'no inline or eval scripts');
   assert.equal(headers['X-Frame-Options'], 'DENY');
   assert.equal(headers['X-Content-Type-Options'], 'nosniff');
+  assert.match(headers['Strict-Transport-Security'], /max-age=63072000/);
+  assert.match(headers['Permissions-Policy'], /camera=\(self\)/);
+  assert.match(headers['Permissions-Policy'], /microphone=\(\)/);
 });

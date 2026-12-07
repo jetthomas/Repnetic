@@ -21,6 +21,10 @@ const securityHeaders = {
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
+  // HTTPS only, for 2 years. Browsers already force it for every .app address; this covers other clients
+  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
+  // Only the barcode scanner needs a device (video only); nothing may ask for the rest
+  'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()',
 };
 
 export default defineConfig({
