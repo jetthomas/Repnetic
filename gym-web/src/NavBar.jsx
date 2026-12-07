@@ -3,6 +3,7 @@ import logo from './logo.svg';
 import { displayName, initials } from './names';
 import { useWaiting } from './outbox';
 import SegmentedNav from './SegmentedNav';
+import { ThemeToggle } from './ThemeButton';
 
 // The bar across the top of every signed-in screen. Until the profile loads, or if it fails,
 // the account button just says Account. On a phone the tabs move to a bar at the bottom.
@@ -43,6 +44,9 @@ export default function NavBar({
             {waiting} waiting to upload
           </span>
         )}
+        <div className="account-track">
+          <ThemeToggle className="nav-account nav-theme" />
+        </div>
         {/* Its own track, so it looks like the tabs */}
         <div className="account-track">
           <button

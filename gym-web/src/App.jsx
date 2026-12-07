@@ -312,6 +312,7 @@ export default function App() {
           </div>
           <PrivacyPolicy />
         </main>
+        <ThemeButton />
       </div>
     );
   }

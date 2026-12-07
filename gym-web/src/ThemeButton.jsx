@@ -1,20 +1,26 @@
 import { Moon, Sun } from './icons';
 import { setTheme, useTheme } from './theme';
 
-// Signed out, light or dark is this button in the corner; signed in, it's a switch in Account
-export default function ThemeButton() {
+// Light or dark: in the top bar when signed in (NavBar), in the corner of the other pages
+export function ThemeToggle({ className }) {
   const dark = useTheme() === 'dark';
   return (
+    <button
+      type="button"
+      className={className}
+      aria-label="Dark mode"
+      aria-pressed={dark}
+      onClick={() => setTheme(dark ? 'light' : 'dark')}
+    >
+      {dark ? <Moon /> : <Sun />}
+    </button>
+  );
+}
+
+export default function ThemeButton() {
+  return (
     <footer>
-      <button
-        type="button"
-        className="theme-btn"
-        aria-label="Dark mode"
-        aria-pressed={dark}
-        onClick={() => setTheme(dark ? 'light' : 'dark')}
-      >
-        {dark ? <Moon /> : <Sun />}
-      </button>
+      <ThemeToggle className="theme-btn" />
     </footer>
   );
 }

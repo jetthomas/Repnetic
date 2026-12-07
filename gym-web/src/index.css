@@ -735,6 +735,11 @@ form > .hint:first-child {
   }
 }
 
+/* The public /privacy page: the end of the policy scrolls clear of the button too */
+.admin-page:has(> footer > .theme-btn) .admin-content {
+  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+}
+
 .login-card {
   width: 100%;
   max-width: 432px;
@@ -1040,6 +1045,14 @@ form > .hint:first-child {
 
 .nav-account .avatar {
   border: 2px solid var(--track);
+}
+
+/* Light or dark, left of the account button: a round button as tall as it. Two classes, so the
+   phone sizes for .nav-account below don't change it */
+.nav-account.nav-theme {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
 }
 
 /* Phones and small tablets: the tabs leave the top bar for a bar along the bottom, icon above label.
