@@ -61,6 +61,10 @@ export default function PrivacyPolicy() {
           where in the app&apos;s code it happened, and your browser or phone type, so we can fix
           it. Reports don&apos;t name you.
         </li>
+        <li>
+          <strong>Help messages:</strong> if you write to us from Account, we get what you write by
+          email, with your name, email address and browser or phone type, so we can reply.
+        </li>
       </ul>
       <p>
         Health details are sensitive information under the Privacy Act. We only have them because
@@ -109,7 +113,8 @@ export default function PrivacyPolicy() {
           Continue with Google.
         </li>
         <li>
-          <strong>Google (Gmail)</strong> delivers the emails we send you, and error reports to us.
+          <strong>Google (Gmail)</strong> delivers the emails we send you, and error reports and
+          help messages to us.
         </li>
         <li>
           <strong>Cloudflare</strong> carries traffic between your device and our server, so it sees

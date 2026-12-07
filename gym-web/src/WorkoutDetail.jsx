@@ -1,5 +1,4 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { createRoutine, deleteWorkout, getWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, plannedDraft } from './Draft';
@@ -29,7 +28,9 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
   const saving = useSubmit();
   const exporting = useSubmit();
   const cardRef = useRef(null); // the off-screen share card that gets turned into an image
-  const [library, setLibrary] = useState(null); // the exercises' muscles, for the card's body
+  // The exercises' muscles, for the card's body. Loaded now, not on Export image: the share sheet
+  // opens only within a few seconds of the tap. With no signal and no copy kept, no body
+  const { data: library } = useLoad(() => loadLibrary(token), [token]);
   const unit = weightUnit();
   // Back tapped while a repeat loads: it's dropped, or it would replace a workout started since
   const left = useRef(false);
@@ -90,13 +91,8 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
   }
 
   // The share card as a PNG: the phone's share sheet where there is one, otherwise a download
-  // The library is fetched only then; with no signal and no copy kept, the card goes without a body
   function exportImage() {
-    exporting.run(async () => {
-      const list = await loadLibrary(token).catch(() => null);
-      flushSync(() => setLibrary(list));
-      await exportCardImage(cardRef.current, { name: workout.name });
-    });
+    exporting.run(() => exportCardImage(cardRef.current, { name: workout.name }));
   }
 
   const { data: workout, error: loadError } = useLoad(() => getWorkout(token, id), [token, id]);

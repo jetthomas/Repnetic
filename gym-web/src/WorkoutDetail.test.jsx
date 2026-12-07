@@ -60,6 +60,15 @@ test('with no library to fill it in, the image is still made, without the body',
   expect(toBlob.mock.lastCall[0].querySelector('.share-body')).toBeNull();
 });
 
+// The share sheet opens only within a few seconds of the tap, so nothing slow may come first
+test('with the library still loading, the image is made at once, without the body', async () => {
+  loadLibrary.mockReturnValueOnce(new Promise(() => {}));
+  toBlob.mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
+  await exportImage();
+  await waitFor(() => expect(saveFile).toHaveBeenCalled());
+  expect(toBlob.mock.lastCall[0].querySelector('.share-body')).toBeNull();
+});
+
 test('an image the browser could not make is an error, not an empty file', async () => {
   toBlob.mockResolvedValue(null);
   await exportImage();

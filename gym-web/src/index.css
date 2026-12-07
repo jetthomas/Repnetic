@@ -1568,7 +1568,7 @@ button.row:focus-visible {
 
 .user-table {
   width: 100%;
-  /* Below this the table scrolls sideways inside its card */
+  /* Below this it would squash; phones get the stacked layout further down instead */
   min-width: 780px;
   border-collapse: collapse;
   font-size: 0.9375rem;
@@ -1754,6 +1754,76 @@ span.role-select {
 
 .user-table .outline-btn {
   min-width: 132px;
+}
+
+/* Phones: each user is a block of its own, its cells one under another, so nothing scrolls
+   sideways. No column titles: the cells say what they are, and the controls have their own labels.
+   860px: below it the page's gutters leave less than the wide table's 780px */
+@media (max-width: 860px) {
+  .user-table {
+    min-width: 0;
+  }
+
+  .user-table thead {
+    display: none;
+  }
+
+  .user-table,
+  .user-table tbody,
+  .user-table tr,
+  .user-table th,
+  .user-table td {
+    display: block;
+  }
+
+  .user-table tbody tr {
+    padding: 16px 20px;
+  }
+
+  .user-table tbody tr:first-child {
+    border-top: none;
+  }
+
+  .user-table tbody tr.detail-row {
+    padding-top: 0;
+  }
+
+  /* The wide table's own selectors, so these win over its padding */
+  .user-table th,
+  .user-table td,
+  .user-table th:first-child,
+  .user-table td:first-child,
+  .user-table th:last-child,
+  .user-table td:last-child {
+    padding: 0;
+    white-space: normal;
+  }
+
+  .user-table tr > * + * {
+    margin-top: 12px;
+  }
+
+  .user-table .user-email {
+    overflow-wrap: anywhere;
+  }
+
+  /* A badge that doesn't fit beside the name goes under it, whole */
+  .user-table .user-name {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .user-table .badge {
+    white-space: nowrap;
+  }
+
+  .user-table .actions {
+    text-align: left;
+  }
+
+  .user-table .outline-btn {
+    width: 100%;
+  }
 }
 
 /* Admin activity charts (BarChart.jsx) */

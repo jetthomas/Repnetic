@@ -3,7 +3,10 @@ use std::{net::SocketAddr, sync::Arc};
 use axum::{
     Json,
     extract::{ConnectInfo, State},
-    http::{HeaderMap, StatusCode, header::SET_COOKIE},
+    http::{
+        HeaderMap, StatusCode,
+        header::{SET_COOKIE, USER_AGENT},
+    },
     response::{IntoResponse, Response},
 };
 use jsonwebtoken::{DecodingKey, Validation, decode};
@@ -12,7 +15,7 @@ use crate::billing::can_join;
 use crate::extractors::{Account, AuthUser, has_plus, verify_credentials};
 use crate::models::{
     Claims, Confirmation, Credentials, ForgotRequest, LoginResponse, NewAvatar, NewUser,
-    PasswordChange, Profile, ResetRequest, TokenRequest,
+    PasswordChange, Profile, ResetRequest, SupportMessage, TokenRequest,
 };
 use crate::passwords::{
     check_password, fits, hash_password, password_matches, plain, totp_for, use_totp_code,
@@ -20,9 +23,9 @@ use crate::passwords::{
 };
 use crate::social::{confirm_member, revoke_apple};
 use crate::state::{
-    ApiResult, AppState, Db, all_rows, bad_request, client_ip, col, connect, count_rows, internal,
-    last_visit, may_mail, one_row, record, send_mail, send_security_notice, send_verify_mail,
-    set_user,
+    ApiResult, AppState, Db, all_rows, allow, bad_request, client_ip, col, connect, count_rows,
+    internal, last_visit, may_mail, one_row, record, send_mail, send_mail_reply_to,
+    send_security_notice, send_verify_mail, set_user,
 };
 use crate::tokens::{
     CLEAR_REFRESH, cookie, make_challenge, make_self_reset_token, make_token, read_token,
@@ -399,6 +402,68 @@ pub async fn delete_avatar(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Sta
     .await
     .map_err(internal)?;
     Ok(StatusCode::OK)
+}
+
+// A member writing to support from Account > Help: emailed to SUPPORT_MAIL_TO, answered by replying
+pub async fn send_support(
+    State(state): State<Arc<AppState>>,
+    AuthUser(user_id, mut db): AuthUser,
+    headers: HeaderMap,
+    Json(m): Json<SupportMessage>,
+) -> ApiResult<StatusCode> {
+    let message = m.message.trim();
+    if message.is_empty() || !fits(message, 2000) {
+        return Err(bad_request("Write 1 to 2,000 characters."));
+    }
+    if !plain(message, true) {
+        return Err(bad_request("The message can't contain hidden characters."));
+    }
+    // The same Gmail sends members' password resets, so: 3 a member, then 1 an hour, and 20 from
+    // everyone, then 1 every 30 minutes (under 70 a day). Narrowest first, as in may_mail
+    if !(allow(&mut db, &format!("support:{user_id}"), 3600, 3).await?
+        && allow(&mut db, "support", 30 * 60, 20).await?)
+    {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            "You've sent a few already. Try again in an hour.".into(),
+        ));
+    }
+    let row = one_row(
+        &mut db,
+        "SELECT FirstName, LastName, Email FROM dbo.Users WHERE Id = @P1",
+        &[&user_id],
+    )
+    .await?
+    .ok_or_else(|| internal("user missing"))?;
+    let email = col::<&str>(&row, "Email")?;
+    let name = [row.get::<&str, _>("FirstName"), row.get("LastName")]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let ua: String = headers
+        .get(USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .chars()
+        .take(200)
+        .collect();
+    let body = format!(
+        "{name} <{email}> (member {user_id}) wrote from the app:\n\n{message}\n\nPhone or browser: {ua}\n\nReply to this email to answer them."
+    );
+    // Their name in the subject, so Gmail doesn't thread different members' messages together
+    let subject = format!(
+        "BarMetric support: {}",
+        if name.is_empty() { email } else { &name }
+    );
+    send_mail_reply_to(
+        state.clone(),
+        state.support_mail_to.clone(),
+        email.parse().ok(),
+        subject,
+        body,
+    );
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // The checks before deactivating or deleting, once confirm_member has checked it's them (`row` is

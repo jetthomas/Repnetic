@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { addFood, createRecipe, deleteRecipe, getRecipes, updateRecipe } from './api';
 import { RECIPES, serving } from './recipes';
@@ -122,7 +122,8 @@ test('your own recipe is changed in place, or deleted after asking', async () =>
     foods: shake.foods,
   });
 
-  fireEvent.click(screen.getByRole('button', { name: /^Shake/ }));
+  // Once My recipes has loaded again
+  fireEvent.click(await screen.findByRole('button', { name: /^Shake/ }));
   tap('Edit');
   tap('Delete recipe');
   expect(deleteRecipe, 'it asks first').not.toHaveBeenCalled();
@@ -154,4 +155,74 @@ test('one switch at the top hides every ready-made recipe, and it stays off on t
 test('without Plus there is no switch, only the lock', () => {
   render(<RecipesScreen token="t" plus={false} />);
   expect(screen.queryByRole('switch')).toBeNull();
+});
+
+test('servings that come to more than one logged food holds are stopped before they are sent', async () => {
+  const gainer = { name: 'Gainer', kcal: 4000, proteinG: 100, carbsG: 1100, fatG: 20 };
+  getRecipes.mockResolvedValueOnce([{ ...shake, foods: [gainer] }]);
+  render(<RecipesScreen token="t" plus />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Shake/ }));
+  const over = "That's over 10,000 kcal or 2,000 g of a macro. Log fewer.";
+  type('Servings eaten', '3');
+  tap('Log to today');
+  expect(screen.getByText(over), '12,000 kcal').toBeTruthy();
+  type('Servings eaten', '2');
+  tap('Log to today');
+  expect(screen.getByText(over), '2,200 g of carbs').toBeTruthy();
+  expect(addFood).not.toHaveBeenCalled();
+  type('Servings eaten', '1.5');
+  tap('Log to today');
+  await waitFor(() => expect(addFood).toHaveBeenCalled());
+});
+
+test('a log that finishes after another recipe is opened leaves that one open', async () => {
+  let logged;
+  addFood.mockReturnValueOnce(new Promise((r) => (logged = r)));
+  render(<RecipesScreen token="t" plus />);
+  fireEvent.click(screen.getByRole('button', { name: /^Chicken pasta/ }));
+  tap('Log to today');
+  tap('Close');
+  fireEvent.click(screen.getByRole('button', { name: /^Turkey and hummus wrap/ }));
+  await act(async () => logged());
+  expect(screen.getByRole('dialog', { name: 'Turkey and hummus wrap' })).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toBe(
+    'Chicken pasta (1 serving) logged to dinner today.',
+  );
+});
+
+test('a delete that finishes after another recipe is opened to edit leaves that one open', async () => {
+  let deleted;
+  deleteRecipe.mockReturnValueOnce(new Promise((r) => (deleted = r)));
+  getRecipes.mockResolvedValueOnce([shake]);
+  render(<RecipesScreen token="t" plus />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Shake/ }));
+  tap('Edit');
+  tap('Delete recipe');
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: 'Delete Shake?' })).getByRole('button', {
+      name: 'Delete',
+    }),
+  );
+  tap('Cancel');
+  tap('New recipe');
+  await act(async () => deleted());
+  expect(screen.getByRole('heading', { name: 'New recipe' })).toBeTruthy();
+  tap('Cancel');
+  expect(screen.getByRole('status').textContent).toBe('Shake deleted.');
+});
+
+test('after a change, My recipes has nothing to open until it has loaded again', async () => {
+  getRecipes.mockResolvedValueOnce([shake]);
+  render(<RecipesScreen token="t" plus />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Shake/ }));
+  tap('Edit');
+  let reloaded;
+  getRecipes.mockReturnValueOnce(new Promise((r) => (reloaded = r)));
+  type('Servings it makes', '3');
+  tap('Save changes');
+  await screen.findByText('Recipe saved.');
+  expect(screen.queryByRole('button', { name: /^Shake/ }), 'not as it was').toBeNull();
+  await act(async () => reloaded([{ ...shake, servings: 3 }]));
+  fireEvent.click(screen.getByRole('button', { name: /^Shake/ }));
+  expect(screen.getByRole('dialog', { name: 'Shake' }).textContent).toContain('Makes 3 servings');
 });

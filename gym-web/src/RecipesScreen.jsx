@@ -31,12 +31,16 @@ export default function RecipesScreen({ token, plus }) {
   const {
     data: mine,
     error,
+    setData,
     reload,
   } = useLoad(() => (plus ? getRecipes(token) : null), [token, plus]);
 
-  function done(text) {
-    setEditing(null);
+  // `from`: the recipe whose editor this came from; another opened since stays open. My recipes
+  // empties until it loads again, so a tap can't open (and log) one as it was before the change
+  function done(text, from) {
+    setEditing((e) => (e === from ? null : e));
     setNotice(text);
+    setData(undefined);
     reload();
   }
 
@@ -45,7 +49,7 @@ export default function RecipesScreen({ token, plus }) {
     setDeleting(null);
     removing.run(async () => {
       await deleteRecipe(token, r.id);
-      done(`${r.name} deleted.`);
+      done(`${r.name} deleted.`, r);
     });
   }
 
@@ -59,7 +63,9 @@ export default function RecipesScreen({ token, plus }) {
           token={token}
           plus={plus}
           recipe={editing}
-          onSaved={() => done(editing.id != null ? 'Recipe saved.' : 'Saved to My recipes.')}
+          onSaved={() =>
+            done(editing.id != null ? 'Recipe saved.' : 'Saved to My recipes.', editing)
+          }
           onDelete={() => setDeleting(editing)}
           onCancel={() => setEditing(null)}
         />
@@ -184,7 +190,7 @@ export default function RecipesScreen({ token, plus }) {
           token={token}
           recipe={open}
           onLogged={(text) => {
-            setOpen(null);
+            setOpen((o) => (o === open ? null : o)); // another sheet opened since stays open
             setNotice(text);
           }}
           onEdit={() => {
@@ -209,6 +215,16 @@ function RecipeSheet({ token, recipe, onLogged, onEdit, onClose }) {
   const one = serving(recipe);
   // A step a line; the member's own may have none
   const steps = (recipe.method ?? '').split('\n').filter((step) => step.trim());
+
+  // Blank, out of range, or more than the API takes as one food: 10,000 kcal, 2,000 g of a macro
+  function eatenCheck() {
+    if (eaten === '') return { error: 'Enter the servings eaten.' };
+    const range = rangeCheck(eaten, 0.1, 20, 'Servings eaten must be 0.1 to 20.');
+    const f = serving(recipe, Number(eaten));
+    if (range.error || (f.kcal <= 10_000 && [f.proteinG, f.carbsG, f.fatG].every((g) => g <= 2000)))
+      return range;
+    return { error: "That's over 10,000 kcal or 2,000 g of a macro. Log fewer.", wait: false };
+  }
 
   function log(event) {
     event.preventDefault();
@@ -270,9 +286,7 @@ function RecipeSheet({ token, recipe, onLogged, onEdit, onClose }) {
         <Field
           id="recipe-eaten"
           label="Servings eaten"
-          {...(eaten === ''
-            ? { error: 'Enter the servings eaten.' }
-            : rangeCheck(eaten, 0.1, 20, 'Servings eaten must be 0.1 to 20.'))}
+          {...eatenCheck()}
           required
           inputMode="decimal"
           value={eaten}

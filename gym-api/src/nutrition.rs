@@ -598,10 +598,10 @@ pub async fn delete_saved_meal(
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
     set_user(&mut db, user_id).await.map_err(internal)?;
-    // Its foods cascade
+    // Its foods cascade. Not a recipe: those go through delete_recipe, which needs Plus
     let done = db
         .execute(
-            "DELETE FROM dbo.SavedMeals WHERE Id = @P1 AND UserId = @P2",
+            "DELETE FROM dbo.SavedMeals WHERE Id = @P1 AND UserId = @P2 AND Servings IS NULL",
             &[&id, &user_id],
         )
         .await
@@ -624,17 +624,19 @@ pub async fn create_recipe(
 ) -> ApiResult<StatusCode> {
     let (name, method, names) = check_recipe(&r).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
+    // Same as add_foods: an early return closes the connection, which undoes the transaction
+    batch(&mut db, "BEGIN TRANSACTION").await?;
+    // Counted inside it and locked like put_health's row, so two at once can't both take the last place
     let count = count_rows(
         &mut db,
-        "SELECT COUNT(*) FROM dbo.SavedMeals WHERE UserId = @P1 AND Servings IS NOT NULL",
+        "SELECT COUNT(*) FROM dbo.SavedMeals WITH (UPDLOCK, HOLDLOCK)
+         WHERE UserId = @P1 AND Servings IS NOT NULL",
         &[&user_id],
     )
     .await?;
     if count >= MAX_RECIPES {
         return Err(bad_request("You can keep up to 100 recipes."));
     }
-    // Same as add_foods: an early return closes the connection, which undoes the transaction
-    batch(&mut db, "BEGIN TRANSACTION").await?;
     let id: i32 = one_row(
         &mut db,
         "INSERT INTO dbo.SavedMeals (UserId, Name, Servings, Method) OUTPUT INSERTED.Id

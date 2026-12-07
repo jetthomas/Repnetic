@@ -22,6 +22,7 @@ import TwoFactorDisable from './TwoFactorDisable';
 import TwoFactorSetup from './TwoFactorSetup';
 import { forget, userIdOf, useWaiting } from './outbox';
 import saveFile from './saveFile';
+import SupportForm from './SupportForm';
 import { saveWeightUnit, weightUnit } from './units';
 import { everyText, saveWeighInEvery, weighInEvery } from './weighIn';
 import { saveWaterGoal, waterGoal, waterText, waterUnit } from './water';
@@ -532,6 +533,13 @@ export default function AccountScreen({
               )}
             </div>
             <ErrorMsg>{exporting.message}</ErrorMsg>
+          </section>
+
+          <section aria-labelledby="help-title">
+            <h2 id="help-title" className="group-title">
+              Help
+            </h2>
+            <SupportForm token={token} email={profile?.email} />
           </section>
 
           {isAdmin && (

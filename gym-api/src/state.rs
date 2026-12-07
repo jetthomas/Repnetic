@@ -34,6 +34,8 @@ pub struct AppState {
     pub mail_from: Mailbox,
     // Where crash reports from members' apps are emailed (ERROR_MAIL_TO); None = only logged
     pub error_mail_to: Option<String>,
+    // Where members' messages from Account > Help go (SUPPORT_MAIL_TO; MAIL_FROM's address if unset)
+    pub support_mail_to: String,
     pub http: reqwest::Client,
     pub stripe_key: String,
     pub stripe_price_id: String,
@@ -397,18 +399,28 @@ pub async fn client_error(
 
 // Sends in the background: the response must not wait, or its timing would reveal who has an account
 pub fn send_mail(state: Arc<AppState>, to: String, subject: &'static str, body: String) {
+    send_mail_reply_to(state, to, None, subject.into(), body);
+}
+
+// send_mail, with answers going to `reply_to`: the member who wrote to support
+pub fn send_mail_reply_to(
+    state: Arc<AppState>,
+    to: String,
+    reply_to: Option<Mailbox>,
+    subject: String,
+    body: String,
+) {
     tokio::spawn(async move {
         // Logged without the address: the server log is no place for members' emails
         let Ok(to) = to.parse() else {
             eprintln!("mail error: not a valid address");
             return;
         };
-        let msg = match Message::builder()
-            .from(state.mail_from.clone())
-            .to(to)
-            .subject(subject)
-            .body(body)
-        {
+        let mut msg = Message::builder().from(state.mail_from.clone()).to(to);
+        if let Some(reply_to) = reply_to {
+            msg = msg.reply_to(reply_to);
+        }
+        let msg = match msg.subject(subject).body(body) {
             Ok(msg) => msg,
             Err(e) => {
                 eprintln!("mail error: {e}");

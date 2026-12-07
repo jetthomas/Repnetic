@@ -159,6 +159,10 @@ export const logout = (token) => request('/auth/logout', { method: 'POST', token
 export const putAvatar = (token, image) =>
   request('/account/avatar', { method: 'PUT', token, body: { image } });
 
+// Account > Help: emailed to support, who reply to the member's email
+export const sendSupport = (token, message) =>
+  request('/account/support', { method: 'POST', token, body: { message } });
+
 export const reactivateAccount = (email, password, captcha) =>
   request('/auth/reactivate', { method: 'POST', body: { email, password, captcha } });
 

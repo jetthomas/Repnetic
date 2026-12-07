@@ -20,6 +20,11 @@ pub struct NewAvatar {
 }
 
 #[derive(Deserialize)]
+pub struct SupportMessage {
+    pub message: String,
+}
+
+#[derive(Deserialize)]
 pub struct ResetRequest {
     pub token: String,
     pub password: String,

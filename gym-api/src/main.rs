@@ -36,7 +36,8 @@ use tiberius::{AuthMethod, Config};
 use crate::admin::{admin_stats, list_users, reactivate_user, send_reset_link, set_admin};
 use crate::auth::{
     change_password, delete_account, delete_avatar, erase_account, forgot_password, get_profile,
-    login, logout, put_avatar, reactivate_account, refresh, register, reset_password, verify_email,
+    login, logout, put_avatar, reactivate_account, refresh, register, reset_password, send_support,
+    verify_email,
 };
 use crate::billing::{create_checkout, create_portal, sync_billing, webhook};
 use crate::exercises::{
@@ -246,6 +247,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/auth/logout", post(logout))
         .route("/account", get(get_profile))
         .route("/account/avatar", put(put_avatar).delete(delete_avatar))
+        .route("/account/support", post(send_support))
         .route("/auth/2fa/confirm", post(totp_confirm))
         .route("/admin/users", get(list_users))
         .route("/admin/stats", get(admin_stats))
@@ -358,6 +360,10 @@ async fn main() {
         // Required: a forgotten one would quietly put localhost links in every email and Stripe redirect
         frontend_url: env_required("FRONTEND_URL"),
         mailer,
+        // Set it when MAIL_FROM's inbox is the account that sends: Gmail files a message it sent to
+        // itself under Sent only, not the inbox
+        support_mail_to: env::var("SUPPORT_MAIL_TO")
+            .unwrap_or_else(|_| mail_from.email.to_string()),
         mail_from,
         error_mail_to: env::var("ERROR_MAIL_TO").ok(),
         http: reqwest::Client::builder()

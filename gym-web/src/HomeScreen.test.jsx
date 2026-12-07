@@ -13,6 +13,7 @@ vi.mock('./api', () => ({
   getWorkouts: vi.fn(),
   getWorkoutDays: vi.fn(() => Promise.resolve([])),
   getWorkout: vi.fn((_t, id) => Promise.resolve({ ...workout(id), exercises: [] })),
+  getExercises: vi.fn(() => Promise.resolve([])), // a workout's share card
   getMuscles: vi.fn(() => Promise.resolve([])),
   getHealth: vi.fn(() => Promise.resolve(null)),
   getFood: vi.fn(() => Promise.resolve([])),

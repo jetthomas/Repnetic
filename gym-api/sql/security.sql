@@ -133,10 +133,13 @@ ALTER SECURITY POLICY Security.WorkoutPolicy
     ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.WaterIntake AFTER UPDATE;
 GO
 
--- Recipes: editing one (PUT /me/recipes/{id}). Already set up? Run just this part: the UPDATE
--- right, and the same owner check as routines, so a recipe can't be moved to another member
-GRANT UPDATE ON dbo.SavedMeals TO gym_app;
-GO
+-- Recipes: editing one (PUT /me/recipes/{id}). Already set up? Run just this part: the same owner
+-- check as routines, so a recipe can't be moved to another member, then the UPDATE right. The right
+-- is given only once the check is in, so a failed check can't leave gym_app free to change UserId
 ALTER SECURITY POLICY Security.WorkoutPolicy
     ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.SavedMeals AFTER UPDATE;
+GO
+IF EXISTS (SELECT 1 FROM sys.security_predicates
+           WHERE target_object_id = OBJECT_ID('dbo.SavedMeals') AND operation_desc = 'AFTER UPDATE')
+    GRANT UPDATE ON dbo.SavedMeals TO gym_app;
 GO

@@ -193,6 +193,7 @@ async fn api() -> Api {
             .build(),
         mail_from: "BarMetric <tests@example.com>".parse().unwrap(),
         error_mail_to: Some("errors@test.invalid".into()),
+        support_mail_to: "support@test.invalid".into(),
         http: reqwest::Client::new(),
         stripe_key: "sk_test_none".into(),
         stripe_price_id: "price_none".into(),
@@ -205,13 +206,14 @@ async fn api() -> Api {
         apple: Some(apple),
         turnstile: None,
     });
-    // Every sign-up here spends the mail allowance everyone shares (may_mail), which outlasts a run in
-    // dbo.RateLimits: without this, runs close together on one database would find it spent
+    // Every sign-up here spends the mail allowance everyone shares (may_mail), and support messages
+    // theirs, which outlast a run in dbo.RateLimits: without this, runs close together on one database
+    // would find them spent
     connect(&state)
         .await
         .unwrap()
         .execute(
-            "DELETE FROM dbo.RateLimits WHERE Bucket = N'mail-anon'",
+            "DELETE FROM dbo.RateLimits WHERE Bucket IN (N'mail-anon', N'support')",
             &[],
         )
         .await
@@ -999,6 +1001,11 @@ async fn recipes_are_plus_only_and_apart_from_saved_meals() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (_, recipes) = api.by(&a, Method::GET, "/me/recipes", None).await;
     assert_eq!(recipes[0]["name"], "Chicken rice", "still a's, unchanged");
+    // Nor can the saved-meal route, which doesn't ask for Plus, delete a recipe
+    let (status, _) = api
+        .by(&a, Method::DELETE, &format!("/me/meals/{id}"), None)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "a recipe isn't a saved meal");
 
     let (status, _) = api.by(&a, Method::DELETE, &at, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
@@ -1006,6 +1013,64 @@ async fn recipes_are_plus_only_and_apart_from_saved_meals() {
     assert_eq!(recipes, json!([]));
     let (_, meals) = api.by(&a, Method::GET, "/me/meals", None).await;
     assert_eq!(meals.as_array().unwrap().len(), 1, "the saved meal stays");
+}
+
+// The 100-recipe cap holds when the last places are asked for all at once
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn the_recipe_cap_holds_when_several_arrive_at_once() {
+    let api = api().await;
+    let m = api.member().await;
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "UPDATE dbo.Users SET MembershipStatus = 'active' WHERE Id = @P1",
+        &[&m.id],
+    )
+    .await
+    .unwrap();
+    set_user(&mut db, m.id).await.unwrap();
+    // 98 recipes already, so 2 places are left
+    db.execute(
+        "INSERT INTO dbo.SavedMeals (UserId, Name, Servings)
+         SELECT @P1, CONCAT(N'Old ', a.d * 10 + b.d), 1
+         FROM (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) a(d),
+              (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) b(d)
+         WHERE a.d * 10 + b.d < 98",
+        &[&m.id],
+    )
+    .await
+    .unwrap();
+    let recipe = json!({ "name": "New", "servings": 1, "foods": [
+        { "name": "Oats", "kcal": 300, "proteinG": 10.0, "carbsG": 50.0, "fatG": 5.0 }
+    ] });
+    let mut sent = tokio::task::JoinSet::new();
+    for _ in 0..8 {
+        let req = api
+            .http
+            .post(format!("{}/me/recipes", api.base))
+            .bearer_auth(&m.token)
+            .header("x-forwarded-for", &m.ip)
+            .json(&recipe);
+        sent.spawn(async move { req.send().await.unwrap().status() });
+    }
+    let mut created = 0;
+    while let Some(status) = sent.join_next().await {
+        let status = status.unwrap();
+        assert!(
+            status == StatusCode::CREATED || status == StatusCode::BAD_REQUEST,
+            "{status}"
+        );
+        created += usize::from(status == StatusCode::CREATED);
+    }
+    assert_eq!(created, 2, "only the 2 places left");
+    let kept = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.SavedMeals WHERE UserId = @P1 AND Servings IS NOT NULL",
+        &[&m.id],
+    )
+    .await
+    .unwrap();
+    assert_eq!(kept, 100);
 }
 
 // The Plus extras the app shows come from the server, so a changed app can't show them to a free
@@ -1269,6 +1334,60 @@ async fn every_cascading_delete_has_an_index_to_find_its_rows() {
     .await
     .unwrap();
     assert!(seen >= 6, "saw only {seen} cascading keys");
+}
+
+// Account > Help emails support, and a reply goes to the member. A blank message, a 4th in the hour
+// or one without signing in isn't sent
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_member_can_write_to_support_a_few_times_an_hour() {
+    let api = api().await;
+    let m = api.member().await;
+    let write = |message: &'static str| {
+        api.by(
+            &m,
+            Method::POST,
+            "/account/support",
+            Some(json!({ "message": message })),
+        )
+    };
+    let (status, _) = write("  ").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "blank");
+    let (status, text) = write(" The timer stops when my phone locks. ").await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    assert!(
+        api.mailed(
+            "support@test.invalid",
+            "The timer stops when my phone locks."
+        )
+        .await
+    );
+    let mail = api
+        .mail
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|m| m.contains("The timer stops"))
+        .unwrap()
+        .clone();
+    assert!(
+        mail.lines()
+            .any(|l| l.starts_with("Reply-To:") && l.contains(&m.email)),
+        "{mail}"
+    );
+    for _ in 0..2 {
+        assert_eq!(write("Still stuck.").await.0, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(
+        write("Hello?").await.0,
+        StatusCode::TOO_MANY_REQUESTS,
+        "a 4th in the hour"
+    );
+    let anyone = json!({ "message": "Hello" });
+    let (status, _) = api
+        .call(Method::POST, "/account/support", None, &m.ip, Some(anyone))
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
 // Mail anyone can ask for is capped per address and per asker. A stranger asking for a member's
