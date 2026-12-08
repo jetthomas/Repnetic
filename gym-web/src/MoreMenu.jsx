@@ -3,7 +3,7 @@ import { More } from './icons';
 import useModal, { closeOnBackdrop } from './useModal';
 
 // A ⋯ button that lists the less-used actions for one thing in a pop-up, so they don't crowd its
-// name. actions: [label, onClick, danger?]; a false entry is left out
+// name. actions: [label, onClick, danger?, disabled?]; a false entry is left out
 export default function MoreMenu({ name, actions }) {
   const [open, setOpen] = useState(false);
   return (
@@ -39,11 +39,12 @@ function MenuSheet({ name, actions, onClose }) {
     >
       <h2 id={id}>{name}</h2>
       <div className="menu-list">
-        {actions.map(([label, run, danger]) => (
+        {actions.map(([label, run, danger, disabled]) => (
           <button
             key={label}
             className={danger ? 'menu-item danger' : 'menu-item'}
             type="button"
+            disabled={disabled}
             // Closed first, so an action that opens its own pop-up isn't stacked on this one
             onClick={() => {
               onClose();

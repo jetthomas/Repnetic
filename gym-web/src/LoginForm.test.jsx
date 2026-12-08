@@ -82,5 +82,6 @@ test('Log in shows the logo and name above its title', () => {
   render(<LoginForm onLoggedIn={vi.fn()} />);
   const card = document.querySelector('.login-card');
   expect(card.firstElementChild.textContent).toBe('BarMetric');
+  expect(card.children[1].textContent).toMatch(/^Log your workouts/);
   expect(card.querySelector('h1').textContent).toBe('Log in');
 });

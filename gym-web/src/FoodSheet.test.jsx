@@ -79,7 +79,7 @@ test('typing a popular food suggests it, and a tap fills in its usual portion', 
     <FoodSheet token="t" date="2026-11-30" meal="lunch" onAdded={onAdded} onClose={vi.fn()} />,
   );
   type('Food', 'ban');
-  fireEvent.click(screen.getByRole('button', { name: /^Banana ?118 g · 105 kcal$/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Banana ?105 kcal in 118 g$/ }));
   expect(value('Food')).toBe('Banana (118 g)');
   expect(value('Grams eaten')).toBe('118');
   // 118 g at 89 kcal, 1.1 g protein, 22.8 g carbs and 0.3 g fat per 100 g, rounded as a scan is
@@ -122,11 +122,11 @@ test('a pick from the keyboard moves focus on to its grams; a tap leaves the pho
   );
   const grams = () => screen.getByLabelText('Grams eaten');
   type('Food', 'egg');
-  fireEvent.click(screen.getByRole('button', { name: /^Egg ?50 g/ }), { detail: 1 });
+  fireEvent.click(screen.getByRole('button', { name: /^Egg ?\d+ kcal in 50 g/ }), { detail: 1 });
   expect(document.activeElement).not.toBe(grams());
   type('Food', 'egg');
   // A click from the keyboard (Enter or Space) has no pointer presses: detail 0
-  fireEvent.click(screen.getByRole('button', { name: /^Egg ?50 g/ }), { detail: 0 });
+  fireEvent.click(screen.getByRole('button', { name: /^Egg ?\d+ kcal in 50 g/ }), { detail: 0 });
   expect(document.activeElement).toBe(grams());
 });
 

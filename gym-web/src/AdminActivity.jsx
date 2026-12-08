@@ -2,15 +2,14 @@ import { useState } from 'react';
 import { getStats } from './api';
 import BarChart from './BarChart';
 import ErrorMsg from './ErrorMsg';
-import { ChevronLeft } from './icons';
 import { lastDays, loginCharts, total } from './perDay';
 import Skeleton from './Skeleton';
 import useLoad from './useLoad';
 import { dayKey } from './week';
 
-// Admin's Activity page: logins and failed logins per day, over the last 30 days or the days picked.
+// Admin's Activity tab: logins and failed logins per day, over the last 30 days or the days picked.
 // It starts at 30 days each time it opens
-export default function AdminActivity({ token, onBack }) {
+export default function AdminActivity({ token }) {
   const [range, setRange] = useState(() => lastDays(30));
   // useLoad: a slow answer for the days picked before can't replace the newer one
   const { data: stats, error } = useLoad(
@@ -25,15 +24,6 @@ export default function AdminActivity({ token, onBack }) {
 
   return (
     <>
-      <button className="ghost-btn back-btn" type="button" onClick={onBack}>
-        <ChevronLeft size={18} /> Back to Admin
-      </button>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Activity</h1>
-          <p className="admin-subtitle">Account sign-ins at a glance.</p>
-        </div>
-      </div>
       <div className="range-picker">
         <label>
           From

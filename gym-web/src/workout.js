@@ -57,6 +57,13 @@ export const withoutSet = (exercise, j) => ({
   previous: exercise.previous.filter((_, k) => k !== j),
 });
 
+// Undoes withoutSet: set j back in its place, with what withoutSet took from `previous` (none or one)
+export const withSetAt = (exercise, j, set, previous) => ({
+  ...exercise,
+  sets: [...exercise.sets.slice(0, j), set, ...exercise.sets.slice(j)],
+  previous: [...exercise.previous.slice(0, j), ...previous, ...exercise.previous.slice(j)],
+});
+
 // Each row becomes a left and a right row, or each pair goes back to one row. The card locks this
 // once a set is ticked, so nothing logged is lost
 export function withUnilateral(exercise, on) {

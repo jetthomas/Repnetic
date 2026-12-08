@@ -5,6 +5,7 @@ import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { digits, rangeCheck } from './numberInput';
 import Odometer from './Odometer';
+import pulse from './pulse';
 import { weightUnit } from './units';
 import useLoad from './useLoad';
 import { amounts, fromMl, toMl, waterGoal, waterText, waterUnit } from './water';
@@ -61,6 +62,7 @@ export default function WaterCard({ token, date }) {
 
   function addCustom(event) {
     event.preventDefault();
+    pulse(event.nativeEvent.submitter);
     change(toMl(Number(custom), unit));
     setCustom('');
   }
@@ -81,7 +83,10 @@ export default function WaterCard({ token, date }) {
             type="button"
             className="outline-btn"
             disabled={ml == null}
-            onClick={() => change(a)}
+            onClick={(e) => {
+              pulse(e.currentTarget);
+              change(a);
+            }}
           >
             +{waterText(a, unit)}
           </button>

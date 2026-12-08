@@ -60,7 +60,7 @@ use crate::state::{
 use crate::two_factor::{seal_old_secrets, totp_confirm, totp_disable, totp_setup, totp_verify};
 use crate::workouts::{
     best_lift, create_workout, delete_workout, exercise_progress, export_data, get_workout,
-    last_sets, list_workouts, muscle_sets, update_workout, workout_days,
+    last_sets, list_workouts, muscle_sets, recent_exercises, update_workout, workout_days,
 };
 
 fn env_or(key: &str, default: &str) -> String {
@@ -280,6 +280,7 @@ fn routes(state: Arc<AppState>) -> Router {
             "/me/exercises/{id}",
             put(update_my_exercise).delete(delete_my_exercise),
         )
+        .route("/me/exercises/recent", get(recent_exercises))
         .route(
             "/workouts/{id}",
             get(get_workout).put(update_workout).delete(delete_workout),

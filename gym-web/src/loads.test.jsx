@@ -7,7 +7,12 @@ import ExercisePicker from './ExercisePicker';
 import MuscleMap from './musclemap';
 import WeeklySets from './WeeklySets';
 
-vi.mock('./api', () => ({ getExercises: vi.fn(), getMuscles: vi.fn() }));
+// No signal: the picker's Recent fails too, and it lists A to Z without it
+vi.mock('./api', () => ({
+  getExercises: vi.fn(),
+  getMuscles: vi.fn(),
+  getRecentExercises: vi.fn(() => Promise.reject(new Error("Couldn't connect."))),
+}));
 const token = `x.${btoa(JSON.stringify({ sub: '7' }))}.y`;
 const squat = { id: 1, name: 'Squat', primaryMuscles: ['quadriceps'], secondaryMuscles: [] };
 

@@ -15,6 +15,7 @@ import BarcodeScanner from './BarcodeScanner';
 import { matchFoods } from './commonFoods';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
+import MacroLine from './MacroLine';
 import { forGrams, total } from './meals';
 import { decimal, digits, rangeCheck } from './numberInput';
 import { readyMadeShown, RECIPES, serving } from './recipes';
@@ -187,7 +188,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                     <span className="row-text">
                       {f.name}
                       <span className="row-sub">
-                        {f.grams} g · {forGrams(f, f.grams).kcal} kcal
+                        {forGrams(f, f.grams).kcal} kcal in {f.grams} g
                       </span>
                     </span>
                   </button>
@@ -299,7 +300,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                     <span className="row-text">
                       {r.name}
                       <span className="row-sub">
-                        {one.kcal} kcal · {Math.round(one.proteinG)} g protein a serving
+                        A serving: <MacroLine foods={[one]} className="" />
                       </span>
                     </span>
                     <button
@@ -328,7 +329,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                     {m.name}
                     <span className="row-sub">
                       {total(m.foods, 'kcal')} kcal
-                      {m.foods.length > 1 && ` · ${m.foods.length} foods`}
+                      {m.foods.length > 1 && ` in ${m.foods.length} foods`}
                     </span>
                   </span>
                   <button

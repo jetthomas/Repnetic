@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getRecentExercises } from './api';
 import ErrorMsg from './ErrorMsg';
 import { ExerciseRows, ExerciseSearch } from './ExerciseSearch';
 import useModal, { closeOnBackdrop } from './useModal';
@@ -16,6 +17,13 @@ export default function ExercisePicker({ token, title = 'Add exercise', onPick, 
   // The whole library once; searching then happens here, with no request per key.
   // library: undefined = still loading
   const { data: library, error } = useLoad(() => loadLibrary(token), [token], 'library');
+  // Most people repeat the same few, so with nothing typed those come first. Extra: if it fails,
+  // the list is just A to Z
+  const { data: recentIds } = useLoad(() => getRecentExercises(token), [token], 'recent-exercises');
+  const recent =
+    library && !q && !muscle
+      ? (recentIds ?? []).map((id) => library.find((e) => e.id === id)).filter(Boolean)
+      : [];
 
   return (
     <dialog
@@ -38,6 +46,13 @@ export default function ExercisePicker({ token, title = 'Add exercise', onPick, 
       </search>
       <ErrorMsg>{error}</ErrorMsg>
       {library === undefined && !error && <p className="msg">Loading exercises…</p>}
+      {recent.length > 0 && (
+        <>
+          <h3 className="group-title">Recent</h3>
+          <ExerciseRows library={recent} q="" muscle="" shown={10} onPick={onPick} />
+          <h3 className="group-title">All exercises</h3>
+        </>
+      )}
       {library && (
         <ExerciseRows library={library} q={q} muscle={muscle} shown={50} onPick={onPick} />
       )}

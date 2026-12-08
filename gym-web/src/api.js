@@ -93,6 +93,9 @@ export const forgotPassword = (email, captcha) =>
 // when a copy is kept on the phone to fall back on (exerciseCache.js)
 export const getExercises = (token, timeout) => request('/exercises', { token, timeout });
 
+// The ids of the 10 exercises the member logged most recently, newest first: the picker's Recent
+export const getRecentExercises = (token) => request('/me/exercises/recent', { token });
+
 // The sets from the last time the member did this exercise. A short wait: adding an exercise waits
 // on it, and the workout carries on without it
 export const getLastSets = (token, exerciseId) =>

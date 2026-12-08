@@ -1,13 +1,5 @@
-import {
-  getHealth,
-  getMeasurements,
-  getRoutines,
-  getUsers,
-  getWater,
-  getWeights,
-  getWorkouts,
-} from './api';
-import { Book, Dumbbell, Grid, Shield, Utensils } from './icons';
+import { getHealth, getRoutines, getUsers, getWater, getWorkouts } from './api';
+import { Dumbbell, Grid, Shield, Utensils } from './icons';
 import Brand from './Brand';
 import { loadDay } from './meals';
 import { displayName } from './names';
@@ -28,7 +20,6 @@ export default function NavBar({
   isAdmin,
   showCalories,
   showWorkout,
-  showRecipes,
   onNavigate,
 }) {
   const waiting = useWaiting(token);
@@ -36,8 +27,6 @@ export default function NavBar({
     { value: 'home', label: 'Dashboard', icon: <Grid /> },
     showWorkout && { value: 'workout', label: 'Workout', icon: <Dumbbell /> },
     showCalories && { value: 'calories', label: 'Calories', icon: <Utensils /> },
-    // Plus: free members see it too, and find it locked (RecipesScreen.jsx)
-    showRecipes && { value: 'recipes', label: 'Recipes', icon: <Book /> },
     isAdmin && { value: 'admin', label: 'Admin', icon: <Shield /> },
   ].filter(Boolean);
 
@@ -54,8 +43,6 @@ export default function NavBar({
         ['health', getHealth],
         [`day-${today}`, (t) => loadDay(t, today)],
         [`water-${today}`, (t) => getWater(t, today)],
-        ['weights', getWeights],
-        ['measurements', getMeasurements],
       ],
       admin: [['users', getUsers]],
     };

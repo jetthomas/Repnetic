@@ -14,18 +14,18 @@ const card = (props) => render(<WeightCard token="t" date={today} isToday {...pr
 test("with the default of every day, today's weigh-in is due until it's logged", async () => {
   weighedOn(addDays(today, -1));
   card();
-  expect(await screen.findByText('Weigh-in due today · every day')).toBeTruthy();
+  expect(await screen.findByText('Weigh-in due today, every day')).toBeTruthy();
 });
 
 test('every 3 days: the card says when the next weigh-in is, and once it has come', async () => {
   localStorage.setItem('weigh-in-every', '3');
   weighedOn(addDays(today, -5), addDays(today, -1));
   const { unmount } = card();
-  expect(await screen.findByText(/^Next weigh-in .* · every 3 days$/)).toBeTruthy();
+  expect(await screen.findByText(/^Next weigh-in .*, every 3 days$/)).toBeTruthy();
   unmount();
   weighedOn(addDays(today, -3));
   card();
-  expect(await screen.findByText('Weigh-in due today · every 3 days')).toBeTruthy();
+  expect(await screen.findByText('Weigh-in due today, every 3 days')).toBeTruthy();
 });
 
 test('another day, or before any weigh-in, there is no due line', async () => {
@@ -55,7 +55,7 @@ test('a logged weight shows at once; if the save fails it goes, and the number i
   let fail;
   logWeight.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
   weighedOn(addDays(today, -3));
-  card({ onLogged: vi.fn() });
+  card();
   const box = await screen.findByLabelText("Today's weight (kg)");
   fireEvent.change(box, { target: { value: '78' } });
   fireEvent.click(screen.getByRole('button', { name: 'Log' }));
@@ -86,7 +86,7 @@ test("a failed save doesn't put its number back once another day is showing", as
   });
   fireEvent.click(screen.getByRole('button', { name: 'Log' }));
   const yesterday = addDays(today, -1);
-  rerender(<WeightCard token="t" date={yesterday} isToday={false} onLogged={vi.fn()} />);
+  rerender(<WeightCard token="t" date={yesterday} isToday={false} />);
   await act(async () => fail(new Error("Couldn't connect.")));
   expect(screen.getByLabelText(/^Weight on/).value).toBe('');
 });
@@ -95,7 +95,7 @@ test('the trend still draws when a failed save takes off the weigh-in being poin
   let fail;
   logWeight.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
   weighedOn(addDays(today, -5), addDays(today, -3));
-  const { container } = card({ onLogged: vi.fn() });
+  const { container } = card();
   fireEvent.change(await screen.findByLabelText("Today's weight (kg)"), {
     target: { value: '78' },
   });
@@ -105,4 +105,19 @@ test('the trend still draws when a failed save takes off the weigh-in being poin
   fireEvent.pointerMove(plot, { clientX: 100 }); // today's, the one being saved
   await act(async () => fail(new Error("Couldn't connect.")));
   expect(container.querySelector('.trend-readout').textContent).toMatch(/^79 kg/);
+});
+
+test('the Log button pulses once the weight is saved, not while it saves', async () => {
+  let save;
+  logWeight.mockReturnValueOnce(new Promise((resolve) => (save = resolve)));
+  weighedOn(addDays(today, -3));
+  card();
+  fireEvent.change(await screen.findByLabelText("Today's weight (kg)"), {
+    target: { value: '78' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Log' }));
+  const button = screen.getByRole('button', { name: 'Saving…' });
+  expect(button.classList.contains('pulse')).toBe(false);
+  await act(async () => save());
+  expect(button.classList.contains('pulse')).toBe(true);
 });

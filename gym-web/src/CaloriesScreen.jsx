@@ -6,9 +6,10 @@ import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
 import { exportCardImage } from './ExportImage';
 import FoodSheet from './FoodSheet';
+import MacroLine from './MacroLine';
+import MoreMenu from './MoreMenu';
 import { ChevronLeft, ChevronRight, Sliders } from './icons';
 import Odometer from './Odometer';
-import MeasurementsCard from './MeasurementsCard';
 import ProfileForm from './ProfileForm';
 import Skeleton from './Skeleton';
 import targets from './targets';
@@ -16,23 +17,10 @@ import { loadDay, MACROS, MEALS, mealName, total } from './meals';
 import useSubmit from './useSubmit';
 import SwapsCard from './SwapsCard';
 import WaterCard from './WaterCard';
-import WeightCard from './WeightCard';
 import { addDays, dateText, dayKey } from './week';
 import useLoad from './useLoad';
 
 const today = () => dayKey(new Date());
-// P 50g · C 100g · F 20g, summed over one food or a whole meal
-const macros = (foods) =>
-  [
-    ['P', 'proteinG', 'macro-protein'],
-    ['C', 'carbsG', 'macro-carbs'],
-    ['F', 'fatG', 'macro-fat'],
-  ].map(([letter, field, className]) => (
-    // A no-break space, so "F 22g" never splits across two lines
-    <span key={field} className={className}>
-      {letter}&nbsp;{Math.round(total(foods, field) * 10) / 10}g
-    </span>
-  ));
 
 // A filled bar: `value` out of `max`, full once it goes over
 export function Meter({ value, max }) {
@@ -180,7 +168,7 @@ const CaloriesShareCard = forwardRef(function CaloriesShareCard({ date, entries,
 });
 
 // Today's calories: what's left, the macros, then each meal
-export default function CaloriesScreen({ token, plus }) {
+export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
   const [editing, setEditing] = useState(false);
   const [date, setDate] = useState(today);
   const [addingTo, setAddingTo] = useState(null); // the meal the food sheet is open for
@@ -369,13 +357,26 @@ export default function CaloriesScreen({ token, plus }) {
         MEALS.map(([meal, label]) => {
           const foods = entries.filter((e) => e.meal === meal);
           const copyable = day.before.some((e) => e.meal === meal);
+          const busy = mealAction.loading && actionFor === date + meal;
           return (
             <section className="card" key={meal} aria-label={label}>
-              <div className="panel-head">
-                <h2 className="card-title">{label}</h2>
-                <span className="row-sub">
-                  {total(foods, 'kcal')} kcal · {macros(foods)}
+              {/* Laid out like a food under it: the totals under the name, the ⋯ at the end */}
+              <div className="food-row meal-head">
+                <span className="row-text">
+                  <h2 className="card-title">{label}</h2>
+                  <MacroLine foods={foods} />
                 </span>
+                {foods.length > 0 &&
+                  (busy ? (
+                    <span className="hint">Saving…</span>
+                  ) : (
+                    <MoreMenu
+                      name={label}
+                      actions={[
+                        ['Save as meal', () => saveAsMeal(meal, foods), false, mealAction.loading],
+                      ]}
+                    />
+                  ))}
               </div>
               {foods.length > 0 && (
                 <ul className="list">
@@ -383,49 +384,31 @@ export default function CaloriesScreen({ token, plus }) {
                     <li className="food-row" key={f.id}>
                       <span className="row-text">
                         {f.name}
-                        <span className="row-sub">
-                          {f.kcal} kcal · {macros([f])}
-                        </span>
+                        <MacroLine foods={[f]} />
                       </span>
-                      <button
-                        className="ghost-btn"
-                        type="button"
-                        aria-label={`Edit ${f.name}`}
-                        onClick={() => setEditingFood(f)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        className="ghost-btn danger"
-                        type="button"
-                        aria-label={`Remove ${f.name}`}
-                        onClick={() => remove(f)}
-                        disabled={removal.loading}
-                      >
-                        Remove
-                      </button>
+                      <MoreMenu
+                        name={f.name}
+                        actions={[
+                          ['Edit', () => setEditingFood(f)],
+                          ['Remove', () => remove(f), true, removal.loading],
+                        ]}
+                      />
                     </li>
                   ))}
                 </ul>
               )}
               <div className="meal-actions">
-                <button className="add-btn" type="button" onClick={() => setAddingTo(meal)}>
+                <button className="outline-btn" type="button" onClick={() => setAddingTo(meal)}>
                   + Add food
                 </button>
-                {(foods.length > 0 || copyable) && (
+                {foods.length === 0 && copyable && (
                   <button
                     className="outline-btn"
                     type="button"
                     disabled={mealAction.loading}
-                    onClick={() => (foods.length ? saveAsMeal(meal, foods) : copyPrevious(meal))}
+                    onClick={() => copyPrevious(meal)}
                   >
-                    {mealAction.loading && actionFor === date + meal
-                      ? foods.length
-                        ? 'Saving…'
-                        : 'Copying…'
-                      : foods.length
-                        ? 'Save as meal'
-                        : 'Copy previous day'}
+                    {busy ? 'Copying…' : 'Copy previous day'}
                   </button>
                 )}
               </div>
@@ -439,19 +422,22 @@ export default function CaloriesScreen({ token, plus }) {
           );
         })}
 
+      {/* Recipes lives here, not in the tab bar: a serving of one is logged like any food */}
+      <div className="group">
+        <button className="row" type="button" onClick={onOpenRecipes}>
+          <span className="row-text">
+            Recipes
+            <span className="row-sub">
+              {plus ? 'Your own and high-protein ones' : 'Part of BarMetric Plus'}
+            </span>
+          </span>
+          <ChevronRight />
+        </button>
+      </div>
+
       {entries && <SwapsCard token={token} date={date} entries={entries} onChanged={reloadDay} />}
 
       <WaterCard token={token} date={date} />
-
-      <WeightCard
-        token={token}
-        date={date}
-        isToday={isToday}
-        // The calorie target is worked out from the latest weight
-        onLogged={reloadProfile}
-      />
-
-      <MeasurementsCard token={token} date={date} isToday={isToday} />
 
       {sharing && entries && (
         // Never seen: off to the side, only here so the export can turn it into an image

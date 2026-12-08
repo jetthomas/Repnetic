@@ -1,6 +1,16 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { getBest, getFood, getHealth, getLastSets, getRoutines, getWorkouts } from './api';
+import {
+  createRoutine,
+  getBest,
+  getExercises,
+  getFood,
+  getHealth,
+  getLastSets,
+  getRoutines,
+  getWorkouts,
+} from './api';
+import seed from '../../exercises.json';
 import { newDraft, saveDraft } from './Draft';
 import HomeScreen from './HomeScreen';
 import { flush, queue } from './outbox';
@@ -22,6 +32,7 @@ vi.mock('./api', () => ({
   getRoutines: vi.fn(() => Promise.resolve([])),
   getBest: vi.fn(() => Promise.resolve({})),
   getLastSets: vi.fn(() => Promise.resolve([])), // a routine laid out on Start
+  createRoutine: vi.fn(() => Promise.resolve()), // a ready-made plan added
 }));
 // Braces: a function returned from beforeEach would be run as cleanup after each test
 beforeEach(() => {
@@ -135,9 +146,7 @@ test('with Plus the top says the weight to try on the first exercise', async () 
   getWorkouts.mockResolvedValue(done);
   getBest.mockResolvedValueOnce({ next: { up: true, topKg: 60 } });
   render(<HomeScreen token={token} showCalories showWorkout plus />);
-  expect((await screen.findByText(/^Try /)).textContent).toBe(
-    'Try 62.5 kg on Bench Press: you hit every rep last time.',
-  );
+  await screen.findByText('Try 62.5 kg on Bench Press: you hit every rep last time.');
   expect(getBest).toHaveBeenCalledWith(token, 4, 5);
 });
 
@@ -189,4 +198,22 @@ test('a Start still loading is dropped once the member opens something else', as
   await act(async () => arrive([]));
   expect(screen.queryByLabelText('Workout name')).toBeNull();
   expect(screen.getByRole('button', { name: /Back/ })).toBeTruthy();
+});
+
+test('a new member can add a ready-made plan from the Workout card, and its first routine goes to the top', async () => {
+  getWorkouts.mockResolvedValue([]);
+  getExercises.mockResolvedValueOnce(
+    seed.map((e, i) => ({ ...e, id: i + 1, secondaryMuscles: [] })),
+  );
+  renderHome();
+  fireEvent.click(await screen.findByRole('button', { name: 'Ready-made plans' }));
+  getRoutines.mockResolvedValueOnce([{ id: 1, name: 'Full body A', exercises: [bench] }]);
+  fireEvent.click(await screen.findByRole('button', { name: /^Add these/ }));
+  await waitFor(() => expect(top()).toBe('Full body A'));
+  expect(createRoutine).toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Ready-made plans' }),
+    'only with no routines',
+  ).toBeNull();
 });

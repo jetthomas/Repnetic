@@ -1,16 +1,45 @@
 import { Fragment, useEffect, useState } from 'react';
 import { getUsers, getStats, sendResetLink, reactivateUser, setAdmin } from './api';
 import AdminActivity from './AdminActivity';
+import BarChart from './BarChart';
 import ExerciseLibrary from './ExerciseLibrary';
 import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
+import MoreMenu from './MoreMenu';
 import { displayName, initials } from './names';
 import { userIdOf } from './outbox';
-import { lastDays, loginCharts, total } from './perDay';
+import perDay, { lastDays, total } from './perDay';
+import SegmentedNav from './SegmentedNav';
 import Skeleton from './Skeleton';
 import useLoad from './useLoad';
+import { addDays } from './week';
 
-// A tile's change since the admin last opened this page: green + for more, red − for fewer.
+const TABS = [
+  { value: 'overview', label: 'Overview' },
+  { value: 'members', label: 'Members' },
+  { value: 'exercises', label: 'Exercises' },
+  { value: 'activity', label: 'Activity' },
+];
+
+const DAY = 24 * 60 * 60 * 1000;
+const within = (iso, days) => iso != null && Date.now() - new Date(iso) < days * DAY;
+
+// Who Needs attention lists: lots of failed logins this week, an admin with no second factor, and
+// an account still never signed in to two weeks after it was made
+const failing = (u) => u.active && u.failedLast7d >= 5;
+const unguarded = (u) => u.active && u.isAdmin && !u.totpEnabled;
+const idle = (u) => u.active && !u.lastLogin && u.createdAt != null && !within(u.createdAt, 14);
+const needsAttention = (u) => failing(u) || unguarded(u) || idle(u);
+
+// The Members tab's filter chips: [value, label, who it shows]
+const FILTERS = [
+  ['all', 'All', () => true],
+  ['admins', 'Admins', (u) => u.isAdmin],
+  ['attention', 'Needs attention', needsAttention],
+  ['inactive', 'Deactivated', (u) => !u.active],
+];
+
+// A figure's change since the admin last opened this page: green + for more, red − for fewer.
 // Nothing when it's the same, or the first time, with nothing to compare against
 function since(now, then) {
   if (now == null || then == null || now === then) return null;
@@ -21,6 +50,13 @@ function since(now, then) {
     text: `${more ? '+' : '−'}${n}`,
     says: `${n} ${more ? 'more' : 'fewer'} since you last looked`,
   };
+}
+
+// "12% more than before"; nothing when there's no before to compare with
+function trend(now, before) {
+  if (now == null || !before) return null;
+  const pct = Math.round((Math.abs(now - before) / before) * 100);
+  return `${pct}% ${now >= before ? 'more' : 'fewer'} than before`;
 }
 
 // On, Off, or a warning for an admin who has no second factor
@@ -36,28 +72,34 @@ function TwoFactor({ user }) {
   return <span className="tfa">2FA Off</span>;
 }
 
+const shortDate = (iso) =>
+  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
 export default function AdminScreen({ token, lastLogin, failedSince }) {
   const [rowError, setRowError] = useState(null); // { userId, message }
   const [sentTo, setSentTo] = useState(null); // userId once their reset link is emailed
   const [sendingTo, setSendingTo] = useState(null); // userId while a reset link is being sent
   const [savingId, setSavingId] = useState(null); // userId while their role or active flag is being saved
   const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('all'); // 'all', 'active' or 'inactive'
+  const [filter, setFilter] = useState('all'); // one of FILTERS
   const [announce, setAnnounce] = useState('');
   const [confirming, setConfirming] = useState(null); // { user, kind: 'role' | 'reactivate' | 'reset' } awaiting a yes
-  const [view, setView] = useState('users'); // 'users' or 'activity'
+  const [view, setView] = useState('overview'); // one of TABS
   // undefined = still loading; setUsers updates a row after a change, without loading them all again
   const {
     data: users,
     error,
     setData: setUsers,
   } = useLoad(() => getUsers(token), [token], 'users');
-  // The tiles' last 30 days. Without them the tiles just show "–", so a failure is left out
+  // 60 days: the last 30 for the figures, and the 30 before them to compare workouts with. Without
+  // them the figures just show "–", so a failure is left out
+  const span = lastDays(60);
   const month = lastDays(30);
+  const fortnight = lastDays(14);
   const { data: stats } = useLoad(
-    () => getStats(token, month.from, month.to),
-    [token, month.from, month.to],
-    `stats-${month.from}-${month.to}`,
+    () => getStats(token, span.from, span.to),
+    [token, span.from, span.to],
+    `stats-${span.from}-${span.to}`,
   );
   const accounts = users?.length;
   const active = users?.filter((u) => u.active).length;
@@ -132,19 +174,90 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
     };
   }
 
-  const q = query.trim().toLowerCase();
-  const shown = users?.filter(
-    (u) =>
-      (status === 'all' || u.active === (status === 'active')) &&
-      `${displayName(u)} ${u.email}`.toLowerCase().includes(q),
-  );
-  const [logins, failed] = stats ? loginCharts(stats, month) : [];
-  const tiles = [
-    ['Accounts', accounts, since(accounts, seen?.accounts)],
-    ['Active', active, since(active, seen?.active)],
-    ['Logins, last 30 days', logins && total(logins.data)],
-    ['Failed logins, last 30 days', failed && total(failed.data)],
+  // Opens the Members tab on one member, or on everyone a filter picks
+  function seeMembers(member) {
+    setQuery(member ? member.email : '');
+    setFilter(member ? 'all' : 'attention');
+    setView('members');
+  }
+
+  // Reset links don't go to admins (the API refuses: the link turns 2FA off), so they get See member
+  const fix = (u) =>
+    u.isAdmin
+      ? ['See member', () => seeMembers(u), `See ${displayName(u)}`]
+      : [
+          'Send reset link',
+          () => setConfirming({ user: u, kind: 'reset' }),
+          `Send reset link to ${displayName(u)}`,
+        ];
+  const idleOnes = users?.filter(idle) ?? [];
+  const attention = users
+    ? [
+        ...users.filter(failing).map((u) => ({
+          key: `failing-${u.id}`,
+          user: u,
+          title: `${u.failedLast7d} failed logins in 7 days`,
+          who: displayName(u),
+          action: fix(u),
+        })),
+        ...users.filter(unguarded).map((u) => ({
+          key: `unguarded-${u.id}`,
+          user: u,
+          title: 'Admin without 2FA',
+          who: u.isYou ? 'You' : displayName(u),
+          action: ['See member', () => seeMembers(u), `See ${displayName(u)}`],
+        })),
+        ...(idleOnes.length > 0
+          ? [
+              {
+                key: 'idle',
+                title: `${idleOnes.length} never signed in`,
+                who: 'Joined over 2 weeks ago',
+                action: ['See them', () => seeMembers(null), 'See who never signed in'],
+              },
+            ]
+          : []),
+      ]
+    : [];
+
+  const count = (kind, from, to) => stats && total(perDay(stats, kind, from, to));
+  const workouts = count('workout', month.from, month.to);
+  const figures = [
+    [
+      'Members',
+      accounts,
+      since(accounts, seen?.accounts),
+      users && `${users.filter((u) => within(u.createdAt, 7)).length} new this week`,
+    ],
+    [
+      'Active',
+      active,
+      since(active, seen?.active),
+      users && `${users.filter((u) => within(u.lastLogin, 7)).length} signed in this week`,
+    ],
+    [
+      'Workouts, last 30 days',
+      workouts,
+      null,
+      trend(workouts, count('workout', span.from, addDays(month.from, -1))),
+    ],
+    ['Failed logins, last 30 days', count('login_failed', month.from, month.to), null, null],
   ];
+  const charts = stats
+    ? [
+        { title: 'Logins per day', data: perDay(stats, 'login', fortnight.from, fortnight.to) },
+        { title: 'Workouts per day', data: perDay(stats, 'workout', fortnight.from, fortnight.to) },
+      ]
+    : [];
+  // Shared, so the two charts' bars compare; rounded up to even, so the middle gridline is whole
+  const chartMax =
+    2 * Math.ceil(Math.max(1, ...charts.flatMap((c) => c.data.map((d) => d.value))) / 2);
+
+  const q = query.trim().toLowerCase();
+  const picks = FILTERS.find(([value]) => value === filter)[2];
+  const shown = users?.filter(
+    (u) => picks(u) && `${displayName(u)} ${u.email}`.toLowerCase().includes(q),
+  );
   const change = confirming && pendingChange(confirming);
 
   return (
@@ -152,37 +265,78 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
       <p role="status" className="visually-hidden">
         {announce}
       </p>
-      {view === 'activity' ? (
-        <AdminActivity token={token} onBack={() => setView('users')} />
-      ) : (
-        <>
-          <div className="page-head">
-            <div>
-              <h1 className="page-title">Admin</h1>
-              <p className="admin-subtitle">Manage people, access, and your exercise library.</p>
-            </div>
-            <button className="outline-btn" type="button" onClick={() => setView('activity')}>
-              View activity
-            </button>
-          </div>
-          {lastLogin && (
-            <p className="hint last-login" role="status">
-              Last logged in{' '}
-              {new Date(lastLogin).toLocaleString(undefined, {
-                weekday: 'short',
-                day: 'numeric',
-                month: 'short',
-                hour: 'numeric',
-                minute: '2-digit',
-              })}
-              .
-              {failedSince > 0 &&
-                ` ${failedSince} failed ${failedSince === 1 ? 'attempt' : 'attempts'} since then. If that wasn't you, change your password.`}
-            </p>
-          )}
+      <div className="page-head">
+        <h1 className="page-title">Admin</h1>
+      </div>
+      {lastLogin && (
+        <p className="hint last-login" role="status">
+          Last logged in{' '}
+          {new Date(lastLogin).toLocaleString(undefined, {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+            hour: 'numeric',
+            minute: '2-digit',
+          })}
+          .
+          {failedSince > 0 &&
+            ` ${failedSince} failed ${failedSince === 1 ? 'attempt' : 'attempts'} since then. If that wasn't you, change your password.`}
+        </p>
+      )}
+      <SegmentedNav
+        label="Admin sections"
+        className="admin-tabs"
+        items={TABS}
+        value={view}
+        onChange={setView}
+      />
 
-          <dl className="stat-grid">
-            {tiles.map(([label, value, change]) => (
+      {view === 'overview' && (
+        <>
+          <section className="card attention" aria-labelledby="attention-title">
+            <h2 id="attention-title" className="card-title">
+              Needs attention
+            </h2>
+            <ErrorMsg>{error}</ErrorMsg>
+            {users === undefined && !error && <Skeleton lines={3} />}
+            {users && attention.length === 0 && (
+              <p className="row-sub">Nothing needs you right now.</p>
+            )}
+            {attention.length > 0 && (
+              <ul className="list">
+                {attention.map(({ key, user, title, who, action: [label, run, aria] }) => (
+                  <li className="row" key={key}>
+                    <span className="row-text">
+                      {title}
+                      <span className="row-sub">{who}</span>
+                      {user && sentTo === user.id && (
+                        <span className="row-sub" role="status">
+                          Reset link emailed to {user.email}. It works once, for 15 minutes.
+                        </span>
+                      )}
+                      {user && rowError?.userId === user.id && (
+                        <span className="msg error row-error" role="alert">
+                          {rowError.message}
+                        </span>
+                      )}
+                    </span>
+                    <button
+                      className="outline-btn"
+                      type="button"
+                      aria-label={aria}
+                      disabled={user != null && sendingTo === user.id}
+                      onClick={run}
+                    >
+                      {user != null && sendingTo === user.id ? 'Sending…' : label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <dl className="stat-grid stat-row admin-figures">
+            {figures.map(([label, value, change, note]) => (
               <div key={label} className="stat">
                 <dt>{label}</dt>
                 <dd>
@@ -197,177 +351,202 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
                     </span>
                   )}
                 </dd>
+                {note && <dd className="stat-note">{note}</dd>}
               </div>
             ))}
           </dl>
 
-          <section aria-labelledby="users-title">
-            <div className="section-head">
-              <div>
-                <h2 id="users-title" className="section-title">
-                  Users
-                </h2>
-                {users && (
-                  <p className="admin-subtitle">
-                    {users.length} accounts · {users.filter((u) => u.active).length} active
-                  </p>
-                )}
-              </div>
-              <input
-                className="admin-search"
-                type="search"
-                placeholder="Search by name or email"
-                aria-label="Search users"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <select
-                className="role-select status-filter"
-                aria-label="Show users"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
+          <div className="chart-grid">
+            {charts.map(({ title, data }) => {
+              const peak = data.reduce((a, b) => (b.value > a.value ? b : a));
+              return (
+                <BarChart
+                  key={title}
+                  title={title}
+                  data={data}
+                  max={chartMax}
+                  total={total(data)}
+                  totalLabel="in 14 days"
+                  summary={
+                    peak.value
+                      ? `Busiest day: ${peak.label}, with ${peak.value}.`
+                      : 'None in these days.'
+                  }
+                />
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {view === 'members' && (
+        <section aria-labelledby="members-title">
+          <div className="section-head">
+            <h2 id="members-title" className="section-title">
+              Members
+            </h2>
+            <input
+              className="admin-search"
+              type="search"
+              placeholder="Search by name or email"
+              aria-label="Search members"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <div className="chips admin-filters" role="group" aria-label="Show">
+            {FILTERS.map(([value, label, test]) => (
+              <button
+                key={value}
+                className="chip"
+                type="button"
+                aria-pressed={filter === value}
+                onClick={() => setFilter(value)}
               >
-                <option value="all">All users</option>
-                <option value="active">Active</option>
-                <option value="inactive">Deactivated</option>
-              </select>
-            </div>
+                {label}
+                {users && <span className="chip-count">{users.filter(test).length}</span>}
+              </button>
+            ))}
+          </div>
 
-            <ErrorMsg>{error}</ErrorMsg>
-            {users === undefined && !error && <Skeleton lines={4} />}
-            {users?.length === 0 && <p className="msg">No users yet</p>}
-            {users?.length > 0 && shown.length === 0 && <p className="msg">No matches</p>}
+          <ErrorMsg>{error}</ErrorMsg>
+          {users === undefined && !error && <Skeleton lines={4} />}
+          {users?.length === 0 && <p className="msg">No members yet</p>}
+          {users?.length > 0 && shown.length === 0 && <p className="msg">No matches</p>}
 
-            {shown?.length > 0 && (
-              // On a phone each row stacks into a block of its own (index.css), hiding nothing
-              <div className="table-wrap">
-                <table className="user-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">User</th>
-                      <th scope="col">Access</th>
-                      <th scope="col">Activity</th>
-                      <th scope="col" className="actions">
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {shown.map((u) => (
-                      <Fragment key={u.id}>
-                        <tr className={u.active ? '' : 'inactive'}>
-                          <th scope="row">
-                            <div className="user-cell">
-                              <div
-                                className={`avatar${u.active ? '' : ' inactive'}`}
-                                aria-hidden="true"
-                              >
-                                {initials(u)}
+          {shown?.length > 0 && (
+            // On a phone each row stacks into a block of its own (index.css), hiding nothing
+            <div className="table-wrap">
+              <table className="user-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Member</th>
+                    <th scope="col">Access</th>
+                    <th scope="col">Last login</th>
+                    <th scope="col" className="num">
+                      Logins
+                    </th>
+                    <th scope="col" className="num">
+                      Workouts
+                    </th>
+                    <th scope="col" className="actions">
+                      <span className="visually-hidden">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((u) => (
+                    <Fragment key={u.id}>
+                      <tr className={u.active ? '' : 'inactive'}>
+                        <th scope="row">
+                          <div className="user-cell">
+                            <div
+                              className={`avatar${u.active ? '' : ' inactive'}`}
+                              aria-hidden="true"
+                            >
+                              {initials(u)}
+                            </div>
+                            <div>
+                              <div className="user-name">
+                                {displayName(u)}
+                                {u.isYou && <span className="you">(you)</span>}
+                                {!u.active && <span className="badge muted">Deactivated</span>}
+                                {u.failedLast7d >= 5 && (
+                                  <span className="badge danger">
+                                    {u.failedLast7d} failed logins this week
+                                  </span>
+                                )}
                               </div>
-                              <div>
-                                <div className="user-name">
-                                  {displayName(u)}
-                                  {u.isYou && <span className="you">(you)</span>}
-                                  {!u.active && <span className="badge muted">Deactivated</span>}
-                                  {u.failedLast7d >= 5 && (
-                                    <span className="badge danger">
-                                      {u.failedLast7d} failed logins this week
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="user-email">{u.email}</div>
-                              </div>
+                              <div className="user-email">{u.email}</div>
                             </div>
-                          </th>
-                          <td>
-                            <div className="access-cell">
-                              {u.active ? (
-                                <select
-                                  className="role-select"
-                                  aria-label={`Role for ${displayName(u)}`}
-                                  value={u.isAdmin ? 'admin' : 'member'}
-                                  onChange={() => setConfirming({ user: u, kind: 'role' })}
-                                  disabled={savingId === u.id}
-                                >
-                                  <option value="admin">Admin</option>
-                                  <option value="member">Member</option>
-                                </select>
-                              ) : (
-                                <span className="role-select muted">
-                                  {u.isAdmin ? 'Admin' : 'Member'}
-                                </span>
-                              )}
-                              <TwoFactor user={u} />
-                            </div>
-                          </td>
-                          <td>
-                            {u.logins} {u.logins === 1 ? 'login' : 'logins'} · {u.workouts}{' '}
-                            {u.workouts === 1 ? 'workout' : 'workouts'}
-                            <div className="user-email">
-                              {u.lastLogin
-                                ? `Last login ${new Date(u.lastLogin).toLocaleDateString(
-                                    undefined,
-                                    {
-                                      day: 'numeric',
-                                      month: 'short',
-                                    },
-                                  )}`
-                                : 'Never logged in'}
-                            </div>
-                          </td>
-                          <td className="actions">
-                            {u.active ? (
-                              <button
-                                aria-label={`Send reset link to ${displayName(u)}`}
-                                className="outline-btn"
-                                type="button"
-                                onClick={() => setConfirming({ user: u, kind: 'reset' })}
-                                // The API refuses admins: the link turns 2FA off
-                                disabled={u.isAdmin || sendingTo === u.id}
-                                title={u.isAdmin ? 'Admins use Forgot password instead' : undefined}
-                              >
-                                {sendingTo === u.id ? 'Sending…' : 'Send reset link'}
-                              </button>
-                            ) : (
-                              <button
-                                aria-label={`Reactivate ${displayName(u)}`}
-                                className="outline-btn"
-                                type="button"
-                                onClick={() => setConfirming({ user: u, kind: 'reactivate' })}
-                                disabled={savingId === u.id}
-                              >
-                                {savingId === u.id ? 'Reactivating…' : 'Reactivate'}
-                              </button>
+                          </div>
+                        </th>
+                        <td>
+                          <div className="access-cell">
+                            <span className="badge muted">{u.isAdmin ? 'Admin' : 'Member'}</span>
+                            <TwoFactor user={u} />
+                          </div>
+                        </td>
+                        <td>
+                          {u.lastLogin ? (
+                            <>
+                              <span className="cell-unit">Last login </span>
+                              {shortDate(u.lastLogin)}
+                            </>
+                          ) : (
+                            'Never logged in'
+                          )}
+                        </td>
+                        {/* The words show only on a phone, where the rows stack with no column titles */}
+                        <td className="num">
+                          {u.logins ?? 0}
+                          <span className="cell-unit">{u.logins === 1 ? ' login' : ' logins'}</span>
+                        </td>
+                        <td className="num">
+                          {u.workouts ?? 0}
+                          <span className="cell-unit">
+                            {u.workouts === 1 ? ' workout' : ' workouts'}
+                          </span>
+                        </td>
+                        <td className="actions">
+                          {savingId === u.id || sendingTo === u.id ? (
+                            <span className="hint">Saving…</span>
+                          ) : (
+                            !u.isYou && (
+                              <MoreMenu
+                                name={displayName(u)}
+                                actions={
+                                  u.active
+                                    ? [
+                                        [
+                                          u.isAdmin ? 'Remove admin' : 'Make admin',
+                                          () => setConfirming({ user: u, kind: 'role' }),
+                                          u.isAdmin,
+                                        ],
+                                        !u.isAdmin && [
+                                          'Send reset link',
+                                          () => setConfirming({ user: u, kind: 'reset' }),
+                                        ],
+                                      ]
+                                    : [
+                                        [
+                                          'Reactivate',
+                                          () => setConfirming({ user: u, kind: 'reactivate' }),
+                                        ],
+                                      ]
+                                }
+                              />
+                            )
+                          )}
+                        </td>
+                      </tr>
+                      {(sentTo === u.id || rowError?.userId === u.id) && (
+                        <tr className="detail-row">
+                          <td colSpan={6}>
+                            {sentTo === u.id && (
+                              <p className="hint" role="status">
+                                Reset link emailed to {u.email}. It works once, for 15 minutes.
+                              </p>
+                            )}
+                            {rowError?.userId === u.id && (
+                              <p className="msg error row-error" role="alert">
+                                {rowError.message}
+                              </p>
                             )}
                           </td>
                         </tr>
-                        {(sentTo === u.id || rowError?.userId === u.id) && (
-                          <tr className="detail-row">
-                            <td colSpan={4}>
-                              {sentTo === u.id && (
-                                <p className="hint" role="status">
-                                  Reset link emailed to {u.email}. It works once, for 15 minutes.
-                                </p>
-                              )}
-                              {rowError?.userId === u.id && (
-                                <p className="msg error row-error" role="alert">
-                                  {rowError.message}
-                                </p>
-                              )}
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-
-          <ExerciseLibrary token={token} />
-        </>
+                      )}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
+
+      {view === 'exercises' && <ExerciseLibrary token={token} />}
+      {view === 'activity' && <AdminActivity token={token} />}
 
       {change && (
         <ConfirmDialog

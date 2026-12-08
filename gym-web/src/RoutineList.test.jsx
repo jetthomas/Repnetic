@@ -28,6 +28,7 @@ vi.mock('./api', () => ({
   createRoutine: vi.fn(() => Promise.resolve()),
   updateRoutine: vi.fn(() => Promise.resolve()),
   deleteRoutine: vi.fn(),
+  getRecentExercises: vi.fn(() => Promise.resolve([])),
 }));
 // Last time's numbers are fetched for a start; here the test says when they arrive
 vi.mock('./Draft', async (importOriginal) => ({

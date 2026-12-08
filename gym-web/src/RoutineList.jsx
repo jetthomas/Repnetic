@@ -11,7 +11,7 @@ import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 
 // Free members keep this many routines; the API checks it too
-const FREE_ROUTINES = 3;
+export const FREE_ROUTINES = 3;
 
 // The Workout tab's routines, shown while no workout is running: start one in a tap, or make,
 // change and delete them. Starting lays out a new workout and hands it to `onStart`

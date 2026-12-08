@@ -319,131 +319,136 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   const rest = restEnds - now;
 
   return (
-    <main className="admin-content workout">
-      <div className="page-head workout-head">
-        <div>
-          <input
-            className="page-title workout-name"
-            aria-label="Workout name"
-            maxLength={200}
-            value={draft.name}
-            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-          />
+    <>
+      <main className="admin-content workout">
+        <div className="page-head workout-head">
+          <div>
+            <input
+              className="page-title workout-name"
+              aria-label="Workout name"
+              maxLength={200}
+              value={draft.name}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+            />
+          </div>
+          {!draft.past && (
+            <div className="page-title workout-clock" role="timer" aria-label="Workout time">
+              <Odometer text={clock(now - draft.startedAt)} />
+            </div>
+          )}
         </div>
-        {!draft.past && (
-          <div className="page-title workout-clock" role="timer" aria-label="Workout time">
-            <Odometer text={clock(now - draft.startedAt)} />
+        {/* Typed in afterwards, or a saved one being edited: when it was and how long, not a clock */}
+        {draft.past && (
+          <div className="field-pair">
+            <div className="field past-when">
+              <label htmlFor="past-date">When</label>
+              <input
+                id="past-date"
+                type="datetime-local"
+                max={toLocalInput(now)}
+                value={toLocalInput(draft.startedAt)}
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  // max only limits the picker; a typed future date becomes now
+                  const startedAt = Math.min(new Date(e.target.value).getTime(), Date.now());
+                  // A name still the default follows the date: "Thursday workout" for a Thursday
+                  const name =
+                    draft.name === workoutName(draft.startedAt)
+                      ? workoutName(startedAt)
+                      : draft.name;
+                  setDraft({ ...draft, startedAt, name });
+                }}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="past-minutes">Minutes</label>
+              <input
+                id="past-minutes"
+                inputMode="numeric"
+                value={draft.minutes}
+                onChange={(e) =>
+                  /^\d{0,4}$/.test(e.target.value) &&
+                  setDraft({ ...draft, minutes: e.target.value })
+                }
+              />
+            </div>
           </div>
         )}
-      </div>
-      {/* Typed in afterwards, or a saved one being edited: when it was and how long, not a clock */}
-      {draft.past && (
-        <div className="field-pair">
-          <div className="field past-when">
-            <label htmlFor="past-date">When</label>
-            <input
-              id="past-date"
-              type="datetime-local"
-              max={toLocalInput(now)}
-              value={toLocalInput(draft.startedAt)}
-              onChange={(e) => {
-                if (!e.target.value) return;
-                // max only limits the picker; a typed future date becomes now
-                const startedAt = Math.min(new Date(e.target.value).getTime(), Date.now());
-                // A name still the default follows the date: "Thursday workout" for a Thursday
-                const name =
-                  draft.name === workoutName(draft.startedAt) ? workoutName(startedAt) : draft.name;
-                setDraft({ ...draft, startedAt, name });
-              }}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="past-minutes">Minutes</label>
-            <input
-              id="past-minutes"
-              inputMode="numeric"
-              value={draft.minutes}
-              onChange={(e) =>
-                /^\d{0,4}$/.test(e.target.value) && setDraft({ ...draft, minutes: e.target.value })
+
+        {draft.exercises.map((e, i) => (
+          // Exercises are only added at the end or removed, and the same one can be added twice
+          <Fragment key={i}>
+            <ExerciseCard
+              exercise={e}
+              unit={unit}
+              showRir={showRir}
+              past={draft.past}
+              suggestion={optsFor(e).suggestion}
+              bodyKg={draft.bodyKg}
+              onBodyWeight={saveBodyWeight}
+              onChange={(change) => changeExercise(i, change)}
+              onTick={(j) => tick(i, j, Date.now())}
+              onPlates={setPlateWeight}
+              // Only asks when it would throw away ticked sets
+              onRemove={() =>
+                e.sets.some((s) => s.done) ? setRemoving({ index: i }) : removeExercise(i)
               }
+              // Always asks: the member may only have meant to clear that set
+              onRemoveLastSet={() => setRemoving({ index: i, lastSet: true })}
             />
-          </div>
-        </div>
-      )}
+            {i < draft.exercises.length - 1 && (
+              <SupersetLink
+                on={!!e.withNext}
+                first={e.name}
+                second={draft.exercises[i + 1].name}
+                onChange={(on) => changeExercise(i, (x) => ({ ...x, withNext: on }))}
+              />
+            )}
+          </Fragment>
+        ))}
 
-      {draft.exercises.map((e, i) => (
-        // Exercises are only added at the end or removed, and the same one can be added twice
-        <Fragment key={i}>
-          <ExerciseCard
-            exercise={e}
-            unit={unit}
-            showRir={showRir}
-            past={draft.past}
-            suggestion={optsFor(e).suggestion}
-            bodyKg={draft.bodyKg}
-            onBodyWeight={saveBodyWeight}
-            onChange={(change) => changeExercise(i, change)}
-            onTick={(j) => tick(i, j, Date.now())}
-            onPlates={setPlateWeight}
-            // Only asks when it would throw away ticked sets
-            onRemove={() =>
-              e.sets.some((s) => s.done) ? setRemoving({ index: i }) : removeExercise(i)
-            }
-            // Always asks: the member may only have meant to clear that set
-            onRemoveLastSet={() => setRemoving({ index: i, lastSet: true })}
+        <button className="outline-btn wide" type="button" onClick={() => setPicking(true)}>
+          Add exercise
+        </button>
+        <div className="field">
+          <label htmlFor="workout-notes">Notes</label>
+          {/* 2000 is the API's cap */}
+          <textarea
+            id="workout-notes"
+            rows={3}
+            maxLength={2000}
+            value={draft.notes}
+            onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
           />
-          {i < draft.exercises.length - 1 && (
-            <SupersetLink
-              on={!!e.withNext}
-              first={e.name}
-              second={draft.exercises[i + 1].name}
-              onChange={(on) => changeExercise(i, (x) => ({ ...x, withNext: on }))}
-            />
-          )}
-        </Fragment>
-      ))}
-
-      <button className="outline-btn wide" type="button" onClick={() => setPicking(true)}>
-        Add exercise
-      </button>
-      <div className="field">
-        <label htmlFor="workout-notes">Notes</label>
-        {/* 2000 is the API's cap */}
-        <textarea
-          id="workout-notes"
-          rows={3}
-          maxLength={2000}
-          value={draft.notes}
-          onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
-        />
-      </div>
-      <ErrorMsg>{message || saving.message}</ErrorMsg>
-      {draft.editingId ? (
-        <div className="finish-row">
-          <button
-            className="login-btn"
-            type="button"
-            disabled={saving.loading}
-            onClick={() => finish()}
-          >
-            {saving.loading ? 'Saving…' : 'Save changes'}
-          </button>
-          <button className="outline-btn" type="button" onClick={onDone}>
-            Cancel
-          </button>
         </div>
-      ) : (
-        <div className="finish-row">
-          <button className="login-btn" type="button" onClick={() => finish()}>
-            Finish
-          </button>
-          <button className="outline-btn danger" type="button" onClick={() => setDiscarding(true)}>
-            Discard workout
-          </button>
-        </div>
-      )}
-
-      {/* Everyone sees a new PR for a few seconds; a screen reader hears it */}
+        <ErrorMsg>{message || saving.message}</ErrorMsg>
+        {draft.editingId ? (
+          <div className="finish-row">
+            <button
+              className="login-btn"
+              type="button"
+              disabled={saving.loading}
+              onClick={() => finish()}
+            >
+              {saving.loading ? 'Saving…' : 'Save changes'}
+            </button>
+            <button className="outline-btn" type="button" onClick={onDone}>
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <div className="finish-row stacked">
+            <button className="login-btn" type="button" onClick={() => finish()}>
+              Finish
+            </button>
+            <button className="ghost-btn danger" type="button" onClick={() => setDiscarding(true)}>
+              Discard workout
+            </button>
+          </div>
+        )}
+      </main>
+      {/* Outside <main>, which steps back behind a pop-up (index.css): that would move these pinned
+          bars. Everyone sees a new PR for a few seconds; a screen reader hears it */}
       <p
         className={prNote && now - prNote.at < 4000 ? 'pr-toast' : 'visually-hidden'}
         role="status"
@@ -507,6 +512,6 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
           onCancel={() => setDiscarding(false)}
         />
       )}
-    </main>
+    </>
   );
 }

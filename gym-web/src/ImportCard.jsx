@@ -199,7 +199,7 @@ export default function ImportCard({ token }) {
           )}
           <h3 className="group-title">
             Exercises
-            {unmatched > 0 && <span className="row-sub"> · {unmatched} to pick or skip</span>}
+            {unmatched > 0 && <span className="row-sub">, {unmatched} to pick or skip</span>}
           </h3>
           <div className="group">
             {names.map((name) => {
@@ -209,7 +209,7 @@ export default function ImportCard({ token }) {
                   <span className="row-text">
                     {name}
                     <span className="row-sub">
-                      {exercise ? `Saved as ${exercise.name}` : 'Skipped'} · {file.sets.get(name)}{' '}
+                      {exercise ? `Saved as ${exercise.name}` : 'Skipped'}, {file.sets.get(name)}{' '}
                       {file.sets.get(name) === 1 ? 'set' : 'sets'}
                     </span>
                   </span>

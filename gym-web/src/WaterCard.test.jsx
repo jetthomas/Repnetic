@@ -120,3 +120,11 @@ test("a failed save on one day doesn't drop another day's tap queued behind it",
   await waitFor(() => expect(setWater).toHaveBeenLastCalledWith('t', today, 250));
   expect(await amount('250 of 2,000 ml')).toBeTruthy();
 });
+
+test('a quick-add tap gives that button the confirm pulse', async () => {
+  card(0);
+  await amount('0 of 2,000 ml');
+  fireEvent.click(button('+250 ml'));
+  expect(button('+250 ml').classList.contains('pulse')).toBe(true);
+  expect(button('+500 ml').classList.contains('pulse')).toBe(false);
+});

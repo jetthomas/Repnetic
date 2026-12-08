@@ -12,6 +12,7 @@ import {
   toCm,
 } from './measurements';
 import { decimal } from './numberInput';
+import pulse from './pulse';
 import { weightUnit } from './units';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
@@ -20,7 +21,8 @@ import { shortDate } from './week';
 const noon = (day) => `${day}T12:00:00`;
 
 // A body part's measurement for `date`, and each part's latest with its change since the first
-export default function MeasurementsCard({ token, date, isToday }) {
+// `children` go at the bottom, as on WeightCard
+export default function MeasurementsCard({ token, date, isToday, children }) {
   const unit = lengthUnit(weightUnit());
   const [part, setPart] = useState(PARTS[0][0]);
   const [value, setValue] = useState('');
@@ -49,6 +51,7 @@ export default function MeasurementsCard({ token, date, isToday }) {
     event.preventDefault();
     const typed = value;
     const cm = toCm(n, unit);
+    const button = event.nativeEvent.submitter;
     run(async () => {
       const before = list;
       setData(
@@ -64,6 +67,7 @@ export default function MeasurementsCard({ token, date, isToday }) {
         setValue((v) => (v === '' && boxFor.current === `${date} ${part}` ? typed : v));
         throw err;
       }
+      pulse(button);
       reload();
     });
   }
@@ -84,7 +88,7 @@ export default function MeasurementsCard({ token, date, isToday }) {
   return (
     <section className="card" aria-labelledby="measurements-title">
       <h2 id="measurements-title" className="card-title">
-        Measurements
+        Body measurements
       </h2>
       <div className="field">
         <label htmlFor="measure-part">Body part</label>
@@ -128,11 +132,16 @@ export default function MeasurementsCard({ token, date, isToday }) {
           {byPart(list).map(({ part: p, name: label, first, last }) => (
             <li className="food-row" key={p}>
               <span className="row-text">
-                {label} · {fromCm(last.cm, unit)} {unit}
+                <span>
+                  {label}{' '}
+                  <strong>
+                    {fromCm(last.cm, unit)} {unit}
+                  </strong>
+                </span>
                 <span className="row-sub">
                   {shortDate(noon(last.date))}
                   {first !== last &&
-                    ` · ${changeText(first, last, unit)} since ${shortDate(noon(first.date))}`}
+                    `, ${changeText(first, last, unit).toLowerCase()} since ${shortDate(noon(first.date))}`}
                 </span>
               </span>
               <button
@@ -151,6 +160,7 @@ export default function MeasurementsCard({ token, date, isToday }) {
       {list?.length === 0 && (
         <p className="hint">Log a measurement to see how it changes over time.</p>
       )}
+      {children}
     </section>
   );
 }
