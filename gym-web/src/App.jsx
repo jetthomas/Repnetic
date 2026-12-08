@@ -38,7 +38,10 @@ export default function App() {
   const [membership] = useState(() =>
     new URLSearchParams(window.location.search).get('membership'),
   );
-  const [page, setPage] = useState(resetToken ? 'reset' : membership ? 'account' : 'login');
+  // A refresh keeps history.state (set by go() below), so it reopens the page the member was on
+  const [page, setPage] = useState(
+    resetToken ? 'reset' : membership ? 'account' : (window.history.state?.page ?? 'login'),
+  );
   // Who is signed in: name, photo and membership, shared by the nav bar and the Account screen
   const [profile, setProfile] = useState(null);
   // BarMetric Plus: paid, or an admin. The server checks it again on every Plus request
@@ -214,6 +217,8 @@ export default function App() {
     setSession(null);
     setProfile(null);
     setPage('login');
+    // Or a refresh after logging out would open the next member on this one's page (Admin, say)
+    window.history.replaceState(null, '');
   }
 
   function handleLogOut() {
