@@ -42,3 +42,23 @@ test('a delete that fails says why, on the list', async () => {
   expect(screen.getByRole('button', { name: /My curl/ })).toBeTruthy();
   expect(getExercises).toHaveBeenCalledTimes(1);
 });
+
+test('a second delete waits for the first instead of being dropped', async () => {
+  const mine = [exercise(9, 'My curl', true), exercise(10, 'My row', true)];
+  getExercises.mockResolvedValueOnce(mine);
+  let finish;
+  deleteMyExercise.mockReturnValueOnce(new Promise((r) => (finish = r)));
+  await deleteMine(); // My curl's delete is still going
+  fireEvent.click(screen.getByRole('button', { name: /My row/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete exercise' }));
+  const yes = within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' });
+  expect(yes.disabled).toBe(true);
+  await act(async () => finish());
+  expect(yes.disabled).toBe(false);
+  deleteMyExercise.mockResolvedValueOnce();
+  await act(async () => fireEvent.click(yes));
+  expect(deleteMyExercise.mock.calls).toEqual([
+    ['t', 9],
+    ['t', 10],
+  ]);
+});

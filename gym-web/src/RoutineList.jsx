@@ -50,7 +50,9 @@ export default function RoutineList({ token, plus, onStart }) {
     setDeleting(null);
     removal.run(async () => {
       await deleteRoutine(token, r.id);
-      done();
+      // Another routine opened meanwhile stays open, with its own delete waiting on this one
+      setEditing((e) => (e?.id === r.id ? null : e));
+      reload();
     });
   }
 
@@ -70,6 +72,7 @@ export default function RoutineList({ token, plus, onStart }) {
             body="The routine goes; workouts you did from it stay in your history."
             confirmLabel="Delete"
             danger
+            busy={removal.loading}
             onConfirm={remove}
             onCancel={() => setDeleting(null)}
           />

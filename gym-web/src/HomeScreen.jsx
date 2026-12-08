@@ -164,6 +164,7 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
             plus={plus}
             date={today}
             next={next}
+            older={history.data.more}
             onStart={(draft) => {
               setRepeat(draft);
               show('active');

@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { getBest, getFood, getHealth, getRoutines, getWorkouts } from './api';
+import { getBest, getFood, getHealth, getLastSets, getRoutines, getWorkouts } from './api';
 import { newDraft, saveDraft } from './Draft';
 import HomeScreen from './HomeScreen';
 import { flush, queue } from './outbox';
@@ -106,7 +106,7 @@ test('a History row says its sets and time as a phrase; Today has no label over 
 // Two routines, each done before: Pull's last time is the older one
 const bench = { exerciseId: 4, name: 'Bench Press', equipment: 'barbell', sets: 3, reps: 5 };
 const routines = [
-  { id: 1, name: 'Push', exercises: [] },
+  { id: 1, name: 'Push', exercises: [bench] },
   { id: 2, name: 'Pull', exercises: [bench] },
 ];
 const done = [
@@ -162,4 +162,31 @@ test('the top is Today with no routines, when they fail to load, or during a wor
   await waitFor(() => expect(getRoutines).toHaveBeenCalledTimes(3));
   expect(top()).toBe('Today');
   expect(screen.queryByRole('button', { name: 'Start Pull' })).toBeNull();
+});
+
+test("a routine not in History's first page isn't called never done", async () => {
+  const legs = [{ id: 3, name: 'Legs', exercises: [bench] }];
+  getRoutines.mockResolvedValueOnce(legs);
+  renderHome(); // page1 is a full 200, so there may be older workouts
+  expect(await screen.findByText('Not in your last 200 workouts')).toBeTruthy();
+  cleanup();
+
+  getRoutines.mockResolvedValueOnce(legs);
+  getWorkouts.mockResolvedValue(done); // all of History
+  renderHome();
+  expect(await screen.findByText('Not done yet')).toBeTruthy();
+});
+
+test('a Start still loading is dropped once the member opens something else', async () => {
+  getRoutines.mockResolvedValueOnce(routines);
+  getWorkouts.mockResolvedValue(done);
+  let arrive;
+  getLastSets.mockReturnValueOnce(new Promise((r) => (arrive = r)));
+  renderHome();
+  fireEvent.click(await screen.findByRole('button', { name: 'Start Pull' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Push/ })); // a History row
+  await screen.findByRole('button', { name: /Back/ });
+  await act(async () => arrive([]));
+  expect(screen.queryByLabelText('Workout name')).toBeNull();
+  expect(screen.getByRole('button', { name: /Back/ })).toBeTruthy();
 });

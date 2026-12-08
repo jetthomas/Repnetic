@@ -169,6 +169,7 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
           }
           confirmLabel="Delete"
           danger
+          busy={removal.loading}
           onConfirm={handleDelete}
           onCancel={() => setDeleting(null)}
         />

@@ -1,6 +1,15 @@
 import useModal from './useModal';
 
-export default function ConfirmDialog({ title, body, confirmLabel, danger, onConfirm, onCancel }) {
+// `busy`: another of the same action is still going, so the yes waits for it (Cancel still works)
+export default function ConfirmDialog({
+  title,
+  body,
+  confirmLabel,
+  danger,
+  busy,
+  onConfirm,
+  onCancel,
+}) {
   const ref = useModal();
   return (
     <dialog ref={ref} className="sheet" aria-labelledby="sheet-title" onCancel={onCancel}>
@@ -13,6 +22,7 @@ export default function ConfirmDialog({ title, body, confirmLabel, danger, onCon
         <button
           className={`pill-btn filled${danger ? ' danger' : ''}`}
           type="button"
+          disabled={busy}
           onClick={onConfirm}
         >
           {confirmLabel}

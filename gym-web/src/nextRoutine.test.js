@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nextRoutine } from './nextRoutine.js';
 
-const r = (id, name) => ({ id, name, exercises: [] });
+const r = (id, name, exercises = [{ exerciseId: 1 }]) => ({ id, name, exercises });
 const w = (name, date) => ({ id: date, name, date });
 // History, newest first
 const history = [
@@ -30,4 +30,9 @@ test('names match whatever the case and spaces at the ends', () => {
 
 test('no routines, no next one', () => {
   assert.equal(nextRoutine([], history), null);
+});
+
+test("a routine whose exercises were all deleted can't be started, so it's never next", () => {
+  assert.equal(nextRoutine([r(1, 'Arms', []), r(2, 'Legs')], history).routine.id, 2);
+  assert.equal(nextRoutine([r(1, 'Arms', [])], history), null);
 });
