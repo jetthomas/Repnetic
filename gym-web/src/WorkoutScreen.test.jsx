@@ -45,6 +45,7 @@ const draft = (sets) => ({
   unit: 'kg',
   exercises: [
     {
+      added: 'bench-1',
       id: 1,
       name: 'Bench press',
       equipment: 'barbell',
@@ -242,4 +243,32 @@ test('with no workout the tab is headed Workout, with Start workout and Log a pa
   fireEvent.click(screen.getByRole('button', { name: 'Start workout' }));
   expect(head(), 'a workout has started').toBeNull();
   expect(localStorage.getItem('workout-draft-7')).not.toBeNull();
+});
+
+test("removing an exercise doesn't hand a set's pending Undo to the one after it", () => {
+  const two = draft([set({ reps: '5' }), set({ reps: '6' })]);
+  two.exercises.push({ ...two.exercises[0], added: 'bench-2', sets: [set({ reps: '9' })] });
+  localStorage.setItem('workout-draft-7', JSON.stringify(two));
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  const [first] = screen.getAllByRole('button', { name: 'Remove set 2' });
+  fireEvent.click(first);
+  expect(screen.getByRole('button', { name: 'Undo removing set 2' })).toBeTruthy();
+  // The same exercise twice: the first one goes, nothing ticked, so it goes at once
+  fireEvent.click(screen.getAllByRole('button', { name: 'More for Bench press' })[0]);
+  tap('Remove exercise');
+  expect(
+    screen.queryByRole('button', { name: /^Undo/ }),
+    "the second one's card has no Undo",
+  ).toBeNull();
+  const left = JSON.parse(localStorage.getItem('workout-draft-7')).exercises;
+  expect(left.map((e) => e.sets.map((s) => s.reps))).toEqual([['9']]);
+});
+
+test('a draft saved before each exercise had its own id gets one, so its cards keep their keys', () => {
+  const old = draft([set()]);
+  delete old.exercises[0].added;
+  localStorage.setItem('workout-draft-7', JSON.stringify(old));
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  const [bench] = JSON.parse(localStorage.getItem('workout-draft-7')).exercises;
+  expect(bench.added).toEqual(expect.any(String));
 });

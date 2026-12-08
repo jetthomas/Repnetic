@@ -9,7 +9,8 @@ const keyFor = (userId) => `workout-draft-${userId}`;
 export function loadDraft(userId) {
   try {
     const draft = JSON.parse(localStorage.getItem(keyFor(userId)));
-    // A draft saved before lb existed: kg, in a field called weightKg. Before notes: none
+    // A draft saved before lb existed: kg, in a field called weightKg. Before notes: none. Before
+    // each exercise had its own id (`added`): one now
     return (
       draft && {
         unit: 'kg',
@@ -17,6 +18,7 @@ export function loadDraft(userId) {
         ...draft,
         exercises: draft.exercises.map((e) => ({
           ...e,
+          added: e.added ?? crypto.randomUUID(),
           sets: e.sets.map(({ weightKg, ...s }) => ({ weight: weightKg ?? '', ...s })),
         })),
       }
@@ -70,6 +72,7 @@ export const editDraft = (workout, unit) => ({
     workout.exercises.flatMap((e) => e.sets).find((s) => s.bodyWeightKg != null)?.bodyWeightKg ??
     null,
   exercises: workout.exercises.map((e) => ({
+    added: crypto.randomUUID(), // this one's own id: the same exercise can be in twice
     id: e.exerciseId,
     name: e.name,
     equipment: e.equipment,
@@ -111,6 +114,7 @@ export async function lastAndBest(token, exerciseId, targetReps) {
 export async function plannedDraft(token, name, plan) {
   const exercises = await Promise.all(
     plan.map(async (p) => ({
+      added: crypto.randomUUID(), // this one's own id: the same exercise can be in twice
       id: p.id,
       name: p.name,
       equipment: p.equipment,

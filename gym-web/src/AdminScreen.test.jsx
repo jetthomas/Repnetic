@@ -57,6 +57,15 @@ beforeEach(() => {
   getStats.mockImplementation(logins(30));
 });
 
+test("the open section is marked pressed, not as the current page: it's part of this one", async () => {
+  render(<AdminScreen token={token} />);
+  await tab('Members');
+  const pressed = (name) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+  expect(pressed('Members')).toBe('true');
+  expect(pressed('Overview')).toBe('false');
+  expect(document.querySelector('[aria-current]')).toBeNull();
+});
+
 test('the figures count members, and the last 30 days of workouts against the 30 before', async () => {
   const [span, month] = [lastDays(60), lastDays(30)];
   getStats.mockResolvedValue([

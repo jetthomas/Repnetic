@@ -376,8 +376,9 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
         )}
 
         {draft.exercises.map((e, i) => (
-          // Exercises are only added at the end or removed, and the same one can be added twice
-          <Fragment key={i}>
+          // Keyed by its own id, as the same one can be in twice. Not by place: removing an exercise
+          // would hand its card, and a set's pending Undo, to the one after it
+          <Fragment key={e.added}>
             <ExerciseCard
               exercise={e}
               unit={unit}

@@ -255,6 +255,22 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
     });
   }
 
+  // Recipes lives here, not in the tab bar: a serving of one is logged like any food. Before a target
+  // is set too, so recipes don't wait on it
+  const recipes = (
+    <div className="group">
+      <button className="row" type="button" onClick={onOpenRecipes}>
+        <span className="row-text">
+          Recipes
+          <span className="row-sub">
+            {plus ? 'Your own and high-protein ones' : 'Part of BarMetric Plus'}
+          </span>
+        </span>
+        <ChevronRight />
+      </button>
+    </div>
+  );
+
   if (profile === undefined) {
     return (
       <main className="admin-content">
@@ -288,6 +304,7 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
           }}
           onCancel={() => setEditing(false)}
         />
+        {!target && recipes}
       </main>
     );
   }
@@ -422,18 +439,7 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
           );
         })}
 
-      {/* Recipes lives here, not in the tab bar: a serving of one is logged like any food */}
-      <div className="group">
-        <button className="row" type="button" onClick={onOpenRecipes}>
-          <span className="row-text">
-            Recipes
-            <span className="row-sub">
-              {plus ? 'Your own and high-protein ones' : 'Part of BarMetric Plus'}
-            </span>
-          </span>
-          <ChevronRight />
-        </button>
-      </div>
+      {recipes}
 
       {entries && <SwapsCard token={token} date={date} entries={entries} onChanged={reloadDay} />}
 

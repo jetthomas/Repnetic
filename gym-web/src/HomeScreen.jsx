@@ -223,7 +223,7 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
       {planning && (
         <ReadySplits
           token={token}
-          free={plus ? Infinity : FREE_ROUTINES}
+          free={plus ? Infinity : FREE_ROUTINES - (routines?.length ?? 0)}
           onAdded={routineList.reload}
           onClose={() => setPlanning(false)}
         />

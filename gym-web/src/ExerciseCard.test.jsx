@@ -275,3 +275,19 @@ test('a removed set can be put back from its own row for 5 seconds', () => {
   expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
   vi.useRealTimers();
 });
+
+test("turning Unilateral on or adding warm-ups drops a pending Undo: its set's row and place are gone", () => {
+  const lunge = bench({ name: 'Dumbbell Lunges', equipment: 'dumbbell' });
+  renderCard({ exercise: lunge });
+  fireEvent.click(screen.getByRole('button', { name: 'Remove set 1' }));
+  expect(screen.getByRole('button', { name: 'Undo removing set 1' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Unilateral' }));
+  expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+  cleanup();
+
+  renderCard();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove set 2' }));
+  expect(screen.getByRole('button', { name: 'Undo removing set 2' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Warm-up sets for Bench press' }));
+  expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+});

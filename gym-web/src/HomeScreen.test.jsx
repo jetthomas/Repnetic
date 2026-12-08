@@ -217,3 +217,21 @@ test('a new member can add a ready-made plan from the Workout card, and its firs
     'only with no routines',
   ).toBeNull();
 });
+
+test('after a plan fails partway, the plans sheet counts the routines already added against the 3', async () => {
+  getWorkouts.mockResolvedValue([]);
+  getExercises.mockResolvedValueOnce(
+    seed.map((e, i) => ({ ...e, id: i + 1, secondaryMuscles: [] })),
+  );
+  renderHome();
+  fireEvent.click(await screen.findByRole('button', { name: 'Ready-made plans' }));
+  // The first of the two is made, then the signal goes
+  createRoutine.mockResolvedValueOnce().mockRejectedValueOnce(new Error('No signal. Try again.'));
+  getRoutines.mockResolvedValueOnce([{ id: 1, name: 'Full body A', exercises: [bench] }]);
+  fireEvent.click(await screen.findByRole('button', { name: 'Add these 2 routines' }));
+  expect(await screen.findByText('No signal. Try again.')).toBeTruthy();
+  await waitFor(() => expect(getRoutines).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByLabelText('3 days'));
+  expect(await screen.findByText(/delete 1 of yours first/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Add these/ })).toBeNull();
+});

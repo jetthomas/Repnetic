@@ -26,6 +26,7 @@ vi.mock('./api', () => {
     getWeights: answers([]),
     getWater: vi.fn((_t, date) => Promise.resolve({ date, ml: 0 })),
     getMeasurements: answers([]),
+    getRecipes: answers([]),
     createWorkout: answers({}),
   };
 });
@@ -107,6 +108,36 @@ test("each of Account's pages opens, and its back button returns to Account", as
     tap('Account'); // the page's back button
     await heading('Account');
   }
+});
+
+test("Recipes' Back steps back to Calories, as the back gesture would, not adding it again", async () => {
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  render(<App />);
+  await heading('Today');
+  tap('Calories');
+  await heading('Calories');
+  // The tab bar opens pages, so its open tab is the current page
+  expect(screen.getByRole('button', { name: 'Calories' }).getAttribute('aria-current')).toBe(
+    'page',
+  );
+  fireEvent.click(screen.getByRole('button', { name: /^Recipes/ }));
+  await heading('Recipes');
+  const entries = window.history.length;
+  fireEvent.click(document.querySelector('.back-btn')); // "‹ Calories", named like the tab
+  await heading('Calories');
+  expect(window.history.length, 'no new entry: the back gesture next leaves Calories').toBe(
+    entries,
+  );
+});
+
+test('Recipes with no page it came from (left in history by an older version): Back opens Calories', async () => {
+  window.history.replaceState({ page: 'recipes' }, '');
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  render(<App />);
+  await heading('Recipes');
+  fireEvent.click(document.querySelector('.back-btn'));
+  await heading('Calories');
+  expect(window.history.state.page).toBe('calories');
 });
 
 test("a hidden tab's page shows the dashboard instead", async () => {

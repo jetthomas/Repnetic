@@ -1123,7 +1123,7 @@ form > .hint:first-child {
     scale 100ms var(--ease-out);
 }
 
-.seg-nav-btn[aria-current='page'] {
+.seg-nav-btn:is([aria-current='page'], [aria-pressed='true']) {
   color: var(--primary-foreground);
 }
 
@@ -1149,7 +1149,7 @@ form > .hint:first-child {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .seg-nav-btn:not([aria-current='page']):hover,
+  .seg-nav-btn:not([aria-current='page'], [aria-pressed='true']):hover,
   .nav-account:not([aria-current='page']):hover {
     color: color-mix(in oklab, var(--foreground) 60%, var(--muted-foreground));
   }
@@ -2076,7 +2076,7 @@ button.row:focus-visible {
     position: relative;
   }
 
-  .user-table tbody tr:not(.detail-row) > td:first-child {
+  .user-table tbody tr:not(.detail-row) > :first-child {
     padding-right: 48px;
   }
 

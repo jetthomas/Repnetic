@@ -189,8 +189,9 @@ export default function App() {
     return () => window.removeEventListener('popstate', onBack);
   }, []);
 
+  // `from`: the page it was opened from, so a Back button can step back to it (Recipes)
   function go(next) {
-    window.history.pushState({ page: next }, '');
+    window.history.pushState({ page: next, from: page }, '');
     setPage(next);
     setVisit((v) => v + 1);
   }
@@ -305,10 +306,20 @@ export default function App() {
         if (tabs.calories)
           return <CaloriesScreen token={token} plus={plus} onOpenRecipes={() => go('recipes')} />;
         break;
-      // Opened from Calories, so it goes with that tab
+      // Opened from Calories, so it goes with that tab. Its Back steps back to Calories, as the back
+      // gesture does, rather than adding Calories to history again; a page with no `from` (left in
+      // history by an older version) opens Calories instead
       case 'recipes':
         if (tabs.calories)
-          return <RecipesScreen token={token} plus={plus} onBack={() => go('calories')} />;
+          return (
+            <RecipesScreen
+              token={token}
+              plus={plus}
+              onBack={() =>
+                window.history.state?.from === 'calories' ? window.history.back() : go('calories')
+              }
+            />
+          );
         break;
       case 'workout':
         if (tabs.workout)

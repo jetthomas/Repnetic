@@ -139,7 +139,10 @@ export default function ExerciseCard({
               type="checkbox"
               checked={!!e.unilateral}
               disabled={anyDone}
-              onChange={(ev) => onChange((x) => withUnilateral(x, ev.target.checked))}
+              onChange={(ev) => {
+                setRemoved(null); // the set it would put back is in the old layout
+                onChange((x) => withUnilateral(x, ev.target.checked));
+              }}
             />
             Unilateral
           </label>
@@ -217,7 +220,10 @@ export default function ExerciseCard({
             type="button"
             aria-label={`Warm-up sets for ${e.name}`}
             disabled={!warmupSets.length}
-            onClick={() => onChange((x) => withWarmups(x, warmupSets))}
+            onClick={() => {
+              setRemoved(null); // new rows before its place would put it back in the wrong one
+              onChange((x) => withWarmups(x, warmupSets));
+            }}
           >
             Warm-up
           </button>

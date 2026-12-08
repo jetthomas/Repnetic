@@ -285,6 +285,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
       )}
       <SegmentedNav
         label="Admin sections"
+        sections
         className="admin-tabs"
         items={TABS}
         value={view}

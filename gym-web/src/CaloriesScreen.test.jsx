@@ -172,3 +172,14 @@ test('Recipes opens from the Calories page, after the meals', async () => {
   fireEvent.click(recipes);
   expect(onOpenRecipes).toHaveBeenCalled();
 });
+
+test('before a calorie target is set, Recipes is still there under the form', async () => {
+  getHealth.mockResolvedValueOnce(null);
+  const onOpenRecipes = vi.fn();
+  render(<CaloriesScreen token="t" plus onOpenRecipes={onOpenRecipes} />);
+  expect(await screen.findByLabelText('Height (cm)'), 'the target form shows').toBeTruthy();
+  const recipes = screen.getByRole('button', { name: /^Recipes/ });
+  expect(recipes.textContent).toContain('Your own and high-protein ones');
+  fireEvent.click(recipes);
+  expect(onOpenRecipes).toHaveBeenCalled();
+});
