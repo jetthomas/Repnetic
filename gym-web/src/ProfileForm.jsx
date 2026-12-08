@@ -234,7 +234,7 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
       {deleting && (
         <ConfirmDialog
           title="Delete your health data?"
-          body="Your answers, your weight log, your water log, your saved meals and every food entry are deleted for good."
+          body="Your answers, your weight log, your measurements, your water log, your saved meals and every food entry are deleted for good."
           confirmLabel="Delete"
           danger
           onConfirm={() => {

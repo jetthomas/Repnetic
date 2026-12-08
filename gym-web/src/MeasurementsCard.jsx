@@ -1,0 +1,124 @@
+import { useState } from 'react';
+import { deleteMeasurement, getMeasurements, logMeasurement } from './api';
+import ErrorMsg from './ErrorMsg';
+import Field from './Field';
+import {
+  PARTS,
+  byPart,
+  changeText,
+  fromCm,
+  lengthUnit,
+  measurementCheck,
+  toCm,
+} from './measurements';
+import { decimal } from './numberInput';
+import { weightUnit } from './units';
+import useLoad from './useLoad';
+import useSubmit from './useSubmit';
+import { shortDate } from './week';
+
+const noon = (day) => `${day}T12:00:00`;
+
+// A body part's measurement for `date`, and each part's latest with its change since the first
+export default function MeasurementsCard({ token, date, isToday }) {
+  const unit = lengthUnit(weightUnit());
+  const [part, setPart] = useState(PARTS[0][0]);
+  const [value, setValue] = useState('');
+  const { loading, message, run } = useSubmit();
+  // list: undefined = loading
+  const { data: list, error, reload } = useLoad(() => getMeasurements(token), [token]);
+
+  const name = PARTS.find(([p]) => p === part)[1];
+  const logged = list?.find((m) => m.date === date && m.part === part);
+  const n = Number(value);
+  const check = measurementCheck(value, unit);
+  const valid = n > 0 && !check.error;
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    run(async () => {
+      await logMeasurement(token, date, part, toCm(n, unit));
+      setValue('');
+      reload();
+    });
+  }
+
+  const remove = (m) =>
+    run(async () => {
+      await deleteMeasurement(token, m.date, m.part);
+      reload();
+    });
+
+  return (
+    <section className="card" aria-labelledby="measurements-title">
+      <h2 id="measurements-title" className="card-title">
+        Measurements
+      </h2>
+      <div className="field">
+        <label htmlFor="measure-part">Body part</label>
+        <select
+          id="measure-part"
+          className="role-select"
+          value={part}
+          onChange={(e) => setPart(e.target.value)}
+        >
+          {PARTS.map(([p, label]) => (
+            <option key={p} value={p}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <form className="weigh-in" onSubmit={handleSubmit}>
+        <Field
+          id="measurement"
+          label={`${name} ${isToday ? 'today' : `on ${shortDate(noon(date))}`} (${unit})`}
+          {...check}
+          inputMode="decimal"
+          // The day's value, if there is one; typing a new one replaces it
+          placeholder={logged ? String(fromCm(logged.cm, unit)) : ''}
+          value={value}
+          onChange={decimal(setValue)}
+        />
+        {/* Named for the part: the Weight card above has a Log button too */}
+        <button
+          className="outline-btn"
+          type="submit"
+          aria-label={`${logged ? 'Update' : 'Log'} ${name.toLowerCase()}`}
+          disabled={loading || !list || !valid}
+        >
+          {loading ? 'Saving…' : logged ? 'Update' : 'Log'}
+        </button>
+      </form>
+      <ErrorMsg>{message || error}</ErrorMsg>
+      {list?.length > 0 && (
+        <ul className="list">
+          {byPart(list).map(({ part: p, name: label, first, last }) => (
+            <li className="food-row" key={p}>
+              <span className="row-text">
+                {label} · {fromCm(last.cm, unit)} {unit}
+                <span className="row-sub">
+                  {shortDate(noon(last.date))}
+                  {first !== last &&
+                    ` · ${changeText(first, last, unit)} since ${shortDate(noon(first.date))}`}
+                </span>
+              </span>
+              <button
+                className="ghost-btn danger"
+                type="button"
+                aria-label={`Remove ${label.toLowerCase()} on ${shortDate(noon(last.date))}`}
+                onClick={() => remove(last)}
+                disabled={loading}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {list?.length === 0 && (
+        <p className="hint">Log a measurement to see how it changes over time.</p>
+      )}
+    </section>
+  );
+}

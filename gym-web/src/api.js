@@ -243,6 +243,13 @@ export const getWater = (token, date) => request(`/me/water?date=${date}`, { tok
 // Sets the day's total (it doesn't add to it), so sending it twice is harmless
 export const setWater = (token, date, ml) =>
   request('/me/water', { method: 'PUT', token, body: { date, ml } });
+// Body measurements, oldest first: [{ date, part, cm }]
+export const getMeasurements = (token) => request('/me/measurements', { token });
+// One part on one day; a second on the same day replaces the first
+export const logMeasurement = (token, date, part, cm) =>
+  request('/me/measurements', { method: 'PUT', token, body: { date, part, cm } });
+export const deleteMeasurement = (token, date, part) =>
+  request(`/me/measurements/${date}/${part}`, { method: 'DELETE', token });
 
 // A crash or uncaught error, for the API's log (CrashScreen.jsx, main.jsx). Never throws: a report that
 // can't be sent is dropped. Each message once, and at most 5 a visit, so an error that repeats can't flood it

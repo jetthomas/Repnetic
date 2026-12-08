@@ -25,6 +25,7 @@ vi.mock('./api', () => {
     getRoutines: answers([]),
     getWeights: answers([]),
     getWater: vi.fn((_t, date) => Promise.resolve({ date, ml: 0 })),
+    getMeasurements: answers([]),
     createWorkout: answers({}),
   };
 });

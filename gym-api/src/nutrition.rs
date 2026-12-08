@@ -10,8 +10,8 @@ use serde_json::Value;
 
 use crate::extractors::{AuthUser, PlusUser};
 use crate::models::{
-    BodyWeight, DayQuery, Food, FoodEntry, HealthProfile, NewFood, NewFoods, NewRecipe,
-    NewSavedMeal, SavedMeal, Water,
+    BodyWeight, DayQuery, Food, FoodEntry, HealthProfile, Measurement, NewFood, NewFoods,
+    NewRecipe, NewSavedMeal, SavedMeal, Water,
 };
 use crate::passwords::{fits, plain};
 use crate::state::{
@@ -366,6 +366,86 @@ pub async fn put_weight(
     Ok(StatusCode::NO_CONTENT)
 }
 
+const BODY_PARTS: [&str; 5] = ["waist", "chest", "hips", "arm", "thigh"];
+const MEASUREMENT_CM: std::ops::RangeInclusive<f64> = 10.0..=300.0;
+const NO_MEASUREMENT: &str = "Measurement not found.";
+
+// shortcut: the latest 500 (100 days of all five parts); page it if members log more than that
+// The member's measurements, oldest first: the card shows each part's latest and its change since
+// the first
+pub async fn list_measurements(
+    AuthUser(user_id, mut db): AuthUser,
+) -> ApiResult<Json<Vec<Measurement>>> {
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    let rows = all_rows(
+        &mut db,
+        "SELECT [Date], Part, Cm FROM (
+           SELECT TOP 500 [Date], Part, Cm FROM dbo.BodyMeasurements
+           WHERE UserId = @P1 ORDER BY [Date] DESC
+         ) m ORDER BY [Date], Part",
+        &[&user_id],
+    )
+    .await?;
+    let mut out = Vec::new();
+    for r in &rows {
+        out.push(Measurement {
+            date: col(r, "Date")?,
+            part: col::<&str>(r, "Part")?.to_string(),
+            cm: col(r, "Cm")?,
+        });
+    }
+    Ok(Json(out))
+}
+
+// One part on one day; a second one replaces it, like a weigh-in
+pub async fn put_measurement(
+    AuthUser(user_id, mut db): AuthUser,
+    Json(m): Json<Measurement>,
+) -> ApiResult<StatusCode> {
+    if !recent(m.date) {
+        return Err(bad_request(NOT_RECENT));
+    }
+    if !BODY_PARTS.contains(&m.part.as_str()) {
+        return Err(bad_request("Pick a body part from the list."));
+    }
+    // NaN fails contains(), so this rejects it too
+    if !MEASUREMENT_CM.contains(&m.cm) {
+        return Err(bad_request("A measurement must be 10 to 300 cm."));
+    }
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    // The same update-or-insert as log_weight
+    db.execute(
+        "BEGIN TRANSACTION;
+         UPDATE dbo.BodyMeasurements WITH (UPDLOCK, HOLDLOCK) SET Cm = @P4
+         WHERE UserId = @P1 AND [Date] = @P2 AND Part = @P3;
+         IF @@ROWCOUNT = 0
+            INSERT INTO dbo.BodyMeasurements (UserId, [Date], Part, Cm) VALUES (@P1, @P2, @P3, @P4);
+         COMMIT;",
+        &[&user_id, &m.date, &m.part, &m.cm],
+    )
+    .await
+    .map_err(internal)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn delete_measurement(
+    AuthUser(user_id, mut db): AuthUser,
+    Path((date, part)): Path<(NaiveDate, String)>,
+) -> ApiResult<StatusCode> {
+    if !sane(date) {
+        return Err(bad_request(BAD_DATE));
+    }
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    change_own(
+        &mut db,
+        "DELETE FROM dbo.BodyMeasurements WHERE UserId = @P1 AND [Date] = @P2 AND Part = @P3",
+        &[&user_id, &date, &part],
+        NO_MEASUREMENT,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 // Removes everything this file stores about the member, for good
 pub async fn delete_health(AuthUser(user_id, mut db): AuthUser) -> ApiResult<StatusCode> {
     set_user(&mut db, user_id).await.map_err(internal)?;
@@ -374,6 +454,7 @@ pub async fn delete_health(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Sta
          DELETE FROM dbo.SavedMeals WHERE UserId = @P1;
          DELETE FROM dbo.BodyWeights WHERE UserId = @P1;
          DELETE FROM dbo.WaterIntake WHERE UserId = @P1;
+         DELETE FROM dbo.BodyMeasurements WHERE UserId = @P1;
          DELETE FROM dbo.Profiles WHERE UserId = @P1;",
         &[&user_id],
     )

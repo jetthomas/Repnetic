@@ -143,3 +143,13 @@ IF EXISTS (SELECT 1 FROM sys.security_predicates
            WHERE target_object_id = OBJECT_ID('dbo.SavedMeals') AND operation_desc = 'AFTER UPDATE')
     GRANT UPDATE ON dbo.SavedMeals TO gym_app;
 GO
+
+-- Body measurements (Calories screen). Already set up? Run just this part, after schema.sql has made
+-- the table
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.BodyMeasurements TO gym_app;
+GO
+ALTER SECURITY POLICY Security.WorkoutPolicy
+    ADD FILTER PREDICATE Security.fn_workout_owner(UserId) ON dbo.BodyMeasurements,
+    ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.BodyMeasurements AFTER INSERT,
+    ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.BodyMeasurements AFTER UPDATE;
+GO

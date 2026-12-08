@@ -901,6 +901,58 @@ async fn water_is_one_total_a_day_that_only_its_member_sees() {
 
 #[tokio::test]
 #[ignore = "needs SQL Server"]
+async fn a_measurement_is_one_value_a_day_and_part_that_only_its_member_sees() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let today = chrono::Utc::now().date_naive();
+    let put = |d: chrono::NaiveDate, part: &str, cm: f64| {
+        Some(json!({ "date": d.to_string(), "part": part, "cm": cm }))
+    };
+    let path = "/me/measurements";
+
+    for (part, cm) in [("waist", 82.0), ("waist", 81.5), ("arm", 38.0)] {
+        let (status, text) = api.by(&a, Method::PUT, path, put(today, part, cm)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    }
+    let (status, list) = api.by(&a, Method::GET, path, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let logged = json!([
+        { "date": today.to_string(), "part": "arm", "cm": 38.0 },
+        { "date": today.to_string(), "part": "waist", "cm": 81.5 },
+    ]);
+    assert_eq!(list, logged, "the second waist replaces the first");
+    let (_, list) = api.by(&b, Method::GET, path, None).await;
+    assert_eq!(list, json!([]), "another member doesn't see them");
+    let other = format!("{path}/{today}/arm");
+    let (status, _) = api.by(&b, Method::DELETE, &other, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "or delete them");
+
+    for body in [
+        put(today, "neck", 40.0),
+        put(today, "waist", 9.9),
+        put(today, "waist", 300.1),
+        put(today - chrono::Duration::days(730), "waist", 80.0),
+    ] {
+        let (status, _) = api.by(&a, Method::PUT, path, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    let (_, export) = api.by(&a, Method::GET, "/me/export", None).await;
+    assert_eq!(export["measurements"], logged);
+
+    let (status, _) = api.by(&a, Method::DELETE, &other, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, list) = api.by(&a, Method::GET, path, None).await;
+    assert_eq!(list.as_array().unwrap().len(), 1, "the arm is gone");
+
+    let (status, _) = api.by(&a, Method::DELETE, "/me/health", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, list) = api.by(&a, Method::GET, path, None).await;
+    assert_eq!(list, json!([]), "deleting health data deletes measurements");
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
 async fn free_members_keep_to_the_free_limits_and_plus_routes_refuse_them() {
     let api = api().await;
     let a = api.member().await;
@@ -1223,6 +1275,12 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
             Method::PUT,
             "/me/water",
             json!({ "date": today, "ml": 500 }),
+        ),
+        // Left behind, it would stop the account's row going (foreign key)
+        (
+            Method::PUT,
+            "/me/measurements",
+            json!({ "date": today, "part": "waist", "cm": 80.0 }),
         ),
         (Method::POST, "/routines", routine),
     ] {
