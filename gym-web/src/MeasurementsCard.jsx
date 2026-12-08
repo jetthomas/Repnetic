@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { deleteMeasurement, getMeasurements, logMeasurement } from './api';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
@@ -25,6 +25,11 @@ export default function MeasurementsCard({ token, date, isToday }) {
   const [part, setPart] = useState(PARTS[0][0]);
   const [value, setValue] = useState('');
   const { loading, message, run } = useSubmit();
+  // The day and part the box is for now: a failed save puts its number back only if they haven't changed
+  const boxFor = useRef(`${date} ${part}`);
+  useEffect(() => {
+    boxFor.current = `${date} ${part}`;
+  });
   // list: undefined = loading
   const {
     data: list,
@@ -56,7 +61,7 @@ export default function MeasurementsCard({ token, date, isToday }) {
         await logMeasurement(token, date, part, cm);
       } catch (err) {
         setData(before);
-        setValue(typed);
+        setValue((v) => (v === '' && boxFor.current === `${date} ${part}` ? typed : v));
         throw err;
       }
       reload();

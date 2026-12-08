@@ -238,3 +238,22 @@ test('a second delete waits for the first instead of being dropped', async () =>
     [token, 10],
   ]);
 });
+
+test("a failed delete doesn't put the routine back twice when the list has loaded again since", async () => {
+  const pullB = {
+    id: 10,
+    name: 'Pull B',
+    exercises: [{ exerciseId: 4, name: 'Triceps Pushdown', sets: 3, supersetWithNext: false }],
+  };
+  getRoutines.mockResolvedValueOnce([pushA, pullB]);
+  let fail;
+  deleteRoutine.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  await deletePushA(); // its delete is still going
+  // Pull B saved meanwhile: the list loads again, Push A still in it
+  getRoutines.mockResolvedValueOnce([pushA, pullB]);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Pull B' }));
+  tap('Save changes');
+  await screen.findByRole('button', { name: 'Edit Push A' });
+  await act(async () => fail(new Error("Couldn't connect.")));
+  expect(screen.getAllByRole('button', { name: 'Edit Push A' })).toHaveLength(1);
+});

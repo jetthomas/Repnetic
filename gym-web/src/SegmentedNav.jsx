@@ -29,8 +29,8 @@ export default function SegmentedNav({ label, items, value, onChange, onHover, c
   const nav = useRef(null);
   const pill = useRef(null);
   const shown = useRef(false);
-  // A press that has opened its page already, so the click that follows doesn't open it twice
-  const pressed = useRef(false);
+  // The tab a press has opened already, so the click that follows doesn't open it twice
+  const pressed = useRef(null);
 
   // Every render, because the buttons can change as well as the open one. Coming from nothing
   // open (first paint, or a page with no tab) it jumps; otherwise it slides
@@ -70,13 +70,15 @@ export default function SegmentedNav({ label, items, value, onChange, onHover, c
           // reader) still opens it
           onPointerDown={(e) => {
             if (e.button !== 0) return;
-            pressed.current = true;
+            pressed.current = item.value;
             onChange(item.value);
           }}
-          onPointerCancel={() => (pressed.current = false)}
-          onClick={() => {
-            if (!pressed.current) onChange(item.value);
-            pressed.current = false;
+          onPointerCancel={() => (pressed.current = null)}
+          // detail 0: the keyboard, which never presses. A press let go off its tab gets no click, so
+          // without this its leftover would swallow the next Enter on that tab
+          onClick={(e) => {
+            if (e.detail === 0 || pressed.current !== item.value) onChange(item.value);
+            pressed.current = null;
           }}
           onPointerEnter={(e) => e.pointerType === 'mouse' && onHover?.(item.value)}
         >

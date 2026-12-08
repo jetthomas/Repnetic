@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getWeights, logWeight } from './api';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
@@ -18,6 +18,11 @@ export default function WeightCard({ token, date, isToday, onLogged }) {
   const unit = weightUnit();
   const [weight, setWeight] = useState('');
   const { loading, message, run } = useSubmit();
+  // The day the box is for now: a failed save puts its number back only if that hasn't changed
+  const boxFor = useRef(date);
+  useEffect(() => {
+    boxFor.current = date;
+  });
 
   // weights: undefined = loading
   const {
@@ -52,7 +57,7 @@ export default function WeightCard({ token, date, isToday, onLogged }) {
         await logWeight(token, date, kg);
       } catch (err) {
         setData(before);
-        setWeight(typed);
+        setWeight((w) => (w === '' && boxFor.current === date ? typed : w));
         throw err;
       }
       reload();
@@ -93,7 +98,8 @@ export default function WeightCard({ token, date, isToday, onLogged }) {
           value={weight}
           onChange={decimal(setWeight)}
         />
-        <button className="outline-btn" type="submit" disabled={loading || !valid}>
+        {/* Not till the weigh-ins load: a failed save puts the list back as it was before */}
+        <button className="outline-btn" type="submit" disabled={loading || !weights || !valid}>
           {loading ? 'Saving…' : logged ? 'Update' : 'Log'}
         </button>
       </form>
@@ -115,7 +121,9 @@ export default function WeightCard({ token, date, isToday, onLogged }) {
 // The weigh-ins over time, oldest at the left and spaced by date. Pointing at it (or dragging a
 // finger across it) reads out the nearest weigh-in; otherwise the readout is the latest
 function WeightTrend({ weights, unit }) {
-  const [at, setAt] = useState(null); // index of the weigh-in pointed at; null = none
+  const [pointedAt, setAt] = useState(null); // index of the weigh-in pointed at; null = none
+  // A failed save can take a weigh-in back off the list while the last one is pointed at
+  const at = pointedAt !== null && pointedAt < weights.length ? pointedAt : null;
   const time = (w) => new Date(noon(w.date)).getTime();
   const start = time(weights[0]);
   const span = time(weights.at(-1)) - start; // > 0: two weigh-ins are on two different days

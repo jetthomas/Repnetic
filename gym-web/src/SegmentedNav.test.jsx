@@ -16,7 +16,7 @@ test('a tab opens on the press, and the click that follows does not open it agai
   const { onChange, tab } = bar();
   fireEvent.pointerDown(tab, { button: 0 });
   expect(onChange.mock.calls).toEqual([['calories']]);
-  fireEvent.click(tab);
+  fireEvent.click(tab, { detail: 1 }); // a tap's click counts 1; only the keyboard's counts 0
   expect(onChange).toHaveBeenCalledTimes(1);
 });
 
@@ -43,4 +43,18 @@ test('a mouse over a tab tells onHover; a finger does not', () => {
   fireEvent.pointerEnter(tab, { pointerType: 'touch' });
   fireEvent.pointerEnter(tab, { pointerType: 'mouse' });
   expect(onHover.mock.calls).toEqual([['calories']]);
+});
+
+test("a press let go off its tab (so no click) doesn't swallow the keyboard's next Enter on it", () => {
+  const { onChange, tab } = bar();
+  fireEvent.pointerDown(tab, { button: 0 }); // dragged off: the browser sends no click
+  fireEvent.click(tab, { detail: 0 }); // later, Enter on the same tab
+  expect(onChange).toHaveBeenCalledTimes(2);
+});
+
+test("a press let go off one tab doesn't swallow a screen reader's click on another", () => {
+  const { onChange, tab } = bar();
+  fireEvent.pointerDown(tab, { button: 0 }); // Calories, dragged off: no click
+  fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }), { detail: 1 });
+  expect(onChange.mock.calls).toEqual([['calories'], ['home']]);
 });

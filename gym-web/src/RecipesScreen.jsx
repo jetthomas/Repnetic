@@ -57,7 +57,8 @@ export default function RecipesScreen({ token, plus }) {
       try {
         await deleteRecipe(token, r.id);
       } catch (err) {
-        setData((list) => list?.toSpliced(at, 0, r));
+        // Unless a reload since has put it back already
+        setData((list) => (list?.some((x) => x.id === r.id) ? list : list?.toSpliced(at, 0, r)));
         setNotice('');
         throw err;
       }

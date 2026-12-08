@@ -65,3 +65,44 @@ test('a logged weight shows at once; if the save fails it goes, and the number i
   expect(box.value).toBe('78');
   expect(screen.getByText("Couldn't connect.")).toBeTruthy();
 });
+
+test('Log waits for the weigh-ins to load, so a failed save has a list to go back to', async () => {
+  let loaded;
+  getWeights.mockReturnValueOnce(new Promise((r) => (loaded = r)));
+  card();
+  fireEvent.change(screen.getByLabelText("Today's weight (kg)"), { target: { value: '78' } });
+  expect(screen.getByRole('button', { name: 'Log' }).disabled).toBe(true);
+  await act(async () => loaded([]));
+  expect(screen.getByRole('button', { name: 'Log' }).disabled).toBe(false);
+});
+
+test("a failed save doesn't put its number back once another day is showing", async () => {
+  let fail;
+  logWeight.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  weighedOn();
+  const { rerender } = card();
+  fireEvent.change(await screen.findByLabelText("Today's weight (kg)"), {
+    target: { value: '78' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Log' }));
+  const yesterday = addDays(today, -1);
+  rerender(<WeightCard token="t" date={yesterday} isToday={false} onLogged={vi.fn()} />);
+  await act(async () => fail(new Error("Couldn't connect.")));
+  expect(screen.getByLabelText(/^Weight on/).value).toBe('');
+});
+
+test('the trend still draws when a failed save takes off the weigh-in being pointed at', async () => {
+  let fail;
+  logWeight.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  weighedOn(addDays(today, -5), addDays(today, -3));
+  const { container } = card({ onLogged: vi.fn() });
+  fireEvent.change(await screen.findByLabelText("Today's weight (kg)"), {
+    target: { value: '78' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Log' }));
+  const plot = container.querySelector('.trend-plot');
+  plot.getBoundingClientRect = () => ({ left: 0, width: 100 });
+  fireEvent.pointerMove(plot, { clientX: 100 }); // today's, the one being saved
+  await act(async () => fail(new Error("Couldn't connect.")));
+  expect(container.querySelector('.trend-readout').textContent).toMatch(/^79 kg/);
+});

@@ -88,3 +88,16 @@ test('a log and a remove show at once, and a log that fails goes back with its n
   fireEvent.click(screen.getByRole('button', { name: /^Remove waist on / }));
   expect(screen.queryByText('Waist · 84 cm')).toBeNull();
 });
+
+test("a failed log doesn't put its number back once another part is picked", async () => {
+  let fail;
+  logMeasurement.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  getMeasurements.mockResolvedValue([]);
+  card();
+  await screen.findByText(/^Log a measurement/);
+  type('Waist today (cm)', '82');
+  fireEvent.click(screen.getByRole('button', { name: 'Log waist' }));
+  fireEvent.change(screen.getByLabelText('Body part'), { target: { value: 'chest' } });
+  await act(async () => fail(new Error("Couldn't connect.")));
+  expect(screen.getByLabelText('Chest today (cm)').value).toBe('');
+});

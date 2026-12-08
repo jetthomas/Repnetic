@@ -22,9 +22,9 @@ export default function WaterCard({ token, date }) {
   const [last, setLast] = useState(glass);
   const [custom, setCustom] = useState('');
   const [message, setMessage] = useState('');
-  // Saves wait their turn, so the totals reach the server in the order tapped. `round` goes up when
-  // one fails: the taps queued behind it are dropped with it
-  const queue = useRef({ last: Promise.resolve(), round: 0 });
+  // Saves wait their turn, so the totals reach the server in the order tapped. A day's `round` goes
+  // up when one of its saves fails: that day's taps queued behind it are dropped with it, other days' not
+  const queue = useRef({ last: Promise.resolve(), round: {} });
   // Loads again whenever `date` changes, like useEffect with [token, date]
   const { data, error, setData } = useLoad(
     () => getWater(token, date),
@@ -43,16 +43,16 @@ export default function WaterCard({ token, date }) {
     const before = ml;
     const total = Math.max(0, ml + by);
     const q = queue.current;
-    const round = q.round;
+    const round = q.round[date] ?? 0;
     setData({ date, ml: total });
     if (by > 0) setLast(by);
     setMessage('');
     q.last = q.last.then(async () => {
-      if (round !== q.round) return;
+      if (round !== (q.round[date] ?? 0)) return;
       try {
         await setWater(token, date, total);
       } catch (err) {
-        q.round += 1;
+        q.round[date] = round + 1;
         setData((d) => (d?.date === date ? { date, ml: before } : d));
         setMessage(err.message);
       }

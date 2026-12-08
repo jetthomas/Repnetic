@@ -62,7 +62,8 @@ export default function RoutineList({ token, plus, onStart }) {
       try {
         await deleteRoutine(token, r.id);
       } catch (err) {
-        setRoutines((list) => list.toSpliced(at, 0, r));
+        // Unless a reload since has put it back already
+        setRoutines((list) => (list.some((x) => x.id === r.id) ? list : list.toSpliced(at, 0, r)));
         throw err;
       }
       reload();

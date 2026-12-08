@@ -247,13 +247,16 @@ export default function App() {
     );
     switch (page) {
       case 'admin':
-        return (
-          <AdminScreen
-            token={token}
-            lastLogin={session.lastLogin}
-            failedSince={session.failedSince}
-          />
-        );
+        // The back gesture can reach an admin's page left in history by whoever logged out before
+        if (session.isAdmin)
+          return (
+            <AdminScreen
+              token={token}
+              lastLogin={session.lastLogin}
+              failedSince={session.failedSince}
+            />
+          );
+        break;
       case 'account':
         return (
           <AccountScreen

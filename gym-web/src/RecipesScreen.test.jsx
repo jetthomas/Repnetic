@@ -244,3 +244,28 @@ test('after a change, My recipes has nothing to open until it has loaded again',
   fireEvent.click(screen.getByRole('button', { name: /^Shake/ }));
   expect(screen.getByRole('dialog', { name: 'Shake' }).textContent).toContain('Makes 3 servings');
 });
+
+test("a failed delete doesn't put the recipe back twice when My recipes has loaded again since", async () => {
+  const bar = { ...shake, id: 6, name: 'Bar' };
+  getRecipes.mockResolvedValueOnce([shake, bar]);
+  let fail;
+  deleteRecipe.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  render(<RecipesScreen token="t" plus />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Shake/ }));
+  tap('Edit');
+  tap('Delete recipe');
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: 'Delete Shake?' })).getByRole('button', {
+      name: 'Delete',
+    }),
+  );
+  // Bar changed meanwhile: My recipes loads again, Shake still in it
+  getRecipes.mockResolvedValueOnce([shake, bar]);
+  fireEvent.click(screen.getByRole('button', { name: /^Bar/ }));
+  tap('Edit');
+  type('Servings it makes', '3');
+  tap('Save changes');
+  await screen.findByRole('button', { name: /^Shake/ });
+  await act(async () => fail(new Error("Couldn't connect.")));
+  expect(screen.getAllByRole('button', { name: /^Shake/ })).toHaveLength(1);
+});
