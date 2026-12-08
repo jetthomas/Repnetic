@@ -4557,6 +4557,10 @@ p.superset-link {
 .policy {
   max-width: 72ch;
 }
+/* The page narrows to the card, so its back button, title and card sit together in the middle */
+.admin-content:has(> .policy) {
+  max-width: calc(72ch + 2 * var(--gutter));
+}
 .policy h2 {
   margin: 32px 0 8px;
   font-size: 1.0625rem;
