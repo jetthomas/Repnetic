@@ -6,6 +6,7 @@ import ErrorMsg from './ErrorMsg';
 import PlusLock from './PlusLock';
 import ReadySplits from './ReadySplits';
 import RoutineEditor from './RoutineEditor';
+import Skeleton from './Skeleton';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 
@@ -22,7 +23,12 @@ export default function RoutineList({ token, plus, onStart }) {
   const [planning, setPlanning] = useState(false); // the ready-made plans sheet is open
 
   // routines: undefined = still loading
-  const { data: routines, error: loadError, reload } = useLoad(() => getRoutines(token), [token]);
+  const {
+    data: routines,
+    error: loadError,
+    setData: setRoutines,
+    reload,
+  } = useLoad(() => getRoutines(token), [token], 'routines');
 
   // The list left while a start loads (a workout started, or a past one opened): it's dropped, or
   // it would replace whatever was started since
@@ -45,13 +51,21 @@ export default function RoutineList({ token, plus, onStart }) {
     reload();
   }
 
+  // Gone at once, its editor with it; back in its place if the delete fails
   function remove() {
     const r = deleting;
     setDeleting(null);
+    const at = routines.findIndex((x) => x.id === r.id);
     removal.run(async () => {
-      await deleteRoutine(token, r.id);
-      // Another routine opened meanwhile stays open, with its own delete waiting on this one
+      setRoutines((list) => list.filter((x) => x.id !== r.id));
       setEditing((e) => (e?.id === r.id ? null : e));
+      try {
+        await deleteRoutine(token, r.id);
+      } catch (err) {
+        // Unless a reload since has put it back already
+        setRoutines((list) => (list.some((x) => x.id === r.id) ? list : list.toSpliced(at, 0, r)));
+        throw err;
+      }
       reload();
     });
   }
@@ -98,7 +112,7 @@ export default function RoutineList({ token, plus, onStart }) {
         )}
       </div>
       <ErrorMsg>{removal.message || loadError}</ErrorMsg>
-      {routines === undefined && !loadError && <p className="msg">Loading routines…</p>}
+      {routines === undefined && !loadError && <Skeleton />}
       {routines?.length === 0 && (
         <p className="row-sub">
           None yet. Make one here, or open a past workout and save it as one.

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { deleteMeasurement, getMeasurements, logMeasurement } from './api';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
@@ -25,8 +25,18 @@ export default function MeasurementsCard({ token, date, isToday }) {
   const [part, setPart] = useState(PARTS[0][0]);
   const [value, setValue] = useState('');
   const { loading, message, run } = useSubmit();
+  // The day and part the box is for now: a failed save puts its number back only if they haven't changed
+  const boxFor = useRef(`${date} ${part}`);
+  useEffect(() => {
+    boxFor.current = `${date} ${part}`;
+  });
   // list: undefined = loading
-  const { data: list, error, reload } = useLoad(() => getMeasurements(token), [token]);
+  const {
+    data: list,
+    error,
+    setData,
+    reload,
+  } = useLoad(() => getMeasurements(token), [token], 'measurements');
 
   const name = PARTS.find(([p]) => p === part)[1];
   const logged = list?.find((m) => m.date === date && m.part === part);
@@ -34,18 +44,40 @@ export default function MeasurementsCard({ token, date, isToday }) {
   const check = measurementCheck(value, unit);
   const valid = n > 0 && !check.error;
 
+  // Logs and removes show at once. If the save fails the list goes back (and the number back in the box)
   function handleSubmit(event) {
     event.preventDefault();
+    const typed = value;
+    const cm = toCm(n, unit);
     run(async () => {
-      await logMeasurement(token, date, part, toCm(n, unit));
+      const before = list;
+      setData(
+        [...list.filter((m) => m.date !== date || m.part !== part), { date, part, cm }].sort(
+          (a, b) => a.date.localeCompare(b.date),
+        ),
+      );
       setValue('');
+      try {
+        await logMeasurement(token, date, part, cm);
+      } catch (err) {
+        setData(before);
+        setValue((v) => (v === '' && boxFor.current === `${date} ${part}` ? typed : v));
+        throw err;
+      }
       reload();
     });
   }
 
   const remove = (m) =>
     run(async () => {
-      await deleteMeasurement(token, m.date, m.part);
+      const before = list;
+      setData(list.filter((x) => x !== m));
+      try {
+        await deleteMeasurement(token, m.date, m.part);
+      } catch (err) {
+        setData(before);
+        throw err;
+      }
       reload();
     });
 

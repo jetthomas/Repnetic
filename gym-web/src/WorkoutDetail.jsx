@@ -32,7 +32,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
   const cardRef = useRef(null); // the off-screen share card that gets turned into an image
   // The exercises' muscles, for the card's body. Loaded now, not on Export image: the share sheet
   // opens only within a few seconds of the tap. With no signal and no copy kept, no body
-  const { data: library } = useLoad(() => loadLibrary(token), [token]);
+  const { data: library } = useLoad(() => loadLibrary(token), [token], 'library');
   const unit = weightUnit();
   // Back tapped while a repeat loads: it's dropped, or it would replace a workout started since
   const left = useRef(false);
@@ -97,7 +97,11 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
     exporting.run(() => exportCardImage(cardRef.current, { name: workout.name }));
   }
 
-  const { data: workout, error: loadError } = useLoad(() => getWorkout(token, id), [token, id]);
+  const { data: workout, error: loadError } = useLoad(
+    () => getWorkout(token, id),
+    [token, id],
+    `workout-${id}`,
+  );
 
   // Total weight moved: weight × reps over every working set (with the body weight on a bodyweight
   // set); warm-ups don't count
@@ -188,12 +192,15 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
                       Progress
                     </button>
                   </div>
-                  {charting === i &&
-                    (plus ? (
-                      <ProgressChart token={token} exerciseId={e.exerciseId} />
-                    ) : (
-                      <PlusLock token={token} feature="Progress charts" />
-                    ))}
+                  {charting === i && (
+                    <div className="drop-in">
+                      {plus ? (
+                        <ProgressChart token={token} exerciseId={e.exerciseId} />
+                      ) : (
+                        <PlusLock token={token} feature="Progress charts" />
+                      )}
+                    </div>
+                  )}
                   <ol className="set-list">
                     {e.sets.map((s, j) => (
                       <li key={j}>

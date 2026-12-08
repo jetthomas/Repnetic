@@ -206,10 +206,15 @@ test('deleting a routine goes back to the list, loaded again', async () => {
   expect(getRoutines).toHaveBeenCalledTimes(2);
 });
 
-test('a delete that fails keeps the routine, and the list says why', async () => {
+test('a deleted routine goes at once, its editor with it, before the server answers', async () => {
+  deleteRoutine.mockReturnValueOnce(new Promise(() => {}));
+  await deletePushA();
+  expect(screen.getByText(/^None yet\./)).toBeTruthy();
+});
+
+test('a delete that fails puts the routine back, and the list says why', async () => {
   deleteRoutine.mockRejectedValueOnce(new Error("Couldn't connect."));
   await deletePushA();
-  tap('Cancel');
   expect(screen.getByRole('alert').textContent).toBe("Couldn't connect.");
   expect(screen.getByRole('button', { name: 'Edit Push A' })).toBeTruthy();
   expect(getRoutines).toHaveBeenCalledTimes(1);
@@ -220,7 +225,6 @@ test('a second delete waits for the first instead of being dropped', async () =>
   let finish;
   deleteRoutine.mockReturnValueOnce(new Promise((r) => (finish = r)));
   await deletePushA(); // its delete is still going
-  tap('Cancel');
   fireEvent.click(screen.getByRole('button', { name: 'Edit Pull B' }));
   tap('Delete routine');
   const yes = within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' });
@@ -233,4 +237,23 @@ test('a second delete waits for the first instead of being dropped', async () =>
     [token, 9],
     [token, 10],
   ]);
+});
+
+test("a failed delete doesn't put the routine back twice when the list has loaded again since", async () => {
+  const pullB = {
+    id: 10,
+    name: 'Pull B',
+    exercises: [{ exerciseId: 4, name: 'Triceps Pushdown', sets: 3, supersetWithNext: false }],
+  };
+  getRoutines.mockResolvedValueOnce([pushA, pullB]);
+  let fail;
+  deleteRoutine.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  await deletePushA(); // its delete is still going
+  // Pull B saved meanwhile: the list loads again, Push A still in it
+  getRoutines.mockResolvedValueOnce([pushA, pullB]);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Pull B' }));
+  tap('Save changes');
+  await screen.findByRole('button', { name: 'Edit Push A' });
+  await act(async () => fail(new Error("Couldn't connect.")));
+  expect(screen.getAllByRole('button', { name: 'Edit Push A' })).toHaveLength(1);
 });

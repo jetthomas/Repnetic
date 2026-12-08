@@ -24,11 +24,13 @@ function place(nav, pill, glide) {
 
 // A row of pill buttons with one white pill that slides behind the open one.
 // items: [{ value, label, icon? }]. It's navigation, so the open button is aria-current="page";
-// a value that matches no item (a page with no tab) hides the pill
-export default function SegmentedNav({ label, items, value, onChange, className = '' }) {
+// a value that matches no item (a page with no tab) hides the pill. onHover(value): a mouse is over it
+export default function SegmentedNav({ label, items, value, onChange, onHover, className = '' }) {
   const nav = useRef(null);
   const pill = useRef(null);
   const shown = useRef(false);
+  // The tab a press has opened already, so the click that follows doesn't open it twice
+  const pressed = useRef(null);
 
   // Every render, because the buttons can change as well as the open one. Coming from nothing
   // open (first paint, or a page with no tab) it jumps; otherwise it slides
@@ -63,7 +65,22 @@ export default function SegmentedNav({ label, items, value, onChange, className 
           className="seg-nav-btn"
           type="button"
           aria-current={item.value === value ? 'page' : undefined}
-          onClick={() => onChange(item.value)}
+          // Opens on the press, not the lift, so the page starts sooner. The bar never scrolls, so a
+          // press is never the start of a scroll. A click with no press (the keyboard, a screen
+          // reader) still opens it
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            pressed.current = item.value;
+            onChange(item.value);
+          }}
+          onPointerCancel={() => (pressed.current = null)}
+          // detail 0: the keyboard, which never presses. A press let go off its tab gets no click, so
+          // without this its leftover would swallow the next Enter on that tab
+          onClick={(e) => {
+            if (e.detail === 0 || pressed.current !== item.value) onChange(item.value);
+            pressed.current = null;
+          }}
+          onPointerEnter={(e) => e.pointerType === 'mouse' && onHover?.(item.value)}
         >
           {item.icon}
           <span>{item.label}</span>

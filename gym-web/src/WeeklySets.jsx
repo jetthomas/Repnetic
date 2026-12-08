@@ -3,6 +3,7 @@ import { Meter } from './CaloriesScreen';
 import ErrorMsg from './ErrorMsg';
 import { WEEKLY_TARGET, weeklySets } from './muscles';
 import PlusLock from './PlusLock';
+import Skeleton from './Skeleton';
 import useLoad from './useLoad';
 
 // Plus: working sets per muscle against WEEKLY_TARGET. The last 7 days rather than Monday to now,
@@ -12,6 +13,7 @@ export default function WeeklySets({ token, plus }) {
   const { data: rows, error } = useLoad(
     () => (plus ? getMuscles(token, 7).then(weeklySets) : null),
     [token, plus],
+    'weekly-sets',
   );
 
   return (
@@ -25,7 +27,7 @@ export default function WeeklySets({ token, plus }) {
       </p>
       {!plus && <PlusLock token={token} feature="Weekly sets against a target" />}
       <ErrorMsg>{error && "Couldn't load your sets. Check your signal and try again."}</ErrorMsg>
-      {plus && !rows && !error && <p className="msg">Loading…</p>}
+      {plus && !rows && !error && <Skeleton lines={4} />}
       {rows && (
         <dl className="bar-list">
           {rows.map((r) => (

@@ -10,8 +10,9 @@ import { ChevronLeft, ChevronRight, Sliders } from './icons';
 import Odometer from './Odometer';
 import MeasurementsCard from './MeasurementsCard';
 import ProfileForm from './ProfileForm';
+import Skeleton from './Skeleton';
 import targets from './targets';
-import { MACROS, MEALS, mealName, total } from './meals';
+import { loadDay, MACROS, MEALS, mealName, total } from './meals';
 import useSubmit from './useSubmit';
 import SwapsCard from './SwapsCard';
 import WaterCard from './WaterCard';
@@ -185,7 +186,6 @@ export default function CaloriesScreen({ token, plus }) {
   const [addingTo, setAddingTo] = useState(null); // the meal the food sheet is open for
   const [editingFood, setEditingFood] = useState(null); // the logged food the sheet is editing
   const removal = useSubmit(); // a remove; its message if it failed
-  const [removing, setRemoving] = useState(null); // the entry being deleted
   const mealAction = useSubmit(); // Copy previous day, or Save as meal
   const [actionFor, setActionFor] = useState(''); // date + meal of the card that ran it, for its message
   const [notice, setNotice] = useState('');
@@ -198,21 +198,14 @@ export default function CaloriesScreen({ token, plus }) {
     data: profile,
     error: profileError,
     reload: reloadProfile,
-  } = useLoad(() => getHealth(token), [token]);
-  // { date, entries, before } for the day last loaded. The day before too, so "Copy previous day"
-  // only shows on a meal that has something to copy; it's only for that button, so if it fails the
-  // day still shows, without the button
+  } = useLoad(() => getHealth(token), [token], 'health');
+  // { date, entries, before } for the day last loaded (loadDay in meals.js)
   const {
     data: day,
     error: dayError,
+    setData: setDay,
     reload: reloadDay,
-  } = useLoad(
-    () =>
-      Promise.all([getFood(token, date), getFood(token, addDays(date, -1)).catch(() => [])]).then(
-        ([entries, before]) => ({ date, entries, before }),
-      ),
-    [token, date],
-  );
+  } = useLoad(() => loadDay(token, date), [token, date], `day-${date}`);
   const shownError = removal.message || dayError || profileError || exporting.message;
 
   const target = profile && targets(profile);
@@ -221,14 +214,22 @@ export default function CaloriesScreen({ token, plus }) {
   const sum = (field) => total(entries ?? [], field);
   const eaten = sum('kcal');
 
-  function remove(id) {
-    setRemoving(id);
-    removal
-      .run(async () => {
-        await deleteFood(token, id);
-        reloadDay();
-      })
-      .then(() => setRemoving(null));
+  // Gone at once. If the delete fails it's back where it was, unless another day is showing by then
+  function remove(entry) {
+    const shown = day.date;
+    const at = day.entries.indexOf(entry);
+    removal.run(async () => {
+      setDay((d) => ({ ...d, entries: d.entries.filter((e) => e.id !== entry.id) }));
+      try {
+        await deleteFood(token, entry.id);
+      } catch (err) {
+        setDay((d) =>
+          d.date === shown ? { ...d, entries: d.entries.toSpliced(at, 0, entry) } : d,
+        );
+        throw err;
+      }
+      reloadDay();
+    });
   }
 
   // A meal's foods from the day before, logged again: the same breakfast as yesterday in one tap
@@ -270,7 +271,7 @@ export default function CaloriesScreen({ token, plus }) {
     return (
       <main className="admin-content">
         <ErrorMsg>{profileError}</ErrorMsg>
-        {!profileError && <p className="msg">Loading…</p>}
+        {!profileError && <Skeleton cards={3} />}
       </main>
     );
   }
@@ -363,7 +364,7 @@ export default function CaloriesScreen({ token, plus }) {
         </dl>
       </section>
 
-      {entries === null && !dayError && <p className="msg">Loading…</p>}
+      {entries === null && !dayError && <Skeleton cards={2} />}
       {entries &&
         MEALS.map(([meal, label]) => {
           const foods = entries.filter((e) => e.meal === meal);
@@ -398,10 +399,10 @@ export default function CaloriesScreen({ token, plus }) {
                         className="ghost-btn danger"
                         type="button"
                         aria-label={`Remove ${f.name}`}
-                        onClick={() => remove(f.id)}
-                        disabled={removing !== null}
+                        onClick={() => remove(f)}
+                        disabled={removal.loading}
                       >
-                        {removing === f.id ? 'Removing…' : 'Remove'}
+                        Remove
                       </button>
                     </li>
                   ))}

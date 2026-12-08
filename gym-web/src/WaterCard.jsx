@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { getWater, setWater } from './api';
 import { Meter } from './CaloriesScreen';
 import ErrorMsg from './ErrorMsg';
@@ -7,7 +7,6 @@ import { digits, rangeCheck } from './numberInput';
 import Odometer from './Odometer';
 import { weightUnit } from './units';
 import useLoad from './useLoad';
-import useSubmit from './useSubmit';
 import { amounts, fromMl, toMl, waterGoal, waterText, waterUnit } from './water';
 
 // The most the typed box adds at once, in ml: a big bottle
@@ -22,28 +21,48 @@ export default function WaterCard({ token, date }) {
   // The last amount added, in ml, which − takes off. Forgotten on leaving the screen: one glass till then
   const [last, setLast] = useState(glass);
   const [custom, setCustom] = useState('');
-  const { loading, message, run } = useSubmit();
+  const [message, setMessage] = useState('');
+  // Saves wait their turn, so the totals reach the server in the order tapped. A day's `round` goes
+  // up when one of its saves fails: that day's taps queued behind it are dropped with it, other days' not
+  const queue = useRef({ last: Promise.resolve(), round: {} });
   // Loads again whenever `date` changes, like useEffect with [token, date]
-  const { data, error, setData } = useLoad(() => getWater(token, date), [token, date]);
+  const { data, error, setData } = useLoad(
+    () => getWater(token, date),
+    [token, date],
+    `water-${date}`,
+  );
   // Another day's total isn't shown while this day's is loading
   const ml = data?.date === date ? data.ml : null;
   const most = fromMl(MOST, unit);
   const customValid = Number(custom) >= 1 && Number(custom) <= most;
 
-  // Sends the new total, not the change. The buttons stay disabled until it's saved and shown, so
-  // the next tap adds to it rather than to the old total. `then` runs only once it's saved
-  const change = (by, then) =>
-    run(async () => {
-      const total = Math.max(0, ml + by);
-      await setWater(token, date, total);
-      setData({ date, ml: total });
-      if (by > 0) setLast(by);
-      then?.();
+  // Shown at once, and the new total (not the change) saved behind it. If a save fails, the total
+  // goes back to `before`: what it was before that tap, which is the last total saved, as the taps
+  // before it were saved in order and the ones after it are dropped
+  function change(by) {
+    const before = ml;
+    const total = Math.max(0, ml + by);
+    const q = queue.current;
+    const round = q.round[date] ?? 0;
+    setData({ date, ml: total });
+    if (by > 0) setLast(by);
+    setMessage('');
+    q.last = q.last.then(async () => {
+      if (round !== (q.round[date] ?? 0)) return;
+      try {
+        await setWater(token, date, total);
+      } catch (err) {
+        q.round[date] = round + 1;
+        setData((d) => (d?.date === date ? { date, ml: before } : d));
+        setMessage(err.message);
+      }
     });
+  }
 
   function addCustom(event) {
     event.preventDefault();
-    change(toMl(Number(custom), unit), () => setCustom(''));
+    change(toMl(Number(custom), unit));
+    setCustom('');
   }
 
   return (
@@ -61,7 +80,7 @@ export default function WaterCard({ token, date }) {
             key={a}
             type="button"
             className="outline-btn"
-            disabled={loading || ml == null}
+            disabled={ml == null}
             onClick={() => change(a)}
           >
             +{waterText(a, unit)}
@@ -71,7 +90,7 @@ export default function WaterCard({ token, date }) {
           type="button"
           className="outline-btn"
           aria-label={`Take off ${waterText(last, unit)}`}
-          disabled={loading || !ml}
+          disabled={!ml}
           onClick={() => change(-last)}
         >
           −{waterText(last, unit)}
@@ -86,11 +105,7 @@ export default function WaterCard({ token, date }) {
           value={custom}
           onChange={digits(setCustom)}
         />
-        <button
-          className="outline-btn"
-          type="submit"
-          disabled={loading || ml == null || !customValid}
-        >
+        <button className="outline-btn" type="submit" disabled={ml == null || !customValid}>
           Add
         </button>
       </form>

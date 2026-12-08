@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { addFood, getRecipes, getSavedMeals } from './api';
+import { addFood, deleteSavedMeal, getRecipes, getSavedMeals } from './api';
 import { RECIPES, serving, showReadyMade } from './recipes';
 import FoodSheet from './FoodSheet';
 
@@ -9,6 +9,7 @@ vi.mock('./api', () => ({
   getSavedMeals: vi.fn(() => Promise.resolve([])),
   getRecipes: vi.fn(() => Promise.resolve([])),
   addFood: vi.fn(() => Promise.resolve()),
+  deleteSavedMeal: vi.fn(),
 }));
 
 const type = (label, value) =>
@@ -216,4 +217,17 @@ test('no recipes without Plus, while editing a food, or while picking ingredient
     unmount();
   }
   expect(getRecipes).not.toHaveBeenCalled();
+});
+
+test('a meal removed from My foods goes at once, and comes back saying why if the delete fails', async () => {
+  let fail;
+  deleteSavedMeal.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  const oats = { name: 'Oats', kcal: 150, proteinG: 5, carbsG: 27, fatG: 3 };
+  getSavedMeals.mockResolvedValueOnce([{ id: 1, name: 'Oats', foods: [oats] }]);
+  render(<FoodSheet token="t" date="2026-12-08" meal="breakfast" onClose={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove Oats from My foods' }));
+  expect(screen.queryByRole('button', { name: 'Add Oats' })).toBeNull();
+  await act(async () => fail(new Error("Couldn't connect.")));
+  expect(screen.getByRole('button', { name: 'Add Oats' })).toBeTruthy();
+  expect(screen.getByText("Couldn't connect.")).toBeTruthy();
 });

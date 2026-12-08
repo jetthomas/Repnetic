@@ -18,6 +18,7 @@ import ResetPasswordForm from './ResetPasswordForm';
 import ThemeButton from './ThemeButton';
 import { getProfile, logout, refresh, setOnSessionExpired, syncBilling, verifyEmail } from './api';
 import { flush, rememberUser, userIdOf } from './outbox';
+import { forgetLoads } from './useLoad';
 import WeeklySets from './WeeklySets';
 import WorkoutScreen from './WorkoutScreen';
 import { ChevronLeft } from './icons';
@@ -214,6 +215,8 @@ export default function App() {
 
   function logOut() {
     rememberUser(null);
+    // The next member mustn't see this one's screens while theirs load
+    forgetLoads();
     setSession(null);
     setProfile(null);
     setPage('login');
@@ -244,13 +247,16 @@ export default function App() {
     );
     switch (page) {
       case 'admin':
-        return (
-          <AdminScreen
-            token={token}
-            lastLogin={session.lastLogin}
-            failedSince={session.failedSince}
-          />
-        );
+        // The back gesture can reach an admin's page left in history by whoever logged out before
+        if (session.isAdmin)
+          return (
+            <AdminScreen
+              token={token}
+              lastLogin={session.lastLogin}
+              failedSince={session.failedSince}
+            />
+          );
+        break;
       case 'account':
         return (
           <AccountScreen

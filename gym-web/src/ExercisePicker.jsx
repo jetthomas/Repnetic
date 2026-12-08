@@ -15,7 +15,7 @@ export default function ExercisePicker({ token, title = 'Add exercise', onPick, 
   const [muscle, setMuscle] = useState('');
   // The whole library once; searching then happens here, with no request per key.
   // library: undefined = still loading
-  const { data: library, error } = useLoad(() => loadLibrary(token), [token]);
+  const { data: library, error } = useLoad(() => loadLibrary(token), [token], 'library');
 
   return (
     <dialog

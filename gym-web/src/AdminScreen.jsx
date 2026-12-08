@@ -7,6 +7,7 @@ import ErrorMsg from './ErrorMsg';
 import { displayName, initials } from './names';
 import { userIdOf } from './outbox';
 import { lastDays, loginCharts, total } from './perDay';
+import Skeleton from './Skeleton';
 import useLoad from './useLoad';
 
 // A tile's change since the admin last opened this page: green + for more, red − for fewer.
@@ -46,12 +47,17 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   const [confirming, setConfirming] = useState(null); // { user, kind: 'role' | 'reactivate' | 'reset' } awaiting a yes
   const [view, setView] = useState('users'); // 'users' or 'activity'
   // undefined = still loading; setUsers updates a row after a change, without loading them all again
-  const { data: users, error, setData: setUsers } = useLoad(() => getUsers(token), [token]);
+  const {
+    data: users,
+    error,
+    setData: setUsers,
+  } = useLoad(() => getUsers(token), [token], 'users');
   // The tiles' last 30 days. Without them the tiles just show "–", so a failure is left out
   const month = lastDays(30);
   const { data: stats } = useLoad(
     () => getStats(token, month.from, month.to),
     [token, month.from, month.to],
+    `stats-${month.from}-${month.to}`,
   );
   const accounts = users?.length;
   const active = users?.filter((u) => u.active).length;
@@ -228,7 +234,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
             </div>
 
             <ErrorMsg>{error}</ErrorMsg>
-            {users === undefined && !error && <p className="msg">Loading users…</p>}
+            {users === undefined && !error && <Skeleton lines={4} />}
             {users?.length === 0 && <p className="msg">No users yet</p>}
             {users?.length > 0 && shown.length === 0 && <p className="msg">No matches</p>}
 

@@ -1,5 +1,6 @@
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+import { forgetLoads } from './src/useLoad';
 
 // What jsdom, the fake browser, leaves out and the app uses: sheets are <dialog>s opened with
 // showModal (useModal.js), and SegmentedNav measures its tabs once fonts load and on resize
@@ -24,6 +25,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   sessionStorage.clear();
+  forgetLoads();
   // A fake API's calls are counted per test; what it answers stays as the test file set it
   vi.clearAllMocks();
   vi.restoreAllMocks();

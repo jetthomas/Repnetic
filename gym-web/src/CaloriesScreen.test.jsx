@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { toBlob } from 'html-to-image';
 import { expect, test, vi } from 'vitest';
 import { addFoods, deleteFood, getFood, getHealth } from './api';
 import CaloriesScreen from './CaloriesScreen';
+import NavBar from './NavBar';
 import saveFile from './saveFile';
 import { dayKey } from './week';
 
@@ -26,6 +27,10 @@ vi.mock('./api', () => ({
   getWater: vi.fn((_t, date) => Promise.resolve({ date, ml: 0 })),
   setWater: vi.fn(() => Promise.resolve()),
   getMeasurements: vi.fn(() => Promise.resolve([])),
+  // The tab bar's other tabs, for hovering (NavBar.jsx)
+  getRoutines: vi.fn(),
+  getWorkouts: vi.fn(),
+  getUsers: vi.fn(),
 }));
 // Today: toast at breakfast. Yesterday: oats at breakfast and soup at lunch
 getFood.mockImplementation((_t, day) =>
@@ -74,13 +79,36 @@ test('removing a food loads the day again, but not the calorie target', async ()
   expect(getHealth).toHaveBeenCalledTimes(1);
 });
 
-test('a remove that fails says why and lets the food be removed again', async () => {
+test('a removed food goes at once, before the server answers', async () => {
+  deleteFood.mockReturnValueOnce(new Promise(() => {}));
+  render(<CaloriesScreen token="t" />);
+  await screen.findByText('Toast');
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Toast' }));
+  expect(screen.queryByText('Toast')).toBeNull();
+});
+
+test('a remove that fails puts the food back, says why, and lets it be removed again', async () => {
   deleteFood.mockRejectedValueOnce(new Error("Couldn't connect."));
   render(<CaloriesScreen token="t" />);
   await screen.findByText('Toast');
   fireEvent.click(screen.getByRole('button', { name: 'Remove Toast' }));
   expect(await screen.findByRole('alert')).toHaveProperty('textContent', "Couldn't connect.");
   expect(screen.getByRole('button', { name: 'Remove Toast' }).disabled).toBe(false);
+});
+
+test('opened after a mouse rests on its tab, the day shows at once', async () => {
+  render(<NavBar token="t" page="home" showCalories onNavigate={() => {}} />);
+  fireEvent.pointerEnter(screen.getByRole('button', { name: 'Calories' }), {
+    pointerType: 'mouse',
+  });
+  await waitFor(() => expect(getFood).toHaveBeenCalledTimes(2)); // the day, and the day before
+  cleanup();
+  // Nothing answers now (the day, and the day before): only the copy can show
+  const never = new Promise(() => {});
+  getHealth.mockReturnValueOnce(never);
+  getFood.mockReturnValueOnce(never).mockReturnValueOnce(never);
+  render(<CaloriesScreen token="t" />);
+  expect(screen.getByText('Toast')).toBeTruthy();
 });
 
 test('logging a weight loads the calorie target again, which is worked out from it', async () => {

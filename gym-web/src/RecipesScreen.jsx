@@ -34,7 +34,7 @@ export default function RecipesScreen({ token, plus }) {
     error,
     setData,
     reload,
-  } = useLoad(() => (plus ? getRecipes(token) : null), [token, plus]);
+  } = useLoad(() => (plus ? getRecipes(token) : null), [token, plus], 'recipes');
 
   // `from`: the recipe whose editor this came from; another opened since stays open. My recipes
   // empties until it loads again, so a tap can't open (and log) one as it was before the change
@@ -45,12 +45,24 @@ export default function RecipesScreen({ token, plus }) {
     reload();
   }
 
+  // Gone at once, its editor with it; back in its place if the delete fails
   function remove() {
     const r = deleting;
     setDeleting(null);
+    const at = mine?.findIndex((x) => x.id === r.id);
     removing.run(async () => {
-      await deleteRecipe(token, r.id);
-      done(`${r.name} deleted.`, r);
+      setData((list) => list?.filter((x) => x.id !== r.id));
+      setEditing((e) => (e === r ? null : e));
+      setNotice(`${r.name} deleted.`);
+      try {
+        await deleteRecipe(token, r.id);
+      } catch (err) {
+        // Unless a reload since has put it back already
+        setData((list) => (list?.some((x) => x.id === r.id) ? list : list?.toSpliced(at, 0, r)));
+        setNotice('');
+        throw err;
+      }
+      reload();
     });
   }
 
@@ -115,6 +127,7 @@ export default function RecipesScreen({ token, plus }) {
         <h1 className="page-title">Recipes</h1>
       </div>
       <Notice>{notice}</Notice>
+      <ErrorMsg>{removing.message}</ErrorMsg>
       {plus && (
         <section className="card" aria-labelledby="mine-title">
           <div className="section-head split-head">

@@ -11,6 +11,7 @@ export default function ProgressChart({ token, exerciseId }) {
   const { data: points, error } = useLoad(
     () => getProgress(token, exerciseId),
     [token, exerciseId],
+    `progress-${exerciseId}`,
   );
 
   if (error) return <ErrorMsg>{error}</ErrorMsg>;

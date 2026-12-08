@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { getWater, setWater } from './api';
-import { dayKey } from './week';
+import { addDays, dayKey } from './week';
 import WaterCard from './WaterCard';
 
 vi.mock('./api', () => ({ getWater: vi.fn(), setWater: vi.fn(() => Promise.resolve()) }));
@@ -16,25 +16,40 @@ const button = (name) => screen.getByRole('button', { name });
 const amount = (text) =>
   screen.findByText((_, el) => el.tagName === 'P' && el.textContent === text);
 
-test("a tap sends the day's new total, and the card shows it", async () => {
+test("a tap shows the day's new total at once, and sends it", async () => {
   card(250);
   await amount('250 of 2,000 ml');
   fireEvent.click(button('+500 ml'));
-  expect(setWater).toHaveBeenCalledWith('t', today, 750);
   expect(await amount('750 of 2,000 ml')).toBeTruthy();
+  await waitFor(() => expect(setWater).toHaveBeenCalledWith('t', today, 750));
 });
 
-test('the buttons wait for a save, so a quick second tap adds to the new total', async () => {
+test('quick taps all show at once, and are saved one after another in the order tapped', async () => {
   let saved;
   setWater.mockImplementationOnce(() => new Promise((resolve) => (saved = resolve)));
   card(0);
   await amount('0 of 2,000 ml');
   fireEvent.click(button('+250 ml'));
-  expect(button('+250 ml').disabled).toBe(true);
-  saved();
-  await amount('250 of 2,000 ml');
   fireEvent.click(button('+250 ml'));
+  expect(await amount('500 of 2,000 ml')).toBeTruthy();
+  await waitFor(() => expect(setWater).toHaveBeenCalledTimes(1));
+  expect(setWater).toHaveBeenLastCalledWith('t', today, 250); // the second waits for the first
+  await act(async () => saved());
   expect(setWater).toHaveBeenLastCalledWith('t', today, 500);
+});
+
+test('a failed save puts the total back, says why, and drops the taps queued behind it', async () => {
+  let fail;
+  setWater.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+  card(100);
+  await amount('100 of 2,000 ml');
+  fireEvent.click(button('+250 ml'));
+  fireEvent.click(button('+250 ml'));
+  await amount('600 of 2,000 ml');
+  await act(async () => fail(new Error("Couldn't connect.")));
+  expect(await amount('100 of 2,000 ml')).toBeTruthy();
+  expect(screen.getByText("Couldn't connect.")).toBeTruthy();
+  expect(setWater).toHaveBeenCalledTimes(1);
 });
 
 test('− is off at 0 and never goes below it', async () => {
@@ -45,7 +60,7 @@ test('− is off at 0 and never goes below it', async () => {
   card(100);
   await amount('100 of 2,000 ml');
   fireEvent.click(button('Take off 250 ml'));
-  expect(setWater).toHaveBeenLastCalledWith('t', today, 0);
+  await waitFor(() => expect(setWater).toHaveBeenLastCalledWith('t', today, 0));
 });
 
 test('− takes off the last amount added', async () => {
@@ -55,7 +70,7 @@ test('− takes off the last amount added', async () => {
   await amount('500 of 2,000 ml');
   expect(button('Take off 500 ml').textContent).toBe('−500 ml');
   fireEvent.click(button('Take off 500 ml'));
-  expect(setWater).toHaveBeenLastCalledWith('t', today, 0);
+  await waitFor(() => expect(setWater).toHaveBeenLastCalledWith('t', today, 0));
 });
 
 test('a typed amount is added, then the box clears and − takes it off', async () => {
@@ -65,7 +80,7 @@ test('a typed amount is added, then the box clears and − takes it off', async 
   expect(button('Add').disabled, 'blank').toBe(true);
   fireEvent.change(box, { target: { value: '330' } });
   fireEvent.click(button('Add'));
-  expect(setWater).toHaveBeenCalledWith('t', today, 580);
+  await waitFor(() => expect(setWater).toHaveBeenCalledWith('t', today, 580));
   await amount('580 of 2,000 ml');
   expect(box.value).toBe('');
   expect(button('Take off 330 ml')).toBeTruthy();
@@ -87,5 +102,21 @@ test('lb members see fl oz and their own goal', async () => {
   expect(button('+8 oz')).toBeTruthy();
   expect(screen.getByLabelText('Other amount (oz)')).toBeTruthy();
   fireEvent.click(button('+16 oz'));
-  expect(setWater).toHaveBeenCalledWith('t', today, 946);
+  await waitFor(() => expect(setWater).toHaveBeenCalledWith('t', today, 946));
+});
+
+test("a failed save on one day doesn't drop another day's tap queued behind it", async () => {
+  const yesterday = addDays(today, -1);
+  let fail;
+  setWater.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+  getWater.mockImplementation((_t, date) => Promise.resolve({ date, ml: 0 }));
+  const { rerender } = render(<WaterCard token="t" date={yesterday} />);
+  await amount('0 of 2,000 ml');
+  fireEvent.click(button('+250 ml')); // yesterday's save hangs, then fails
+  rerender(<WaterCard token="t" date={today} />);
+  await amount('0 of 2,000 ml');
+  fireEvent.click(button('+250 ml')); // today's waits behind it
+  await act(async () => fail(new Error("Couldn't connect.")));
+  await waitFor(() => expect(setWater).toHaveBeenLastCalledWith('t', today, 250));
+  expect(await amount('250 of 2,000 ml')).toBeTruthy();
 });

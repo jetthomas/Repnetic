@@ -10,7 +10,11 @@ import useLoad from './useLoad';
 export default function WorkoutCard({ token, last, quiet, onStart, onOpen }) {
   const id = last?.id;
   // Without this the card still shows the name and set count, so a failure is left out
-  const { data: detail } = useLoad(() => (id ? getWorkout(token, id) : null), [token, id]);
+  const { data: detail } = useLoad(
+    () => (id ? getWorkout(token, id) : null),
+    [token, id],
+    `workout-${id}`,
+  );
 
   // Ignores the exercises of a workout that's no longer the last one
   const exercises = id && detail?.id === id ? detail.exercises : null;

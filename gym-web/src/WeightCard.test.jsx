@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { getWeights, logWeight } from './api';
 import { addDays, dayKey } from './week';
@@ -49,4 +49,60 @@ test("a weight the API won't take shows why, and isn't logged", async () => {
   expect(screen.getByText('Weight must be 20 to 500 kg.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Log' }));
   expect(logWeight).not.toHaveBeenCalled();
+});
+
+test('a logged weight shows at once; if the save fails it goes, and the number is back in the box', async () => {
+  let fail;
+  logWeight.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  weighedOn(addDays(today, -3));
+  card({ onLogged: vi.fn() });
+  const box = await screen.findByLabelText("Today's weight (kg)");
+  fireEvent.change(box, { target: { value: '78' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Log' }));
+  expect(screen.getByText(/^Down 2 kg since/)).toBeTruthy();
+  await act(async () => fail(new Error("Couldn't connect.")));
+  expect(screen.queryByText(/^Down 2 kg since/)).toBeNull();
+  expect(box.value).toBe('78');
+  expect(screen.getByText("Couldn't connect.")).toBeTruthy();
+});
+
+test('Log waits for the weigh-ins to load, so a failed save has a list to go back to', async () => {
+  let loaded;
+  getWeights.mockReturnValueOnce(new Promise((r) => (loaded = r)));
+  card();
+  fireEvent.change(screen.getByLabelText("Today's weight (kg)"), { target: { value: '78' } });
+  expect(screen.getByRole('button', { name: 'Log' }).disabled).toBe(true);
+  await act(async () => loaded([]));
+  expect(screen.getByRole('button', { name: 'Log' }).disabled).toBe(false);
+});
+
+test("a failed save doesn't put its number back once another day is showing", async () => {
+  let fail;
+  logWeight.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  weighedOn();
+  const { rerender } = card();
+  fireEvent.change(await screen.findByLabelText("Today's weight (kg)"), {
+    target: { value: '78' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Log' }));
+  const yesterday = addDays(today, -1);
+  rerender(<WeightCard token="t" date={yesterday} isToday={false} onLogged={vi.fn()} />);
+  await act(async () => fail(new Error("Couldn't connect.")));
+  expect(screen.getByLabelText(/^Weight on/).value).toBe('');
+});
+
+test('the trend still draws when a failed save takes off the weigh-in being pointed at', async () => {
+  let fail;
+  logWeight.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  weighedOn(addDays(today, -5), addDays(today, -3));
+  const { container } = card({ onLogged: vi.fn() });
+  fireEvent.change(await screen.findByLabelText("Today's weight (kg)"), {
+    target: { value: '78' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Log' }));
+  const plot = container.querySelector('.trend-plot');
+  plot.getBoundingClientRect = () => ({ left: 0, width: 100 });
+  fireEvent.pointerMove(plot, { clientX: 100 }); // today's, the one being saved
+  await act(async () => fail(new Error("Couldn't connect.")));
+  expect(container.querySelector('.trend-readout').textContent).toMatch(/^79 kg/);
 });

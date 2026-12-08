@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
-import { login, logout, refresh, verify2fa } from './api';
+import { getUsers, login, logout, refresh, verify2fa } from './api';
 import App from './App';
 
 vi.mock('./api', () => {
@@ -118,6 +118,16 @@ test("a hidden tab's page shows the dashboard instead", async () => {
   act(() => window.dispatchEvent(new PopStateEvent('popstate', { state: { page: 'calories' } })));
   await heading('Today');
   expect(screen.queryByRole('button', { name: 'Calories' })).toBeNull();
+});
+
+test("the back gesture can't open the Admin page left in history for a member who isn't an admin", async () => {
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  render(<App />);
+  await heading('Today');
+  // An admin who logged out on this phone left the page in the tab's history
+  act(() => window.dispatchEvent(new PopStateEvent('popstate', { state: { page: 'admin' } })));
+  await heading('Today');
+  expect(getUsers).not.toHaveBeenCalled();
 });
 
 test('logging out tells the server and forgets who was signed in on this phone', async () => {

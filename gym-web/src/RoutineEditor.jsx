@@ -39,7 +39,7 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
   const [picking, setPicking] = useState(false);
   const { loading, message, run } = useSubmit();
   // The library, for what to suggest next (routineSuggestions.js); none without it, quietly
-  const { data: library } = useLoad(() => loadLibrary(token), [token]);
+  const { data: library } = useLoad(() => loadLibrary(token), [token], 'library');
   const { day, suggestions } = library
     ? suggestFor(
         items.map((it) => it.exerciseId),

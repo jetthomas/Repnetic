@@ -1,3 +1,6 @@
+import { getFood } from './api.js';
+import { addDays } from './week.js';
+
 // The four meals of a day, as the API stores them and as the screens show them
 export const MEALS = [
   ['breakfast', 'Breakfast'],
@@ -5,6 +8,14 @@ export const MEALS = [
   ['dinner', 'Dinner'],
   ['snacks', 'Snacks'],
 ];
+
+// The Calories screen's day: { date, entries, before }. The day before too, so "Copy previous day"
+// only shows on a meal that has something to copy; it's only for that button, so if it fails the
+// day still loads, without the button. Here so hovering the Calories tab can load it (NavBar.jsx)
+export const loadDay = (token, date) =>
+  Promise.all([getFood(token, date), getFood(token, addDays(date, -1)).catch(() => [])]).then(
+    ([entries, before]) => ({ date, entries, before }),
+  );
 
 // One field (kcal, proteinG...) added up over a list of logged foods
 export const total = (foods, field) => foods.reduce((sum, f) => sum + f[field], 0);

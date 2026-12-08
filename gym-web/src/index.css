@@ -575,6 +575,64 @@ form > .hint:first-child {
   color: var(--destructive);
 }
 
+/* Grey shapes where content is on its way (Skeleton.jsx): a title bar, then lines of mixed length */
+.skeleton {
+  margin-top: 16px;
+}
+
+.skeleton > .card + .card {
+  margin-top: 16px;
+}
+
+.skeleton-bar {
+  display: block;
+  height: 12px;
+  background: var(--muted);
+  border-radius: 8px;
+}
+
+.skeleton-bar + .skeleton-bar {
+  margin-top: 12px;
+}
+
+.skeleton-bar:first-of-type {
+  width: 40%;
+  height: 20px;
+}
+
+.skeleton-bar:nth-of-type(3n) {
+  width: 70%;
+}
+
+.skeleton-bar:nth-of-type(3n + 2) {
+  width: 85%;
+}
+
+/* A slow shine across them, so the wait reads as working. It loops rather than answering a tap, so
+   it's the one motion over 300ms (css.test.js) */
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-bar {
+    background: linear-gradient(
+        90deg,
+        var(--muted) 30%,
+        color-mix(in oklab, var(--muted), white 10%) 50%,
+        var(--muted) 70%
+      )
+      0 0 / 300% 100%;
+    animation: shimmer 1.5s var(--ease-in-out) infinite;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}
+
 .msg.success {
   color: var(--foreground);
 }
@@ -618,14 +676,15 @@ form > .hint:first-child {
   cursor: pointer;
 }
 
-/* A tick box drawn as an on/off switch: white with a dark knob when on */
+/* A tick box drawn as an on/off switch: white with a dark knob when on. Pressed, the knob
+   stretches toward the other side (.switch:active), then slides there and settles round */
 .switch {
   flex-shrink: 0;
   width: 46px;
   height: 28px;
   margin: 0;
   appearance: none;
-  background: radial-gradient(circle closest-side, var(--muted-foreground) 78%, transparent 84%) 0
+  background: radial-gradient(ellipse closest-side, var(--muted-foreground) 78%, transparent 84%) 0
     50% / 26px 26px no-repeat;
   background-color: var(--muted);
   border: 1px solid var(--input);
@@ -634,18 +693,23 @@ form > .hint:first-child {
   transition:
     background-color 200ms var(--ease-in-out),
     background-position 200ms var(--ease-in-out),
+    background-size 200ms var(--ease-out),
     border-color 200ms var(--ease-in-out);
 }
 
 .switch:checked {
   background-image: radial-gradient(
-    circle closest-side,
+    ellipse closest-side,
     var(--primary-foreground) 78%,
     transparent 84%
   );
   background-position: 100% 50%;
   background-color: var(--primary);
   border-color: var(--primary);
+}
+
+.switch:active {
+  background-size: 34px 26px;
 }
 
 /* Windows High Contrast drops the knob (a gradient) and the fill, so on and off would look the
@@ -842,6 +906,22 @@ form > .hint:first-child {
   from {
     opacity: 0;
     translate: 0 100%;
+  }
+}
+
+/* A panel that opens inside the page (Change password, Import help, a chart...) drops 8px into place */
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .row-panel,
+  .import-help[open] .import-help-body,
+  .drop-in {
+    animation: drop-in 250ms var(--ease-out);
   }
 }
 
@@ -1457,13 +1537,17 @@ button.row:focus-visible {
   border-top: 1px solid var(--border);
 }
 
-/* History rows: the hover fill reaches past the text, the dividers don't */
+/* History rows: the hover fill reaches past the text, the dividers don't. History can run to
+   hundreds of rows, so the browser skips drawing the ones off screen, keeping their space at the
+   height they last had (76px before they're first drawn) */
 .list > .row {
   position: relative;
   width: calc(100% + 24px);
   margin-inline: -12px;
   padding: 16px 12px;
   border-radius: 12px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
 }
 
 .list > .row + .row {
@@ -1857,8 +1941,11 @@ span.role-select {
     display: block;
   }
 
+  /* Blocks now, so the browser can skip drawing the users off screen (table rows can't) */
   .user-table tbody tr {
     padding: 16px 20px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 160px;
   }
 
   .user-table tbody tr:first-child {
@@ -2179,10 +2266,10 @@ span.role-select {
   color: var(--muted-foreground);
 }
 
-/* Shown for 3 s after a photo saves; fades out over the last 0.2 s */
+/* Shown for 3 s after a photo saves; fades out over the last 0.15 s */
 @media (prefers-reduced-motion: no-preference) {
   .photo-saved {
-    animation: photo-saved 200ms var(--ease-out) 2.8s forwards;
+    animation: photo-saved 150ms var(--ease-out) 2.85s forwards;
   }
 }
 
