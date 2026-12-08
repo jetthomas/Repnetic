@@ -130,7 +130,7 @@ export default function RoutineList({ token, plus, onStart }) {
       {full && <PlusLock token={token} feature="Keeping more than 3 routines" />}
       {routines && (
         <button className="add-btn" type="button" onClick={() => setPlanning(true)}>
-          + Ready-made plan
+          + Generate a routine
         </button>
       )}
       {planning && (
