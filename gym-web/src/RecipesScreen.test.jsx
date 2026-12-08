@@ -140,6 +140,7 @@ test('one switch at the top hides every ready-made recipe, and it stays off on t
   const { unmount } = render(<RecipesScreen token="t" plus />);
   const toggle = () => screen.getByRole('switch', { name: 'Show the high-protein recipes' });
   expect(toggle().checked).toBe(true);
+  expect(screen.getByText('Show').control, 'a label you can see').toBe(toggle());
   fireEvent.click(toggle());
   expect(screen.queryByRole('button', { name: /^Chicken pasta/ })).toBeNull();
   expect(screen.getByText(/^Hidden here and in Add food/)).toBeTruthy();

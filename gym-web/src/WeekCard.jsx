@@ -15,7 +15,7 @@ export default function WeekCard({ dates }) {
     <section aria-labelledby="week-title">
       <div className="week-head">
         <div>
-          <h2 id="week-title" className="eyebrow">
+          <h2 id="week-title" className="section-title">
             Your week
           </h2>
           <p className="row-sub">

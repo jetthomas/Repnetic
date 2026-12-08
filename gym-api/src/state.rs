@@ -309,6 +309,27 @@ pub async fn count_rows(db: &mut Db, sql: &str, params: &[&dyn ToSql]) -> ApiRes
         .unwrap_or(0))
 }
 
+// Runs an INSERT ... OUTPUT INSERTED.Id and returns the new row's id
+pub async fn insert_id(db: &mut Db, sql: &str, params: &[&dyn ToSql]) -> ApiResult<i32> {
+    one_row(db, sql, params)
+        .await?
+        .and_then(|r| r.get(0))
+        .ok_or_else(|| internal("insert returned no Id"))
+}
+
+// Runs an UPDATE or DELETE on one of the member's own rows; 404 with `missing` when it matched none
+pub async fn change_own(
+    db: &mut Db,
+    sql: &str,
+    params: &[&dyn ToSql],
+    missing: &str,
+) -> ApiResult<()> {
+    if db.execute(sql, params).await.map_err(internal)?.total() == 0 {
+        return Err((StatusCode::NOT_FOUND, missing.into()));
+    }
+    Ok(())
+}
+
 // Runs a query and returns every row
 pub async fn all_rows(db: &mut Db, sql: &str, params: &[&dyn ToSql]) -> ApiResult<Vec<Row>> {
     db.query(sql, params)
@@ -654,6 +675,26 @@ mod tests {
             "everyone's allowance spent"
         );
         batch(&mut db, "ROLLBACK").await.unwrap();
+    }
+
+    // insert_id gives back the new row's id; change_own is a 404 when its WHERE matches nothing.
+    // A temp table, made with batch() so it outlives one execute()
+    #[tokio::test]
+    #[ignore = "needs SQL Server"]
+    async fn insert_id_and_change_own() {
+        let mut db = test_db().await;
+        batch(&mut db, "CREATE TABLE #t (Id INT IDENTITY(7, 1), V INT)")
+            .await
+            .unwrap();
+        let sql = "INSERT INTO #t (V) OUTPUT INSERTED.Id VALUES (@P1)";
+        assert_eq!(insert_id(&mut db, sql, &[&1]).await.unwrap(), 7);
+        assert_eq!(insert_id(&mut db, sql, &[&2]).await.unwrap(), 8);
+        let update = "UPDATE #t SET V = 3 WHERE Id = @P1";
+        change_own(&mut db, update, &[&8], "Gone.").await.unwrap();
+        assert_eq!(
+            change_own(&mut db, update, &[&9], "Gone.").await,
+            Err((StatusCode::NOT_FOUND, "Gone.".to_string()))
+        );
     }
 
     #[test]

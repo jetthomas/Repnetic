@@ -203,11 +203,19 @@ test("a bodyweight set's PR counts the body weight", () => {
 
 test('with no workout, Recent workouts lists the last five; one opens, Back returns, Do this again starts it', async () => {
   getWorkouts.mockResolvedValue(
-    [1, 2, 3, 4, 5, 6].map((id) => ({ id, name: `Workout ${id}`, date: '2026-11-29', sets: 3 })),
+    [1, 2, 3, 4, 5, 6].map((id) => ({
+      id,
+      name: `Workout ${id}`,
+      date: '2026-11-29',
+      sets: 3,
+      durationSec: id === 1 ? 600 : null,
+    })),
   );
   render(<WorkoutScreen token={token} onDone={vi.fn()} />);
   const recent = await screen.findByRole('region', { name: 'Recent workouts' });
   expect(within(recent).getAllByRole('button')).toHaveLength(5);
+  expect(within(recent).getByText('3 sets in 10 min')).toBeTruthy();
+  expect(within(recent).getAllByText('3 sets')).toHaveLength(4);
 
   fireEvent.click(within(recent).getByRole('button', { name: /Workout 2/ }));
   tap('Back from 2');
@@ -223,4 +231,15 @@ test('Recent workouts is left out, not shown stale, when loading it again fails'
   getWorkouts.mockRejectedValueOnce(new Error('offline'));
   tap('Back from 1');
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Recent workouts' })).toBeNull());
+});
+
+test('with no workout the tab is headed Workout, with Start workout and Log a past workout beside it', () => {
+  getWorkouts.mockResolvedValue([]);
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  const head = () => screen.queryByRole('heading', { level: 1, name: 'Workout' });
+  expect(head()).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Log a past workout' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Start workout' }));
+  expect(head(), 'a workout has started').toBeNull();
+  expect(localStorage.getItem('workout-draft-7')).not.toBeNull();
 });

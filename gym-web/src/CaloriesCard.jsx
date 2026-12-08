@@ -1,4 +1,4 @@
-import { MacroTiles, RingSummary } from './CaloriesScreen';
+import { MacroTiles, Meter } from './CaloriesScreen';
 import targets from './targets';
 import { MEALS, total } from './meals';
 
@@ -11,7 +11,7 @@ export default function CaloriesCard({ profile, entries, onOpen }) {
   if (!target) {
     return (
       <section className="card" aria-labelledby="calories-title">
-        <h2 id="calories-title" className="eyebrow">
+        <h2 id="calories-title" className="section-title">
           Calories
         </h2>
         <p className="hint">Set a goal to see how much is left to eat each day.</p>
@@ -28,10 +28,20 @@ export default function CaloriesCard({ profile, entries, onOpen }) {
 
   return (
     <section className="card" aria-labelledby="calories-title">
-      <h2 id="calories-title" className="eyebrow">
+      <h2 id="calories-title" className="section-title">
         Calories
       </h2>
-      <RingSummary eaten={eaten} goal={target.kcal} />
+      {/* One bar here; the Calories page has the ring */}
+      <div className="kcal-bar">
+        <p>
+          <strong>{Math.abs(target.kcal - eaten).toLocaleString()}</strong>{' '}
+          {eaten > target.kcal ? 'kcal over' : 'kcal left'}
+        </p>
+        <Meter value={eaten} max={target.kcal} />
+        <p className="row-sub">
+          {eaten.toLocaleString()} of {target.kcal.toLocaleString()} kcal eaten
+        </p>
+      </div>
       <ul className="list card-rows">
         {MEALS.map(([meal, label]) => {
           const kcal = total(
@@ -65,15 +75,16 @@ export function LastEntryCard({ profile, entries, onOpen }) {
   return (
     <section className="card last-entry" aria-labelledby="last-entry-title">
       <div>
-        <h2 id="last-entry-title" className="eyebrow">
-          Last entry · {Object.fromEntries(MEALS)[last.meal]}
+        <h2 id="last-entry-title" className="card-title">
+          Last entry
         </h2>
-        <p>
-          <strong>{last.name}</strong> <span className="row-sub">· {last.kcal} kcal</span>
+        <p>{last.name}</p>
+        <p className="row-sub">
+          {last.kcal} kcal in {Object.fromEntries(MEALS)[last.meal]}
         </p>
       </div>
       <button className="link-btn" type="button" onClick={onOpen}>
-        View daily log <span aria-hidden="true">→</span>
+        View daily log
       </button>
     </section>
   );

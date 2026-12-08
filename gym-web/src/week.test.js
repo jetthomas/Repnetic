@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, duration, monthDays, shortDate, streak, weekDays, workoutDays } from './week.js';
+import {
+  addDays,
+  duration,
+  monthDays,
+  shortDate,
+  streak,
+  weekDays,
+  workoutDays,
+  workoutStats,
+} from './week.js';
 
 test('a workout under half a minute says so instead of "0 min"', () => {
   assert.equal(duration(20), 'under 1 min');
@@ -76,4 +85,18 @@ test('a month is laid out Monday first, padded to whole weeks', () => {
   assert.equal(february.length, 28);
   assert.equal(february[0].getDate(), 1);
   assert.equal(february.at(-1).getDate(), 28);
+});
+
+test("a workout's stats: its length, sets and volume in the member's unit", () => {
+  assert.deepEqual(workoutStats({ durationSec: 3720, sets: 18 }, 4250, 'kg'), [
+    ['Duration', '62 min'],
+    ['Sets', 18],
+    ['Volume', `${(4250).toLocaleString()} kg`],
+  ]);
+  // No length saved (an import) shows a dash; 100 kg is 220.5 lb, rounded to a whole number
+  assert.deepEqual(workoutStats({ durationSec: null, sets: 3 }, 100, 'lb'), [
+    ['Duration', '–'],
+    ['Sets', 3],
+    ['Volume', '221 lb'],
+  ]);
 });

@@ -1,4 +1,5 @@
 import useFieldError from './useFieldError';
+import FieldError from './FieldError';
 
 // A 6-digit authenticator code box; onChange gets the digits, not the event. Its error shows as the
 // member types (useFieldError)
@@ -22,11 +23,9 @@ export default function CodeInput({ onChange, ...props }) {
         {...props}
         {...field.props}
       />
-      {field.shown && (
-        <p id={errorId} className="field-error">
-          {error}
-        </p>
-      )}
+      <FieldError id={errorId} shown={field.shown}>
+        {error}
+      </FieldError>
     </>
   );
 }

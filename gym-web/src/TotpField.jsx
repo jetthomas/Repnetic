@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import CodeInput from './CodeInput';
+import FieldError from './FieldError';
 import useFieldError from './useFieldError';
 
 // A recovery code box (K7MQX-3RHPA), with its error as the member types (useFieldError)
@@ -25,11 +26,9 @@ function RecoveryInput({ id, value, onChange, autoFocus }) {
         autoFocus={autoFocus}
         {...field.props}
       />
-      {field.shown && (
-        <p id={errorId} className="field-error">
-          {error}
-        </p>
-      )}
+      <FieldError id={errorId} shown={field.shown}>
+        {error}
+      </FieldError>
     </>
   );
 }

@@ -1,8 +1,10 @@
 import { useId, useReducer, useState } from 'react';
 import { clock, ownRest, restSeconds, setOwnRest } from './Draft';
 import ErrorMsg from './ErrorMsg';
+import FieldError from './FieldError';
 import Field from './Field';
 import { Check } from './icons';
+import MoreMenu from './MoreMenu';
 import { decimal, digits, rangeCheck } from './numberInput';
 import { isOneSided } from './oneSided';
 import { KIT } from './plates';
@@ -64,9 +66,7 @@ export default function ExerciseCard({
 
   return (
     <section className="card" aria-label={e.name}>
-      {/* With Unilateral and Plates both there, the name gets a row of its own: a phone's card is
-          too narrow for all four */}
-      <div className={`exercise-head${sides && e.equipment === 'barbell' ? ' stacked' : ''}`}>
+      <div className="exercise-head">
         <h2 className="card-title">{e.name}</h2>
         {sides && (
           <label className="check">
@@ -79,29 +79,21 @@ export default function ExerciseCard({
             Unilateral
           </label>
         )}
-        {e.equipment === 'barbell' && (
-          <button
-            className="ghost-btn"
-            type="button"
-            aria-label={`Plates for ${e.name}`}
-            // The next set to do, or the last once all are ticked; the sheet takes any weight
-            onClick={() => {
-              const j = e.sets.findIndex((s) => !s.done);
-              const k = j === -1 ? e.sets.length - 1 : j;
-              onPlates(k >= 0 ? filled(e, k, opts).weight : '');
-            }}
-          >
-            Plates
-          </button>
-        )}
-        <button
-          className="ghost-btn danger"
-          type="button"
-          aria-label={`Remove ${e.name}`}
-          onClick={onRemove}
-        >
-          Remove
-        </button>
+        <MoreMenu
+          name={e.name}
+          actions={[
+            e.equipment === 'barbell' && [
+              'Plates',
+              // The next set to do, or the last once all are ticked; the sheet takes any weight
+              () => {
+                const j = e.sets.findIndex((s) => !s.done);
+                const k = j === -1 ? e.sets.length - 1 : j;
+                onPlates(k >= 0 ? filled(e, k, opts).weight : '');
+              },
+            ],
+            ['Remove exercise', onRemove, true],
+          ]}
+        />
       </div>
       {bodyweight &&
         (bodyKg != null ? (
@@ -304,7 +296,7 @@ function SetRow({
             {...weight.props}
           />
         </td>
-        <td>
+        <td className="reps">
           <input
             inputMode="numeric"
             enterKeyHint="next"
@@ -359,16 +351,12 @@ function SetRow({
       {(weight.shown || reps.shown) && (
         <tr className="set-error">
           <td colSpan={showRir ? 7 : 6}>
-            {weight.shown && (
-              <p id={`${id}-weight`} className="field-error">
-                {weightCheck.error}
-              </p>
-            )}
-            {reps.shown && (
-              <p id={`${id}-reps`} className="field-error">
-                {repsCheck.error}
-              </p>
-            )}
+            <FieldError id={`${id}-weight`} shown={weight.shown}>
+              {weightCheck.error}
+            </FieldError>
+            <FieldError id={`${id}-reps`} shown={reps.shown}>
+              {repsCheck.error}
+            </FieldError>
           </td>
         </tr>
       )}

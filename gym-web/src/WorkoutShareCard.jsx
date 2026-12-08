@@ -1,9 +1,9 @@
 import { forwardRef } from 'react';
-import logo from './logo.svg';
+import Brand from './Brand';
 import { Body } from './musclemap';
 import { typeName } from './setTypes';
 import { fromKg } from './units';
-import { dateText, duration } from './week';
+import { dateText, workoutStats } from './week';
 
 // The picture that gets exported (see .share-card in index.css): the app's colours and font, laid
 // out as a poster. Each set is a chip, so a full workout still fits one phone screen
@@ -24,12 +24,6 @@ const WorkoutShareCard = forwardRef(function WorkoutShareCard(
     ex?.secondaryMuscles.forEach((m) => (shades[m] ??= 0.4));
     ex?.primaryMuscles.forEach((m) => (shades[m] = 1));
   }
-
-  const stats = [
-    ['Duration', workout.durationSec ? duration(workout.durationSec) : '–'],
-    ['Sets', workout.sets],
-    ['Volume', `${Math.round(fromKg(volume, unit)).toLocaleString()} ${unit}`],
-  ];
 
   // "BW + 10 kg" on a bodyweight set: what lifters write, shorter than the page's total + note
   const load = (s) =>
@@ -52,7 +46,7 @@ const WorkoutShareCard = forwardRef(function WorkoutShareCard(
       </header>
 
       <dl className="share-stats">
-        {stats.map(([label, value]) => (
+        {workoutStats(workout, volume, unit).map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
             <dd>{value}</dd>
@@ -87,10 +81,7 @@ const WorkoutShareCard = forwardRef(function WorkoutShareCard(
       </ol>
 
       <footer className="share-foot">
-        <span className="nav-brand">
-          <img className="logo-mark" src={logo} alt="" />
-          BarMetric
-        </span>
+        <Brand />
         barmetric.app
       </footer>
     </div>

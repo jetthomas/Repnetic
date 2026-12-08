@@ -4,24 +4,19 @@ import Captcha from './Captcha';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
 import PasswordInput from './PasswordInput';
-import { captchaOn } from './turnstile';
+import useCaptcha from './useCaptcha';
 import useSubmit from './useSubmit';
 
 export default function ReactivateAccountForm({ onBack, initialEmail = '' }) {
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
-  const [captcha, setCaptcha] = useState('');
-  const [tries, setTries] = useState(0);
+  const captcha = useCaptcha();
   const { loading, message, run } = useSubmit();
 
   function handleSubmit(event) {
     event.preventDefault();
     run(async () => {
-      if (captchaOn && !captcha)
-        throw new Error("Checking you're not a robot… try again in a moment.");
-      // A token works once: whatever the answer, the next try needs a new one
-      setTries((n) => n + 1);
-      await reactivateAccount(email, password, captcha);
+      await reactivateAccount(email, password, captcha.take());
       onBack(email, 'Account reactivated. Log in to continue.');
     });
   }
@@ -54,7 +49,7 @@ export default function ReactivateAccountForm({ onBack, initialEmail = '' }) {
           Back to login
         </button>
 
-        <Captcha key={tries} onToken={setCaptcha} />
+        <Captcha key={captcha.tries} onToken={captcha.setToken} />
       </form>
     </main>
   );

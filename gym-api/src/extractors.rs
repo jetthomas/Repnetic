@@ -129,6 +129,20 @@ pub struct Account {
     pub email_verified: bool,
 }
 
+impl Account {
+    // From a Users row with Active, IsAdmin, TotpEnabled, SessionVersion and EmailVerified
+    pub fn from_row(id: i32, row: &Row) -> ApiResult<Account> {
+        Ok(Account {
+            id,
+            active: col(row, "Active")?,
+            is_admin: col(row, "IsAdmin")?,
+            totp_enabled: col(row, "TotpEnabled")?,
+            session_version: col(row, "SessionVersion")?,
+            email_verified: col(row, "EmailVerified")?,
+        })
+    }
+}
+
 // Returns the user's account flags when the email and password match
 pub async fn verify_credentials(db: &mut Db, c: &Credentials, ip: IpAddr) -> ApiResult<Account> {
     let unauthorized = || {
@@ -156,14 +170,10 @@ pub async fn verify_credentials(db: &mut Db, c: &Credentials, ip: IpAddr) -> Api
         return Err(unauthorized());
     };
 
-    let id: i32 = col(&row, "Id")?;
+    let account = Account::from_row(col(&row, "Id")?, &row)?;
+    let id = account.id;
     // NULL for a member who joined with Apple or Google: no password matches, after the same wait
     let stored = row.get::<&str, _>("PasswordHash");
-    let active: bool = col(&row, "Active")?;
-    let is_admin: bool = col(&row, "IsAdmin")?;
-    let totp_enabled: bool = col(&row, "TotpEnabled")?;
-    let session_version: i32 = col(&row, "SessionVersion")?;
-    let email_verified: bool = col(&row, "EmailVerified")?;
     // Check the password even when over the limit, so that answers as slowly as a wrong password
     let ok = password_matches(
         c.password.clone(),
@@ -181,12 +191,5 @@ pub async fn verify_credentials(db: &mut Db, c: &Credentials, ip: IpAddr) -> Api
         record(db, id, "login_failed").await?;
         return Err(unauthorized());
     }
-    Ok(Account {
-        id,
-        active,
-        is_admin,
-        totp_enabled,
-        session_version,
-        email_verified,
-    })
+    Ok(account)
 }

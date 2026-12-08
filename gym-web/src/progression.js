@@ -1,3 +1,5 @@
+import { KG_PER_LB } from './units.js';
+
 // Plus: the weight to try today. `next` is the API's word on last time's sets ({ topKg, up }, from
 // GET /exercises/{id}/best; workouts.rs next_lift decides it, so only Plus gets it): one step up from
 // the heaviest working set when `up`, else the same weight.
@@ -16,7 +18,7 @@ const NO_WEIGHT = ['body only', 'bands', 'exercise ball', 'foam roll', 'medicine
 // 0 for exercises without a weight to add (bodyweight, bands), which get no suggestion
 export function stepKg(equipment, unit) {
   if (NO_WEIGHT.includes(equipment)) return 0;
-  if (unit === 'lb') return 5 * 0.45359237;
+  if (unit === 'lb') return 5 * KG_PER_LB;
   return ['dumbbell', 'kettlebells'].includes(equipment) ? 2 : 2.5;
 }
 

@@ -5,8 +5,9 @@ import { userIdOf } from './outbox';
 import { duration, shortDate } from './week';
 import useLoad from './useLoad';
 
-// The last workout and what was in it; a workout planner would show today's plan here instead
-export default function WorkoutCard({ token, last, onStart, onOpen }) {
+// The last workout and what was in it; a workout planner would show today's plan here instead.
+// `quiet`: the next routine's Start is at the top of the dashboard, so this one isn't filled too
+export default function WorkoutCard({ token, last, quiet, onStart, onOpen }) {
   const id = last?.id;
   // Without this the card still shows the name and set count, so a failure is left out
   const { data: detail } = useLoad(() => (id ? getWorkout(token, id) : null), [token, id]);
@@ -16,23 +17,24 @@ export default function WorkoutCard({ token, last, onStart, onOpen }) {
 
   return (
     <section className="card" aria-labelledby="workout-title">
-      <h2 id="workout-title" className="eyebrow">
-        Workout
-      </h2>
-      {!last && <p className="hint">No workouts yet. Start your first one.</p>}
+      {!last && (
+        <>
+          <h2 id="workout-title" className="section-title">
+            Workout
+          </h2>
+          <p className="hint">No workouts yet. Start your first one.</p>
+        </>
+      )}
       {last && (
         <>
           <div className="card-top">
             <div>
-              <p className="headline">{last.name}</p>
+              <h2 id="workout-title" className="headline">
+                {last.name}
+              </h2>
               <p className="row-sub">
-                {[
-                  'Last workout',
-                  shortDate(last.date),
-                  last.durationSec && duration(last.durationSec),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+                Last trained {shortDate(last.date)}
+                {last.durationSec ? ` for ${duration(last.durationSec)}` : ''}
               </p>
             </div>
             <dl className="card-stats">
@@ -68,7 +70,11 @@ export default function WorkoutCard({ token, last, onStart, onOpen }) {
             View workout
           </button>
         )}
-        <button className="pill-btn filled" type="button" onClick={onStart}>
+        <button
+          className={quiet ? 'outline-btn' : 'pill-btn filled'}
+          type="button"
+          onClick={onStart}
+        >
           <Play size={16} />
           {loadDraft(userIdOf(token)) ? 'Resume workout' : 'Start workout'}
         </button>

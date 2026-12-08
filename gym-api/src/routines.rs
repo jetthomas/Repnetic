@@ -6,7 +6,8 @@ use crate::extractors::{AuthUser, Member};
 use crate::models::{NewRoutine, Routine, RoutineExercise};
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, Db, all_rows, bad_request, batch, col, count_rows, internal, one_row, set_user,
+    ApiResult, Db, all_rows, bad_request, batch, change_own, col, count_rows, insert_id, internal,
+    set_user,
 };
 use crate::workouts::check_exercises;
 
@@ -135,14 +136,12 @@ pub async fn create_routine(
     check_exercises(&mut db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
     batch(&mut db, "BEGIN TRANSACTION").await?;
-    let id: i32 = one_row(
+    let id = insert_id(
         &mut db,
         "INSERT INTO dbo.Routines (UserId, Name) OUTPUT INSERTED.Id VALUES (@P1, @P2)",
         &[&user_id, &name],
     )
-    .await?
-    .and_then(|r| r.get(0))
-    .ok_or_else(|| internal("insert returned no Id"))?;
+    .await?;
     insert_items(&mut db, id, &r).await?;
     batch(&mut db, "COMMIT").await?;
     Ok(StatusCode::CREATED)
@@ -159,16 +158,13 @@ pub async fn update_routine(
     check_exercises(&mut db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
     // Same as create: an early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
-    let updated = db
-        .execute(
-            "UPDATE dbo.Routines SET Name = @P3 WHERE Id = @P1 AND UserId = @P2",
-            &[&id, &user_id, &name],
-        )
-        .await
-        .map_err(internal)?;
-    if updated.total() == 0 {
-        return Err((StatusCode::NOT_FOUND, "Routine not found.".into()));
-    }
+    change_own(
+        &mut db,
+        "UPDATE dbo.Routines SET Name = @P3 WHERE Id = @P1 AND UserId = @P2",
+        &[&id, &user_id, &name],
+        "Routine not found.",
+    )
+    .await?;
     db.execute(
         "DELETE FROM dbo.RoutineExercises WHERE RoutineId = @P1",
         &[&id],
@@ -186,16 +182,13 @@ pub async fn delete_routine(
 ) -> ApiResult<StatusCode> {
     set_user(&mut db, user_id).await.map_err(internal)?;
     // Its exercises cascade
-    let done = db
-        .execute(
-            "DELETE FROM dbo.Routines WHERE Id = @P1 AND UserId = @P2",
-            &[&id, &user_id],
-        )
-        .await
-        .map_err(internal)?;
-    if done.total() == 0 {
-        return Err((StatusCode::NOT_FOUND, "Routine not found.".into()));
-    }
+    change_own(
+        &mut db,
+        "DELETE FROM dbo.Routines WHERE Id = @P1 AND UserId = @P2",
+        &[&id, &user_id],
+        "Routine not found.",
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

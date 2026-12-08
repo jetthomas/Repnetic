@@ -1,8 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { forgotPassword, login, reactivateAccount } from './api';
+import { forgotPassword, login, reactivateAccount, register } from './api';
 
-vi.mock('./api', () => ({ forgotPassword: vi.fn(), login: vi.fn(), reactivateAccount: vi.fn() }));
+vi.mock('./api', () => ({
+  forgotPassword: vi.fn(),
+  login: vi.fn(),
+  reactivateAccount: vi.fn(),
+  register: vi.fn(),
+}));
 vi.mock('./socialSignIn', () => ({ socialProviders: [], providerName: () => '' }));
 
 // Cloudflare's widget, stood in for: each one rendered joins the list. Kept on one object, as
@@ -98,6 +103,27 @@ test('reactivate sends the robot check token', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reactivate account' })),
   );
   expect(reactivateAccount).toHaveBeenCalledWith('sam@example.com', 'pw', 'token-1');
+});
+
+test('sign-up waits for the robot check, sends its token, then gets a new one', async () => {
+  const widgets = captchaWidgets();
+  const { default: CreateAccountForm } = await import('./CreateAccountForm');
+  render(<CreateAccountForm initialEmail="sam@example.com" onBack={vi.fn()} />);
+  await scriptLoaded();
+  fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Sam' } });
+  fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'Lee' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'long enough!' } });
+  const create = () =>
+    act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create account' })));
+
+  await create();
+  expect(register, 'no token yet').not.toHaveBeenCalled();
+  expect(screen.getByText("Checking you're not a robot… try again in a moment.")).toBeTruthy();
+
+  act(() => widgets[0].callback('token-1'));
+  await create();
+  expect(register).toHaveBeenCalledWith('Sam', 'Lee', 'sam@example.com', 'long enough!', 'token-1');
+  expect(widgets, 'a token works once').toHaveLength(2);
 });
 
 test('a robot check that failed to load can be tried again', async () => {

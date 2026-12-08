@@ -14,6 +14,7 @@ import ExerciseForm from './ExerciseForm';
 import { ExerciseRows, ExerciseSearch } from './ExerciseSearch';
 import PlusLock from './PlusLock';
 import useLoad from './useLoad';
+import useSubmit from './useSubmit';
 
 // Free members add this many of their own; the API checks it too
 const FREE_OWN_EXERCISES = 5;
@@ -23,7 +24,7 @@ const FREE_OWN_EXERCISES = 5;
 export default function ExerciseLibrary({ token, mine = false, plus = false }) {
   const [q, setQ] = useState('');
   const [muscle, setMuscle] = useState('');
-  const [error, setError] = useState(''); // a delete that failed
+  const removal = useSubmit(); // a delete; its message if it failed
   const [editing, setEditing] = useState(null); // null = list; {} = new exercise; an exercise = edit it
   const [deleting, setDeleting] = useState(null); // the exercise awaiting a yes
   // The shared library is long, so it starts hidden; searching or picking a muscle opens it
@@ -49,18 +50,15 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
     reload();
   }
 
-  async function handleDelete() {
+  function handleDelete() {
     const e = deleting;
     setDeleting(null);
     // Back to the list first: its Delete button can't be pressed twice, and the list is where errors show
     setEditing(null);
-    setError('');
-    try {
+    removal.run(async () => {
       await (mine ? deleteMyExercise : deleteExercise)(token, e.id);
       done();
-    } catch (err) {
-      setError(err.message);
-    }
+    });
   }
 
   function save(body) {
@@ -141,7 +139,7 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
         />
       ) : (
         <>
-          <ErrorMsg>{error || loadError}</ErrorMsg>
+          <ErrorMsg>{removal.message || loadError}</ErrorMsg>
           <div id={`${id}-results`} hidden={!open}>
             {exercises === undefined && !loadError && <p className="msg">Loading exercises…</p>}
             {mine && exercises?.length === 0 && (

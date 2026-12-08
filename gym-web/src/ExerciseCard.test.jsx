@@ -106,11 +106,8 @@ test('only a one-sided exercise offers Unilateral, or one already laid out in le
   });
   expect(box().checked).toBe(true);
   cleanup();
-  // A barbell one has Plates too, so its name moves up to a row of its own
   renderCard({ exercise: bench({ name: 'Barbell Walking Lunge' }) });
   expect(box()).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Plates for Barbell Walking Lunge' })).toBeTruthy();
-  expect(document.querySelector('.exercise-head.stacked')).toBeTruthy();
 });
 
 test('the rest picked is kept for that exercise and shown at once', () => {
@@ -121,10 +118,29 @@ test('the rest picked is kept for that exercise and shown at once', () => {
   expect(rest.value).toBe('120');
 });
 
-test("Plates opens with the next set's weight", () => {
+const more = (name) => fireEvent.click(screen.getByRole('button', { name: `More for ${name}` }));
+const pick = (label) => fireEvent.click(screen.getByRole('button', { name: label }));
+
+test("Plates, in the ⋯ menu, opens with the next set's weight and closes the menu", () => {
   const card = renderCard();
-  fireEvent.click(screen.getByRole('button', { name: 'Plates for Bench press' }));
+  more('Bench press');
+  pick('Plates');
   expect(card.onPlates).toHaveBeenCalledWith('80');
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('Remove exercise is in the ⋯ menu; Plates only for a barbell; Cancel does nothing', () => {
+  let card = renderCard({ exercise: bench({ name: 'Dumbbell Fly', equipment: 'dumbbell' }) });
+  more('Dumbbell Fly');
+  expect(screen.queryByRole('button', { name: 'Plates' })).toBeNull();
+  pick('Cancel');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(card.onRemove).not.toHaveBeenCalled();
+  cleanup();
+  card = renderCard();
+  more('Bench press');
+  pick('Remove exercise');
+  expect(card.onRemove).toHaveBeenCalledTimes(1);
 });
 
 test("Warm-up adds warm-up sets from the first working set's weight, before it", () => {

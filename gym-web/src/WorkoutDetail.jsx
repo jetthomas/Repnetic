@@ -3,9 +3,11 @@ import { createRoutine, deleteWorkout, getWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, plannedDraft } from './Draft';
 import ErrorMsg from './ErrorMsg';
+import Notice from './Notice';
 import { loadLibrary } from './exerciseCache';
 import { exportCardImage } from './ExportImage';
 import { ChevronLeft } from './icons';
+import MoreMenu from './MoreMenu';
 import { userIdOf } from './outbox';
 import PlusLock from './PlusLock';
 import ProgressChart from './ProgressChart';
@@ -13,14 +15,14 @@ import { typeName } from './setTypes';
 import SupersetLink from './SupersetLink';
 import { fromKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
-import { dateText, duration } from './week';
+import { dateText, workoutStats } from './week';
 import useLoad from './useLoad';
 import WorkoutShareCard from './WorkoutShareCard';
 
 // One finished workout: its totals, then every set. Edit opens it on the workout screen;
 // Do this again starts a new workout laid out the same way (`onRepeat` gets the new draft)
 export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepeat }) {
-  const [error, setError] = useState(''); // a delete that failed
+  const removal = useSubmit(); // a delete; its message if it failed
   const [charting, setCharting] = useState(null); // the exercise whose progress is showing
   const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState('');
@@ -104,14 +106,12 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
     .filter((s) => s.type !== 'warmup')
     .reduce((sum, s) => sum + (s.weightKg + (s.bodyWeightKg ?? 0)) * s.reps, 0);
 
-  async function remove() {
+  function remove() {
     setDeleting(false);
-    try {
+    removal.run(async () => {
       await deleteWorkout(token, id);
       onBack();
-    } catch (err) {
-      setError(err.message);
-    }
+    });
   }
 
   return (
@@ -119,7 +119,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
       <button className="ghost-btn back-btn" type="button" onClick={onBack}>
         <ChevronLeft size={18} /> Back
       </button>
-      <ErrorMsg>{error || loadError}</ErrorMsg>
+      <ErrorMsg>{removal.message || loadError}</ErrorMsg>
       {!workout && !loadError && <p className="msg">Loading workout…</p>}
       {workout && (
         <>
@@ -139,42 +139,26 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
               >
                 {repeating.loading ? 'Starting…' : 'Do this again'}
               </button>
-              <button
-                className="outline-btn"
-                type="button"
-                disabled={saving.loading}
-                onClick={saveAsRoutine}
-              >
-                Save as routine
-              </button>
-              <button
-                className="outline-btn"
-                type="button"
-                disabled={exporting.loading}
-                onClick={exportImage}
-              >
-                {exporting.loading ? 'Preparing…' : 'Export image'}
-              </button>
-              <button className="outline-btn" type="button" onClick={() => onEdit(workout)}>
-                Edit
-              </button>
-              <button className="ghost-btn danger" type="button" onClick={() => setDeleting(true)}>
-                Delete
-              </button>
+              <MoreMenu
+                name={workout.name}
+                actions={[
+                  ['Save as routine', saveAsRoutine],
+                  ['Export image', exportImage],
+                  ['Edit', () => onEdit(workout)],
+                  ['Delete', () => setDeleting(true), true],
+                ]}
+              />
             </div>
           </div>
           <ErrorMsg>{repeating.message || saving.message || exporting.message}</ErrorMsg>
-          {notice && (
-            <p className="msg success" role="status">
-              {notice}
+          <Notice>{notice}</Notice>
+          {(saving.loading || exporting.loading) && (
+            <p className="msg" role="status">
+              {saving.loading ? 'Saving the routine…' : 'Preparing the image…'}
             </p>
           )}
-          <dl className="stat-grid">
-            {[
-              ['Duration', workout.durationSec ? duration(workout.durationSec) : '–'],
-              ['Sets', workout.sets],
-              ['Volume', `${Math.round(fromKg(volume, unit)).toLocaleString()} ${unit}`],
-            ].map(([label, value]) => (
+          <dl className="stat-grid stat-row">
+            {workoutStats(workout, volume, unit).map(([label, value]) => (
               <div key={label} className="stat">
                 <dt>{label}</dt>
                 <dd>{value}</dd>

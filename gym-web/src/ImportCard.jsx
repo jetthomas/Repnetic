@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { createWorkout, getExercises } from './api';
 import ErrorMsg from './ErrorMsg';
+import Notice from './Notice';
 import ExercisePicker from './ExercisePicker';
 import { ChevronRight } from './icons';
 import { EXAMPLE_CSV, importId, matchExercises, readWorkouts, workoutBody } from './importCsv';
@@ -158,11 +159,7 @@ export default function ImportCard({ token }) {
           </details>
         )}
         <ErrorMsg>{error}</ErrorMsg>
-        {notice && (
-          <p className="msg success" role="status">
-            {notice}
-          </p>
-        )}
+        <Notice>{notice}</Notice>
       </div>
       {/* Hidden, opened by the button: a file box can't be styled like the other buttons */}
       <input ref={input} type="file" accept=".csv,text/csv" hidden onChange={read} />

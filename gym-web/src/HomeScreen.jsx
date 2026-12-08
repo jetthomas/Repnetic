@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { getFood, getHealth, getWorkoutDays, getWorkouts } from './api';
+import { getFood, getHealth, getRoutines, getWorkoutDays, getWorkouts } from './api';
 import CaloriesCard, { LastEntryCard } from './CaloriesCard';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, saveDraft } from './Draft';
 import ErrorMsg from './ErrorMsg';
 import MuscleCard from './MuscleCard';
+import { nextRoutine } from './nextRoutine';
+import NextUp from './NextUp';
 import { drop, onOutboxChange, reopen, useRefused, userIdOf, useWaiting } from './outbox';
 import { dayKey, duration, shortDate } from './week';
 import WeekCard from './WeekCard';
@@ -18,7 +20,7 @@ import WorkoutScreen from './WorkoutScreen';
 export default function HomeScreen({ token, showCalories, showWorkout, onOpenCalories, plus }) {
   const [view, setView] = useState('home'); // 'home', 'active', or the id of a workout to show
   const [editing, setEditing] = useState(null); // a saved workout open for editing
-  const [repeat, setRepeat] = useState(null); // a new workout laid out by "Do this again"
+  const [repeat, setRepeat] = useState(null); // a new workout laid out: "Do this again", or Start on the next routine
   const [error, setError] = useState(''); // from Show older, or reopening a refused workout
   const waiting = useWaiting(token);
   const refused = useRefused(token);
@@ -53,6 +55,22 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
     () => (calories ? getFood(token, dayKey(new Date())) : null),
     [token, calories],
   );
+  // The routines, for the one to do next at the top (null if they fail to load: the top is then Today)
+  const training = view === 'home' && showWorkout;
+  const { data: routines } = useLoad(
+    () => (training ? getRoutines(token).catch(() => null) : null),
+    [token, training],
+  );
+  // Not during a workout: the Workout card's Resume is the way back to it. The top waits for both
+  // lists, so it doesn't show Today and then swap to a routine
+  const next =
+    routines && workouts && !loadDraft(userIdOf(token)) ? nextRoutine(routines, workouts) : null;
+  const waitingTop = showWorkout && !history.error && (routines === undefined || !workouts);
+  const today = new Date().toLocaleDateString(undefined, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
 
   // Another view, or back home; a message about the last one doesn't follow
   function show(next) {
@@ -139,19 +157,24 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
 
   return (
     <main className="admin-content">
-      <div className="page-head">
-        <div>
-          <p className="eyebrow">Dashboard</p>
-          <h1 className="page-title today-title">Today</h1>
-        </div>
-        <p className="row-sub">
-          {new Date().toLocaleDateString(undefined, {
-            weekday: 'long',
-            day: 'numeric',
-            month: 'long',
-          })}
-        </p>
-      </div>
+      {!waitingTop &&
+        (next ? (
+          <NextUp
+            token={token}
+            plus={plus}
+            date={today}
+            next={next}
+            onStart={(draft) => {
+              setRepeat(draft);
+              show('active');
+            }}
+          />
+        ) : (
+          <div className="page-head">
+            <h1 className="page-title today-title">Today</h1>
+            <p className="row-sub">{today}</p>
+          </div>
+        ))}
       {waiting > 0 && (
         <p className="hint" role="status">
           {waiting} {waiting === 1 ? 'workout is' : 'workouts are'} saved on this device and will
@@ -193,6 +216,7 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
               <WorkoutCard
                 token={token}
                 last={workouts[0]}
+                quiet={!!next}
                 onStart={() => show('active')}
                 onOpen={show}
               />
@@ -204,7 +228,7 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
             {workouts.length > 0 && (
               <section className="card" aria-labelledby="history-title">
                 <div className="section-head split-head">
-                  <h2 id="history-title" className="eyebrow">
+                  <h2 id="history-title" className="section-title">
                     History
                   </h2>
                   <button
@@ -236,12 +260,8 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
                         <span className="row-sub">{shortDate(w.date)}</span>
                       </span>
                       <span className="row-end">
-                        {[
-                          `${w.sets} ${w.sets === 1 ? 'set' : 'sets'}`,
-                          w.durationSec && duration(w.durationSec),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
+                        {w.sets} {w.sets === 1 ? 'set' : 'sets'}
+                        {w.durationSec ? ` in ${duration(w.durationSec)}` : ''}
                       </span>
                     </button>
                   ))}

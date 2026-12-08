@@ -1,11 +1,12 @@
 import { forwardRef, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { addFoods, deleteFood, getFood, getHealth, saveMeal } from './api';
+import Brand from './Brand';
 import ErrorMsg from './ErrorMsg';
+import Notice from './Notice';
 import { exportCardImage } from './ExportImage';
 import FoodSheet from './FoodSheet';
 import { ChevronLeft, ChevronRight, Sliders } from './icons';
-import logo from './logo.svg';
 import Odometer from './Odometer';
 import ProfileForm from './ProfileForm';
 import targets from './targets';
@@ -82,12 +83,11 @@ export function Ring({ value, max, big, children }) {
   );
 }
 
-// The ring with what's left in the middle, and the goal and what's eaten beside it.
-// One copy for the Calories page (big) and the dashboard's card, so their words can't drift apart
-export function RingSummary({ eaten, goal, big }) {
+// The Calories page's ring with what's left in the middle, and the goal and what's eaten beside it
+export function RingSummary({ eaten, goal }) {
   return (
     <div className="ring-summary">
-      <Ring value={eaten} max={goal} big={big}>
+      <Ring value={eaten} max={goal} big>
         <span className="ring-value">
           <Odometer text={Math.abs(goal - eaten).toLocaleString()} />
         </span>
@@ -170,10 +170,7 @@ const CaloriesShareCard = forwardRef(function CaloriesShareCard({ date, entries,
       </ol>
 
       <footer className="share-foot">
-        <span className="nav-brand">
-          <img className="logo-mark" src={logo} alt="" />
-          BarMetric
-        </span>
+        <Brand />
         barmetric.app
       </footer>
     </div>
@@ -186,7 +183,7 @@ export default function CaloriesScreen({ token, plus }) {
   const [date, setDate] = useState(today);
   const [addingTo, setAddingTo] = useState(null); // the meal the food sheet is open for
   const [editingFood, setEditingFood] = useState(null); // the logged food the sheet is editing
-  const [error, setError] = useState(''); // a remove that failed
+  const removal = useSubmit(); // a remove; its message if it failed
   const [removing, setRemoving] = useState(null); // the entry being deleted
   const mealAction = useSubmit(); // Copy previous day, or Save as meal
   const [actionFor, setActionFor] = useState(''); // date + meal of the card that ran it, for its message
@@ -215,7 +212,7 @@ export default function CaloriesScreen({ token, plus }) {
       ),
     [token, date],
   );
-  const shownError = error || dayError || profileError || exporting.message;
+  const shownError = removal.message || dayError || profileError || exporting.message;
 
   const target = profile && targets(profile);
   // Another day's entries are not shown while this day's are loading
@@ -223,17 +220,14 @@ export default function CaloriesScreen({ token, plus }) {
   const sum = (field) => total(entries ?? [], field);
   const eaten = sum('kcal');
 
-  async function remove(id) {
+  function remove(id) {
     setRemoving(id);
-    setError('');
-    try {
-      await deleteFood(token, id);
-      reloadDay();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setRemoving(null);
-    }
+    removal
+      .run(async () => {
+        await deleteFood(token, id);
+        reloadDay();
+      })
+      .then(() => setRemoving(null));
   }
 
   // A meal's foods from the day before, logged again: the same breakfast as yesterday in one tap
@@ -354,7 +348,7 @@ export default function CaloriesScreen({ token, plus }) {
       <ErrorMsg>{shownError}</ErrorMsg>
 
       <section className="card" aria-label="Summary">
-        <RingSummary eaten={eaten} goal={target.kcal} big />
+        <RingSummary eaten={eaten} goal={target.kcal} />
         <dl className="macros">
           {MACROS.map(([label, field]) => (
             <div key={field}>
@@ -436,11 +430,7 @@ export default function CaloriesScreen({ token, plus }) {
               {actionFor === date + meal && (
                 <>
                   <ErrorMsg>{mealAction.message}</ErrorMsg>
-                  {notice && (
-                    <p className="msg success" role="status">
-                      {notice}
-                    </p>
-                  )}
+                  <Notice>{notice}</Notice>
                 </>
               )}
             </section>

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { deleteRoutine, getRoutines } from './api';
 import ConfirmDialog from './ConfirmDialog';
-import { plannedDraft } from './Draft';
+import { plannedDraft, routinePlan } from './Draft';
 import ErrorMsg from './ErrorMsg';
 import PlusLock from './PlusLock';
 import ReadySplits from './ReadySplits';
 import RoutineEditor from './RoutineEditor';
 import useLoad from './useLoad';
+import useSubmit from './useSubmit';
 
 // Free members keep this many routines; the API checks it too
 const FREE_ROUTINES = 3;
@@ -14,7 +15,7 @@ const FREE_ROUTINES = 3;
 // The Workout tab's routines, shown while no workout is running: start one in a tap, or make,
 // change and delete them. Starting lays out a new workout and hands it to `onStart`
 export default function RoutineList({ token, plus, onStart }) {
-  const [error, setError] = useState(''); // a delete that failed
+  const removal = useSubmit(); // a delete; its message if it failed
   const [editing, setEditing] = useState(null); // null = the list; {} = a new one; a routine = edit it
   const [deleting, setDeleting] = useState(null); // the routine awaiting a yes
   const [starting, setStarting] = useState(null); // the id of the routine being laid out
@@ -35,20 +36,7 @@ export default function RoutineList({ token, plus, onStart }) {
 
   async function start(routine) {
     setStarting(routine.id);
-    const draft = await plannedDraft(
-      token,
-      routine.name,
-      routine.exercises.map((e) => ({
-        id: e.exerciseId,
-        name: e.name,
-        equipment: e.equipment,
-        reps: e.reps,
-        weightKg: e.weightKg,
-        rir: e.rir,
-        sets: Array.from({ length: e.sets }, () => ({})),
-        withNext: e.supersetWithNext,
-      })),
-    );
+    const draft = await plannedDraft(token, routine.name, routinePlan(routine));
     if (!left.current) onStart(draft);
   }
 
@@ -57,16 +45,13 @@ export default function RoutineList({ token, plus, onStart }) {
     reload();
   }
 
-  async function remove() {
+  function remove() {
     const r = deleting;
     setDeleting(null);
-    setError('');
-    try {
+    removal.run(async () => {
       await deleteRoutine(token, r.id);
       done();
-    } catch (err) {
-      setError(err.message);
-    }
+    });
   }
 
   if (editing) {
@@ -109,7 +94,7 @@ export default function RoutineList({ token, plus, onStart }) {
           </button>
         )}
       </div>
-      <ErrorMsg>{error || loadError}</ErrorMsg>
+      <ErrorMsg>{removal.message || loadError}</ErrorMsg>
       {routines === undefined && !loadError && <p className="msg">Loading routines…</p>}
       {routines?.length === 0 && (
         <p className="row-sub">

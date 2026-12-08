@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Eye, EyeOff } from './icons';
+import FieldError from './FieldError';
 import useFieldError from './useFieldError';
 
 // A required password box with a show/hide button and a Caps Lock warning; other props go to the
@@ -70,11 +71,9 @@ export default function PasswordInput({ error, wait, ...props }) {
           Caps Lock is on
         </p>
       )}
-      {field.shown && (
-        <p id={errorId} className="field-error">
-          {message}
-        </p>
-      )}
+      <FieldError id={errorId} shown={field.shown}>
+        {message}
+      </FieldError>
     </>
   );
 }

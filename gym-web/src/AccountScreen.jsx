@@ -11,12 +11,14 @@ import {
   saveRirShown,
 } from './Draft';
 import ErrorMsg from './ErrorMsg';
+import Notice from './Notice';
 import { forgetExercises } from './exerciseCache';
 import toCsv from './exportCsv';
-import { Check, ChevronRight, LogOut } from './icons';
+import { ChevronRight, LogOut } from './icons';
 import UpgradeDialog from './UpgradeDialog';
-import { displayName, initials } from './names';
+import { displayName } from './names';
 import PasswordInput from './PasswordInput';
+import ProfilePhoto from './ProfilePhoto';
 import { providerName, signInWith, socialProviders } from './socialSignIn';
 import TwoFactorDisable from './TwoFactorDisable';
 import TwoFactorSetup from './TwoFactorSetup';
@@ -80,7 +82,7 @@ export default function AccountScreen({
   // Mirrors can_join in billing.rs: only these can start a new subscription; the rest manage theirs
   const status = profile?.membershipStatus;
   const canJoin = !status || status === 'canceled' || status === 'incomplete_expired';
-  // Paid up: the card says Purchased. past_due still has Plus but must fix their card
+  // Paid up: a quiet card with Manage membership. past_due still has Plus but must fix their card
   const purchased = plus && !isAdmin && status !== 'past_due';
   const until = profile?.membershipEndsAt
     ? new Date(profile.membershipEndsAt).toLocaleDateString(undefined, {
@@ -153,17 +155,10 @@ export default function AccountScreen({
     </button>
   );
 
-  // Purchased, Upgrade, or (a membership past_due, paused...) Manage; nothing for admins
+  // Upgrade, or Manage membership (paid up, past_due, paused...); nothing for admins
   function plusButton() {
     if (isAdmin || !profile) return null;
-    if (purchased) {
-      return (
-        <button className="pill-btn filled" type="button" disabled>
-          <Check size={16} />
-          Purchased
-        </button>
-      );
-    }
+    if (purchased) return manageButton('outline-btn');
     if (canJoin) {
       return (
         <button className="pill-btn filled" type="button" onClick={() => setUpgrading(true)}>
@@ -192,6 +187,28 @@ export default function AccountScreen({
     </div>
   );
 
+  // A row with a drop-down, kept on this device. options: [value, text] pairs
+  const selectRow = (id, label, sub, value, options, onChange) => (
+    <div className="row static">
+      <label className="row-text" htmlFor={id}>
+        {label}
+        {sub && <span className="row-sub">{sub}</span>}
+      </label>
+      <select
+        id={id}
+        className="role-select"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {options.map(([v, text]) => (
+          <option key={v} value={v}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+
   // A row that opens a page of its own, with a chevron to say so
   const pageRow = (label, sub, onClick) => (
     <button className="row" type="button" onClick={onClick}>
@@ -208,22 +225,14 @@ export default function AccountScreen({
       <div className="page-head">
         <h1 className="page-title">Account</h1>
       </div>
-      {notice && (
-        <p className="msg success" role="status">
-          {notice}
-        </p>
-      )}
+      <Notice>{notice}</Notice>
 
       <div className="account">
         <aside className="card profile-card">
           {profile && (
             <>
               <div className="profile-avatar" aria-hidden="true">
-                {profile.avatar ? (
-                  <img src={`data:image/jpeg;base64,${profile.avatar}`} alt="" />
-                ) : (
-                  initials(profile)
-                )}
+                <ProfilePhoto profile={profile} />
               </div>
               <div className="profile-who">
                 <div className="profile-name">{displayName(profile)}</div>
@@ -281,13 +290,16 @@ export default function AccountScreen({
         </aside>
 
         <div className="account-cards">
-          <section className="card split plus" aria-labelledby="plus-title">
+          {/* The one white panel only when there's something to do: join, or fix a payment */}
+          <section
+            className={purchased || isAdmin ? 'card split' : 'card split plus'}
+            aria-labelledby="plus-title"
+          >
             <div>
               <h2 id="plus-title" className="section-title">
                 BarMetric Plus
               </h2>
               <p className="row-sub">{plusLine()}</p>
-              {purchased && manageButton('link-btn inline')}
               <ErrorMsg>{billing.message}</ErrorMsg>
             </div>
             {plusButton()}
@@ -383,86 +395,53 @@ export default function AccountScreen({
             </h2>
             {/* Kept on this device, like the workout in progress */}
             <div className="group">
-              <div className="row static">
-                <label className="row-text" htmlFor="weight-unit">
-                  Weight unit
-                </label>
-                <select
-                  id="weight-unit"
-                  className="role-select"
-                  value={unit}
-                  onChange={(e) => {
-                    setUnit(e.target.value);
-                    saveWeightUnit(e.target.value);
-                  }}
-                >
-                  <option value="kg">kg</option>
-                  <option value="lb">lb</option>
-                </select>
-              </div>
-              <div className="row static">
-                <label className="row-text" htmlFor="rest-seconds">
-                  Default rest
-                  <span className="row-sub">Each exercise can have its own in a workout</span>
-                </label>
-                <select
-                  id="rest-seconds"
-                  className="role-select"
-                  value={restSeconds}
-                  onChange={(e) => {
-                    setRestSeconds(e.target.value);
-                    saveRestSeconds(e.target.value);
-                  }}
-                >
-                  {[60, 90, 120, 180, 240, 300].map((s) => (
-                    <option key={s} value={s}>
-                      {clock(s * 1000)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="row static">
-                <label className="row-text" htmlFor="weigh-in-every">
-                  Weigh in
-                  <span className="row-sub">The Weight card shows when it’s due</span>
-                </label>
-                <select
-                  id="weigh-in-every"
-                  className="role-select"
-                  value={weighIn}
-                  onChange={(e) => {
-                    setWeighIn(e.target.value);
-                    saveWeighInEvery(e.target.value);
-                  }}
-                >
-                  {[1, 2, 3, 4, 5, 6, 7].map((days) => (
-                    <option key={days} value={days}>
-                      {everyText(days)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="row static">
-                <label className="row-text" htmlFor="water-goal">
-                  Water goal
-                  <span className="row-sub">The Water card on Calories</span>
-                </label>
-                <select
-                  id="water-goal"
-                  className="role-select"
-                  value={waterGoalMl}
-                  onChange={(e) => {
-                    setWaterGoalMl(e.target.value);
-                    saveWaterGoal(e.target.value);
-                  }}
-                >
-                  {[1500, 2000, 2500, 3000, 3500, 4000].map((ml) => (
-                    <option key={ml} value={ml}>
-                      {waterText(ml, waterUnit(unit))}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {selectRow(
+                'weight-unit',
+                'Weight unit',
+                null,
+                unit,
+                ['kg', 'lb'].map((u) => [u, u]),
+                (v) => {
+                  setUnit(v);
+                  saveWeightUnit(v);
+                },
+              )}
+              {selectRow(
+                'rest-seconds',
+                'Default rest',
+                'Each exercise can have its own in a workout',
+                restSeconds,
+                [60, 90, 120, 180, 240, 300].map((s) => [s, clock(s * 1000)]),
+                (v) => {
+                  setRestSeconds(v);
+                  saveRestSeconds(v);
+                },
+              )}
+              {selectRow(
+                'weigh-in-every',
+                'Weigh in',
+                'The Weight card shows when it’s due',
+                weighIn,
+                [1, 2, 3, 4, 5, 6, 7].map((days) => [days, everyText(days)]),
+                (v) => {
+                  setWeighIn(v);
+                  saveWeighInEvery(v);
+                },
+              )}
+              {selectRow(
+                'water-goal',
+                'Water goal',
+                'The Water card on Calories',
+                waterGoalMl,
+                [1500, 2000, 2500, 3000, 3500, 4000].map((ml) => [
+                  ml,
+                  waterText(ml, waterUnit(unit)),
+                ]),
+                (v) => {
+                  setWaterGoalMl(v);
+                  saveWaterGoal(v);
+                },
+              )}
               {switchRow(
                 'dark-mode',
                 'Dark mode',

@@ -428,13 +428,7 @@ pub async fn send_support(
             "You've sent a few already. Try again in an hour.".into(),
         ));
     }
-    let row = one_row(
-        &mut db,
-        "SELECT FirstName, LastName, Email FROM dbo.Users WHERE Id = @P1",
-        &[&user_id],
-    )
-    .await?
-    .ok_or_else(|| internal("user missing"))?;
+    let row = member_row(&mut db, user_id).await?;
     let email = col::<&str>(&row, "Email")?;
     let name = [row.get::<&str, _>("FirstName"), row.get("LastName")]
         .into_iter()

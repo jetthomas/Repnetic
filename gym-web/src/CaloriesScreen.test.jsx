@@ -73,6 +73,15 @@ test('removing a food loads the day again, but not the calorie target', async ()
   expect(getHealth).toHaveBeenCalledTimes(1);
 });
 
+test('a remove that fails says why and lets the food be removed again', async () => {
+  deleteFood.mockRejectedValueOnce(new Error("Couldn't connect."));
+  render(<CaloriesScreen token="t" />);
+  await screen.findByText('Toast');
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Toast' }));
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', "Couldn't connect.");
+  expect(screen.getByRole('button', { name: 'Remove Toast' }).disabled).toBe(false);
+});
+
 test('logging a weight loads the calorie target again, which is worked out from it', async () => {
   render(<CaloriesScreen token="t" />);
   await screen.findByText('Toast');

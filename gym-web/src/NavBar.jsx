@@ -1,7 +1,8 @@
 import { Book, Dumbbell, Grid, Shield, Utensils } from './icons';
-import logo from './logo.svg';
-import { displayName, initials } from './names';
+import Brand from './Brand';
+import { displayName } from './names';
 import { useWaiting } from './outbox';
+import ProfilePhoto from './ProfilePhoto';
 import SegmentedNav from './SegmentedNav';
 import { ThemeToggle } from './ThemeButton';
 
@@ -30,10 +31,7 @@ export default function NavBar({
 
   return (
     <header className="nav">
-      <span className="nav-brand">
-        <img className="logo-mark" src={logo} alt="" />
-        BarMetric
-      </span>
+      <Brand />
       <SegmentedNav
         className="nav-links"
         label="Main"
@@ -63,11 +61,7 @@ export default function NavBar({
                 <span className="visually-hidden">Account: </span>
                 <span className="nav-name">{profile.firstName || displayName(profile)}</span>
                 <span className="avatar" aria-hidden="true">
-                  {profile.avatar ? (
-                    <img src={`data:image/jpeg;base64,${profile.avatar}`} alt="" />
-                  ) : (
-                    initials(profile)
-                  )}
+                  <ProfilePhoto profile={profile} />
                 </span>
               </>
             ) : (

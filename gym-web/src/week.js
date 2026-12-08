@@ -1,3 +1,5 @@
+import { fromKg } from './units.js';
+
 // YYYY-MM-DD in the browser's time zone
 export const dayKey = (d) => d.toLocaleDateString('en-CA');
 
@@ -34,6 +36,13 @@ export const shortDate = (date) =>
 
 // A workout's length. Under half a minute would round to "0 min"
 export const duration = (sec) => (sec < 30 ? 'under 1 min' : `${Math.round(sec / 60)} min`);
+
+// A saved workout's [label, value] stats, on its page and its share card. `volume` is in kg
+export const workoutStats = (workout, volume, unit) => [
+  ['Duration', workout.durationSec ? duration(workout.durationSec) : '–'],
+  ['Sets', workout.sets],
+  ['Volume', `${Math.round(fromKg(volume, unit)).toLocaleString()} ${unit}`],
+];
 
 // Weeks in a row (Monday to Sunday) with at least one workout: rest days are part of training, so a
 // day-by-day run would rarely pass 1. This week only breaks the run once it's over, so a Monday

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import AdminScreen from './AdminScreen';
-import { getStats } from './api';
+import { getStats, getUsers, reactivateUser, sendResetLink } from './api';
 import { lastDays } from './perDay';
 
 vi.mock('./api', () => ({
@@ -27,6 +27,8 @@ vi.mock('./api', () => ({
     ]),
   ),
   getStats: vi.fn(),
+  sendResetLink: vi.fn(),
+  reactivateUser: vi.fn(),
   // The exercise library section below the users
   getExercises: vi.fn(() => Promise.resolve([])),
 }));
@@ -101,4 +103,52 @@ test('Activity starts at 30 days again each time it opens', async () => {
   fireEvent.click(screen.getByRole('button', { name: /Back to Admin/ }));
   fireEvent.click(await screen.findByRole('button', { name: 'View activity' }));
   expect(screen.getByLabelText('From').value).toBe(lastDays(30).from);
+});
+
+// Says yes in the confirm dialog that a row's button opened
+const confirmWith = (label) =>
+  act(async () =>
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: label })),
+  );
+
+test('a reset link is emailed after a yes and the row says so; a failure says why instead', async () => {
+  const users = await getUsers();
+  const cy = { id: 3, firstName: 'Cy', lastName: 'Do', email: 'cy@x.com', active: true };
+  getUsers.mockResolvedValueOnce([...users, cy]);
+  render(<AdminScreen token={token} />);
+  const send = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Send reset link to Cy Do' }));
+    await confirmWith('Send email');
+  };
+
+  sendResetLink.mockResolvedValueOnce();
+  await send();
+  expect(sendResetLink).toHaveBeenCalledWith(token, 3);
+  expect(screen.getByText(/Reset link emailed to cy@x.com/)).toBeTruthy();
+
+  sendResetLink.mockRejectedValueOnce(new Error('Too many reset links.'));
+  await send();
+  expect(screen.getByRole('alert').textContent).toBe('Too many reset links.');
+  expect(screen.queryByText(/Reset link emailed/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Send reset link to Cy Do' }).disabled).toBe(false);
+});
+
+test('reactivating a member marks their row active; a failure shows on the row', async () => {
+  render(<AdminScreen token={token} />);
+  const reactivate = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Reactivate Bo Ek' }));
+    await confirmWith('Reactivate');
+  };
+
+  reactivateUser.mockRejectedValueOnce(new Error("Couldn't connect."));
+  await reactivate();
+  expect(screen.getByRole('alert').textContent).toBe("Couldn't connect.");
+  expect(screen.getByText('Deactivated', { selector: '.badge' })).toBeTruthy();
+
+  reactivateUser.mockResolvedValueOnce();
+  await reactivate();
+  expect(reactivateUser).toHaveBeenLastCalledWith(token, 2);
+  expect(screen.queryByText('Deactivated', { selector: '.badge' })).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('Bo Ek is active again')).toBeTruthy();
 });

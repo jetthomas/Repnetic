@@ -19,7 +19,7 @@ import {
 import ErrorMsg from './ErrorMsg';
 import ExerciseCard from './ExerciseCard';
 import ExercisePicker from './ExercisePicker';
-import { Dumbbell, Play } from './icons';
+import { Play } from './icons';
 import PlateSheet from './PlateSheet';
 import Odometer from './Odometer';
 import { flush, queue, userIdOf } from './outbox';
@@ -134,19 +134,19 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     }
     return (
       <main className="admin-content workout">
-        <section className="card empty-state">
-          <span className="icon-badge" aria-hidden="true">
-            <Dumbbell size={28} />
-          </span>
-          <p className="headline">No workout in progress.</p>
-          <button className="login-btn" type="button" onClick={() => setDraft(newDraft())}>
-            <Play size={18} />
-            Start workout
-          </button>
-          <button className="link-btn" type="button" onClick={() => setDraft(newPastDraft())}>
-            Log a past workout
-          </button>
-        </section>
+        {/* Straight to starting: an empty workout here, a routine below */}
+        <div className="page-head">
+          <h1 className="page-title">Workout</h1>
+          <div className="head-actions">
+            <button className="ghost-btn" type="button" onClick={() => setDraft(newPastDraft())}>
+              Log a past workout
+            </button>
+            <button className="pill-btn filled" type="button" onClick={() => setDraft(newDraft())}>
+              <Play size={16} />
+              Start workout
+            </button>
+          </div>
+        </div>
         <RoutineList token={token} plus={plus} onStart={setDraft} />
         {!recentError && recent?.length > 0 && (
           <section className="card" aria-labelledby="recent-title">
@@ -163,12 +163,8 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
                     <span className="row-sub">{shortDate(w.date)}</span>
                   </span>
                   <span className="row-end">
-                    {[
-                      `${w.sets} ${w.sets === 1 ? 'set' : 'sets'}`,
-                      w.durationSec && duration(w.durationSec),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    {w.sets} {w.sets === 1 ? 'set' : 'sets'}
+                    {w.durationSec ? ` in ${duration(w.durationSec)}` : ''}
                   </span>
                 </button>
               ))}

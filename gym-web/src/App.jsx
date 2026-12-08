@@ -5,6 +5,7 @@ import ReactivateAccountForm from './ReactivateAccountForm';
 import ForgotPasswordForm from './ForgotPasswordForm';
 import AdminScreen from './AdminScreen';
 import AccountScreen from './AccountScreen';
+import Brand from './Brand';
 import CaloriesScreen from './CaloriesScreen';
 import ExerciseLibrary from './ExerciseLibrary';
 import HomeScreen from './HomeScreen';
@@ -20,7 +21,6 @@ import { flush, rememberUser, userIdOf } from './outbox';
 import WeeklySets from './WeeklySets';
 import WorkoutScreen from './WorkoutScreen';
 import { ChevronLeft } from './icons';
-import logo from './logo.svg';
 
 export default function App() {
   // Who is signed in, as the API's login answer has it: { accessToken, isAdmin, twoFactor,
@@ -326,10 +326,7 @@ export default function App() {
   if (checking) {
     return (
       <main className="splash">
-        <span className="nav-brand">
-          <img className="logo-mark" src={logo} alt="" />
-          BarMetric
-        </span>
+        <Brand />
       </main>
     );
   }
