@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { getWeights, logWeight } from './api';
 import { addDays, dayKey } from './week';
@@ -49,4 +49,19 @@ test("a weight the API won't take shows why, and isn't logged", async () => {
   expect(screen.getByText('Weight must be 20 to 500 kg.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Log' }));
   expect(logWeight).not.toHaveBeenCalled();
+});
+
+test('a logged weight shows at once; if the save fails it goes, and the number is back in the box', async () => {
+  let fail;
+  logWeight.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  weighedOn(addDays(today, -3));
+  card({ onLogged: vi.fn() });
+  const box = await screen.findByLabelText("Today's weight (kg)");
+  fireEvent.change(box, { target: { value: '78' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Log' }));
+  expect(screen.getByText(/^Down 2 kg since/)).toBeTruthy();
+  await act(async () => fail(new Error("Couldn't connect.")));
+  expect(screen.queryByText(/^Down 2 kg since/)).toBeNull();
+  expect(box.value).toBe('78');
+  expect(screen.getByText("Couldn't connect.")).toBeTruthy();
 });

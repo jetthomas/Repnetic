@@ -69,6 +69,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   const { data: recent, error: recentError } = useLoad(
     () => (listing ? getWorkouts(token) : null),
     [token, listing],
+    'recent',
   );
 
   useEffect(() => {

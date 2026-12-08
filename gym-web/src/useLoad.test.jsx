@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
-import useLoad from './useLoad';
+import useLoad, { forgetLoads, prefetch } from './useLoad';
 
 // A promise the test answers when it chooses, to make answers arrive out of order
 function later() {
@@ -83,4 +83,47 @@ test('reload and setData stay the same functions, so effects can depend on them'
   rerender();
   expect(result.current.reload).toBe(reload);
   expect(result.current.setData).toBe(setData);
+});
+
+test('a named load shows its last answer at once next time, then the fresh one', async () => {
+  const first = renderHook(() => useLoad(() => Promise.resolve('before'), [], 'routines'));
+  await waitFor(() => expect(first.result.current.data).toBe('before'));
+  first.unmount(); // e.g. off to another tab, and back
+  const fresh = later();
+  const { result } = renderHook(() => useLoad(() => fresh.promise, [], 'routines'));
+  expect(result.current.data).toBe('before');
+  await act(async () => fresh.answer('after'));
+  expect(result.current.data).toBe('after');
+});
+
+test('an older, slower answer is not kept either', async () => {
+  const answers = [later(), later()];
+  let calls = 0;
+  const { result, unmount } = renderHook(() =>
+    useLoad(() => answers[calls++].promise, [], 'routines'),
+  );
+  act(() => result.current.reload());
+  await act(async () => answers[1].answer('new'));
+  await act(async () => answers[0].answer('old'));
+  unmount();
+  expect(renderHook(() => useLoad(() => null, [], 'routines')).result.current.data).toBe('new');
+});
+
+test('setData is kept too, and forgetLoads (log out) drops every kept answer', () => {
+  const open = () => renderHook(() => useLoad(() => null, [], 'routines'));
+  const first = open();
+  act(() => first.result.current.setData((list = []) => [...list, 'Push']));
+  expect(open().result.current.data).toEqual(['Push']);
+  forgetLoads();
+  expect(open().result.current.data).toBeUndefined();
+});
+
+test('prefetch fills the copy a screen opens with, but never overwrites one', async () => {
+  prefetch('routines', () => Promise.resolve(['Push']));
+  await act(async () => {});
+  prefetch('routines', () => Promise.resolve(['Pull']));
+  await act(async () => {});
+  expect(renderHook(() => useLoad(() => null, [], 'routines')).result.current.data).toEqual([
+    'Push',
+  ]);
 });

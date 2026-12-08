@@ -1,10 +1,22 @@
+import {
+  getHealth,
+  getMeasurements,
+  getRoutines,
+  getUsers,
+  getWater,
+  getWeights,
+  getWorkouts,
+} from './api';
 import { Book, Dumbbell, Grid, Shield, Utensils } from './icons';
 import Brand from './Brand';
+import { loadDay } from './meals';
 import { displayName } from './names';
 import { useWaiting } from './outbox';
 import ProfilePhoto from './ProfilePhoto';
 import SegmentedNav from './SegmentedNav';
 import { ThemeToggle } from './ThemeButton';
+import { prefetch } from './useLoad';
+import { dayKey } from './week';
 
 // The bar across the top of every signed-in screen. Until the profile loads, or if it fails,
 // the account button just says Account. On a phone the tabs move to a bar at the bottom.
@@ -29,6 +41,27 @@ export default function NavBar({
     isAdmin && { value: 'admin', label: 'Admin', icon: <Shield /> },
   ].filter(Boolean);
 
+  // A tab with the mouse over it: its page's data loads before the click, so it opens full. The
+  // names are the ones its screens give useLoad. Phones have no hover; a press opens the tab at once
+  function preload(tab) {
+    const today = dayKey(new Date());
+    const loads = {
+      workout: [
+        ['routines', getRoutines],
+        ['recent', getWorkouts],
+      ],
+      calories: [
+        ['health', getHealth],
+        [`day-${today}`, (t) => loadDay(t, today)],
+        [`water-${today}`, (t) => getWater(t, today)],
+        ['weights', getWeights],
+        ['measurements', getMeasurements],
+      ],
+      admin: [['users', getUsers]],
+    };
+    for (const [name, load] of loads[tab] ?? []) prefetch(name, () => load(token));
+  }
+
   return (
     <header className="nav">
       <Brand />
@@ -38,6 +71,7 @@ export default function NavBar({
         items={tabs}
         value={page}
         onChange={onNavigate}
+        onHover={preload}
       />
       <div className="nav-right">
         {waiting > 0 && (

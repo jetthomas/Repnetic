@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getFood, getHealth, getRoutines, getWorkoutDays, getWorkouts } from './api';
+import { getFood, getHealth, getRoutines, getWorkout, getWorkoutDays, getWorkouts } from './api';
 import CaloriesCard, { LastEntryCard } from './CaloriesCard';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, saveDraft } from './Draft';
@@ -8,12 +8,13 @@ import MuscleCard from './MuscleCard';
 import { nextRoutine } from './nextRoutine';
 import NextUp from './NextUp';
 import { drop, onOutboxChange, reopen, useRefused, userIdOf, useWaiting } from './outbox';
+import Skeleton from './Skeleton';
 import { dayKey, duration, shortDate } from './week';
 import WeekCard from './WeekCard';
 import WorkoutCalendar from './WorkoutCalendar';
 import WorkoutCard from './WorkoutCard';
 import WorkoutDetail from './WorkoutDetail';
-import useLoad from './useLoad';
+import useLoad, { prefetch } from './useLoad';
 import WorkoutScreen from './WorkoutScreen';
 
 // The member's home screen: this week, the last workout, and every workout before it
@@ -40,6 +41,7 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
           )
         : null,
     [token, view],
+    'history',
   );
   // A waiting workout uploaded (or another started waiting): History changed, so load it again
   const { reload } = history;
@@ -50,17 +52,25 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
   // card. Loads again when the member comes back here. The dashboard works without them, so a
   // failure just leaves them out. profile: undefined = loading; null = nothing saved yet
   const calories = view === 'home' && showCalories;
-  const { data: profile } = useLoad(() => (calories ? getHealth(token) : null), [token, calories]);
+  const { data: profile } = useLoad(
+    () => (calories ? getHealth(token) : null),
+    [token, calories],
+    'health',
+  );
   const { data: entries } = useLoad(
     () => (calories ? getFood(token, dayKey(new Date())) : null),
     [token, calories],
+    `food-${dayKey(new Date())}`,
   );
-  // The routines, for the one to do next at the top (null if they fail to load: the top is then Today)
+  // The routines, for the one to do next at the top (null if they fail to load and none are kept
+  // from before: the top is then Today)
   const training = view === 'home' && showWorkout;
-  const { data: routines } = useLoad(
-    () => (training ? getRoutines(token).catch(() => null) : null),
+  const routineList = useLoad(
+    () => (training ? getRoutines(token) : null),
     [token, training],
+    'routines',
   );
+  const routines = routineList.data ?? (routineList.error ? null : undefined);
   // Not during a workout: the Workout card's Resume is the way back to it. The top waits for both
   // lists, so it doesn't show Today and then swap to a routine
   const next =
@@ -207,7 +217,7 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
         />
       )}
       <ErrorMsg>{error || history.error}</ErrorMsg>
-      {workouts === undefined && !history.error && <p className="msg">Loading…</p>}
+      {workouts === undefined && !history.error && <Skeleton cards={3} />}
 
       {workouts && (
         <>
@@ -255,7 +265,17 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
                 )}
                 <div className="list">
                   {shown.map((w) => (
-                    <button className="row" type="button" key={w.id} onClick={() => show(w.id)}>
+                    <button
+                      className="row"
+                      type="button"
+                      key={w.id}
+                      onClick={() => show(w.id)}
+                      // A mouse resting on it: the workout loads before the click
+                      onPointerEnter={(e) =>
+                        e.pointerType === 'mouse' &&
+                        prefetch(`workout-${w.id}`, () => getWorkout(token, w.id))
+                      }
+                    >
                       <span className="row-text">
                         {w.name}
                         <span className="row-sub">{shortDate(w.date)}</span>

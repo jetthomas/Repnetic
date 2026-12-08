@@ -4,6 +4,7 @@ import BarChart from './BarChart';
 import ErrorMsg from './ErrorMsg';
 import { ChevronLeft } from './icons';
 import { lastDays, loginCharts, total } from './perDay';
+import Skeleton from './Skeleton';
 import useLoad from './useLoad';
 import { dayKey } from './week';
 
@@ -15,6 +16,7 @@ export default function AdminActivity({ token, onBack }) {
   const { data: stats, error } = useLoad(
     () => getStats(token, range.from, range.to),
     [token, range],
+    `stats-${range.from}-${range.to}`,
   );
   const charts = stats ? loginCharts(stats, range) : [];
   // Rounded up to even, so the middle gridline is a whole number
@@ -65,7 +67,7 @@ export default function AdminActivity({ token, onBack }) {
         ))}
       </div>
       <ErrorMsg>{error}</ErrorMsg>
-      {!stats && !error && <p className="msg">Loading activity…</p>}
+      {!stats && !error && <Skeleton lines={4} />}
       <div className="chart-grid">
         {charts.map(({ title, data, tone, alertAt }) => {
           const peak = data.reduce((a, b) => (b.value > a.value ? b : a));

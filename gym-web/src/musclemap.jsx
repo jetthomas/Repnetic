@@ -145,6 +145,7 @@ export default function MuscleMap({ token, plus }) {
         Object.fromEntries(rows.map((r) => [r.muscle, r.sets])),
       ),
     [token, days],
+    `muscle-map-${days}`,
   );
 
   if (error)

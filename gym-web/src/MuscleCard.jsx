@@ -11,6 +11,7 @@ export default function MuscleCard({ token }) {
         list.filter((r) => r.sets > 0).sort((a, b) => b.sets - a.sets),
       ),
     [token],
+    'muscle-card',
   );
 
   if (!rows) return null;

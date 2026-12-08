@@ -206,10 +206,15 @@ test('deleting a routine goes back to the list, loaded again', async () => {
   expect(getRoutines).toHaveBeenCalledTimes(2);
 });
 
-test('a delete that fails keeps the routine, and the list says why', async () => {
+test('a deleted routine goes at once, its editor with it, before the server answers', async () => {
+  deleteRoutine.mockReturnValueOnce(new Promise(() => {}));
+  await deletePushA();
+  expect(screen.getByText(/^None yet\./)).toBeTruthy();
+});
+
+test('a delete that fails puts the routine back, and the list says why', async () => {
   deleteRoutine.mockRejectedValueOnce(new Error("Couldn't connect."));
   await deletePushA();
-  tap('Cancel');
   expect(screen.getByRole('alert').textContent).toBe("Couldn't connect.");
   expect(screen.getByRole('button', { name: 'Edit Push A' })).toBeTruthy();
   expect(getRoutines).toHaveBeenCalledTimes(1);
@@ -220,7 +225,6 @@ test('a second delete waits for the first instead of being dropped', async () =>
   let finish;
   deleteRoutine.mockReturnValueOnce(new Promise((r) => (finish = r)));
   await deletePushA(); // its delete is still going
-  tap('Cancel');
   fireEvent.click(screen.getByRole('button', { name: 'Edit Pull B' }));
   tap('Delete routine');
   const yes = within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' });

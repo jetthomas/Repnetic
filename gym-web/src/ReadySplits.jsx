@@ -6,6 +6,7 @@ import { ChevronDown } from './icons';
 import { rangeCheck } from './numberInput';
 import PlusLock from './PlusLock';
 import { routineExercises } from './routineBody';
+import Skeleton from './Skeleton';
 import { DAYS, EQUIPMENT, GOALS, splitFor } from './splits';
 import { weightUnit } from './units';
 import useFieldError from './useFieldError';
@@ -30,7 +31,7 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
   const splitId = splits.some(([id]) => id === split) ? split : splits[0][0];
   // The member's changes to the plan on show; another choice above starts that plan afresh
   const [edited, setEdited] = useState(null); // { key, plan }
-  const { data: library, error } = useLoad(() => loadLibrary(token), [token]);
+  const { data: library, error } = useLoad(() => loadLibrary(token), [token], 'library');
   const { loading, message, run } = useSubmit();
   const key = `${goal} ${splitId} ${equipment}`;
   const plan =
@@ -119,7 +120,7 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
         {splits.length > 1 && picker('Split', 'split-kind', splits, splitId, setSplit)}
         {picker('Equipment', 'split-equipment', EQUIPMENT, equipment, setEquipment)}
         <ErrorMsg>{message || error}</ErrorMsg>
-        {library === undefined && !error && <p className="msg">Loading exercises…</p>}
+        {library === undefined && !error && <Skeleton lines={2} />}
         {plan.map((r, ri) => (
           <Fragment key={r.name}>
             <div className="plan-head">

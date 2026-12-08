@@ -41,6 +41,7 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
   } = useLoad(
     () => getExercises(token).then((list) => list.filter((e) => e.mine === mine)),
     [token, mine],
+    `exercises-${mine}`,
   );
   // Ones already made stay editable; only adding another needs Plus
   const full = mine && !plus && exercises?.length >= FREE_OWN_EXERCISES;
@@ -140,7 +141,7 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
       ) : (
         <>
           <ErrorMsg>{removal.message || loadError}</ErrorMsg>
-          <div id={`${id}-results`} hidden={!open}>
+          <div id={`${id}-results`} className={mine ? undefined : 'drop-in'} hidden={!open}>
             {exercises === undefined && !loadError && <p className="msg">Loading exercises…</p>}
             {mine && exercises?.length === 0 && (
               <p className="row-sub">You haven't added any yet.</p>

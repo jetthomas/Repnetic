@@ -20,7 +20,12 @@ export default function WeightCard({ token, date, isToday, onLogged }) {
   const { loading, message, run } = useSubmit();
 
   // weights: undefined = loading
-  const { data: weights, error, reload } = useLoad(() => getWeights(token), [token]);
+  const {
+    data: weights,
+    error,
+    setData,
+    reload,
+  } = useLoad(() => getWeights(token), [token], 'weights');
 
   const logged = weights?.find((w) => w.date === date);
   // Not blank or 0
@@ -30,11 +35,26 @@ export default function WeightCard({ token, date, isToday, onLogged }) {
   const status =
     isToday && weights && weighInStatus(weights.at(-1)?.date, every, dayKey(new Date()));
 
+  // Shown at once. If the save fails the list goes back, and the number back in the box
   function handleSubmit(event) {
     event.preventDefault();
+    const typed = weight;
+    const kg = toKg(Number(weight), unit);
     run(async () => {
-      await logWeight(token, date, toKg(Number(weight), unit));
+      const before = weights;
+      setData(
+        [...(weights ?? []).filter((w) => w.date !== date), { date, kg }].sort((a, b) =>
+          a.date.localeCompare(b.date),
+        ),
+      );
       setWeight('');
+      try {
+        await logWeight(token, date, kg);
+      } catch (err) {
+        setData(before);
+        setWeight(typed);
+        throw err;
+      }
       reload();
       // The calorie target is worked out from the latest weight
       onLogged();

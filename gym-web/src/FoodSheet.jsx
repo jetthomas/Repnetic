@@ -29,14 +29,19 @@ import useLoad from './useLoad';
 export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, food, onPick }) {
   const ref = useModal();
   // Shortcuts: the form works without them, so a failure just leaves them out
-  const recent = useLoad(() => getRecentFood(token), [token]).data ?? [];
+  const recent = useLoad(() => getRecentFood(token), [token], 'recent-food').data ?? [];
   // My foods: saved meals, and single foods kept with the tick box
-  const { data: saved = [], setData: setSaved } = useLoad(() => getSavedMeals(token), [token]);
+  const { data: saved = [], setData: setSaved } = useLoad(
+    () => getSavedMeals(token),
+    [token],
+    'saved-meals',
+  );
   // Recipes (Plus), a serving at a time: the member's own, then the ready-made ones for this meal unless
   // they're switched off. Only when logging, not when editing a food or picking a recipe's ingredients
   const logging = !food && !onPick;
   const mine =
-    useLoad(() => (plus && logging ? getRecipes(token) : null), [token, plus, logging]).data ?? [];
+    useLoad(() => (plus && logging ? getRecipes(token) : null), [token, plus, logging], 'recipes')
+      .data ?? [];
   const recipes =
     plus && logging
       ? [...mine, ...(readyMadeShown() ? RECIPES.filter((r) => r.meal === meal) : [])]
@@ -105,10 +110,17 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
     });
   }
 
-  function removeSaved(id) {
+  // Gone at once; back in its place if the delete fails
+  function removeSaved(meal) {
+    const at = saved.indexOf(meal);
     run(async () => {
-      await deleteSavedMeal(token, id);
-      setSaved((list) => list.filter((m) => m.id !== id));
+      setSaved((list) => list.filter((m) => m.id !== meal.id));
+      try {
+        await deleteSavedMeal(token, meal.id);
+      } catch (err) {
+        setSaved((list) => list.toSpliced(at, 0, meal));
+        throw err;
+      }
     });
   }
 
@@ -169,7 +181,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
             onChange={(e) => setName(e.target.value)}
           >
             {suggestions.length > 0 && (
-              <div className="group">
+              <div className="group drop-in">
                 {suggestions.map((f) => (
                   <button className="row" type="button" key={f.name} onClick={(e) => pick(f, e)}>
                     <span className="row-text">
@@ -333,7 +345,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                     type="button"
                     aria-label={`Remove ${m.name} from My foods`}
                     disabled={loading}
-                    onClick={() => removeSaved(m.id)}
+                    onClick={() => removeSaved(m)}
                   >
                     Remove
                   </button>
