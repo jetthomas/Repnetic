@@ -43,41 +43,50 @@ function renderAccount(props = {}) {
 }
 const button = (name) => screen.queryByRole('button', { name });
 
+// The last column: the card is the white one, as there's something to do (join, or fix a payment)
 test.each([
-  ['an admin', { isAdmin: true, plus: true }, 'Included free for admins.', []],
-  // Paid up: Purchased, and a link to manage it
-  [
-    'a paid member',
-    { plus: true, status: 'active' },
-    /^Paid until/,
-    ['Purchased', 'Manage membership'],
-  ],
+  ['an admin', { isAdmin: true, plus: true }, 'Included free for admins.', [], false],
+  // Paid up: a quiet card with a link to manage it
+  ['a paid member', { plus: true, status: 'active' }, /^Paid until/, ['Manage membership'], false],
   [
     'a trial',
     { plus: true, status: 'trialing' },
     /^Free trial until/,
-    ['Purchased', 'Manage membership'],
+    ['Manage membership'],
+    false,
   ],
+  // Plus with no payment behind it (given by hand) is paid up too, not offered Upgrade
+  ['Plus with no payment', { plus: true }, /^Paid until/, ['Manage membership'], false],
   [
     'a failed payment',
     { plus: true, status: 'past_due' },
     'Your last payment failed. Update your card to keep Plus.',
     ['Manage membership'],
+    true,
   ],
-  ['a free member', { plus: false }, /^Barcode scanner/, ['Upgrade']],
-  ['a cancelled member', { plus: false, status: 'canceled' }, /^Barcode scanner/, ['Upgrade']],
+  ['a free member', { plus: false }, /^Barcode scanner/, ['Upgrade'], true],
+  [
+    'a cancelled member',
+    { plus: false, status: 'canceled' },
+    /^Barcode scanner/,
+    ['Upgrade'],
+    true,
+  ],
   [
     'a paused membership',
     { plus: false, status: 'paused' },
     /^Barcode scanner/,
     ['Manage membership'],
+    true,
   ],
-])('the Plus card for %s', (_, { status, ...props }, line, actions) => {
+])('the Plus card for %s', (_, { status, ...props }, line, actions, white) => {
   renderAccount({ ...props, profile: profile({ membershipStatus: status }) });
   expect(screen.getByText(line)).toBeTruthy();
   for (const name of ['Purchased', 'Upgrade', 'Manage membership']) {
     expect(button(name) !== null, name).toBe(actions.includes(name));
   }
+  const card = screen.getByRole('region', { name: 'BarMetric Plus' });
+  expect(card.classList.contains('plus'), 'white').toBe(white);
 });
 
 test('preferences are saved where the workout and weight screens read them', () => {
@@ -135,4 +144,14 @@ test('deleting the account leaves none of it on this phone, the exercise library
   await waitFor(() => expect(app.onSignedOut).toHaveBeenCalled());
   expect(eraseAccount).toHaveBeenCalledWith(token, { password: 'secret' });
   expect(keptExercises('7')).toBeNull();
+});
+
+test.each([
+  ['their initials until they add a photo', {}, 'AL', null],
+  ['their photo once they have one', { avatar: 'QUJD' }, '', 'data:image/jpeg;base64,QUJD'],
+])('the profile card shows %s', (_, extra, text, src) => {
+  renderAccount({ profile: profile(extra) });
+  const photo = document.querySelector('.profile-avatar');
+  expect(photo.textContent).toBe(text);
+  expect(photo.querySelector('img')?.getAttribute('src') ?? null).toBe(src);
 });

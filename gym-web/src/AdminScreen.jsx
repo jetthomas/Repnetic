@@ -63,33 +63,26 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
     if (accounts != null) localStorage.setItem(seenKey, JSON.stringify({ accounts, active }));
   }, [seenKey, accounts, active]);
 
-  async function handleReset(userId) {
+  // One row's change: `setBusy` marks the row while `call` runs, and a failure shows on the row
+  async function onRow(userId, setBusy, call) {
     setRowError(null);
+    setBusy(userId);
+    await call().catch((err) => setRowError({ userId, message: err.message }));
+    setBusy(null);
+  }
+
+  function handleReset(userId) {
     setSentTo(null);
-    setSendingTo(userId);
-    try {
-      await sendResetLink(token, userId);
-      setSentTo(userId);
-    } catch (err) {
-      setRowError({ userId, message: err.message });
-    } finally {
-      setSendingTo(null);
-    }
+    onRow(userId, setSendingTo, () => sendResetLink(token, userId).then(() => setSentTo(userId)));
   }
 
   // Runs a confirmed change, then updates that user's row and tells screen readers
-  async function save(user, call, patch, message) {
-    setRowError(null);
-    setSavingId(user.id);
-    try {
+  function save(user, call, patch, message) {
+    onRow(user.id, setSavingId, async () => {
       await call();
       setUsers((list) => list.map((u) => (u.id === user.id ? { ...u, ...patch } : u)));
       setAnnounce(message);
-    } catch (err) {
-      setRowError({ userId: user.id, message: err.message });
-    } finally {
-      setSavingId(null);
-    }
+    });
   }
 
   // What the confirm dialog says and does for the change that's waiting

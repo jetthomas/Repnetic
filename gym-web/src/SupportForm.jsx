@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { sendSupport } from './api';
 import ErrorMsg from './ErrorMsg';
+import FieldError from './FieldError';
+import Notice from './Notice';
 import useFieldError from './useFieldError';
 import useSubmit from './useSubmit';
 
@@ -44,19 +46,13 @@ export default function SupportForm({ token, email }) {
           value={text}
           {...props}
         />
-        {shown && (
-          <p id="support-text-error" className="field-error">
-            {error}
-          </p>
-        )}
+        <FieldError id="support-text-error" shown={shown}>
+          {error}
+        </FieldError>
       </div>
       <p className="row-sub">We’ll reply to {email ?? 'your email'}.</p>
       <ErrorMsg>{message}</ErrorMsg>
-      {sent && (
-        <p className="msg success" role="status">
-          Sent. We’ll get back to you by email.
-        </p>
-      )}
+      {sent && <Notice>Sent. We’ll get back to you by email.</Notice>}
       <button className="login-btn" type="submit" disabled={loading}>
         {loading ? 'Sending…' : 'Send'}
       </button>

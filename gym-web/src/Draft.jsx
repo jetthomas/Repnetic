@@ -126,6 +126,19 @@ export async function plannedDraft(token, name, plan) {
   return { ...newDraft(), name, exercises };
 }
 
+// A routine as plannedDraft's plan: its sets each a plain one, aiming for the routine's targets
+export const routinePlan = (routine) =>
+  routine.exercises.map((e) => ({
+    id: e.exerciseId,
+    name: e.name,
+    equipment: e.equipment,
+    reps: e.reps,
+    weightKg: e.weightKg,
+    rir: e.rir,
+    sets: Array.from({ length: e.sets }, () => ({})),
+    withNext: e.supersetWithNext,
+  }));
+
 // Fields are strings while typing; '' = not filled in yet. `weight` is in the draft's unit
 
 // A time as a datetime-local box shows it, "2026-11-28T18:30", in the phone's own time zone

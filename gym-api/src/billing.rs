@@ -155,21 +155,14 @@ pub async fn create_portal(
     AuthUser(user_id, mut db): AuthUser,
 ) -> ApiResult<Json<RedirectUrl>> {
     billing_limit(&mut db, user_id).await?;
-    let row = one_row(
-        &mut db,
-        "SELECT StripeCustomerId FROM dbo.Users WHERE Id = @P1",
-        &[&user_id],
-    )
-    .await?
-    .ok_or_else(|| internal("user missing"))?;
-    let customer: &str = row
-        .get("StripeCustomerId")
+    let customer = saved_customer(&mut db, user_id)
+        .await?
         .ok_or_else(|| (StatusCode::CONFLICT, "Join Plus first.".to_string()))?;
     let return_url = format!("{}/", state.frontend_url);
     let session = stripe::post(
         &state,
         "billing_portal/sessions",
-        &[("customer", customer), ("return_url", &return_url)],
+        &[("customer", &customer), ("return_url", &return_url)],
         None,
     )
     .await?;
@@ -188,18 +181,23 @@ pub async fn sync_billing(
     AuthUser(user_id, mut db): AuthUser,
 ) -> ApiResult<StatusCode> {
     billing_limit(&mut db, user_id).await?;
+    // No customer = never started a checkout, so Stripe has nothing for them
+    if let Some(customer) = saved_customer(&mut db, user_id).await? {
+        sync_customer(&state, &customer).await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// The member's Stripe customer id; None until their first checkout
+async fn saved_customer(db: &mut Db, user_id: i32) -> ApiResult<Option<String>> {
     let row = one_row(
-        &mut db,
+        db,
         "SELECT StripeCustomerId FROM dbo.Users WHERE Id = @P1",
         &[&user_id],
     )
     .await?
     .ok_or_else(|| internal("user missing"))?;
-    // No customer = never started a checkout, so Stripe has nothing for them
-    if let Some(customer) = row.get::<&str, _>("StripeCustomerId") {
-        sync_customer(&state, customer).await?;
-    }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(row.get::<&str, _>("StripeCustomerId").map(str::to_string))
 }
 
 // Stripe calls this; no member token. Bytes, not Json: the signature covers the exact bytes sent

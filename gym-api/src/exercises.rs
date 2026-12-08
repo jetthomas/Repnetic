@@ -8,7 +8,7 @@ use crate::extractors::{AdminUser, AuthUser, Member};
 use crate::models::{Exercise, ExerciseQuery, NewExercise};
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, Db, all_rows, bad_request, batch, col, count_rows, internal, one_row,
+    ApiResult, Db, all_rows, bad_request, batch, change_own, col, count_rows, insert_id, internal,
 };
 
 // The 17 muscle names free-exercise-db uses; admin-added exercises pick from the same list
@@ -163,15 +163,13 @@ async fn save_exercise(db: &mut Db, owner: i32, e: &NewExercise) -> ApiResult<St
     check_name_free(db, owner, 0, name).await?;
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
     batch(db, "BEGIN TRANSACTION").await?;
-    let id: i32 = one_row(
+    let id = insert_id(
         db,
         "INSERT INTO dbo.Exercises (Name, Equipment, OwnerUserId) OUTPUT INSERTED.Id
          VALUES (@P1, @P2, NULLIF(@P3, 0))",
         &[&name, &e.equipment, &owner],
     )
-    .await?
-    .and_then(|r| r.get(0))
-    .ok_or_else(|| internal("insert returned no Id"))?;
+    .await?;
     save_muscles(db, id, e).await?;
     batch(db, "COMMIT").await?;
     Ok(StatusCode::CREATED)
@@ -187,17 +185,14 @@ async fn replace_exercise(
     check_name_free(db, owner, id, name).await?;
     // Same as save: an early return closes the connection, which undoes the transaction
     batch(db, "BEGIN TRANSACTION").await?;
-    let updated = db
-        .execute(
-            "UPDATE dbo.Exercises SET Name = @P2, Equipment = @P3
-             WHERE Id = @P1 AND ISNULL(OwnerUserId, 0) = @P4",
-            &[&id, &name, &e.equipment, &owner],
-        )
-        .await
-        .map_err(internal)?;
-    if updated.total() == 0 {
-        return Err((StatusCode::NOT_FOUND, "Exercise not found.".into()));
-    }
+    change_own(
+        db,
+        "UPDATE dbo.Exercises SET Name = @P2, Equipment = @P3
+         WHERE Id = @P1 AND ISNULL(OwnerUserId, 0) = @P4",
+        &[&id, &name, &e.equipment, &owner],
+        "Exercise not found.",
+    )
+    .await?;
     db.execute(
         "DELETE FROM dbo.ExerciseMuscles WHERE ExerciseId = @P1",
         &[&id],

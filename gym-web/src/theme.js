@@ -10,7 +10,7 @@ const apply = () => {
   // The phone's status bar and browser chrome around the page
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', t === 'light' ? '#f5f5f5' : '#070707');
+    ?.setAttribute('content', t === 'light' ? '#f4f4f1' : '#000000');
   window.dispatchEvent(new Event('theme'));
 };
 

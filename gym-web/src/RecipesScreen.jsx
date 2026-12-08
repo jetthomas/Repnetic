@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react';
 import { addFood, deleteRecipe, getRecipes } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
+import Notice from './Notice';
 import Field from './Field';
 import { ChevronRight } from './icons';
 import { MEALS } from './meals';
@@ -100,7 +101,7 @@ export default function RecipesScreen({ token, plus }) {
         <span className="row-text">
           {r.name}
           <span className="row-sub">
-            {one.kcal} kcal · {grams(one.proteinG)} protein a serving
+            {one.kcal} kcal and {grams(one.proteinG)} protein a serving
           </span>
         </span>
         <ChevronRight />
@@ -113,11 +114,7 @@ export default function RecipesScreen({ token, plus }) {
       <div className="page-head">
         <h1 className="page-title">Recipes</h1>
       </div>
-      {notice && (
-        <p className="msg success" role="status">
-          {notice}
-        </p>
-      )}
+      <Notice>{notice}</Notice>
       {plus && (
         <section className="card" aria-labelledby="mine-title">
           <div className="section-head split-head">
@@ -153,17 +150,20 @@ export default function RecipesScreen({ token, plus }) {
             High-protein recipes
           </h2>
           {plus && (
-            <input
-              type="checkbox"
-              className="switch"
-              role="switch"
-              aria-label="Show the high-protein recipes"
-              checked={readyMade}
-              onChange={(e) => {
-                setReadyMade(e.target.checked);
-                showReadyMade(e.target.checked);
-              }}
-            />
+            <label className="switch-label">
+              Show
+              <input
+                type="checkbox"
+                className="switch"
+                role="switch"
+                aria-label="Show the high-protein recipes"
+                checked={readyMade}
+                onChange={(e) => {
+                  setReadyMade(e.target.checked);
+                  showReadyMade(e.target.checked);
+                }}
+              />
+            </label>
           )}
         </div>
         {!plus && <PlusLock token={token} feature="Recipes" />}

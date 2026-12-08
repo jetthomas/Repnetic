@@ -25,7 +25,7 @@ use crate::extractors::{Account, verify_credentials};
 use crate::models::{Confirmation, Credentials, SocialLogin};
 use crate::passwords::{fits, plain, valid_email};
 use crate::state::{
-    ApiResult, AppState, Db, bad_request, client_ip, col, connect, internal, one_row,
+    ApiResult, AppState, Db, bad_request, client_ip, col, connect, insert_id, internal, one_row,
     send_security_notice,
 };
 
@@ -217,14 +217,12 @@ async fn link_or_create(
             (id, true)
         }
         None => (
-            one_row(
+            insert_id(
                 db,
                 "INSERT INTO dbo.Users (FirstName, LastName, Email, EmailVerified) OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3, 1)",
                 &[&names.0, &names.1, &email],
             )
-            .await?
-            .and_then(|r| r.get(0))
-            .ok_or_else(|| internal("insert returned no Id"))?,
+            .await?,
             false,
         ),
     };
@@ -255,14 +253,7 @@ async fn account(db: &mut Db, id: i32) -> ApiResult<Account> {
     )
     .await?
     .ok_or_else(|| internal("user missing"))?;
-    Ok(Account {
-        id,
-        active: col(&row, "Active")?,
-        is_admin: col(&row, "IsAdmin")?,
-        totp_enabled: col(&row, "TotpEnabled")?,
-        session_version: col(&row, "SessionVersion")?,
-        email_verified: col(&row, "EmailVerified")?,
-    })
+    Account::from_row(id, &row)
 }
 
 // The short-lived secret Apple asks for in place of a password: a JWT signed with our Apple key

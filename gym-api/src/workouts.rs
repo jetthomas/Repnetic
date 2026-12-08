@@ -16,8 +16,8 @@ use crate::models::{
 use crate::nutrition::to_food;
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, Db, GYM_TZ, all_rows, bad_request, batch, col, count_rows, internal, one_row,
-    record, set_user,
+    ApiResult, Db, GYM_TZ, all_rows, bad_request, batch, change_own, col, count_rows, insert_id,
+    internal, one_row, record, set_user,
 };
 
 // The user ID comes from the token (AuthUser), never from the request body
@@ -38,6 +38,8 @@ const WORKING_SET: &str = "(s.Type IS NULL OR s.Type <> 'warmup')";
 const MAX_SETS: usize = 300;
 // Workouts in one export, the newest; a month of real training is well under it
 const EXPORT_WORKOUTS: i32 = 200;
+// Another member's workout answers this too, as if it didn't exist
+const NO_WORKOUT: &str = "Workout not found.";
 
 fn to_workout(r: &Row) -> Workout {
     Workout {
@@ -222,7 +224,7 @@ async fn insert_exercises(db: &mut Db, workout_id: i32, w: &NewWorkout) -> ApiRe
     let mut sets = 0;
     // shortcut: one INSERT per set (about 30 for a normal workout); send them as one OPENJSON insert if saving gets slow
     for (i, e) in w.exercises.iter().enumerate() {
-        let we_id: i32 = one_row(
+        let we_id = insert_id(
             db,
             "INSERT INTO dbo.WorkoutExercises (WorkoutId, ExerciseId, Position, SupersetWithNext, Notes)
              OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3, @P4, NULLIF(@P5, N''))",
@@ -234,9 +236,7 @@ async fn insert_exercises(db: &mut Db, workout_id: i32, w: &NewWorkout) -> ApiRe
                 &e.notes,
             ],
         )
-        .await?
-        .and_then(|r| r.get(0))
-        .ok_or_else(|| internal("insert returned no Id"))?;
+        .await?;
         for (j, s) in e.sets.iter().enumerate() {
             db.execute(
                 "INSERT INTO dbo.Sets
@@ -301,7 +301,7 @@ pub async fn create_workout(
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
     batch(&mut db, "BEGIN TRANSACTION").await?;
     let date = w.date.naive_utc();
-    let id: i32 = one_row(
+    let id = insert_id(
         &mut db,
         "INSERT INTO dbo.Workouts (UserId, [Date], Name, Notes, DurationSec, ClientId)
          OUTPUT INSERTED.Id
@@ -315,9 +315,7 @@ pub async fn create_workout(
             &w.client_id,
         ],
     )
-    .await?
-    .and_then(|r| r.get(0))
-    .ok_or_else(|| internal("insert returned no Id"))?;
+    .await?;
     let sets = insert_exercises(&mut db, id, &w).await?;
     record(&mut db, user_id, "workout").await?;
     batch(&mut db, "COMMIT").await?;
@@ -345,25 +343,22 @@ pub async fn update_workout(
     // Same as create: an early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // No notes sent = an app from before notes, so the saved ones stay; "" clears them
-    let updated = db
-        .execute(
-            "UPDATE dbo.Workouts SET [Date] = @P3, Name = @P4,
-                Notes = CASE WHEN @P5 IS NULL THEN Notes ELSE NULLIF(@P5, N'') END, DurationSec = @P6
-             WHERE Id = @P1 AND UserId = @P2",
-            &[
-                &id,
-                &user_id,
-                &w.date.naive_utc(),
-                &name,
-                &w.notes,
-                &w.duration_sec,
-            ],
-        )
-        .await
-        .map_err(internal)?;
-    if updated.total() == 0 {
-        return Err((StatusCode::NOT_FOUND, "Workout not found.".into()));
-    }
+    change_own(
+        &mut db,
+        "UPDATE dbo.Workouts SET [Date] = @P3, Name = @P4,
+            Notes = CASE WHEN @P5 IS NULL THEN Notes ELSE NULLIF(@P5, N'') END, DurationSec = @P6
+         WHERE Id = @P1 AND UserId = @P2",
+        &[
+            &id,
+            &user_id,
+            &w.date.naive_utc(),
+            &name,
+            &w.notes,
+            &w.duration_sec,
+        ],
+        NO_WORKOUT,
+    )
+    .await?;
     // The old sets go with their exercises (ON DELETE CASCADE)
     db.execute(
         "DELETE FROM dbo.WorkoutExercises WHERE WorkoutId = @P1",
@@ -389,16 +384,13 @@ pub async fn delete_workout(
 ) -> ApiResult<StatusCode> {
     set_user(&mut db, user_id).await.map_err(internal)?;
     // Its exercises and sets cascade
-    let done = db
-        .execute(
-            "DELETE FROM dbo.Workouts WHERE Id = @P1 AND UserId = @P2",
-            &[&id, &user_id],
-        )
-        .await
-        .map_err(internal)?;
-    if done.total() == 0 {
-        return Err((StatusCode::NOT_FOUND, "Workout not found.".into()));
-    }
+    change_own(
+        &mut db,
+        "DELETE FROM dbo.Workouts WHERE Id = @P1 AND UserId = @P2",
+        &[&id, &user_id],
+        NO_WORKOUT,
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -420,7 +412,7 @@ async fn workout_detail(db: &mut Db, user_id: i32, id: i32) -> ApiResult<Workout
     .await?
     .as_ref()
     .map(to_workout)
-    .ok_or((StatusCode::NOT_FOUND, "Workout not found.".to_string()))?;
+    .ok_or((StatusCode::NOT_FOUND, NO_WORKOUT.to_string()))?;
     // WorkoutExercises and Sets have no UserId of their own: the workout above was already checked as this member's
     let rows = all_rows(
         db,

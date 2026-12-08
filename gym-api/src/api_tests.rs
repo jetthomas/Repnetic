@@ -794,10 +794,28 @@ async fn a_routine_keeps_its_exercises_in_order_with_their_targets() {
     let b = api.member().await;
     let (_, theirs) = api.by(&b, Method::GET, "/routines", None).await;
     assert_eq!(theirs, json!([]));
-    let (status, _) = api
-        .by(&b, Method::PUT, &format!("/routines/{id}"), Some(edit))
-        .await;
-    assert_ne!(status, StatusCode::OK, "another member can't change it");
+    let at = format!("/routines/{id}");
+    let (status, _) = api.by(&b, Method::PUT, &at, Some(edit)).await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "A's exercises aren't B's to use"
+    );
+    // With an exercise B may use, the routine itself still isn't B's
+    let squat = api.own_exercise(&b, "Routine squat").await;
+    let edit = json!({ "name": "Taken", "exercises": [item(squat, 3, json!({}))] });
+    let (status, _) = api.by(&b, Method::PUT, &at, Some(edit)).await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "another member can't change it"
+    );
+    let (status, _) = api.by(&b, Method::DELETE, &at, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "nor delete it");
+    let (status, _) = api.by(&a, Method::DELETE, &at, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = api.by(&a, Method::DELETE, &at, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "already gone");
 }
 
 // A member's own macros come back as saved; one on its own is refused; an app from before own
@@ -1292,6 +1310,7 @@ async fn logged_foods_come_back_as_they_were_sent() {
         .by(&a, Method::GET, &format!("/me/food?date={today}"), None)
         .await;
     assert_eq!(status, StatusCode::OK, "{list}");
+    let at = format!("/me/food/{}", list[0]["id"]);
     for entry in list.as_array_mut().unwrap() {
         entry.as_object_mut().unwrap().remove("id");
     }
@@ -1303,6 +1322,21 @@ async fn logged_foods_come_back_as_they_were_sent() {
             with(&rice, "dinner")
         ])
     );
+
+    // Only its own member can change or delete an entry; to anyone else it isn't there
+    let mut edit = with(&eggs, "breakfast");
+    edit["date"] = json!(today);
+    let b = api.member().await;
+    let (status, _) = api.by(&b, Method::PUT, &at, Some(edit.clone())).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = api.by(&b, Method::DELETE, &at, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, text) = api.by(&a, Method::PUT, &at, Some(edit)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let (status, _) = api.by(&a, Method::DELETE, &at, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = api.by(&a, Method::DELETE, &at, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "already gone");
 }
 
 // A delete that cascades (ON DELETE CASCADE) finds the child rows through an index on their link

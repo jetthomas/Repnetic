@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { createRoutine, getRoutines, updateRoutine } from './api';
+import { createRoutine, deleteRoutine, getRoutines, updateRoutine } from './api';
 import { plannedDraft } from './Draft';
 import RoutineList from './RoutineList';
 
@@ -27,6 +27,7 @@ vi.mock('./api', () => ({
   getExercises: vi.fn(),
   createRoutine: vi.fn(() => Promise.resolve()),
   updateRoutine: vi.fn(() => Promise.resolve()),
+  deleteRoutine: vi.fn(),
 }));
 // Last time's numbers are fetched for a start; here the test says when they arrive
 vi.mock('./Draft', async (importOriginal) => ({
@@ -183,4 +184,53 @@ test('Start hands over the laid-out workout, unless the list was left while it l
   left.view.unmount();
   await left.arrive({ name: 'left' });
   expect(onStart).not.toHaveBeenCalled();
+});
+
+const pushA = { id: 9, name: 'Push A', exercises: [] };
+async function deletePushA() {
+  getRoutines.mockResolvedValue([pushA]);
+  render(<RoutineList token={token} plus onStart={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Push A' }));
+  tap('Delete routine');
+  const dialog = within(screen.getByRole('dialog'));
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Delete' })));
+}
+
+test('deleting a routine goes back to the list, loaded again', async () => {
+  deleteRoutine.mockResolvedValueOnce();
+  getRoutines.mockResolvedValueOnce([pushA]).mockResolvedValueOnce([]); // before, then after
+  await deletePushA();
+  expect(deleteRoutine).toHaveBeenCalledWith(token, 9);
+  expect(await screen.findByText(/^None yet\./)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Edit Push A' })).toBeNull();
+  expect(getRoutines).toHaveBeenCalledTimes(2);
+});
+
+test('a delete that fails keeps the routine, and the list says why', async () => {
+  deleteRoutine.mockRejectedValueOnce(new Error("Couldn't connect."));
+  await deletePushA();
+  tap('Cancel');
+  expect(screen.getByRole('alert').textContent).toBe("Couldn't connect.");
+  expect(screen.getByRole('button', { name: 'Edit Push A' })).toBeTruthy();
+  expect(getRoutines).toHaveBeenCalledTimes(1);
+});
+
+test('a second delete waits for the first instead of being dropped', async () => {
+  getRoutines.mockResolvedValueOnce([pushA, { id: 10, name: 'Pull B', exercises: [] }]);
+  let finish;
+  deleteRoutine.mockReturnValueOnce(new Promise((r) => (finish = r)));
+  await deletePushA(); // its delete is still going
+  tap('Cancel');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Pull B' }));
+  tap('Delete routine');
+  const yes = within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' });
+  expect(yes.disabled).toBe(true);
+  await act(async () => finish());
+  expect(yes.disabled, "Pull B's editor and its yes stay open").toBe(false);
+  deleteRoutine.mockResolvedValueOnce();
+  await act(async () => fireEvent.click(yes));
+  expect(deleteRoutine.mock.calls).toEqual([
+    [token, 9],
+    [token, 10],
+  ]);
 });

@@ -163,7 +163,7 @@ test('with the server down, a member who stayed logged in can still log a workou
   localStorage.setItem('user-id', '7');
   refresh.mockRejectedValue(serverDown);
   render(<App />);
-  expect(await screen.findByText('No workout in progress.')).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Start workout' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: 'Log in' })).toBeNull();
 });
 
@@ -179,7 +179,7 @@ test('offline mode tries every 30 s to sign in again, and stops once it has', as
     localStorage.setItem('user-id', '7');
     refresh.mockRejectedValueOnce(serverDown).mockResolvedValue(signedIn);
     render(<App />);
-    await screen.findByText('No workout in progress.');
+    await screen.findByRole('button', { name: 'Start workout' });
     expect(refresh).toHaveBeenCalledTimes(1);
     await act(async () => vi.advanceTimersByTime(30_000));
     expect(refresh, 'back: signed in').toHaveBeenCalledTimes(2);

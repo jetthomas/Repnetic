@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { toBlob } from 'html-to-image';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { deleteWorkout } from './api';
 import { clearDraft, plannedDraft, saveDraft } from './Draft';
 import { loadLibrary } from './exerciseCache';
 import { userIdOf } from './outbox';
@@ -8,6 +9,7 @@ import saveFile from './saveFile';
 import WorkoutDetail from './WorkoutDetail';
 
 vi.mock('./api', () => ({
+  deleteWorkout: vi.fn(),
   getWorkout: vi.fn(() =>
     Promise.resolve({
       name: 'Push Day #1',
@@ -38,9 +40,15 @@ beforeEach(() => {
   HTMLImageElement.prototype.decode = () => Promise.resolve();
 });
 
+// The lesser actions are in the ⋯ menu
+const fromMenu = async (label) => {
+  fireEvent.click(await screen.findByRole('button', { name: /^More for / }));
+  fireEvent.click(screen.getByRole('button', { name: label }));
+};
+
 const exportImage = async () => {
   render(<WorkoutDetail token="x.e30.y" id={1} onBack={() => {}} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Export image' }));
+  await fromMenu('Export image');
 };
 
 test('Export image saves the share card as a PNG named after the workout', async () => {
@@ -50,6 +58,15 @@ test('Export image saves the share card as a PNG named after the workout', async
   await waitFor(() => expect(saveFile).toHaveBeenCalledWith('push-day-1.png', 'image/png', png));
   expect(toBlob.mock.calls[0][0].className).toBe('share-card');
   expect(toBlob.mock.calls[0][0].querySelector('.share-body')).not.toBeNull();
+});
+
+test('while the image is made, a line says so, as the button did before it moved to the menu', async () => {
+  let done;
+  toBlob.mockReturnValue(new Promise((r) => (done = r)));
+  await exportImage();
+  expect((await screen.findByRole('status')).textContent).toBe('Preparing the image…');
+  await act(async () => done(new Blob(['png'], { type: 'image/png' })));
+  await waitFor(() => expect(screen.queryByText('Preparing the image…')).toBeNull());
 });
 
 test('with no library to fill it in, the image is still made, without the body', async () => {
@@ -115,4 +132,27 @@ test('a workout started in another tab while Do this again loaded is kept', asyn
   expect(onRepeat).not.toHaveBeenCalled();
   expect(screen.getByText('Finish or discard the workout in progress first.')).toBeTruthy();
   clearDraft(userIdOf('x.e30.y'));
+});
+
+const deleteIt = async (onBack) => {
+  render(<WorkoutDetail token="x.e30.y" id={1} onBack={onBack} />);
+  await fromMenu('Delete');
+  const dialog = within(screen.getByRole('dialog'));
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Delete' })));
+};
+
+test('Delete removes the workout after a yes, then goes back', async () => {
+  deleteWorkout.mockResolvedValueOnce();
+  const onBack = vi.fn();
+  await deleteIt(onBack);
+  expect(deleteWorkout).toHaveBeenCalledWith('x.e30.y', 1);
+  expect(onBack).toHaveBeenCalled();
+});
+
+test('a delete that fails stays on the workout and says why', async () => {
+  deleteWorkout.mockRejectedValueOnce(new Error("Couldn't connect."));
+  const onBack = vi.fn();
+  await deleteIt(onBack);
+  expect(screen.getByRole('alert').textContent).toBe("Couldn't connect.");
+  expect(onBack).not.toHaveBeenCalled();
 });

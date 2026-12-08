@@ -15,8 +15,8 @@ use crate::models::{
 };
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, AppState, Db, all_rows, allow, bad_request, batch, col, count_rows, internal,
-    one_row, set_user,
+    ApiResult, AppState, Db, all_rows, allow, bad_request, batch, change_own, col, count_rows,
+    insert_id, internal, one_row, set_user,
 };
 use tiberius::Row;
 
@@ -25,9 +25,15 @@ use tiberius::Row;
 
 const GOALS: [&str; 4] = ["lose", "maintain", "lean_bulk", "bulk"];
 const MEALS: [&str; 4] = ["breakfast", "lunch", "dinner", "snacks"];
+const NO_MEAL: &str = "Pick a meal from the list.";
 const WEIGHT_KG: std::ops::RangeInclusive<f64> = 20.0..=500.0;
+const BAD_WEIGHT: &str = "Weight must be 20 to 500 kg.";
+const BAD_DATE: &str = "That date is out of range.";
+const NO_ENTRY: &str = "Entry not found.";
+const NO_RECIPE: &str = "Recipe not found.";
 // Caps so one account can't fill the database's disk
 const DAY_LIMIT: i32 = 100; // foods logged on one day
+const DAY_FULL: &str = "That day is full: 100 entries is the limit.";
 const MAX_SAVED_MEALS: i32 = 100;
 const MAX_RECIPES: i32 = 100;
 const MEAL_FOODS: usize = 30; // foods sent at once, or kept in one saved meal
@@ -57,7 +63,7 @@ pub fn check_profile(p: &HealthProfile) -> Result<(), &'static str> {
         return Err("Sex must be male, female or left blank.");
     }
     if p.birth_date.is_some_and(|d| !sane(d)) {
-        return Err("That date is out of range.");
+        return Err(BAD_DATE);
     }
     // `today` files a weigh-in, so it gets the same window as put_weight
     if p.today.is_some_and(|d| !recent(d)) {
@@ -67,7 +73,7 @@ pub fn check_profile(p: &HealthProfile) -> Result<(), &'static str> {
         return Err("Height must be 50 to 272 cm.");
     }
     if p.weight_kg.is_some_and(|w| !WEIGHT_KG.contains(&w)) {
-        return Err("Weight must be 20 to 500 kg.");
+        return Err(BAD_WEIGHT);
     }
     if p.activity.is_some_and(|a| !(1..=5).contains(&a)) {
         return Err("Pick an activity level from the list.");
@@ -117,10 +123,10 @@ pub fn check_food(f: &NewFood) -> Result<&str, &'static str> {
     let name = f.name.trim();
     check_food_values(name, f.kcal, [f.protein_g, f.carbs_g, f.fat_g])?;
     if !MEALS.contains(&f.meal.as_str()) {
-        return Err("Pick a meal from the list.");
+        return Err(NO_MEAL);
     }
     if !sane(f.date) {
-        return Err("That date is out of range.");
+        return Err(BAD_DATE);
     }
     Ok(name)
 }
@@ -301,17 +307,17 @@ pub async fn get_water(
     Query(q): Query<DayQuery>,
 ) -> ApiResult<Json<Water>> {
     if !sane(q.date) {
-        return Err(bad_request("That date is out of range."));
+        return Err(bad_request(BAD_DATE));
     }
     set_user(&mut db, user_id).await.map_err(internal)?;
-    let rows = all_rows(
+    let row = one_row(
         &mut db,
         "SELECT Ml FROM dbo.WaterIntake WHERE UserId = @P1 AND [Date] = @P2",
         &[&user_id, &q.date],
     )
     .await?;
-    let ml = match rows.first() {
-        Some(r) => col(r, "Ml")?,
+    let ml = match row {
+        Some(r) => col(&r, "Ml")?,
         None => 0,
     };
     Ok(Json(Water { date: q.date, ml }))
@@ -353,7 +359,7 @@ pub async fn put_weight(
     }
     // NaN fails contains(), so this rejects it too
     if !WEIGHT_KG.contains(&w.kg) {
-        return Err(bad_request("Weight must be 20 to 500 kg."));
+        return Err(bad_request(BAD_WEIGHT));
     }
     set_user(&mut db, user_id).await.map_err(internal)?;
     log_weight(&mut db, user_id, w.date, w.kg).await?;
@@ -381,7 +387,7 @@ pub async fn list_food(
     Query(q): Query<DayQuery>,
 ) -> ApiResult<Json<Vec<FoodEntry>>> {
     if !sane(q.date) {
-        return Err(bad_request("That date is out of range."));
+        return Err(bad_request(BAD_DATE));
     }
     set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
@@ -428,7 +434,7 @@ pub async fn add_food(
     }
     set_user(&mut db, user_id).await.map_err(internal)?;
     if day_count(&mut db, user_id, f.date).await? >= DAY_LIMIT {
-        return Err(bad_request("That day is full: 100 entries is the limit."));
+        return Err(bad_request(DAY_FULL));
     }
     let macros = [f.protein_g, f.carbs_g, f.fat_g];
     insert_food(&mut db, user_id, f.date, &f.meal, name, f.kcal, macros).await?;
@@ -475,7 +481,7 @@ pub async fn add_foods(
 ) -> ApiResult<StatusCode> {
     let names = check_food_list(&f.foods).map_err(bad_request)?;
     if !MEALS.contains(&f.meal.as_str()) {
-        return Err(bad_request("Pick a meal from the list."));
+        return Err(bad_request(NO_MEAL));
     }
     if !recent(f.date) {
         return Err(bad_request(NOT_RECENT));
@@ -483,7 +489,7 @@ pub async fn add_foods(
     set_user(&mut db, user_id).await.map_err(internal)?;
     // At most 30 foods, so the cast can't wrap
     if day_count(&mut db, user_id, f.date).await? + names.len() as i32 > DAY_LIMIT {
-        return Err(bad_request("That day is full: 100 entries is the limit."));
+        return Err(bad_request(DAY_FULL));
     }
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
     batch(&mut db, "BEGIN TRANSACTION").await?;
@@ -580,14 +586,12 @@ pub async fn create_saved_meal(
     }
     // Same as add_foods: an early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
-    let id: i32 = one_row(
+    let id = insert_id(
         &mut db,
         "INSERT INTO dbo.SavedMeals (UserId, Name) OUTPUT INSERTED.Id VALUES (@P1, @P2)",
         &[&user_id, &name],
     )
-    .await?
-    .and_then(|r| r.get(0))
-    .ok_or_else(|| internal("insert returned no Id"))?;
+    .await?;
     insert_foods(&mut db, id, &names, &m.foods).await?;
     batch(&mut db, "COMMIT").await?;
     Ok(StatusCode::CREATED)
@@ -599,16 +603,13 @@ pub async fn delete_saved_meal(
 ) -> ApiResult<StatusCode> {
     set_user(&mut db, user_id).await.map_err(internal)?;
     // Its foods cascade. Not a recipe: those go through delete_recipe, which needs Plus
-    let done = db
-        .execute(
-            "DELETE FROM dbo.SavedMeals WHERE Id = @P1 AND UserId = @P2 AND Servings IS NULL",
-            &[&id, &user_id],
-        )
-        .await
-        .map_err(internal)?;
-    if done.total() == 0 {
-        return Err((StatusCode::NOT_FOUND, "Saved meal not found.".into()));
-    }
+    change_own(
+        &mut db,
+        "DELETE FROM dbo.SavedMeals WHERE Id = @P1 AND UserId = @P2 AND Servings IS NULL",
+        &[&id, &user_id],
+        "Saved meal not found.",
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -637,15 +638,13 @@ pub async fn create_recipe(
     if count >= MAX_RECIPES {
         return Err(bad_request("You can keep up to 100 recipes."));
     }
-    let id: i32 = one_row(
+    let id = insert_id(
         &mut db,
         "INSERT INTO dbo.SavedMeals (UserId, Name, Servings, Method) OUTPUT INSERTED.Id
          VALUES (@P1, @P2, @P3, @P4)",
         &[&user_id, &name, &r.servings, &method],
     )
-    .await?
-    .and_then(|r| r.get(0))
-    .ok_or_else(|| internal("insert returned no Id"))?;
+    .await?;
     insert_foods(&mut db, id, &names, &r.foods).await?;
     batch(&mut db, "COMMIT").await?;
     Ok(StatusCode::CREATED)
@@ -662,17 +661,14 @@ pub async fn update_recipe(
     // Same as update_routine: an early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Only the member's own, and only a recipe: a plain saved meal can't be turned into one here
-    let updated = db
-        .execute(
-            "UPDATE dbo.SavedMeals SET Name = @P3, Servings = @P4, Method = @P5
-             WHERE Id = @P1 AND UserId = @P2 AND Servings IS NOT NULL",
-            &[&id, &user_id, &name, &r.servings, &method],
-        )
-        .await
-        .map_err(internal)?;
-    if updated.total() == 0 {
-        return Err((StatusCode::NOT_FOUND, "Recipe not found.".into()));
-    }
+    change_own(
+        &mut db,
+        "UPDATE dbo.SavedMeals SET Name = @P3, Servings = @P4, Method = @P5
+         WHERE Id = @P1 AND UserId = @P2 AND Servings IS NOT NULL",
+        &[&id, &user_id, &name, &r.servings, &method],
+        NO_RECIPE,
+    )
+    .await?;
     db.execute(
         "DELETE FROM dbo.SavedMealFoods WHERE SavedMealId = @P1",
         &[&id],
@@ -690,16 +686,13 @@ pub async fn delete_recipe(
 ) -> ApiResult<StatusCode> {
     set_user(&mut db, user_id).await.map_err(internal)?;
     // Its foods cascade
-    let done = db
-        .execute(
-            "DELETE FROM dbo.SavedMeals WHERE Id = @P1 AND UserId = @P2 AND Servings IS NOT NULL",
-            &[&id, &user_id],
-        )
-        .await
-        .map_err(internal)?;
-    if done.total() == 0 {
-        return Err((StatusCode::NOT_FOUND, "Recipe not found.".into()));
-    }
+    change_own(
+        &mut db,
+        "DELETE FROM dbo.SavedMeals WHERE Id = @P1 AND UserId = @P2 AND Servings IS NOT NULL",
+        &[&id, &user_id],
+        NO_RECIPE,
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -708,16 +701,13 @@ pub async fn delete_food(
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
     set_user(&mut db, user_id).await.map_err(internal)?;
-    let done = db
-        .execute(
-            "DELETE FROM dbo.FoodEntries WHERE Id = @P1 AND UserId = @P2",
-            &[&id, &user_id],
-        )
-        .await
-        .map_err(internal)?;
-    if done.total() == 0 {
-        return Err((StatusCode::NOT_FOUND, "Entry not found.".into()));
-    }
+    change_own(
+        &mut db,
+        "DELETE FROM dbo.FoodEntries WHERE Id = @P1 AND UserId = @P2",
+        &[&id, &user_id],
+        NO_ENTRY,
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -729,17 +719,14 @@ pub async fn update_food(
 ) -> ApiResult<StatusCode> {
     let name = check_food(&f).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
-    let done = db
-        .execute(
-            "UPDATE dbo.FoodEntries SET Name = @P1, Kcal = @P2, ProteinG = @P3, CarbsG = @P4, FatG = @P5
-             WHERE Id = @P6 AND UserId = @P7",
-            &[&name, &f.kcal, &f.protein_g, &f.carbs_g, &f.fat_g, &id, &user_id],
-        )
-        .await
-        .map_err(internal)?;
-    if done.total() == 0 {
-        return Err((StatusCode::NOT_FOUND, "Entry not found.".into()));
-    }
+    change_own(
+        &mut db,
+        "UPDATE dbo.FoodEntries SET Name = @P1, Kcal = @P2, ProteinG = @P3, CarbsG = @P4, FatG = @P5
+         WHERE Id = @P6 AND UserId = @P7",
+        &[&name, &f.kcal, &f.protein_g, &f.carbs_g, &f.fat_g, &id, &user_id],
+        NO_ENTRY,
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 // Plus: a packaged food by its barcode, per 100 g. Looked up on Open Food Facts the first time,

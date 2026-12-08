@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::{Json, extract::State, http::StatusCode, response::Response};
 use totp_rs::Secret;
 
-use crate::auth::{finish_login, require_password};
+use crate::auth::{finish_login, member_row, require_password};
 use crate::extractors::AuthUser;
 use crate::models::{
     CodeRequest, DisableRequest, PasswordOnly, RecoveryCodes, TotpSetup, VerifyRequest,
@@ -52,13 +52,7 @@ pub async fn totp_confirm(
     AuthUser(user_id, mut db): AuthUser,
     Json(r): Json<CodeRequest>,
 ) -> ApiResult<Json<RecoveryCodes>> {
-    let row = one_row(
-        &mut db,
-        "SELECT Email, TotpSecret, TotpEnabled FROM dbo.Users WHERE Id = @P1",
-        &[&user_id],
-    )
-    .await?
-    .ok_or_else(|| internal("user missing"))?;
+    let row = member_row(&mut db, user_id).await?;
     // This route has no rate limit, so it must not become a way to guess codes on a 2FA account
     if row.get::<bool, _>("TotpEnabled") == Some(true) {
         return Err((StatusCode::CONFLICT, "Two-factor is already on.".into()));

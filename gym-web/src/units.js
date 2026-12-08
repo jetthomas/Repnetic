@@ -1,7 +1,7 @@
 import { rangeCheck } from './numberInput.js';
 
 // Weights are stored in kg; a member who picks lb in Settings sees and types lb instead
-const KG_PER_LB = 0.45359237;
+export const KG_PER_LB = 0.45359237;
 
 export const weightUnit = () => (localStorage.getItem('weight-unit') === 'lb' ? 'lb' : 'kg');
 export const saveWeightUnit = (unit) => localStorage.setItem('weight-unit', unit);

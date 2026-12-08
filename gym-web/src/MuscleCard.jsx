@@ -18,10 +18,9 @@ export default function MuscleCard({ token }) {
 
   return (
     <section className="card" aria-labelledby="muscles-card-title">
-      <h2 id="muscles-card-title" className="eyebrow">
-        Progress
+      <h2 id="muscles-card-title" className="section-title">
+        Muscles trained in the last 30 days
       </h2>
-      <p className="panel-title">Muscles trained in the last 30 days</p>
       {rows.length === 0 && <p className="hint">Nothing logged in the last 30 days.</p>}
       <dl className="bar-list">
         {rows.map((r) => (
