@@ -37,6 +37,8 @@ const tap = (name) => fireEvent.click(screen.getByRole('button', { name }));
 beforeEach(() => {
   // mockReset, not just the clear after each test: it also drops a once-answer a test left unused
   refresh.mockReset().mockRejectedValue(noCookie);
+  // jsdom keeps history.state between tests, and the app reopens the page it names
+  window.history.replaceState(null, '', '/');
 });
 
 async function logIn({ stay = true } = {}) {
@@ -127,6 +129,14 @@ test('logging out tells the server and forgets who was signed in on this phone',
   await heading('Log in');
   expect(logout).toHaveBeenCalled();
   expect(localStorage.getItem('user-id')).toBeNull();
+  expect(window.history.state, 'a refresh now opens the dashboard, not Account').toBeNull();
+});
+
+test('a refresh reopens the page the member was on', async () => {
+  window.history.replaceState({ page: 'progress' }, '');
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  render(<App />);
+  await heading('Progress');
 });
 
 test('turning a tab off in Account hides it, and it stays off next time', async () => {
