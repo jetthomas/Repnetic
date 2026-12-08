@@ -594,6 +594,26 @@ async fn exercise_notes_are_saved() {
     assert_eq!(detail["exercises"][0]["notes"], Value::Null);
 }
 
+// The exercise picker's Recent list: newest first, each exercise once, and only the member's own
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn recent_exercises_are_the_members_own_newest_first_each_once() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let press = api.own_exercise(&a, "Recent press").await;
+    let squat = api.own_exercise(&a, "Recent squat").await;
+    for id in [press, squat, press] {
+        let body = workout(&client_id(), id);
+        let (status, saved) = api.by(&a, Method::POST, "/workouts", Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{saved}");
+    }
+    let (status, recent) = api.by(&a, Method::GET, "/me/exercises/recent", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(recent, json!([press, squat]));
+    let (_, theirs) = api.by(&b, Method::GET, "/me/exercises/recent", None).await;
+    assert_eq!(theirs, json!([]), "B must not see A's exercises");
+}
+
 // A weighted pull-up: the body weight is saved with the set, and the one-rep max counts it
 #[tokio::test]
 #[ignore = "needs SQL Server"]

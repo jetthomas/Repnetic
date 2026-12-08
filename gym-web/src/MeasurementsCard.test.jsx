@@ -17,6 +17,9 @@ const card = () => render(<MeasurementsCard token="t" date={day} isToday />);
 const type = (label, value) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
+// A part's line: its name, then its latest number in bold, so matched on the line's whole text
+const part = (text) => (_, el) => el.tagName === 'SPAN' && el.textContent === text;
+
 test('logs a part for the day in cm, and lists each part with its change since the first', async () => {
   getMeasurements.mockResolvedValue([
     m('2026-11-01', 'waist', 84),
@@ -24,9 +27,9 @@ test('logs a part for the day in cm, and lists each part with its change since t
     m('2026-12-01', 'waist', 82.5),
   ]);
   card();
-  expect(await screen.findByText('Waist · 82.5 cm')).toBeTruthy();
-  expect(screen.getByText(/Down 1.5 cm since/)).toBeTruthy();
-  expect(screen.getByText('Arm · 37 cm')).toBeTruthy();
+  expect(await screen.findByText(part('Waist 82.5 cm'))).toBeTruthy();
+  expect(screen.getByText(/, down 1.5 cm since/)).toBeTruthy();
+  expect(screen.getByText(part('Arm 37 cm'))).toBeTruthy();
 
   fireEvent.change(screen.getByLabelText('Body part'), { target: { value: 'chest' } });
   type('Chest today (cm)', '101.5');
@@ -54,7 +57,7 @@ test('a member who weighs in lb sees and types inches, sent as cm', async () => 
   localStorage.setItem('weight-unit', 'lb');
   getMeasurements.mockResolvedValue([m('2026-12-01', 'waist', 82.55)]);
   card();
-  expect(await screen.findByText('Waist · 32.5 in')).toBeTruthy();
+  expect(await screen.findByText(part('Waist 32.5 in'))).toBeTruthy();
   type('Waist today (in)', '32');
   fireEvent.click(screen.getByRole('button', { name: 'Log waist' }));
   await waitFor(() => expect(logMeasurement).toHaveBeenCalledWith('t', day, 'waist', 81.28));
@@ -75,18 +78,18 @@ test('a log and a remove show at once, and a log that fails goes back with its n
   logMeasurement.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
   getMeasurements.mockResolvedValue([m('2026-11-01', 'waist', 84)]);
   card();
-  await screen.findByText('Waist · 84 cm');
+  await screen.findByText(part('Waist 84 cm'));
   type('Waist today (cm)', '82');
   fireEvent.click(screen.getByRole('button', { name: 'Log waist' }));
-  expect(screen.getByText('Waist · 82 cm')).toBeTruthy();
+  expect(screen.getByText(part('Waist 82 cm'))).toBeTruthy();
   await act(async () => fail(new Error("Couldn't connect.")));
-  expect(screen.getByText('Waist · 84 cm')).toBeTruthy();
+  expect(screen.getByText(part('Waist 84 cm'))).toBeTruthy();
   expect(screen.getByLabelText('Waist today (cm)').value).toBe('82');
   expect(screen.getByText("Couldn't connect.")).toBeTruthy();
 
   deleteMeasurement.mockReturnValueOnce(new Promise(() => {}));
   fireEvent.click(screen.getByRole('button', { name: /^Remove waist on / }));
-  expect(screen.queryByText('Waist · 84 cm')).toBeNull();
+  expect(screen.queryByText(part('Waist 84 cm'))).toBeNull();
 });
 
 test("a failed log doesn't put its number back once another part is picked", async () => {

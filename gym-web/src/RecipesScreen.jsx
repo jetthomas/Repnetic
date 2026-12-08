@@ -4,7 +4,8 @@ import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
 import Field from './Field';
-import { ChevronRight } from './icons';
+import { ChevronLeft, ChevronRight } from './icons';
+import MacroLine from './MacroLine';
 import { MEALS } from './meals';
 import { decimal, rangeCheck } from './numberInput';
 import PlusLock from './PlusLock';
@@ -20,7 +21,7 @@ const grams = (n) => `${Math.round(n)} g`;
 
 // Recipes (Plus): the member's own and high-protein ready-made ones, each logged a serving at a time
 // as one food. A ready-made one can be copied to change; the member's own can be changed or deleted
-export default function RecipesScreen({ token, plus }) {
+export default function RecipesScreen({ token, plus, onBack }) {
   const [open, setOpen] = useState(null); // the recipe whose sheet is showing
   // null = the lists; {} = a new recipe; one of the member's own to change; a ready-made one to copy
   const [editing, setEditing] = useState(null);
@@ -123,6 +124,9 @@ export default function RecipesScreen({ token, plus }) {
 
   return (
     <main className="admin-content">
+      <button className="ghost-btn back-btn" type="button" onClick={onBack}>
+        <ChevronLeft size={18} /> Calories
+      </button>
       <div className="page-head">
         <h1 className="page-title">Recipes</h1>
       </div>
@@ -262,8 +266,7 @@ function RecipeSheet({ token, recipe, onLogged, onEdit, onClose }) {
         <h2 id="recipe-title">{recipe.name}</h2>
         <p>
           {recipe.servings === 1 ? 'Makes 1 serving' : `Makes ${recipe.servings} servings`}. A
-          serving: {one.kcal} kcal · {grams(one.proteinG)} protein · {grams(one.carbsG)} carbs ·{' '}
-          {grams(one.fatG)} fat
+          serving: <MacroLine foods={[one]} className="" />
         </p>
         <h3 className="group-title">Ingredients</h3>
         <ul>

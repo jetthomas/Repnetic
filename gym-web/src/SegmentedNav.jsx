@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 // Puts the pill under the open button; glide = false jumps there without the transition.
 // Returns whether a button is open, so the next move knows if there's somewhere to slide from
 function place(nav, pill, glide) {
-  const open = nav.querySelector('[aria-current="page"]');
+  const open = nav.querySelector('[aria-current="page"], [aria-pressed="true"]');
   pill.hidden = !open;
   if (!open) return false;
   pill.classList.toggle('instant', !glide);
@@ -23,9 +23,18 @@ function place(nav, pill, glide) {
 }
 
 // A row of pill buttons with one white pill that slides behind the open one.
-// items: [{ value, label, icon? }]. It's navigation, so the open button is aria-current="page";
-// a value that matches no item (a page with no tab) hides the pill. onHover(value): a mouse is over it
-export default function SegmentedNav({ label, items, value, onChange, onHover, className = '' }) {
+// items: [{ value, label, icon? }]. It's navigation, so the open button is aria-current="page"; with
+// `sections` (parts of one page, like Admin's) it's aria-pressed instead, as it opens no other page.
+// A value that matches no item (a page with no tab) hides the pill. onHover(value): a mouse is over it
+export default function SegmentedNav({
+  label,
+  items,
+  value,
+  onChange,
+  onHover,
+  sections = false,
+  className = '',
+}) {
   const nav = useRef(null);
   const pill = useRef(null);
   const shown = useRef(false);
@@ -64,7 +73,8 @@ export default function SegmentedNav({ label, items, value, onChange, onHover, c
           key={item.value}
           className="seg-nav-btn"
           type="button"
-          aria-current={item.value === value ? 'page' : undefined}
+          aria-current={!sections && item.value === value ? 'page' : undefined}
+          aria-pressed={sections ? item.value === value : undefined}
           // Opens on the press, not the lift, so the page starts sooner. The bar never scrolls, so a
           // press is never the start of a scroll. A click with no press (the keyboard, a screen
           // reader) still opens it

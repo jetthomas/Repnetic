@@ -12,11 +12,15 @@ test('light or dark follows the phone until the member picks one, then keeps the
   const theme = () => document.documentElement.dataset.theme;
   expect(theme()).toBe('light');
   expect(button.getAttribute('aria-pressed')).toBe('false');
+  const swap = button.querySelector('.icon-swap');
+  expect(swap.querySelectorAll('svg')).toHaveLength(2); // sun and moon, one hidden, to crossfade
+  expect(swap.dataset.on).toBe('false');
 
   phone.matches = false;
   act(() => phoneChanged());
   expect(theme(), 'the phone switched to dark').toBe('dark');
   expect(button.getAttribute('aria-pressed')).toBe('true');
+  expect(swap.dataset.on).toBe('true');
 
   fireEvent.click(button);
   expect(theme()).toBe('light');

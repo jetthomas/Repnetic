@@ -441,6 +441,7 @@ label:has(> input[type='file']:focus-visible) {
 .pill-btn:disabled,
 .outline-btn:disabled,
 .ghost-btn:disabled,
+.menu-item:disabled,
 .role-select:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -595,6 +596,17 @@ form > .hint:first-child {
   margin-top: 12px;
 }
 
+/* A line of text that's on its way: the words it will roughly have, hidden on grey, so it wraps and
+   takes the room the real one will (NextUp.jsx). Each wrapped line gets its own rounded bar */
+.skeleton-text {
+  color: transparent;
+  background: var(--muted);
+  border-radius: 8px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  user-select: none;
+}
+
 .skeleton-bar:first-of-type {
   width: 40%;
   height: 20px;
@@ -611,7 +623,8 @@ form > .hint:first-child {
 /* A slow shine across them, so the wait reads as working. It loops rather than answering a tap, so
    it's the one motion over 300ms (css.test.js) */
 @media (prefers-reduced-motion: no-preference) {
-  .skeleton-bar {
+  .skeleton-bar,
+  .skeleton-text {
     background: linear-gradient(
         90deg,
         var(--muted) 30%,
@@ -938,7 +951,17 @@ form > .hint:first-child {
 /* The logo and name over Log in: the first thing a new member sees */
 .login-card .nav-brand {
   width: fit-content;
-  margin: 0 auto 24px;
+  margin: 0 auto 8px;
+}
+
+/* What BarMetric is, under the logo */
+.login-pitch {
+  margin: 0 0 24px;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
 }
 
 /* Sign in with Apple or Google, under the login form's Log in button */
@@ -1100,7 +1123,7 @@ form > .hint:first-child {
     scale 100ms var(--ease-out);
 }
 
-.seg-nav-btn[aria-current='page'] {
+.seg-nav-btn:is([aria-current='page'], [aria-pressed='true']) {
   color: var(--primary-foreground);
 }
 
@@ -1126,7 +1149,7 @@ form > .hint:first-child {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .seg-nav-btn:not([aria-current='page']):hover,
+  .seg-nav-btn:not([aria-current='page'], [aria-pressed='true']):hover,
   .nav-account:not([aria-current='page']):hover {
     color: color-mix(in oklab, var(--foreground) 60%, var(--muted-foreground));
   }
@@ -1334,14 +1357,15 @@ form > .hint:first-child {
   margin: 12px 0 0;
 }
 
-.today-title {
-  font-size: 2.5rem;
+/* Fades in when it arrives, in place of its skeleton-text stand-in */
+@media (prefers-reduced-motion: no-preference) {
+  .next-tip {
+    animation: fade-in 150ms var(--ease-out);
+  }
 }
 
-.admin-subtitle {
-  margin: 8px 0 0;
-  font-size: 0.8125rem;
-  color: var(--muted-foreground);
+.today-title {
+  font-size: 2.5rem;
 }
 
 .card {
@@ -1772,8 +1796,72 @@ button.row:focus-visible {
   border-top: 1px solid var(--border);
 }
 
-.user-table .actions {
+.user-table .actions,
+.user-table .num {
   text-align: right;
+}
+
+/* "logins", "Last login": only on a phone, where the rows stack with no column titles */
+.user-table .cell-unit {
+  display: none;
+}
+
+/* Admin (AdminScreen.jsx): the tabs, then Overview's Needs attention list, its figures and charts */
+.admin-tabs {
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 32px;
+}
+
+/* Smaller than the top bar's tabs, so all four fit across a phone */
+.admin-tabs .seg-nav-btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 8px 20px;
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 480px) {
+  .admin-tabs {
+    width: auto;
+  }
+
+  .admin-tabs .seg-nav-btn {
+    padding-inline: 4px;
+    font-size: 0.875rem;
+  }
+}
+
+.admin-figures {
+  margin: 40px 0;
+}
+
+.stat dd.stat-note {
+  margin-top: 4px;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  /* Body width, not the figure's narrow cut: small narrow text is hard to read */
+  font-stretch: 100%;
+  color: var(--muted-foreground);
+}
+
+/* The Members tab's filters, each with its count. One line that scrolls sideways on a phone; the
+   4px all round leaves room for the focus ring, which the scrolling would otherwise cut off */
+.chips.admin-filters {
+  flex-wrap: nowrap;
+  margin: -4px -4px 12px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.admin-filters .chip {
+  flex-shrink: 0;
+}
+
+.chip-count {
+  margin-left: 8px;
+  font-weight: 400;
 }
 
 /* The reset link or an error, tucked under the row it belongs to */
@@ -1886,12 +1974,6 @@ button.row:focus-visible {
   cursor: pointer;
 }
 
-/* The deactivated user's role: the dropdown's look as plain text */
-span.role-select {
-  display: inline-flex;
-  align-items: center;
-}
-
 .access-cell {
   display: flex;
   align-items: center;
@@ -1915,10 +1997,6 @@ span.role-select {
 .tfa.warn,
 .tfa.warn svg {
   color: var(--destructive);
-}
-
-.user-table .outline-btn {
-  min-width: 132px;
 }
 
 /* Phones: each user is a block of its own, its cells one under another, so nothing scrolls
@@ -1985,12 +2063,28 @@ span.role-select {
     white-space: nowrap;
   }
 
-  .user-table .actions {
+  .user-table .num {
     text-align: left;
   }
 
-  .user-table .outline-btn {
-    width: 100%;
+  .user-table .cell-unit {
+    display: inline;
+  }
+
+  /* The ⋯ menu in the block's top corner, beside the name it acts on */
+  .user-table tbody tr {
+    position: relative;
+  }
+
+  .user-table tbody tr:not(.detail-row) > :first-child {
+    padding-right: 48px;
+  }
+
+  .user-table tr > td.actions {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    margin: 0;
   }
 }
 
@@ -2353,7 +2447,23 @@ span.role-select {
   border: 1px solid var(--border);
   border-radius: 16px;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+  /* Not the right alignment of the table cell a ⋯ menu opens from (Admin's Members) */
+  text-align: start;
   /* Scrolling to the end of a sheet doesn't carry on scrolling the page behind */
+  overscroll-behavior: contain;
+}
+
+/* Weight and Body measurements on Account (AccountScreen.jsx): the card itself is the pop-up, with
+   the sheets' shadow; the dialog adds no box of its own */
+.card-sheet {
+  width: min(100% - 32px, 480px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  color: var(--foreground);
+  background: none;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
   overscroll-behavior: contain;
 }
 
@@ -2364,8 +2474,24 @@ html:has(dialog:modal) {
   overflow: hidden;
 }
 
+/* While a pop-up is open the page behind it steps back a little, so the pop-up is the one thing in
+   focus, and comes forward again when it closes. useModal.js centres the shrink on the middle of the
+   screen. The tab bar, the rest timer and the PR message sit outside .admin-content, so stay put */
+@media (prefers-reduced-motion: no-preference) {
+  .admin-content {
+    transform-origin: 50% var(--recede-y, 50%);
+    transition: scale 150ms var(--ease-out);
+  }
+
+  html:has(dialog:modal) .admin-content {
+    scale: 0.96;
+    transition-duration: 200ms;
+  }
+}
+
 /* Dims the page behind, so the dialog reads as the only task */
-.sheet::backdrop {
+.sheet::backdrop,
+.card-sheet::backdrop {
   background: rgba(0, 0, 0, 0.6);
   /* overflow makes it a scroll container, so overscroll-behavior applies (not Safari yet) */
   overflow: hidden;
@@ -2446,22 +2572,24 @@ html:has(dialog:modal) {
   }
 }
 
-/* A ⋯ menu's actions (MoreMenu.jsx): full-width rows, each a 48px target */
+/* A ⋯ menu's actions (MoreMenu.jsx): filled full-width rows, each a 48px target, so they read as
+   buttons and not as lines of text */
 .menu-list {
   display: grid;
-  margin: 8px -12px 0;
+  gap: 8px;
+  margin-top: 16px;
 }
 
 .menu-item {
   min-height: 48px;
-  padding: 0 12px;
+  padding: 0 16px;
   font-size: 1rem;
   font-weight: 500;
   text-align: left;
   color: var(--foreground);
-  background: none;
-  border: none;
-  border-radius: 8px;
+  background: var(--muted);
+  border: 1px solid var(--input);
+  border-radius: 12px;
   cursor: pointer;
 }
 
@@ -2470,17 +2598,19 @@ html:has(dialog:modal) {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .menu-item:hover {
-    background: var(--accent);
+  .menu-item:hover:not(:disabled) {
+    border-color: var(--muted-foreground);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .sheet[open] {
+  .sheet[open],
+  .card-sheet[open] {
     animation: pop-in 200ms var(--ease-out);
   }
 
-  .sheet[open]::backdrop {
+  .sheet[open]::backdrop,
+  .card-sheet[open]::backdrop {
     animation: fade-in 200ms var(--ease-out);
   }
 }
@@ -2725,18 +2855,63 @@ html:has(dialog:modal) {
   flex-shrink: 0;
 }
 
-/* An exercise: muscles, name, Unilateral and the bin along the top */
+/* An exercise: its name, then Rest and the ⋯ along the top; Unilateral, when it has one, under the
+   name, so the name keeps its width on a phone */
 .exercise-head {
   display: grid;
-  /* One column per control that's there, so Remove sits at the edge with or without Unilateral */
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  column-gap: 12px;
+}
+
+.head-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .exercise-head .check {
-  margin: 0;
+  justify-self: start;
+  margin: 4px 0 0;
+}
+
+/* "Rest 1:30" beside an exercise's name: its own rest, or the default. The dropdown lies unseen over
+   it, so a tap opens the phone's own picker */
+.rest-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.rest-chip select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  /* 16px or more, or iPhone zooms in when it's tapped */
+  font-size: 1rem;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.rest-chip:has(select:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rest-chip:hover {
+    color: var(--foreground);
+  }
 }
 
 /* The ⋯ lines up with the card's edge */
@@ -2766,18 +2941,6 @@ html:has(dialog:modal) {
   font-weight: 700;
   color: var(--foreground);
   font-variant-numeric: tabular-nums;
-}
-
-/* "Rest [1:30]" under an exercise's name: its own rest timer, or the default. Only as wide as
-   that: as a label it opens the dropdown, so the empty space beside it mustn't */
-.rest-pick {
-  display: flex;
-  width: fit-content;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
 }
 
 .set-table {
@@ -2856,6 +3019,23 @@ html:has(dialog:modal) {
 }
 
 /* A ticked set: a chalk-dusted row, and its numbers read as text, not boxes */
+/* 8px clear between the tick's tap area (4px wider than its box) and the ×, so a slip off the
+   tick doesn't remove the set */
+.set-table td.remove-cell {
+  padding-left: 12px;
+}
+
+/* A set just removed (ExerciseCard.jsx): its name on the left, Undo where the × was */
+.set-table .set-removed div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-left: 8px;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
 .set-table tr.done > * {
   background: color-mix(in oklab, var(--primary) 8%, transparent);
 }
@@ -3002,6 +3182,14 @@ html:has(dialog:modal) {
 .finish-row .login-btn {
   flex: 1;
   margin: 0;
+}
+
+/* Finish takes the full width; Discard sits well below it as a quiet text button, so it's never the
+   thumb's target at the end of a session (it still asks first) */
+.finish-row.stacked {
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
 }
 
 .finish-row .outline-btn {
@@ -3197,9 +3385,14 @@ html:has(.rest-bar) {
   }
 }
 
-/* An exercise's note, under its + Add set */
+/* An exercise's note, under its + Add set; until there is one, + Add a note in its place, its text
+   in line with the card's */
 .exercise-notes {
   margin-top: 12px;
+}
+
+.add-note {
+  margin: 12px 0 0 -12px;
 }
 
 /* A finished workout's notes, with the member's line breaks */
@@ -3403,6 +3596,7 @@ html:has(.rest-bar) {
   .link-btn,
   .check,
   .chip,
+  .rest-chip,
   .set-type,
   .field .segmented label,
   .superset-link {
@@ -3654,7 +3848,69 @@ html:has(.rest-bar) {
   color: var(--muted-foreground);
 }
 
-/* "P 50g · C 100g · F 20g" in the macro colours, with grey dots between */
+/* A button that flips between two icons (IconSwap): both sit in one spot, and the hidden one is
+   blurred, faded and a touch smaller, so a flip crossfades with a blur */
+.icon-swap {
+  display: inline-grid;
+}
+
+.icon-swap > svg {
+  grid-area: 1 / 1;
+}
+
+.icon-swap[data-on='true'] > svg:first-child,
+.icon-swap[data-on='false'] > svg:last-child {
+  opacity: 0;
+  filter: blur(4px);
+  scale: 0.95;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .icon-swap > svg {
+    transition:
+      opacity 200ms var(--ease-out),
+      filter 200ms var(--ease-out),
+      scale 200ms var(--ease-out);
+  }
+}
+
+/* A save went through (pulse.js): a ring in the button's own colour spreads out and fades. Drawn
+   with an outline, so a main button keeps its glow. A filled button sets --pulse to its fill */
+.login-btn,
+.pill-btn.filled {
+  --pulse: var(--primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pulse {
+    animation: pulse 280ms var(--ease-out);
+  }
+}
+
+@keyframes pulse {
+  from {
+    outline: 2px solid color-mix(in oklab, var(--pulse, currentColor) 60%, transparent);
+    outline-offset: 0;
+  }
+
+  to {
+    outline: 2px solid transparent;
+    outline-offset: 8px;
+  }
+}
+
+/* "450 kcal  P 50g  C 100g  F 20g": spaced apart rather than dotted, the macros in their colours */
+.macro-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+}
+
+.macro-kcal {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
 .macro-protein {
   color: var(--protein);
 }
@@ -3667,12 +3923,6 @@ html:has(.rest-bar) {
   color: var(--fat);
 }
 
-.macro-carbs::before,
-.macro-fat::before {
-  content: ' · ';
-  color: var(--muted-foreground);
-}
-
 /* One food: name with its calories and macros under it, then Edit and Remove */
 .food-row {
   display: grid;
@@ -3682,15 +3932,31 @@ html:has(.rest-bar) {
   padding: 8px 0;
 }
 
-/* A meal's + Add food, with Copy previous day or Save as meal beside it; a barbell's + Add set,
-   with Warm-up beside it */
+/* A ⋯ at the end of a food or meal lines up with the card's edge, as on an exercise */
+.food-row > .ghost-btn.icon {
+  margin-right: -12px;
+}
+
+/* A meal's name and totals, laid out like its foods; "Saving…" takes the ⋯'s place */
+.meal-head {
+  padding-top: 0;
+  margin-bottom: 8px;
+}
+
+.meal-head .hint {
+  margin: 0;
+}
+
+/* A meal's + Add food, with Copy previous day beside it when the meal is empty; a barbell's
+   + Add set, with Warm-up beside it */
 :is(.meal-actions, .set-actions) {
   display: flex;
   gap: 8px;
   margin-top: 12px;
 }
 
-:is(.meal-actions, .set-actions) > .add-btn {
+:is(.meal-actions, .set-actions) > .add-btn,
+.meal-actions > .outline-btn:first-child {
   flex: 1;
   margin-top: 0;
 }

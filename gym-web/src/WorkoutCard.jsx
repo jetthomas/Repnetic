@@ -6,8 +6,9 @@ import { duration, shortDate } from './week';
 import useLoad from './useLoad';
 
 // The last workout and what was in it; a workout planner would show today's plan here instead.
-// `quiet`: the next routine's Start is at the top of the dashboard, so this one isn't filled too
-export default function WorkoutCard({ token, last, quiet, onStart, onOpen }) {
+// `quiet`: the next routine's Start is at the top of the dashboard, so this one isn't filled too.
+// `onPlans`: given while the member has no routines, so a new one can pick a ready-made plan
+export default function WorkoutCard({ token, last, quiet, onStart, onOpen, onPlans }) {
   const id = last?.id;
   // Without this the card still shows the name and set count, so a failure is left out
   const { data: detail } = useLoad(
@@ -26,7 +27,11 @@ export default function WorkoutCard({ token, last, quiet, onStart, onOpen }) {
           <h2 id="workout-title" className="section-title">
             Workout
           </h2>
-          <p className="hint">No workouts yet. Start your first one.</p>
+          <p className="hint">
+            {onPlans
+              ? 'No workouts yet. Start one, or follow a ready-made plan.'
+              : 'No workouts yet. Start your first one.'}
+          </p>
         </>
       )}
       {last && (
@@ -72,6 +77,11 @@ export default function WorkoutCard({ token, last, quiet, onStart, onOpen }) {
         {last && (
           <button className="outline-btn" type="button" onClick={() => onOpen(last.id)}>
             View workout
+          </button>
+        )}
+        {!last && onPlans && (
+          <button className="outline-btn" type="button" onClick={onPlans}>
+            Ready-made plans
           </button>
         )}
         <button

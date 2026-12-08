@@ -18,6 +18,17 @@ function Icon({ size = 20, children }) {
   );
 }
 
+// Two icons in one spot, for a button that flips between them: the one for `on` sharpens in as the
+// other blurs out (.icon-swap in index.css)
+export function IconSwap({ on, onIcon, offIcon }) {
+  return (
+    <span className="icon-swap" data-on={on}>
+      {offIcon}
+      {onIcon}
+    </span>
+  );
+}
+
 export const Dumbbell = (p) => (
   <Icon {...p}>
     <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" />
@@ -93,13 +104,6 @@ export const Grid = (p) => (
 export const Utensils = (p) => (
   <Icon {...p}>
     <path d="M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17 21V3c-2 0-3.5 2.5-3.5 6.5S15 14 17 14" />
-  </Icon>
-);
-
-// An open book: Recipes
-export const Book = (p) => (
-  <Icon {...p}>
-    <path d="M12 6.5C10 4.5 7 4 3 4v14c4 0 7 .5 9 2.5 2-2 5-2.5 9-2.5V4c-4 0-7 .5-9 2.5zM12 6.5v14" />
   </Icon>
 );
 

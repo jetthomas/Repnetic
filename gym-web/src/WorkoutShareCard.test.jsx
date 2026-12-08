@@ -25,8 +25,8 @@ test('each set is a chip: warm-ups left out, a bodyweight set as BW, its type an
   const { container } = render(<WorkoutShareCard workout={workout} unit="kg" volume={1810} />);
   expect([...container.querySelectorAll('.share-sets li')].map((li) => li.textContent)).toEqual([
     'BW × 10',
-    'To failure · BW + 10 kg × 6',
-    'L · 30 kg × 10',
+    'To failure\u2003BW + 10 kg × 6',
+    'L\u200330 kg × 10',
   ]);
 });
 

@@ -1,9 +1,9 @@
-import { useId, useReducer, useState } from 'react';
+import { useEffect, useId, useReducer, useState } from 'react';
 import { clock, ownRest, restSeconds, setOwnRest } from './Draft';
 import ErrorMsg from './ErrorMsg';
 import FieldError from './FieldError';
 import Field from './Field';
-import { Check } from './icons';
+import { Check, ChevronDown } from './icons';
 import MoreMenu from './MoreMenu';
 import { decimal, digits, rangeCheck } from './numberInput';
 import { isOneSided } from './oneSided';
@@ -21,6 +21,7 @@ import {
   withNewSet,
   withoutSet,
   withSet,
+  withSetAt,
   withUnilateral,
   withWarmups,
 } from './workout';
@@ -50,6 +51,15 @@ export default function ExerciseCard({
 }) {
   // The rest picked is kept in localStorage (Draft.jsx), so this draws the card again after a pick
   const [, restPicked] = useReducer((n) => n + 1, 0);
+  // The set just removed, which its row offers to put back for 5 seconds
+  const [removed, setRemoved] = useState(null);
+  // The note box shows once there's a note, or once + Add a note is tapped; until then, just the link
+  const [noteOpen, setNoteOpen] = useState(() => !!exercise.notes);
+  useEffect(() => {
+    if (!removed) return;
+    const timer = setTimeout(() => setRemoved(null), 5000);
+    return () => clearTimeout(timer);
+  }, [removed]);
   const e = exercise;
   const opts = { unit, showRir, suggestion };
   const anyDone = e.sets.some((s) => s.done);
@@ -64,36 +74,79 @@ export default function ExerciseCard({
       ? warmups(Number(filled(e, first, opts).weight), KIT[unit].bars[0], KIT[unit].plates)
       : [];
 
+  function remove(j) {
+    setRemoved({
+      at: j,
+      label: setLabel(e.sets, j),
+      set: e.sets[j],
+      previous: e.previous.slice(j, j + 1),
+    });
+    onChange((x) => withoutSet(x, j));
+  }
+
+  function undo() {
+    onChange((x) => withSetAt(x, removed.at, removed.set, removed.previous));
+    setRemoved(null);
+  }
+
   return (
     <section className="card" aria-label={e.name}>
       <div className="exercise-head">
         <h2 className="card-title">{e.name}</h2>
+        <div className="head-tools">
+          {/* A typed-in workout has no rests to time. The dropdown lies unseen over "Rest 1:30", so
+              a tap opens the phone's own picker */}
+          {!past && (
+            <label className="rest-chip">
+              Rest {clock((ownRest(e.id) || restSeconds()) * 1000)}
+              <ChevronDown size={14} />
+              <select
+                aria-label={`Rest after ${e.name}`}
+                value={ownRest(e.id)}
+                onChange={(ev) => {
+                  setOwnRest(e.id, Number(ev.target.value));
+                  restPicked();
+                }}
+              >
+                <option value={0}>Default ({clock(restSeconds() * 1000)})</option>
+                {REST_CHOICES.map((s) => (
+                  <option key={s} value={s}>
+                    {clock(s * 1000)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <MoreMenu
+            name={e.name}
+            actions={[
+              e.equipment === 'barbell' && [
+                'Plates',
+                // The next set to do, or the last once all are ticked; the sheet takes any weight
+                () => {
+                  const j = e.sets.findIndex((s) => !s.done);
+                  const k = j === -1 ? e.sets.length - 1 : j;
+                  onPlates(k >= 0 ? filled(e, k, opts).weight : '');
+                },
+              ],
+              ['Remove exercise', onRemove, true],
+            ]}
+          />
+        </div>
         {sides && (
           <label className="check">
             <input
               type="checkbox"
               checked={!!e.unilateral}
               disabled={anyDone}
-              onChange={(ev) => onChange((x) => withUnilateral(x, ev.target.checked))}
+              onChange={(ev) => {
+                setRemoved(null); // the set it would put back is in the old layout
+                onChange((x) => withUnilateral(x, ev.target.checked));
+              }}
             />
             Unilateral
           </label>
         )}
-        <MoreMenu
-          name={e.name}
-          actions={[
-            e.equipment === 'barbell' && [
-              'Plates',
-              // The next set to do, or the last once all are ticked; the sheet takes any weight
-              () => {
-                const j = e.sets.findIndex((s) => !s.done);
-                const k = j === -1 ? e.sets.length - 1 : j;
-                onPlates(k >= 0 ? filled(e, k, opts).weight : '');
-              },
-            ],
-            ['Remove exercise', onRemove, true],
-          ]}
-        />
       </div>
       {bodyweight &&
         (bodyKg != null ? (
@@ -107,28 +160,6 @@ export default function ExerciseCard({
         ) : (
           <BodyWeightAsk unit={unit} onSave={onBodyWeight} />
         ))}
-      {/* A typed-in workout has no rests to time */}
-      {!past && (
-        <label className="rest-pick">
-          Rest
-          <select
-            className="role-select"
-            aria-label={`Rest after ${e.name}`}
-            value={ownRest(e.id)}
-            onChange={(ev) => {
-              setOwnRest(e.id, Number(ev.target.value));
-              restPicked();
-            }}
-          >
-            <option value={0}>Default ({clock(restSeconds() * 1000)})</option>
-            {REST_CHOICES.map((s) => (
-              <option key={s} value={s}>
-                {clock(s * 1000)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       {suggestion && (
         <p className="row-sub">
           {suggestion.up
@@ -153,7 +184,10 @@ export default function ExerciseCard({
           </tr>
         </thead>
         <tbody>
-          {e.sets.map((s, j) => (
+          {e.sets.map((s, j) => [
+            removed?.at === j && (
+              <RemovedRow key="removed" removed={removed} cols={showRir ? 7 : 6} onUndo={undo} />
+            ),
             <SetRow
               key={j}
               set={s}
@@ -168,11 +202,12 @@ export default function ExerciseCard({
               targetReps={e.targetReps}
               onChange={(patch) => onChange((x) => withSet(x, j, patch))}
               onTick={() => onTick(j)}
-              onRemove={
-                e.sets.length > 1 ? () => onChange((x) => withoutSet(x, j)) : onRemoveLastSet
-              }
-            />
-          ))}
+              onRemove={e.sets.length > 1 ? () => remove(j) : onRemoveLastSet}
+            />,
+          ])}
+          {removed?.at === e.sets.length && (
+            <RemovedRow removed={removed} cols={showRir ? 7 : 6} onUndo={undo} />
+          )}
         </tbody>
       </table>
       <div className="set-actions">
@@ -185,23 +220,61 @@ export default function ExerciseCard({
             type="button"
             aria-label={`Warm-up sets for ${e.name}`}
             disabled={!warmupSets.length}
-            onClick={() => onChange((x) => withWarmups(x, warmupSets))}
+            onClick={() => {
+              setRemoved(null); // new rows before its place would put it back in the wrong one
+              onChange((x) => withWarmups(x, warmupSets));
+            }}
           >
             Warm-up
           </button>
         )}
       </div>
-      {/* 500 is the API's cap */}
-      <textarea
-        className="exercise-notes"
-        rows={1}
-        maxLength={500}
-        aria-label={`Notes on ${e.name}`}
-        placeholder="Add a note"
-        value={e.notes ?? ''}
-        onChange={(ev) => onChange((x) => ({ ...x, notes: ev.target.value }))}
-      />
+      {noteOpen || e.notes ? (
+        // 500 is the API's cap. Opened by + Add a note (no note yet), it takes the focus
+        <textarea
+          className="exercise-notes"
+          rows={1}
+          maxLength={500}
+          aria-label={`Notes on ${e.name}`}
+          placeholder="Add a note"
+          autoFocus={!e.notes}
+          value={e.notes ?? ''}
+          onChange={(ev) => onChange((x) => ({ ...x, notes: ev.target.value }))}
+        />
+      ) : (
+        <button
+          className="ghost-btn add-note"
+          type="button"
+          aria-label={`Add a note on ${e.name}`}
+          onClick={() => setNoteOpen(true)}
+        >
+          + Add a note
+        </button>
+      )}
     </section>
+  );
+}
+
+// A set just removed, in its place for 5 seconds. Undo sits at the row's end, where the × was, so
+// it's under the finger that slipped; it takes the focus, which the gone × had
+function RemovedRow({ removed, cols, onUndo }) {
+  return (
+    <tr className="set-removed">
+      <td colSpan={cols}>
+        <div>
+          Set {removed.label} removed
+          <button
+            className="outline-btn"
+            type="button"
+            aria-label={`Undo removing set ${removed.label}`}
+            autoFocus
+            onClick={onUndo}
+          >
+            Undo
+          </button>
+        </div>
+      </td>
+    </tr>
   );
 }
 
@@ -336,7 +409,7 @@ function SetRow({
             <Check size={18} />
           </button>
         </td>
-        <td>
+        <td className="remove-cell">
           <button
             className="remove-set"
             type="button"

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import AccountScreen from './AccountScreen';
 import { eraseAccount } from './api';
@@ -8,7 +8,12 @@ import { weightUnit } from './units';
 import { waterGoal } from './water';
 import { weighInEvery } from './weighIn';
 
-vi.mock('./api', () => ({ eraseAccount: vi.fn(() => Promise.resolve()) }));
+vi.mock('./api', () => ({
+  eraseAccount: vi.fn(() => Promise.resolve()),
+  // The Measurements section's cards
+  getWeights: vi.fn(() => Promise.resolve([])),
+  getMeasurements: vi.fn(() => Promise.resolve([])),
+}));
 
 const token = `x.${btoa(JSON.stringify({ sub: '7' }))}.y`;
 const profile = (o = {}) => ({
@@ -31,7 +36,7 @@ function renderAccount(props = {}) {
       has2fa={false}
       plus={false}
       profile={profile()}
-      tabs={{ workout: true, calories: true, recipes: true }}
+      tabs={{ workout: true, calories: true }}
       onProfileChanged={vi.fn()}
       onTokenChanged={vi.fn()}
       onLogOut={vi.fn()}
@@ -112,8 +117,6 @@ test('the tab switches tell App, which keeps them', () => {
   expect(app.onTabChanged).toHaveBeenLastCalledWith('calories', false);
   fireEvent.click(screen.getByRole('switch', { name: /^Workout tab/ }));
   expect(app.onTabChanged).toHaveBeenLastCalledWith('workout', false);
-  fireEvent.click(screen.getByRole('switch', { name: /^Recipes tab/ }));
-  expect(app.onTabChanged).toHaveBeenLastCalledWith('recipes', false);
 });
 
 test('the Your data rows open their pages, and admins also get Manage users', () => {
@@ -154,4 +157,16 @@ test.each([
   const photo = document.querySelector('.profile-avatar');
   expect(photo.textContent).toBe(text);
   expect(photo.querySelector('img')?.getAttribute('src') ?? null).toBe(src);
+});
+
+test('Weight and Body measurements open from a section of their own, each in a pop-up for today', async () => {
+  renderAccount();
+  const section = screen.getByRole('region', { name: 'Measurements' });
+  fireEvent.click(within(section).getByRole('button', { name: /^Weight/ }));
+  const sheet = screen.getByRole('dialog', { name: 'Weight' });
+  expect(await within(sheet).findByLabelText("Today's weight (kg)")).toBeTruthy();
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(within(section).getByRole('button', { name: /^Body measurements/ }));
+  expect(screen.getByRole('dialog', { name: 'Body measurements' })).toBeTruthy();
 });

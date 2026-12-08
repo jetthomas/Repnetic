@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import AdminScreen from './AdminScreen';
 import { getStats, getUsers, reactivateUser, sendResetLink } from './api';
@@ -29,55 +29,150 @@ vi.mock('./api', () => ({
   getStats: vi.fn(),
   sendResetLink: vi.fn(),
   reactivateUser: vi.fn(),
-  // The exercise library section below the users
+  // The Exercises tab
   getExercises: vi.fn(() => Promise.resolve([])),
 }));
 
 // Ana, admin 1, signed in
 const token = `x.${btoa(JSON.stringify({ sub: '1' }))}.y`;
+const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 // Stats with n logins on the first day of the range asked for
 const logins = (n) => (_token, from) =>
   Promise.resolve([
     { day: from, kind: 'login', n },
     { day: from, kind: 'deactivated', n: 1 },
   ]);
-const tile = (label) =>
-  within(screen.getByText(label, { selector: 'dt' }).parentElement).getByRole('definition');
+// A figure on Overview: its number (the first dd), then the line under it
+const figure = (label) =>
+  within(screen.getByText(label, { selector: 'dt' }).parentElement).getAllByRole('definition');
 // The number by the chart's title (BarChart's chart-total), not its axis or bars
 const chartTotal = (title) =>
   screen
     .getByText(title, { selector: 'figcaption' })
     .closest('figure')
     .querySelector('.chart-total span').textContent;
+const tab = async (name) => fireEvent.click(await screen.findByRole('button', { name }));
 
 beforeEach(() => {
   getStats.mockImplementation(logins(30));
 });
 
-test("the tiles count users and the last 30 days' logins", async () => {
+test("the open section is marked pressed, not as the current page: it's part of this one", async () => {
   render(<AdminScreen token={token} />);
-  expect(await screen.findByText('Bo Ek')).toBeTruthy();
-  const month = lastDays(30);
-  expect(getStats).toHaveBeenCalledWith(token, month.from, month.to);
-  // The first time, there's nothing to compare against
-  expect(tile('Accounts').textContent).toBe('2');
-  expect(tile('Active').textContent).toBe('1');
-  expect(tile('Logins, last 30 days').textContent).toBe('30');
+  await tab('Members');
+  const pressed = (name) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+  expect(pressed('Members')).toBe('true');
+  expect(pressed('Overview')).toBe('false');
+  expect(document.querySelector('[aria-current]')).toBeNull();
 });
 
-test('Accounts and Active show what changed since this admin last opened the page, once', async () => {
+test('the figures count members, and the last 30 days of workouts against the 30 before', async () => {
+  const [span, month] = [lastDays(60), lastDays(30)];
+  getStats.mockResolvedValue([
+    { day: span.from, kind: 'workout', n: 10 },
+    { day: month.from, kind: 'workout', n: 12 },
+    { day: month.to, kind: 'login_failed', n: 3 },
+  ]);
+  render(<AdminScreen token={token} />);
+  await waitFor(() => expect(figure('Workouts, last 30 days')[0].textContent).toBe('12'));
+  expect(getStats).toHaveBeenCalledWith(token, span.from, span.to);
+  expect(figure('Workouts, last 30 days')[1].textContent).toBe('20% more than before');
+  expect(figure('Failed logins, last 30 days')[0].textContent).toBe('3');
+  // The first time, there's nothing to compare against
+  expect(figure('Members')[0].textContent).toBe('2');
+  expect(figure('Members')[1].textContent).toBe('1 new this week');
+  expect(figure('Active')[0].textContent).toBe('1');
+});
+
+test('Members and Active show what changed since this admin last opened the page, once', async () => {
   // Last time: 1 account, and 2 active (so since then one joined, and one deactivated)
   localStorage.setItem('admin-seen-1', JSON.stringify({ accounts: 1, active: 2 }));
   const { unmount } = render(<AdminScreen token={token} />);
-  await screen.findByText('Bo Ek');
-  expect(tile('Accounts').textContent).toBe('2+1 (1 more since you last looked)');
-  expect(tile('Active').textContent).toBe('1−1 (1 fewer since you last looked)');
+  await screen.findByText('Admin without 2FA');
+  expect(figure('Members')[0].textContent).toBe('2+1 (1 more since you last looked)');
+  expect(figure('Active')[0].textContent).toBe('1−1 (1 fewer since you last looked)');
   unmount();
   // Opened again (or refreshed) with nothing new: no change shows
   render(<AdminScreen token={token} />);
-  await screen.findByText('Bo Ek');
-  expect(tile('Accounts').textContent).toBe('2');
-  expect(tile('Active').textContent).toBe('1');
+  await screen.findByText('Admin without 2FA');
+  expect(figure('Members')[0].textContent).toBe('2');
+  expect(figure('Active')[0].textContent).toBe('1');
+});
+
+test('Needs attention lists what to fix, each with its button, or says nothing does', async () => {
+  getUsers.mockResolvedValueOnce([
+    {
+      id: 1,
+      firstName: 'Ana',
+      lastName: 'Lima',
+      email: 'ana@x.com',
+      isAdmin: true,
+      active: true,
+      isYou: true,
+    },
+    {
+      id: 3,
+      firstName: 'Cy',
+      lastName: 'Do',
+      email: 'cy@x.com',
+      active: true,
+      failedLast7d: 6,
+      lastLogin: old,
+    },
+    { id: 4, firstName: 'Di', lastName: 'Fu', email: 'di@x.com', active: true, createdAt: old },
+    {
+      id: 5,
+      firstName: 'Ed',
+      lastName: 'Ng',
+      email: 'ed@x.com',
+      active: true,
+      createdAt: old,
+      lastLogin: old,
+    },
+  ]);
+  render(<AdminScreen token={token} />);
+  expect(await screen.findByText('6 failed logins in 7 days')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Send reset link to Cy Do' })).toBeTruthy();
+  expect(screen.getByText('You')).toBeTruthy(); // an admin without 2FA
+  expect(screen.getByText('1 never signed in')).toBeTruthy(); // Di; Ed has signed in
+
+  fireEvent.click(screen.getByRole('button', { name: 'See who never signed in' }));
+  const chip = screen.getByRole('button', { name: /^Needs attention/ });
+  expect(chip.getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByText('Di Fu')).toBeTruthy();
+  expect(screen.queryByText('Ed Ng')).toBeNull();
+
+  cleanup();
+  getUsers.mockResolvedValueOnce([
+    { id: 1, firstName: 'Ana', lastName: 'Lima', isAdmin: true, active: true, totpEnabled: true },
+  ]);
+  render(<AdminScreen token={token} />);
+  expect(await screen.findByText('Nothing needs you right now.')).toBeTruthy();
+});
+
+test('Members has a column each for logins and workouts, and the chips filter the list', async () => {
+  getUsers.mockResolvedValueOnce([
+    {
+      id: 1,
+      firstName: 'Ana',
+      lastName: 'Lima',
+      isAdmin: true,
+      active: true,
+      logins: 214,
+      workouts: 96,
+    },
+    { id: 2, firstName: 'Bo', lastName: 'Ek', active: false, logins: 1, workouts: 0 },
+  ]);
+  render(<AdminScreen token={token} />);
+  await tab('Members');
+  const row = (await screen.findByText('Ana Lima')).closest('tr');
+  const numbers = [...row.querySelectorAll('td.num')].map((td) => td.firstChild.textContent);
+  expect(numbers).toEqual(['214', '96']);
+  expect(row.textContent).not.toContain('·');
+
+  fireEvent.click(screen.getByRole('button', { name: /^Deactivated/ }));
+  expect(screen.queryByText('Ana Lima')).toBeNull();
+  expect(screen.getByText('Bo Ek')).toBeTruthy();
 });
 
 test("Activity loads the days picked; a slow answer for the days before can't replace it", async () => {
@@ -87,7 +182,7 @@ test("Activity loads the days picked; a slow answer for the days before can't re
     return logins(7)(token, from);
   });
   render(<AdminScreen token={token} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'View activity' }));
+  await tab('Activity');
   fireEvent.click(screen.getByRole('button', { name: '7 days' }));
   expect(await screen.findByText('Logins per day', { selector: 'figcaption' })).toBeTruthy();
   expect(chartTotal('Logins per day')).toBe('7');
@@ -98,55 +193,54 @@ test("Activity loads the days picked; a slow answer for the days before can't re
 
 test('Activity starts at 30 days again each time it opens', async () => {
   render(<AdminScreen token={token} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'View activity' }));
+  await tab('Activity');
   fireEvent.click(screen.getByRole('button', { name: '90 days' }));
-  fireEvent.click(screen.getByRole('button', { name: /Back to Admin/ }));
-  fireEvent.click(await screen.findByRole('button', { name: 'View activity' }));
+  await tab('Overview');
+  await tab('Activity');
   expect(screen.getByLabelText('From').value).toBe(lastDays(30).from);
 });
 
-// Says yes in the confirm dialog that a row's button opened
-const confirmWith = (label) =>
-  act(async () =>
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: label })),
+// Picks an action from a member's ⋯ menu, then says yes in the confirm dialog it opens
+async function fromMenu(name, action, yes) {
+  fireEvent.click(await screen.findByRole('button', { name: `More for ${name}` }));
+  fireEvent.click(screen.getByRole('button', { name: action }));
+  await act(async () =>
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: yes })),
   );
+}
 
 test('a reset link is emailed after a yes and the row says so; a failure says why instead', async () => {
   const users = await getUsers();
   const cy = { id: 3, firstName: 'Cy', lastName: 'Do', email: 'cy@x.com', active: true };
   getUsers.mockResolvedValueOnce([...users, cy]);
   render(<AdminScreen token={token} />);
-  const send = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Send reset link to Cy Do' }));
-    await confirmWith('Send email');
-  };
+  await tab('Members');
 
   sendResetLink.mockResolvedValueOnce();
-  await send();
+  await fromMenu('Cy Do', 'Send reset link', 'Send email');
   expect(sendResetLink).toHaveBeenCalledWith(token, 3);
   expect(screen.getByText(/Reset link emailed to cy@x.com/)).toBeTruthy();
 
   sendResetLink.mockRejectedValueOnce(new Error('Too many reset links.'));
-  await send();
+  await fromMenu('Cy Do', 'Send reset link', 'Send email');
   expect(screen.getByRole('alert').textContent).toBe('Too many reset links.');
   expect(screen.queryByText(/Reset link emailed/)).toBeNull();
-  expect(screen.getByRole('button', { name: 'Send reset link to Cy Do' }).disabled).toBe(false);
+  // An admin's menu has no reset link: the API refuses them, as the link turns 2FA off
+  fireEvent.click(screen.getByRole('button', { name: 'More for Ana Lima' }));
+  expect(screen.queryByRole('button', { name: 'Send reset link' })).toBeNull();
 });
 
 test('reactivating a member marks their row active; a failure shows on the row', async () => {
   render(<AdminScreen token={token} />);
-  const reactivate = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Reactivate Bo Ek' }));
-    await confirmWith('Reactivate');
-  };
+  await tab('Members');
 
   reactivateUser.mockRejectedValueOnce(new Error("Couldn't connect."));
-  await reactivate();
+  await fromMenu('Bo Ek', 'Reactivate', 'Reactivate');
   expect(screen.getByRole('alert').textContent).toBe("Couldn't connect.");
   expect(screen.getByText('Deactivated', { selector: '.badge' })).toBeTruthy();
 
   reactivateUser.mockResolvedValueOnce();
-  await reactivate();
+  await fromMenu('Bo Ek', 'Reactivate', 'Reactivate');
   expect(reactivateUser).toHaveBeenLastCalledWith(token, 2);
   expect(screen.queryByText('Deactivated', { selector: '.badge' })).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();

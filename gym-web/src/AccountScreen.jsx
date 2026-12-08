@@ -22,6 +22,7 @@ import ProfilePhoto from './ProfilePhoto';
 import { providerName, signInWith, socialProviders } from './socialSignIn';
 import TwoFactorDisable from './TwoFactorDisable';
 import TwoFactorSetup from './TwoFactorSetup';
+import MeasurementsCard from './MeasurementsCard';
 import { forget, userIdOf, useWaiting } from './outbox';
 import saveFile from './saveFile';
 import SupportForm from './SupportForm';
@@ -31,6 +32,8 @@ import { saveWaterGoal, waterGoal, waterText, waterUnit } from './water';
 import useSubmit from './useSubmit';
 import { dayKey } from './week';
 import { setTheme, useTheme } from './theme';
+import useModal, { closeOnBackdrop } from './useModal';
+import WeightCard from './WeightCard';
 
 // Settings behind the home screen: short labelled groups of rows, with the bigger parts (My exercises,
 // Import, Progress, Admin) on pages of their own. Its state resets whenever it closes, including on logout.
@@ -43,13 +46,14 @@ export default function AccountScreen({
   onProfileChanged,
   onTokenChanged,
   onOpen, // opens another page: 'admin', 'progress', 'exercises' or 'import'
-  tabs, // { workout, calories, recipes }: whether each tab shows
+  tabs, // { workout, calories }: whether each tab shows
   onTabChanged, // (tab, on)
   onLogOut,
   onSignedOut,
 }) {
   const [open, setOpen] = useState(null); // 'password', '2fa' or null: the row whose form is showing
   const [notice, setNotice] = useState('');
+  const [measuring, setMeasuring] = useState(null); // 'weight' or 'body': the card open in a pop-up
   const deleting = useSubmit();
   const billing = useSubmit();
   const [upgrading, setUpgrading] = useState(false);
@@ -306,6 +310,23 @@ export default function AccountScreen({
           </section>
           {upgrading && <UpgradeDialog token={token} onClose={() => setUpgrading(false)} />}
 
+          {/* Here, not on Calories, which had too much on it; each opens in a pop-up. The calorie
+              target still follows the latest weight: Calories loads it again each time it opens */}
+          <section aria-labelledby="measure-title">
+            <h2 id="measure-title" className="group-title">
+              Measurements
+            </h2>
+            <div className="group">
+              {pageRow('Weight', "Today's weigh-in, and your trend", () => setMeasuring('weight'))}
+              {pageRow('Body measurements', 'Waist, chest, hips, arm and thigh', () =>
+                setMeasuring('body'),
+              )}
+            </div>
+          </section>
+          {measuring && (
+            <MeasureSheet which={measuring} token={token} onClose={() => setMeasuring(null)} />
+          )}
+
           <section aria-labelledby="security-title">
             <h2 id="security-title" className="group-title">
               Security
@@ -473,13 +494,6 @@ export default function AccountScreen({
                 tabs.calories,
                 (on) => onTabChanged('calories', on),
               )}
-              {switchRow(
-                'show-recipes',
-                'Recipes tab',
-                plus ? 'Your own recipes are kept either way' : 'Part of BarMetric Plus',
-                tabs.recipes,
-                (on) => onTabChanged('recipes', on),
-              )}
             </div>
           </section>
 
@@ -621,5 +635,40 @@ export default function AccountScreen({
         </div>
       </div>
     </main>
+  );
+}
+
+// Weight or Body measurements for today, in a pop-up. The card is the pop-up, so it looks as it did on
+// a page: inside a .sheet, the sheet's own text styles would change the card's
+function MeasureSheet({ which, token, onClose }) {
+  const ref = useModal();
+  const today = dayKey(new Date());
+  const done = (
+    <div className="sheet-actions">
+      <button className="pill-btn filled" type="button" onClick={onClose}>
+        Done
+      </button>
+    </div>
+  );
+  return (
+    <dialog
+      ref={ref}
+      className="card-sheet"
+      aria-labelledby={which === 'weight' ? 'weight-title' : 'measurements-title'}
+      // Tapping outside closes it
+      closedby="any"
+      onCancel={onClose}
+      onClick={closeOnBackdrop(onClose)}
+    >
+      {which === 'weight' ? (
+        <WeightCard token={token} date={today} isToday>
+          {done}
+        </WeightCard>
+      ) : (
+        <MeasurementsCard token={token} date={today} isToday>
+          {done}
+        </MeasurementsCard>
+      )}
+    </dialog>
   );
 }

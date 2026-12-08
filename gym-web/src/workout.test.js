@@ -10,6 +10,7 @@ import {
   withNewSet,
   withoutSet,
   withSet,
+  withSetAt,
   withUnilateral,
   withWarmups,
 } from './workout.js';
@@ -307,4 +308,14 @@ test('on a unilateral exercise each warm-up is a pair, and Unilateral off keeps 
     ['warmup', undefined],
   );
   assert.deepEqual(back.previous, [{ side: null }, { weightKg: 60, reps: 8, side: null }]);
+});
+
+test('withSetAt puts back exactly what withoutSet took out, from any row', () => {
+  const e = exercise({
+    sets: [set({ reps: '1' }), set({ reps: '2' }), set({ reps: '3' })],
+    previous: [{ reps: 10 }, { reps: 20 }],
+  });
+  for (const j of [0, 1, 2]) {
+    assert.deepEqual(withSetAt(withoutSet(e, j), j, e.sets[j], e.previous.slice(j, j + 1)), e);
+  }
 });

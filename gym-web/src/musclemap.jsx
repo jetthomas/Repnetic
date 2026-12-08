@@ -188,7 +188,7 @@ export default function MuscleMap({ token, plus }) {
           <p className="muscle-hover">
             {hovered ? (
               <>
-                <strong>{hovered}</strong> ·{' '}
+                <strong>{hovered}</strong>{' '}
                 {hoveredSets
                   ? `${hoveredSets} ${hoveredSets === 1 ? 'set' : 'sets'}`
                   : 'not trained'}

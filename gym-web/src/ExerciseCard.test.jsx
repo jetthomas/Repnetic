@@ -113,9 +113,27 @@ test('only a one-sided exercise offers Unilateral, or one already laid out in le
 test('the rest picked is kept for that exercise and shown at once', () => {
   renderCard();
   const rest = screen.getByLabelText('Rest after Bench press');
+  // Beside the name, the rest it will use: the default until one is picked
+  expect(rest.closest('label').textContent).toMatch(/^Rest 1:30/);
   fireEvent.change(rest, { target: { value: '120' } });
   expect(ownRest(1)).toBe(120);
   expect(rest.value).toBe('120');
+  expect(rest.closest('label').textContent).toMatch(/^Rest 2:00/);
+});
+
+test('the note box waits behind + Add a note, and opens ready to type', () => {
+  const card = renderCard();
+  expect(screen.queryByLabelText('Notes on Bench press')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Add a note on Bench press' }));
+  const box = screen.getByLabelText('Notes on Bench press');
+  expect(document.activeElement).toBe(box);
+  fireEvent.change(box, { target: { value: 'Pause at the chest' } });
+  expect(card.exercise().notes).toBe('Pause at the chest');
+  // A note already there shows as it is
+  cleanup();
+  renderCard({ exercise: bench({ notes: 'Elbows in' }) });
+  expect(screen.getByLabelText('Notes on Bench press').value).toBe('Elbows in');
+  expect(screen.queryByRole('button', { name: 'Add a note on Bench press' })).toBeNull();
 });
 
 const more = (name) => fireEvent.click(screen.getByRole('button', { name: `More for ${name}` }));
@@ -238,4 +256,38 @@ test('with no weigh-in it asks for the body weight and saves it in kg', async ()
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   });
   expect(onBodyWeight).toHaveBeenCalledWith(79.832);
+});
+
+test('a removed set can be put back from its own row for 5 seconds', () => {
+  vi.useFakeTimers();
+  const card = renderCard({ exercise: bench({ sets: [set({ reps: '5' }), set({ reps: '6' })] }) });
+  fireEvent.click(screen.getByRole('button', { name: 'Remove set 1' }));
+  expect(card.exercise().sets.map((s) => s.reps)).toEqual(['6']);
+  const undo = screen.getByRole('button', { name: 'Undo removing set 1' });
+  expect(document.activeElement, 'focus moves from the gone × to Undo').toBe(undo);
+  fireEvent.click(undo);
+  expect(card.exercise().sets.map((s) => s.reps)).toEqual(['5', '6']);
+  expect(card.exercise().previous).toEqual(bench().previous);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Remove set 2' }));
+  expect(screen.getByRole('button', { name: 'Undo removing set 2' })).toBeTruthy();
+  act(() => vi.advanceTimersByTime(5000));
+  expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+  vi.useRealTimers();
+});
+
+test("turning Unilateral on or adding warm-ups drops a pending Undo: its set's row and place are gone", () => {
+  const lunge = bench({ name: 'Dumbbell Lunges', equipment: 'dumbbell' });
+  renderCard({ exercise: lunge });
+  fireEvent.click(screen.getByRole('button', { name: 'Remove set 1' }));
+  expect(screen.getByRole('button', { name: 'Undo removing set 1' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Unilateral' }));
+  expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+  cleanup();
+
+  renderCard();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove set 2' }));
+  expect(screen.getByRole('button', { name: 'Undo removing set 2' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Warm-up sets for Bench press' }));
+  expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
 });

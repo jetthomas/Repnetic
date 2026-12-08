@@ -3,6 +3,7 @@ import { getWeights, logWeight } from './api';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { decimal } from './numberInput';
+import pulse from './pulse';
 import { bodyWeightCheck, fromKg, toKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
 import { dateText, dayKey, shortDate } from './week';
@@ -13,8 +14,9 @@ const noon = (day) => `${day}T12:00:00`;
 // To 0.1, for the trend text: "Down 1.2 kg"
 const tenth = (n) => Math.round(n * 10) / 10;
 
-// A quick weigh-in for `date`, and the trend of the last 90 weigh-ins under it
-export default function WeightCard({ token, date, isToday, onLogged }) {
+// A quick weigh-in for `date`, and the trend of the last 90 weigh-ins under it. `children` go at the
+// bottom: the Done of the pop-up it opens in (AccountScreen.jsx)
+export default function WeightCard({ token, date, isToday, children }) {
   const unit = weightUnit();
   const [weight, setWeight] = useState('');
   const { loading, message, run } = useSubmit();
@@ -45,6 +47,7 @@ export default function WeightCard({ token, date, isToday, onLogged }) {
     event.preventDefault();
     const typed = weight;
     const kg = toKg(Number(weight), unit);
+    const button = event.nativeEvent.submitter;
     run(async () => {
       const before = weights;
       setData(
@@ -60,9 +63,8 @@ export default function WeightCard({ token, date, isToday, onLogged }) {
         setWeight((w) => (w === '' && boxFor.current === date ? typed : w));
         throw err;
       }
+      pulse(button);
       reload();
-      // The calorie target is worked out from the latest weight
-      onLogged();
     });
   }
 
@@ -83,7 +85,7 @@ export default function WeightCard({ token, date, isToday, onLogged }) {
       </h2>
       {status && (
         <p className="row-sub">
-          {status.due ? 'Weigh-in due today' : `Next weigh-in ${shortDate(noon(status.next))}`} ·{' '}
+          {status.due ? 'Weigh-in due today' : `Next weigh-in ${shortDate(noon(status.next))}`},{' '}
           {everyText(every).toLowerCase()}
         </p>
       )}
@@ -113,6 +115,7 @@ export default function WeightCard({ token, date, isToday, onLogged }) {
       {weights?.length < 2 && (
         <p className="hint">Log your weight on two different days to see your trend.</p>
       )}
+      {children}
     </section>
   );
 }
@@ -157,7 +160,7 @@ function WeightTrend({ weights, unit }) {
         <strong>
           {values[shown]} {unit}
         </strong>{' '}
-        · {shortDate(noon(weights[shown].date))}
+        on {shortDate(noon(weights[shown].date))}
       </p>
       <div
         className="trend-plot"

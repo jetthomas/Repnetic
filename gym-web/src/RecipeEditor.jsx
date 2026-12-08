@@ -3,6 +3,7 @@ import { createRecipe, updateRecipe } from './api';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import FoodSheet from './FoodSheet';
+import MacroLine from './MacroLine';
 import { digits, rangeCheck } from './numberInput';
 import { serving } from './recipes';
 import useSubmit from './useSubmit';
@@ -68,9 +69,7 @@ export default function RecipeEditor({ token, plus, recipe, onSaved, onDelete, o
               <li className="food-row" key={i}>
                 <span className="row-text">
                   {f.name}
-                  <span className="row-sub">
-                    {f.kcal} kcal · {Math.round(f.proteinG)} g protein
-                  </span>
+                  <MacroLine foods={[f]} />
                 </span>
                 <button
                   className="ghost-btn danger"
@@ -89,8 +88,7 @@ export default function RecipeEditor({ token, plus, recipe, onSaved, onDelete, o
         </button>
         {foods.length > 0 && (
           <p className="row-sub">
-            A serving: {one.kcal} kcal · {Math.round(one.proteinG)} g protein ·{' '}
-            {Math.round(one.carbsG)} g carbs · {Math.round(one.fatG)} g fat
+            A serving: <MacroLine foods={[one]} className="" />
           </p>
         )}
         <div className="field recipe-method">

@@ -5,6 +5,7 @@ import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { digits, rangeCheck } from './numberInput';
 import Odometer from './Odometer';
+import pulse from './pulse';
 import { weightUnit } from './units';
 import useLoad from './useLoad';
 import { amounts, fromMl, toMl, waterGoal, waterText, waterUnit } from './water';
@@ -38,8 +39,9 @@ export default function WaterCard({ token, date }) {
 
   // Shown at once, and the new total (not the change) saved behind it. If a save fails, the total
   // goes back to `before`: what it was before that tap, which is the last total saved, as the taps
-  // before it were saved in order and the ones after it are dropped
-  function change(by) {
+  // before it were saved in order and the ones after it are dropped. `button` pulses once its save
+  // goes through; not if it fails, or is dropped behind one that did
+  function change(by, button) {
     const before = ml;
     const total = Math.max(0, ml + by);
     const q = queue.current;
@@ -51,6 +53,7 @@ export default function WaterCard({ token, date }) {
       if (round !== (q.round[date] ?? 0)) return;
       try {
         await setWater(token, date, total);
+        pulse(button);
       } catch (err) {
         q.round[date] = round + 1;
         setData((d) => (d?.date === date ? { date, ml: before } : d));
@@ -61,7 +64,7 @@ export default function WaterCard({ token, date }) {
 
   function addCustom(event) {
     event.preventDefault();
-    change(toMl(Number(custom), unit));
+    change(toMl(Number(custom), unit), event.nativeEvent.submitter);
     setCustom('');
   }
 
@@ -81,7 +84,7 @@ export default function WaterCard({ token, date }) {
             type="button"
             className="outline-btn"
             disabled={ml == null}
-            onClick={() => change(a)}
+            onClick={(e) => change(a, e.currentTarget)}
           >
             +{waterText(a, unit)}
           </button>

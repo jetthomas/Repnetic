@@ -546,6 +546,27 @@ pub async fn export_data(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<
     }))
 }
 
+// The 10 exercises the member logged most recently, newest first, each once: the exercise picker
+// lists them above A to Z, as most people repeat the same few
+pub async fn recent_exercises(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<i32>>> {
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    let rows = all_rows(
+        &mut db,
+        "SELECT TOP 10 we.ExerciseId FROM dbo.WorkoutExercises we
+         JOIN dbo.Workouts w ON w.Id = we.WorkoutId
+         WHERE w.UserId = @P1
+         GROUP BY we.ExerciseId
+         ORDER BY MAX(w.[Date]) DESC, MAX(we.Id) DESC",
+        &[&user_id],
+    )
+    .await?;
+    Ok(Json(
+        rows.iter()
+            .map(|r| col(r, "ExerciseId"))
+            .collect::<ApiResult<_>>()?,
+    ))
+}
+
 // The sets from the last time this member did an exercise: the grey "previous" column
 pub async fn last_sets(
     AuthUser(user_id, mut db): AuthUser,

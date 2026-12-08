@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import LoginForm from './LoginForm';
 import CreateAccountForm from './CreateAccountForm';
 import ReactivateAccountForm from './ReactivateAccountForm';
 import ForgotPasswordForm from './ForgotPasswordForm';
-import AdminScreen from './AdminScreen';
 import AccountScreen from './AccountScreen';
 import Brand from './Brand';
 import CaloriesScreen from './CaloriesScreen';
@@ -15,6 +14,7 @@ import NavBar from './NavBar';
 import PrivacyPolicy from './PrivacyPolicy';
 import RecipesScreen from './RecipesScreen';
 import ResetPasswordForm from './ResetPasswordForm';
+import Skeleton from './Skeleton';
 import ThemeButton from './ThemeButton';
 import { getProfile, logout, refresh, setOnSessionExpired, syncBilling, verifyEmail } from './api';
 import { flush, rememberUser, userIdOf } from './outbox';
@@ -22,6 +22,9 @@ import { forgetLoads } from './useLoad';
 import WeeklySets from './WeeklySets';
 import WorkoutScreen from './WorkoutScreen';
 import { ChevronLeft } from './icons';
+
+// Admins only, so members don't download it
+const AdminScreen = lazy(() => import('./AdminScreen'));
 
 export default function App() {
   // Who is signed in, as the API's login answer has it: { accessToken, isAdmin, twoFactor,
@@ -57,12 +60,11 @@ export default function App() {
   const [offline, setOffline] = useState(false);
   const [offlineDone, setOfflineDone] = useState(false);
 
-  // The Workout, Calories and Recipes tabs: each on unless the member turned it off in Account. The
+  // The Workout and Calories tabs: each on unless the member turned it off in Account. The
   // nav, the dashboard's cards and the pages themselves all read them
   const [tabs, setTabs] = useState(() => ({
     workout: localStorage.getItem('show-workout') !== '0',
     calories: localStorage.getItem('show-calories') !== '0',
-    recipes: localStorage.getItem('show-recipes') !== '0',
   }));
   function showTab(tab, on) {
     setTabs((t) => ({ ...t, [tab]: on }));
@@ -187,8 +189,9 @@ export default function App() {
     return () => window.removeEventListener('popstate', onBack);
   }, []);
 
+  // `from`: the page it was opened from, so a Back button can step back to it (Recipes)
   function go(next) {
-    window.history.pushState({ page: next }, '');
+    window.history.pushState({ page: next, from: page }, '');
     setPage(next);
     setVisit((v) => v + 1);
   }
@@ -250,11 +253,19 @@ export default function App() {
         // The back gesture can reach an admin's page left in history by whoever logged out before
         if (session.isAdmin)
           return (
-            <AdminScreen
-              token={token}
-              lastLogin={session.lastLogin}
-              failedSince={session.failedSince}
-            />
+            <Suspense
+              fallback={
+                <main className="admin-content">
+                  <Skeleton cards={2} />
+                </main>
+              }
+            >
+              <AdminScreen
+                token={token}
+                lastLogin={session.lastLogin}
+                failedSince={session.failedSince}
+              />
+            </Suspense>
           );
         break;
       case 'account':
@@ -292,10 +303,23 @@ export default function App() {
       case 'privacy':
         return fromAccount('Privacy policy', <PrivacyPolicy />);
       case 'calories':
-        if (tabs.calories) return <CaloriesScreen token={token} plus={plus} />;
+        if (tabs.calories)
+          return <CaloriesScreen token={token} plus={plus} onOpenRecipes={() => go('recipes')} />;
         break;
+      // Opened from Calories, so it goes with that tab. Its Back steps back to Calories, as the back
+      // gesture does, rather than adding Calories to history again; a page with no `from` (left in
+      // history by an older version) opens Calories instead
       case 'recipes':
-        if (tabs.recipes) return <RecipesScreen token={token} plus={plus} />;
+        if (tabs.calories)
+          return (
+            <RecipesScreen
+              token={token}
+              plus={plus}
+              onBack={() =>
+                window.history.state?.from === 'calories' ? window.history.back() : go('calories')
+              }
+            />
+          );
         break;
       case 'workout':
         if (tabs.workout)
@@ -409,7 +433,6 @@ export default function App() {
         isAdmin={session.isAdmin}
         showCalories={tabs.calories}
         showWorkout={tabs.workout}
-        showRecipes={tabs.recipes}
         onNavigate={go}
       />
       {signedInPage()}

@@ -5,10 +5,15 @@ import { lowProteinHighFat, MEAL_IDEAS, swapsFor } from './swaps';
 import useSubmit from './useSubmit';
 
 const mealLabel = (meal) => MEALS.find(([m]) => m === meal)[1];
-const grams = (n) => `${Math.round(n * 10) / 10} g`;
-// "120 kcal · 11 g protein · 2 g fat", for one food or a whole meal
-const summary = (foods) =>
-  `${total(foods, 'kcal')} kcal · ${grams(total(foods, 'proteinG'))} protein · ${grams(total(foods, 'fatG'))} fat`;
+const grams = (n) => `${Math.round(n * 10) / 10}\u00a0g`;
+// "120 kcal  11 g protein  2 g fat", spaced apart, for one food or a whole meal
+const summary = (foods) => (
+  <span className="macro-line">
+    <span className="macro-kcal">{total(foods, 'kcal')}&nbsp;kcal</span>
+    <span>{grams(total(foods, 'proteinG'))} protein</span>
+    <span>{grams(total(foods, 'fatG'))} fat</span>
+  </span>
+);
 
 // Better swaps, when the day has a food that's low in protein and high in fat (swaps.js): a
 // like-for-like swap for it, which replaces that entry, and high-protein meals to log in one tap
@@ -60,9 +65,8 @@ export default function SwapsCard({ token, date, entries, onChanged }) {
           <li className="food-row" key={idea.name}>
             <span className="row-text">
               {idea.name}
-              <span className="row-sub">
-                {summary(idea.foods)} · {idea.foods.map((f) => f.name).join(', ')}
-              </span>
+              <span className="row-sub">{summary(idea.foods)}</span>
+              <span className="row-sub">{idea.foods.map((f) => f.name).join(', ')}</span>
             </span>
             <button
               className="ghost-btn"

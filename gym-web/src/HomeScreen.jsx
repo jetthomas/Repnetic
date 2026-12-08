@@ -8,6 +8,8 @@ import MuscleCard from './MuscleCard';
 import { nextRoutine } from './nextRoutine';
 import NextUp from './NextUp';
 import { drop, onOutboxChange, reopen, useRefused, userIdOf, useWaiting } from './outbox';
+import ReadySplits from './ReadySplits';
+import { FREE_ROUTINES } from './RoutineList';
 import Skeleton from './Skeleton';
 import { dayKey, duration, shortDate } from './week';
 import WeekCard from './WeekCard';
@@ -28,6 +30,7 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
   const [discarding, setDiscarding] = useState(false);
   const [calendar, setCalendar] = useState(false); // History as a month calendar instead of a list
   const [picked, setPicked] = useState(null); // the day tapped on the calendar, YYYY-MM-DD
+  const [planning, setPlanning] = useState(false); // the ready-made plans sheet is open
 
   // Loads again when the member comes back to this screen.
   // list: History, a page of 200 at a time; more: there may be older ones. days: when every
@@ -216,6 +219,15 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
           onCancel={() => setDiscarding(false)}
         />
       )}
+      {/* Adding a plan reloads the routines, so the next one shows at the top with its Start */}
+      {planning && (
+        <ReadySplits
+          token={token}
+          free={plus ? Infinity : FREE_ROUTINES - (routines?.length ?? 0)}
+          onAdded={routineList.reload}
+          onClose={() => setPlanning(false)}
+        />
+      )}
       <ErrorMsg>{error || history.error}</ErrorMsg>
       {workouts === undefined && !history.error && <Skeleton cards={3} />}
 
@@ -230,6 +242,7 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
                 quiet={!!next}
                 onStart={() => show('active')}
                 onOpen={show}
+                onPlans={routines?.length === 0 ? () => setPlanning(true) : undefined}
               />
             )}
             {showCalories && (

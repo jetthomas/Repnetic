@@ -168,6 +168,8 @@ export default function LoginForm({
     <main className="login-page">
       <form key="password" className="login-card" onSubmit={handleLogin}>
         <Brand />
+        {/* A visitor from a shared link learns what the app is before being asked to log in */}
+        <p className="login-pitch">Log your workouts and calories, and see your progress.</p>
         <h1>Log in</h1>
         <EmailField value={email} onChange={(e) => setEmail(e.target.value)} />
 

@@ -67,9 +67,11 @@ const WorkoutShareCard = forwardRef(function WorkoutShareCard(
             <ul className="share-sets">
               {e.sets.map((s, j) => (
                 <li key={j}>
+                  {/* Em spaces between the parts, not dots */}
                   {(s.type || s.side) && (
                     <span className="share-muted">
-                      {[s.type && typeName(s.type), s.side].filter(Boolean).join(' · ')} ·{' '}
+                      {[s.type && typeName(s.type), s.side].filter(Boolean).join('\u2003')}
+                      {'\u2003'}
                     </span>
                   )}
                   {load(s)} × {s.reps}

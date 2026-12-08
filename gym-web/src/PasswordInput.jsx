@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Eye, EyeOff } from './icons';
+import { Eye, EyeOff, IconSwap } from './icons';
 import FieldError from './FieldError';
 import useFieldError from './useFieldError';
 
@@ -63,7 +63,7 @@ export default function PasswordInput({ error, wait, ...props }) {
           onClick={() => setShow(!show)}
           aria-label={show ? 'Hide password' : 'Show password'}
         >
-          {show ? <EyeOff /> : <Eye />}
+          <IconSwap on={show} onIcon={<EyeOff />} offIcon={<Eye />} />
         </button>
       </div>
       {caps && (

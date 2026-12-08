@@ -7,6 +7,12 @@ export default function useModal() {
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog.open) {
+      // The page behind steps back around the middle of the screen, wherever it's scrolled (index.css)
+      const page = document.querySelector('.admin-content');
+      page?.style.setProperty(
+        '--recede-y',
+        `${innerHeight / 2 - page.getBoundingClientRect().top}px`,
+      );
       dialog.showModal();
       return () => dialog.close();
     }

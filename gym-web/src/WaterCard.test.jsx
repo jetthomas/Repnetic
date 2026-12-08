@@ -120,3 +120,29 @@ test("a failed save on one day doesn't drop another day's tap queued behind it",
   await waitFor(() => expect(setWater).toHaveBeenLastCalledWith('t', today, 250));
   expect(await amount('250 of 2,000 ml')).toBeTruthy();
 });
+
+test('a quick-add button pulses once its save goes through, not on the tap', async () => {
+  let saved;
+  setWater.mockImplementationOnce(() => new Promise((resolve) => (saved = resolve)));
+  card(0);
+  await amount('0 of 2,000 ml');
+  fireEvent.click(button('+250 ml'));
+  await waitFor(() => expect(setWater).toHaveBeenCalledTimes(1));
+  expect(button('+250 ml').classList.contains('pulse'), 'not while it saves').toBe(false);
+  await act(async () => saved());
+  expect(button('+250 ml').classList.contains('pulse')).toBe(true);
+  expect(button('+500 ml').classList.contains('pulse')).toBe(false);
+});
+
+test('a failed save pulses nothing, nor the tap dropped behind it', async () => {
+  let fail;
+  setWater.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+  card(0);
+  await amount('0 of 2,000 ml');
+  fireEvent.click(button('+250 ml'));
+  fireEvent.click(button('+500 ml')); // queued behind it, then dropped
+  await waitFor(() => expect(setWater).toHaveBeenCalledTimes(1));
+  await act(async () => fail(new Error("Couldn't connect.")));
+  expect(button('+250 ml').classList.contains('pulse')).toBe(false);
+  expect(button('+500 ml').classList.contains('pulse')).toBe(false);
+});
