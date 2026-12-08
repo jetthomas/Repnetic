@@ -313,6 +313,7 @@ BEGIN
     DELETE FROM dbo.UserLogins WHERE UserId = @UserId;
     DELETE FROM dbo.Events WHERE UserId = @UserId;
     DELETE FROM dbo.WaterIntake WHERE UserId = @UserId;
+    DELETE FROM dbo.BodyMeasurements WHERE UserId = @UserId;
     -- Their rate-limit counts, which name them by id or email (the per-IP ones aren't theirs alone).
     -- The table is made further down; a procedure may name a table that doesn't exist yet
     -- Mail counts are mail:<email>:<ip> (once mail:<email>); LEFT, not LIKE, because an email's _ or %
@@ -344,3 +345,15 @@ IF OBJECT_ID('dbo.WaterIntake', 'U') IS NULL
         Ml INT NOT NULL,
         PRIMARY KEY (UserId, [Date])  -- one total per member per day
     );
+GO
+
+-- Body measurements (Calories screen): one value a member, day and part, always in cm
+IF OBJECT_ID('dbo.BodyMeasurements', 'U') IS NULL
+    CREATE TABLE dbo.BodyMeasurements (
+        UserId INT NOT NULL REFERENCES dbo.Users(Id),
+        [Date] DATE NOT NULL,
+        Part NVARCHAR(10) NOT NULL,  -- waist, chest, hips, arm or thigh
+        Cm FLOAT NOT NULL,
+        PRIMARY KEY (UserId, [Date], Part)
+    );
+GO

@@ -1,7 +1,7 @@
 // What BarMetric keeps, why, and who else sees it, written to the Australian Privacy Principles.
 // Shown at /privacy (the address the app stores ask for) and from Account. Keep it in step with the
 // code: a new kind of data, or a new outside service the API or the app calls, belongs in here
-const UPDATED = '7 December 2026';
+const UPDATED = '8 December 2026';
 const EMAIL = 'support@barmetric.app';
 
 export default function PrivacyPolicy() {
@@ -39,9 +39,9 @@ export default function PrivacyPolicy() {
           set type), notes, routines, and exercises you add yourself.
         </li>
         <li>
-          <strong>Your health and nutrition:</strong> body weight, goal, birth date, sex, height,
-          activity level, calorie and macro targets, food log, saved meals, recipes and water
-          intake.
+          <strong>Your health and nutrition:</strong> body weight, body measurements (waist, chest,
+          hips, arm and thigh), goal, birth date, sex, height, activity level, calorie and macro
+          targets, food log, saved meals, recipes and water intake.
         </li>
         <li>
           <strong>Plus membership:</strong> if you join, a customer number from Stripe, your

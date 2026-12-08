@@ -1,8 +1,10 @@
 import { MEALS } from './meals.js';
+import { PARTS } from './measurements.js';
 import { typeName } from './setTypes.js';
 import { dayKey } from './week.js';
 
 const mealName = Object.fromEntries(MEALS);
+const partName = Object.fromEntries(PARTS);
 
 // One cell, quoted when it holds a comma, quote or line break. Text starting with = + - @ gets a
 // leading ' so a spreadsheet shows it rather than running it as a formula: exercise names are typed by admins
@@ -13,11 +15,11 @@ function cell(value) {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-// GET /me/export's { workouts, food, bodyWeights, water } as one CSV for Excel or Numbers, in four
-// sections: a title row, that section's headings, then a row per set, food, weigh-in or day's
-// water, oldest first (the API sends them in date order). A blank row between sections.
-// water = [] for an API from before water, which doesn't send it
-export default function toCsv({ workouts, food, bodyWeights, water = [] }) {
+// GET /me/export's { workouts, food, bodyWeights, water, measurements } as one CSV for Excel or
+// Numbers, in five sections: a title row, that section's headings, then a row per set, food,
+// weigh-in, day's water or measurement, oldest first (the API sends them in date order). A blank
+// row between sections. water and measurements = [] for an API from before them, which doesn't send them
+export default function toCsv({ workouts, food, bodyWeights, water = [], measurements = [] }) {
   const sections = [
     [
       'Workouts',
@@ -68,6 +70,11 @@ export default function toCsv({ workouts, food, bodyWeights, water = [] }) {
     ],
     ['Body weight', ['Date', 'Weight (kg)'], bodyWeights.map((b) => [b.date, b.kg])],
     ['Water', ['Date', 'Water (ml)'], water.map((w) => [w.date, w.ml])],
+    [
+      'Measurements',
+      ['Date', 'Body part', 'Measurement (cm)'],
+      measurements.map((m) => [m.date, partName[m.part] ?? m.part, m.cm]),
+    ],
   ];
   return sections
     .map(([title, headings, rows]) =>

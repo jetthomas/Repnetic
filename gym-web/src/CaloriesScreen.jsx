@@ -8,6 +8,7 @@ import { exportCardImage } from './ExportImage';
 import FoodSheet from './FoodSheet';
 import { ChevronLeft, ChevronRight, Sliders } from './icons';
 import Odometer from './Odometer';
+import MeasurementsCard from './MeasurementsCard';
 import ProfileForm from './ProfileForm';
 import targets from './targets';
 import { MACROS, MEALS, mealName, total } from './meals';
@@ -448,6 +449,8 @@ export default function CaloriesScreen({ token, plus }) {
         // The calorie target is worked out from the latest weight
         onLogged={reloadProfile}
       />
+
+      <MeasurementsCard token={token} date={date} isToday={isToday} />
 
       {sharing && entries && (
         // Never seen: off to the side, only here so the export can turn it into an image
