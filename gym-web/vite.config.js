@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// Sent with the built site (npm run preview, which the Cloudflare tunnel points at). Not by the dev
+// Sent with the built site (Cloudflare, and npm run preview). Not by the dev
 // server: React's hot reload runs an inline script that this policy refuses
 const securityHeaders = {
   'Content-Security-Policy': [
@@ -28,6 +28,15 @@ const securityHeaders = {
   'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()',
 };
 
+// Cloudflare sends the same headers with the built site, from dist/_headers
+const cloudflareHeaders = {
+  name: 'cloudflare-headers',
+  generateBundle() {
+    const lines = Object.entries(securityHeaders).map(([name, value]) => `  ${name}: ${value}`);
+    this.emitFile({ type: 'asset', fileName: '_headers', source: `/*\n${lines.join('\n')}\n` });
+  },
+};
+
 // The sign-in plugin's website code is its own file, which the app asks for as soon as it starts
 // (socialSignIn.js). Preloading it from the HTML starts it with the app's script, not after it
 const preloadSocialLogin = {
@@ -46,7 +55,7 @@ const preloadSocialLogin = {
 };
 
 export default defineConfig({
-  plugins: [react(), preloadSocialLogin],
+  plugins: [react(), preloadSocialLogin, cloudflareHeaders],
   // Lists every built file, so the service worker can keep them all on install.
   // Not the default .vite/ folder: static servers often hide dot folders
   build: { manifest: 'asset-manifest.json' },
@@ -60,13 +69,12 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      // http://localhost:5173/api/auth/login -> http://127.0.0.1:5080/auth/login
+      // http://localhost:5173/api/auth/login -> http://127.0.0.1:5080/api/auth/login
       '/api': {
         target: 'http://127.0.0.1:5080/',
         changeOrigin: true,
         // Adds X-Forwarded-For so the API's rate limit sees each browser's IP, not the proxy's
         xfwd: true,
-        rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },
   },

@@ -135,7 +135,7 @@ cargo run
 It checks it can reach SQL Server and stops with an error if it can't. Check it's up:
 
 ```sh
-curl http://127.0.0.1:5080/health   # ok
+curl http://127.0.0.1:5080/api/health   # ok
 ```
 
 ### 5. Load the exercise library
@@ -385,7 +385,7 @@ flowchart LR
         UI --> LS[("localStorage<br/>draft, outbox, settings")]
         SW["sw.js<br/>cached app files"]
     end
-    API_JS -- "/api/..." --> Vite["Vite dev server :5173<br/>strips /api, adds X-Forwarded-For"]
+    API_JS -- "/api/..." --> Vite["Vite dev server :5173<br/>adds X-Forwarded-For"]
     Vite --> Rust["Rust API · axum<br/>127.0.0.1:5080"]
     Rust -- SQL --> DB[("SQL Server<br/>Gym_App")]
     Rust -- SMTP --> Mail["Mail server<br/>Mailpit in dev"]
@@ -395,7 +395,7 @@ flowchart LR
 - **The API** decides who you are, what you may do and what's valid. It's the only thing with database access.
 - **The database** stores everything. The API connects as the limited `gym_app` login, and row-level security filters workouts to the signed-in member.
 
-In development, `/api/auth/login` in the browser becomes `/auth/login` in Rust. Because the website and API share one origin, there's no CORS, and the login cookie can be `SameSite=Strict`. On the live site, `npm run preview` takes the dev server's place behind a Cloudflare tunnel, with the same proxy and the security headers in `vite.config.js`, and the API runs with `cargo run --release`: a debug build hashes passwords many times slower.
+In development, Vite passes `/api/auth/login` from the browser to Rust unchanged. Because the website and API share one origin, there's no CORS, and the login cookie can be `SameSite=Strict`. On the live site, Cloudflare serves the built site (`gym-web/wrangler.jsonc`, with the security headers in `vite.config.js`), and `/api/*` skips it and goes through a Cloudflare tunnel straight to the API, so it stays one origin. The API runs with `cargo run --release`: a debug build hashes passwords many times slower.
 
 ### Life of a request
 
@@ -600,7 +600,7 @@ Logging and finishing a workout work with no signal. Everything else needs a con
 
 ## API reference
 
-Routes are shown as the API sees them; the website calls them with an `/api` prefix. Bodies are JSON with camelCase fields. **Auth** means an `Authorization: Bearer <accessToken>` header is required; **Admin** means the user must also be an admin. **Limited** routes share the per-IP rate limit.
+Routes are shown without the `/api` prefix every one of them has. Bodies are JSON with camelCase fields. **Auth** means an `Authorization: Bearer <accessToken>` header is required; **Admin** means the user must also be an admin. **Limited** routes share the per-IP rate limit.
 
 **Accounts**
 
@@ -681,7 +681,7 @@ Routes are shown as the API sees them; the website calls them with an `/api` pre
 | PUT    | `/admin/exercises/{id}`        | Same as POST                                              | 200                                                                                  |
 | DELETE | `/admin/exercises/{id}`        |                                                           | 204, or 409 if it's in a logged workout                                              |
 
-`GET /health` answers `ok` with no auth.
+`GET /api/health` answers `ok` with no auth.
 
 ## Project structure
 

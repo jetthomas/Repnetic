@@ -427,7 +427,8 @@ async fn main() {
             }
         }
     });
-    let app = routes(state);
+    // Under /api, the address members use, so the tunnel can pass requests through unchanged
+    let app = Router::new().nest("/api", routes(state));
 
     let addr = env_or("BIND_ADDR", "127.0.0.1:5080");
     let listener = tokio::net::TcpListener::bind(&addr)
