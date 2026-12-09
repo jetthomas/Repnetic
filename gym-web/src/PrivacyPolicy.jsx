@@ -1,7 +1,15 @@
 // What BarMetric keeps, why, and who else sees it, written to the Australian Privacy Principles.
 // Shown at /privacy (the address the app stores ask for) and from Account. Keep it in step with the
 // code: a new kind of data, or a new outside service the API or the app calls, belongs in here
-const UPDATED = '8 December 2026';
+// The date it last changed, and so its version: members accept each one (PrivacyGate.jsx), so move
+// it on with any change to what the policy says
+export const POLICY_VERSION = '2026-12-09';
+const UPDATED = new Date(POLICY_VERSION).toLocaleDateString('en-AU', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
 const EMAIL = 'support@barmetric.app';
 
 export default function PrivacyPolicy() {
@@ -19,7 +27,10 @@ export default function PrivacyPolicy() {
       <h2>The short version</h2>
       <ul>
         <li>We keep what you put into BarMetric so the app works, and use it for nothing else.</li>
-        <li>No ads, no selling your data, and no analytics or tracking tools.</li>
+        <li>
+          No ads, no selling your data, and no tracking. The website&apos;s only analytics is
+          Cloudflare&apos;s, which counts visits and measures page speed without cookies.
+        </li>
         <li>You can export your data and delete your account at any time, from Account.</li>
       </ul>
 
@@ -51,6 +62,10 @@ export default function PrivacyPolicy() {
         <li>
           <strong>Sign-in records:</strong> when you log in, when a login fails, and when a workout
           is saved. We use these to keep accounts secure and to count how many people use BarMetric.
+        </li>
+        <li>
+          <strong>Your acceptance of this policy:</strong> which version you accepted and when, so
+          we can show you agreed to it.
         </li>
         <li>
           <strong>Your IP address:</strong> used briefly to stop password guessing and floods of
@@ -120,7 +135,9 @@ export default function PrivacyPolicy() {
           <strong>Cloudflare</strong> carries traffic between your device and our server, so it sees
           your IP address. When you log in, create an account, reactivate your account or reset your
           password, its Turnstile check also looks at your browser and device to tell people from
-          bots.
+          bots. On the website, its Web Analytics counts visits and measures how fast pages load, by
+          page, country, device type and browser. It uses no cookies and doesn&apos;t fingerprint
+          you.
         </li>
         <li>
           <strong>Open Food Facts</strong> looks up scanned barcodes. Our server sends it the
@@ -182,8 +199,9 @@ export default function PrivacyPolicy() {
 
       <h2>Changes</h2>
       <p>
-        If we change this policy, we&apos;ll update the date at the top. For big changes we&apos;ll
-        tell you in the app or by email before they apply.
+        If we change this policy, we&apos;ll update the date at the top, and the app will show you
+        the new version to read and accept before you carry on. For big changes we&apos;ll tell you
+        in the app or by email before they apply.
       </p>
 
       <h2>Contact and complaints</h2>

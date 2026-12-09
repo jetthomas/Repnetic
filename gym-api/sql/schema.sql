@@ -357,3 +357,9 @@ IF OBJECT_ID('dbo.BodyMeasurements', 'U') IS NULL
         PRIMARY KEY (UserId, [Date], Part)
     );
 GO
+
+-- The privacy policy each member last accepted (its Last updated date, PrivacyPolicy.jsx) and when.
+-- The app shows the policy again until they accept the current one
+IF COL_LENGTH('dbo.Users', 'PrivacyAccepted') IS NULL
+    ALTER TABLE dbo.Users ADD PrivacyAccepted DATE NULL, PrivacyAcceptedAt DATETIME2 NULL;
+GO

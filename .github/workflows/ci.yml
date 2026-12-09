@@ -7,6 +7,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The Actions tab's "Run workflow": deploys the API even when gym-api/ didn't change
+  workflow_dispatch:
 
 # The jobs only read the code, so the token GitHub hands them can't push, release or change settings
 permissions:
@@ -91,3 +93,51 @@ jobs:
       - run: npx prettier --check src index.html ../README.md
       - run: npm test
       - run: npm run build
+
+  # After a merge to main that changes gym-api/, once the API's checks pass: build its image, push it to
+  # GitHub's registry and roll it out to Azure (hosting guide). Pull requests never deploy. Until the
+  # repo's AZURE_CLIENT_ID variable is set, it only builds and pushes the image
+  deploy-api:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [api, api-db]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push the image to ghcr.io
+      id-token: write # sign in to Azure with a short-lived token instead of a stored password
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/barmetric-api
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      # A run by hand has no "before", so git diff fails and it counts as changed
+      - name: Did gym-api change?
+        id: changes
+        run: |
+          if git diff --quiet "${{ github.event.before }}" HEAD -- gym-api 2>/dev/null; then
+            echo "api=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "api=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build and push the image
+        if: steps.changes.outputs.api == 'true'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build -t "$IMAGE:${{ github.sha }}" -t "$IMAGE:latest" gym-api
+          docker push --all-tags "$IMAGE"
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        if: steps.changes.outputs.api == 'true' && vars.AZURE_CLIENT_ID != ''
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # A new version starts beside the old one, which stops once the new one is up
+      - name: Roll out to Azure
+        if: steps.changes.outputs.api == 'true' && vars.AZURE_CLIENT_ID != ''
+        run: |
+          az extension add --name containerapp --upgrade --only-show-errors
+          az containerapp update --name barmetric-api --resource-group barmetric \
+            --container-name api --image "$IMAGE:${{ github.sha }}"

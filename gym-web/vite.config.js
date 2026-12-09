@@ -6,8 +6,9 @@ import react from '@vitejs/plugin-react';
 const securityHeaders = {
   'Content-Security-Policy': [
     "default-src 'self'",
-    // The site's own scripts, Apple's sign-in script, the captcha's, and the barcode reader's WebAssembly
-    "script-src 'self' 'wasm-unsafe-eval' https://appleid.cdn-apple.com https://challenges.cloudflare.com",
+    // The site's own scripts, Apple's sign-in script, the captcha's, Cloudflare Web Analytics' (which
+    // Cloudflare adds to the page and which reports to /cdn-cgi/rum here), and the barcode reader's WebAssembly
+    "script-src 'self' 'wasm-unsafe-eval' https://appleid.cdn-apple.com https://challenges.cloudflare.com https://static.cloudflareinsights.com",
     // Profile pictures and the 2FA QR code are data: images
     "img-src 'self' data:",
     "connect-src 'self' https://www.googleapis.com https://appleid.apple.com",
