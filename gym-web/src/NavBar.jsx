@@ -1,5 +1,13 @@
-import { getHealth, getRoutines, getUsers, getWater, getWorkouts } from './api';
-import { Dumbbell, Grid, Shield, Utensils } from './icons';
+import {
+  getClients,
+  getHealth,
+  getMyCoach,
+  getRoutines,
+  getUsers,
+  getWater,
+  getWorkouts,
+} from './api';
+import { Dumbbell, Grid, Shield, UserCheck, Users, Utensils } from './icons';
 import Brand from './Brand';
 import { loadDay } from './meals';
 import { displayName } from './names';
@@ -12,7 +20,8 @@ import { dayKey } from './week';
 
 // The bar across the top of every signed-in screen. Until the profile loads, or if it fails,
 // the account button just says Account. On a phone the tabs move to a bar at the bottom.
-// Admins also get an Admin tab (the server checks again on every admin request)
+// Admins also get an Admin tab (the server checks again on every admin request), PTs a Clients
+// tab, and a member with a PT a PT tab, both from the profile
 export default function NavBar({
   token,
   profile,
@@ -27,6 +36,8 @@ export default function NavBar({
     { value: 'home', label: 'Dashboard', icon: <Grid /> },
     showWorkout && { value: 'workout', label: 'Workout', icon: <Dumbbell /> },
     showCalories && { value: 'calories', label: 'Calories', icon: <Utensils /> },
+    profile?.isCoach && { value: 'clients', label: 'Clients', icon: <Users /> },
+    profile?.hasPt && { value: 'coach', label: 'PT', icon: <UserCheck /> },
     isAdmin && { value: 'admin', label: 'Admin', icon: <Shield /> },
   ].filter(Boolean);
 
@@ -45,6 +56,8 @@ export default function NavBar({
         [`water-${today}`, (t) => getWater(t, today)],
       ],
       admin: [['users', getUsers]],
+      clients: [['clients', getClients]],
+      coach: [['my-coach', getMyCoach]],
     };
     for (const [name, load] of loads[tab] ?? []) prefetch(name, () => load(token));
   }

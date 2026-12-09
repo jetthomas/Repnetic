@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { deleteAccount, deleteAvatar, eraseAccount, getExport, openPortal, putAvatar } from './api';
 import { toAvatar } from './avatar';
+import ChangeEmailForm from './ChangeEmailForm';
+import ChangeNameForm from './ChangeNameForm';
 import ChangePasswordForm from './ChangePasswordForm';
 import {
   clearDraft,
@@ -51,7 +53,8 @@ export default function AccountScreen({
   onLogOut,
   onSignedOut,
 }) {
-  const [open, setOpen] = useState(null); // 'password', '2fa' or null: the row whose form is showing
+  // 'name', 'email', 'password', '2fa' or null: the row whose form is showing
+  const [open, setOpen] = useState(null);
   const [notice, setNotice] = useState('');
   const [measuring, setMeasuring] = useState(null); // 'weight' or 'body': the card open in a pop-up
   const deleting = useSubmit();
@@ -65,6 +68,8 @@ export default function AccountScreen({
   // device offers if it can
   const linked = profile?.logins ?? [];
   const confirmWith = linked.find((p) => socialProviders.includes(p)) ?? linked[0];
+  // Blank for some who joined with Apple or Google
+  const name = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ');
   const exporting = useSubmit();
   const [showRir, setShowRir] = useState(rirShown);
   // The same reading and default the workout timer uses
@@ -325,6 +330,72 @@ export default function AccountScreen({
           </section>
           {measuring && (
             <MeasureSheet which={measuring} token={token} onClose={() => setMeasuring(null)} />
+          )}
+
+          {profile && (
+            <section aria-labelledby="details-title">
+              <h2 id="details-title" className="group-title">
+                Name and email
+              </h2>
+              <div className="group">
+                <div className="row static">
+                  <span className="row-text">
+                    Name
+                    <span className="row-sub">{name || 'Not added yet'}</span>
+                  </span>
+                  <button
+                    className="outline-btn"
+                    type="button"
+                    aria-expanded={open === 'name'}
+                    onClick={() => toggle('name')}
+                  >
+                    {open === 'name' ? 'Cancel' : name ? 'Change' : 'Add'}
+                  </button>
+                </div>
+                {open === 'name' && (
+                  <div className="row-panel">
+                    <ChangeNameForm
+                      token={token}
+                      profile={profile}
+                      onChanged={(firstName, lastName) => {
+                        onProfileChanged((p) => ({ ...p, firstName, lastName }));
+                        setOpen(null);
+                        setNotice('Name saved.');
+                      }}
+                    />
+                  </div>
+                )}
+                <div className="row static">
+                  <span className="row-text">
+                    Email
+                    <span className="row-sub">{profile.email}</span>
+                  </span>
+                  <button
+                    className="outline-btn"
+                    type="button"
+                    aria-expanded={open === 'email'}
+                    onClick={() => toggle('email')}
+                  >
+                    {open === 'email' ? 'Cancel' : 'Change'}
+                  </button>
+                </div>
+                {open === 'email' && (
+                  <div className="row-panel">
+                    <ChangeEmailForm
+                      token={token}
+                      hasPassword={hasPassword}
+                      confirmWith={confirmWith}
+                      onSent={(email) => {
+                        setOpen(null);
+                        setNotice(
+                          `We've sent a link to ${email}. Open it within an hour to finish the change.`,
+                        );
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            </section>
           )}
 
           <section aria-labelledby="security-title">

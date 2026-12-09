@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import AccountScreen from './AccountScreen';
-import { eraseAccount } from './api';
+import { changeEmail, eraseAccount, putName } from './api';
 import { restSeconds, rirShown } from './Draft';
 import { keepExercises, keptExercises } from './exerciseCache';
 import { weightUnit } from './units';
@@ -10,6 +10,8 @@ import { weighInEvery } from './weighIn';
 
 vi.mock('./api', () => ({
   eraseAccount: vi.fn(() => Promise.resolve()),
+  putName: vi.fn(() => Promise.resolve()),
+  changeEmail: vi.fn(() => Promise.resolve()),
   // The Measurements section's cards
   getWeights: vi.fn(() => Promise.resolve([])),
   getMeasurements: vi.fn(() => Promise.resolve([])),
@@ -147,6 +149,43 @@ test('deleting the account leaves none of it on this phone, the exercise library
   await waitFor(() => expect(app.onSignedOut).toHaveBeenCalled());
   expect(eraseAccount).toHaveBeenCalledWith(token, { password: 'secret' });
   expect(keptExercises('7')).toBeNull();
+});
+
+test('a member changes their name, and App gets the trimmed new one', async () => {
+  const onProfileChanged = vi.fn();
+  renderAccount({ onProfileChanged });
+  const row = screen.getByRole('region', { name: 'Name and email' });
+  fireEvent.click(within(row).getAllByRole('button', { name: 'Change' })[0]);
+  expect(screen.getByLabelText('Last name').value).toBe('Lima');
+  fireEvent.change(screen.getByLabelText('First name'), { target: { value: ' Bo ' } });
+  fireEvent.click(button('Save'));
+  expect(await screen.findByText('Name saved.')).toBeTruthy();
+  expect(putName).toHaveBeenCalledWith(token, ' Bo ', 'Lima');
+  expect(onProfileChanged.mock.calls[0][0]({ email: 'ana@x.com' })).toEqual({
+    email: 'ana@x.com',
+    firstName: 'Bo',
+    lastName: 'Lima',
+  });
+});
+
+test('a member with no name is offered Add', () => {
+  renderAccount({ profile: profile({ firstName: null, lastName: null }) });
+  expect(screen.getByText('Not added yet')).toBeTruthy();
+  expect(button('Add')).toBeTruthy();
+});
+
+test('changing email only sends a link, and says why when it is refused', async () => {
+  renderAccount();
+  const row = screen.getByRole('region', { name: 'Name and email' });
+  fireEvent.click(within(row).getAllByRole('button', { name: 'Change' })[1]);
+  changeEmail.mockRejectedValueOnce(new Error('Another account already uses that email.'));
+  fireEvent.change(screen.getByLabelText('New email address'), { target: { value: 'bo@x.com' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
+  fireEvent.click(button('Send link'));
+  expect(await screen.findByText('Another account already uses that email.')).toBeTruthy();
+  fireEvent.click(button('Send link'));
+  expect(await screen.findByText(/^We've sent a link to bo@x.com/)).toBeTruthy();
+  expect(changeEmail).toHaveBeenLastCalledWith(token, 'bo@x.com', { password: 'secret' });
 });
 
 test.each([

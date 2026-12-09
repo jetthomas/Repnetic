@@ -7,6 +7,7 @@ import ErrorMsg from './ErrorMsg';
 import MuscleCard from './MuscleCard';
 import { nextRoutine } from './nextRoutine';
 import NextUp from './NextUp';
+import PtInviteCard from './PtInviteCard';
 import { drop, onOutboxChange, reopen, useRefused, userIdOf, useWaiting } from './outbox';
 import ReadySplits from './ReadySplits';
 import { FREE_ROUTINES } from './RoutineList';
@@ -19,8 +20,17 @@ import WorkoutDetail from './WorkoutDetail';
 import useLoad, { prefetch } from './useLoad';
 import WorkoutScreen from './WorkoutScreen';
 
-// The member's home screen: this week, the last workout, and every workout before it
-export default function HomeScreen({ token, showCalories, showWorkout, onOpenCalories, plus }) {
+// The member's home screen: this week, the last workout, and every workout before it.
+// ptInvites: PT invites waiting for an answer (the profile's); the card loads them only when there are some
+export default function HomeScreen({
+  token,
+  showCalories,
+  showWorkout,
+  onOpenCalories,
+  plus,
+  ptInvites = 0,
+  onCoachChanged,
+}) {
   const [view, setView] = useState('home'); // 'home', 'active', or the id of a workout to show
   const [editing, setEditing] = useState(null); // a saved workout open for editing
   const [repeat, setRepeat] = useState(null); // a new workout laid out: "Do this again", or Start on the next routine
@@ -189,6 +199,7 @@ export default function HomeScreen({ token, showCalories, showWorkout, onOpenCal
             <p className="row-sub">{today}</p>
           </div>
         ))}
+      {ptInvites > 0 && <PtInviteCard token={token} onChanged={onCoachChanged} />}
       {waiting > 0 && (
         <p className="hint" role="status">
           {waiting} {waiting === 1 ? 'workout is' : 'workouts are'} saved on this device and will

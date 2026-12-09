@@ -133,6 +133,22 @@ pub struct Confirmation {
     pub id_token: Option<String>,
 }
 
+// PUT /account/name
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NameChange {
+    pub first_name: String,
+    pub last_name: String,
+}
+
+// POST /account/email: the new address, and proof it's the member, as for deleting
+#[derive(Deserialize)]
+pub struct EmailChangeRequest {
+    pub email: String,
+    #[serde(flatten)]
+    pub confirmation: Confirmation,
+}
+
 // POST /auth/social: what Apple's or Google's sign-in sheet gave the app
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -360,6 +376,7 @@ pub struct UserSummary {
     pub email: String,
     pub active: bool,
     pub is_admin: bool,
+    pub is_coach: bool,
     pub is_you: bool, // the admin who asked, so the screen can mark their own row
     pub totp_enabled: bool,
     pub logins: i32,
@@ -405,6 +422,12 @@ pub struct AdminFlag {
     pub is_admin: bool,
 }
 
+// The Admin screen's role menu (KAN-28): "admin", "pt" or "member"
+#[derive(Deserialize)]
+pub struct RoleChange {
+    pub role: String,
+}
+
 // Who is logged in, for the Account screen
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -422,6 +445,10 @@ pub struct Profile {
     pub logins: Vec<String>,
     // The privacy policy they last accepted (its Last updated date); the app asks again when it changes
     pub privacy_accepted: Option<NaiveDate>,
+    // PT coaching (KAN-28): this account is a PT; it has a PT now; invites to it waiting for an answer
+    pub is_coach: bool,
+    pub has_pt: bool,
+    pub pt_invites: i32,
 }
 
 // What the member told the Calories screen. Every answer is optional; the same shape is sent back to them
@@ -580,4 +607,40 @@ pub struct ClientError {
     pub message: String,
     #[serde(default)]
     pub stack: String,
+}
+
+// PT coaching (KAN-28) ---------------------------------------------------------------
+
+// POST /coach/clients: the email a PT invites
+#[derive(Deserialize)]
+pub struct Invite {
+    pub email: String,
+}
+
+// A row on the PT's Clients tab. name is only for an active client: a waiting invite shows its
+// email alone, so the list never says whether an email has an account
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientLink {
+    pub id: i32,
+    pub email: String,
+    pub name: Option<String>,
+    pub status: String, // "invited" or "active"
+    pub since: DateTime<Utc>,
+}
+
+// The PT side of a link, as the member sees it
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoachLink {
+    pub id: i32,
+    pub name: String, // their name, or their email if they gave none
+    pub since: DateTime<Utc>,
+}
+
+// GET /me/coach
+#[derive(Serialize)]
+pub struct MyCoach {
+    pub invites: Vec<CoachLink>,
+    pub active: Option<CoachLink>,
 }

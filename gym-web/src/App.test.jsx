@@ -1,6 +1,18 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
-import { acceptPrivacy, getProfile, getUsers, login, logout, refresh, verify2fa } from './api';
+import {
+  acceptPrivacy,
+  answerCoach,
+  confirmEmail,
+  getMyCoach,
+  getProfile,
+  getUsers,
+  login,
+  logout,
+  refresh,
+  verify2fa,
+} from './api';
 import App from './App';
 import { POLICY_VERSION } from './PrivacyPolicy';
 
@@ -14,6 +26,7 @@ vi.mock('./api', async () => {
     logout: answers(),
     setOnSessionExpired: vi.fn(),
     verifyEmail: answers(),
+    confirmEmail: answers(),
     syncBilling: answers(),
     // Has accepted this version of the privacy policy, so the app opens straight away
     getProfile: answers({
@@ -41,6 +54,10 @@ vi.mock('./api', async () => {
     getMeasurements: answers([]),
     getRecipes: answers([]),
     createWorkout: answers({}),
+    // PT coaching
+    getClients: answers([]),
+    getMyCoach: answers({ invites: [], active: null }),
+    answerCoach: answers(),
   };
 });
 
@@ -107,7 +124,8 @@ test('the privacy policy comes first until this version is accepted, then the ap
   render(<App />);
   await heading('Our privacy policy has changed');
   expect(screen.queryByRole('button', { name: /^Account/ })).toBeNull();
-  tap('I accept');
+  // Found, not just got: it says "Scroll to the end to accept" until the render after the end is seen
+  fireEvent.click(await screen.findByRole('button', { name: 'I accept' }));
   await heading('Today');
   expect(acceptPrivacy).toHaveBeenCalledWith(tokenFor('7'), POLICY_VERSION);
 });
@@ -247,6 +265,30 @@ test('a reset link opens its form, not the dashboard of whoever stayed logged in
   expect(window.location.hash, 'the token is dropped from the address bar').toBe('');
 });
 
+test('a new email link changes the email, then asks for a log in so the new address loads', async () => {
+  refresh.mockResolvedValueOnce({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  window.history.replaceState(null, '', '/#email=abc');
+  render(<App />);
+  expect(await screen.findByText('Email changed. Log in to continue.')).toBeTruthy();
+  expect(confirmEmail).toHaveBeenCalledWith('abc');
+  expect(refresh, 'the cookie would load the old address').not.toHaveBeenCalled();
+  expect(window.location.hash, 'the token is dropped from the address bar').toBe('');
+});
+
+test('StrictMode opening the email link twice sends it once: a link works only once', async () => {
+  confirmEmail
+    .mockResolvedValueOnce()
+    .mockRejectedValueOnce(new Error('This link is invalid or has expired.'));
+  window.history.replaceState(null, '', '/#email=twice');
+  render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+  expect(await screen.findByText('Email changed. Log in to continue.')).toBeTruthy();
+  expect(confirmEmail).toHaveBeenCalledTimes(1);
+});
+
 // The Mac (or its tunnel) is down: Cloudflare answers, but with an error, not a sign-in
 const serverDown = Object.assign(new Error("BarMetric's server isn't answering."), { status: 530 });
 const signedIn = { accessToken: tokenFor('7'), isAdmin: false, twoFactor: false };
@@ -296,4 +338,142 @@ test('while the "Stay logged in" cookie is tried, the logo shows instead of a bl
   render(<App />);
   expect(screen.getByText('BarMetric')).toBeTruthy();
   expect(screen.queryByLabelText('Email address')).toBeNull();
+});
+
+// Signed in as member 7, whose profile has these PT fields; later loads of it answer the plain one
+async function signedInWith(...pt) {
+  for (const fields of pt)
+    getProfile.mockResolvedValueOnce({
+      firstName: 'Ana',
+      email: 'ana@x.com',
+      plus: false,
+      privacyAccepted: POLICY_VERSION,
+      ...fields,
+    });
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  render(<App />);
+  await screen.findByText('Ana', { selector: '.nav-name' });
+}
+
+test('a PT gets a Clients tab and a member with a PT a PT tab', async () => {
+  await signedInWith({ isCoach: true });
+  tap('Clients');
+  await heading('Clients');
+  expect(screen.queryByRole('button', { name: 'PT' })).toBeNull();
+});
+
+test('a member with no PT and no invite sees neither tab, and the dashboard asks for no invites', async () => {
+  await signedInWith({ isCoach: false, hasPt: false, ptInvites: 0 });
+  await heading('Today');
+  for (const name of ['Clients', 'PT']) expect(screen.queryByRole('button', { name })).toBeNull();
+  expect(getMyCoach).not.toHaveBeenCalled();
+});
+
+test("accepting a PT's invite on the dashboard brings the PT tab at once", async () => {
+  getMyCoach.mockResolvedValueOnce({
+    invites: [{ id: 5, name: 'Pat Lee', since: '2026-12-01T00:00:00Z' }],
+    active: null,
+  });
+  await signedInWith({ ptInvites: 1 }, { hasPt: true });
+  await screen.findByRole('heading', { name: 'Pat Lee wants to be your PT' });
+  tap('Accept');
+  await screen.findByRole('button', { name: 'PT' });
+  expect(answerCoach).toHaveBeenCalledWith(tokenFor('7'), 5, 'accept');
+  expect(screen.queryByText(/wants to be your PT/)).toBeNull();
+});
+
+test('ending it from the PT tab asks first, then the tab goes and the dashboard shows', async () => {
+  getMyCoach.mockResolvedValueOnce({
+    invites: [],
+    active: { id: 3, name: 'Pat Lee', since: '2026-12-01T00:00:00Z' },
+  });
+  await signedInWith({ hasPt: true });
+  tap('PT');
+  await heading('Pat Lee');
+  tap('End coaching');
+  expect(answerCoach).not.toHaveBeenCalled();
+  await act(async () => tap('End'));
+  await heading('Today');
+  expect(answerCoach).toHaveBeenCalledWith(tokenFor('7'), 3, 'end');
+  expect(screen.queryByRole('button', { name: 'PT' })).toBeNull();
+});
+
+test('ending it shows the dashboard even when the profile then fails to load', async () => {
+  getMyCoach.mockResolvedValueOnce({
+    invites: [],
+    active: { id: 3, name: 'Pat Lee', since: '2026-12-01T00:00:00Z' },
+  });
+  await signedInWith({ hasPt: true });
+  tap('PT');
+  await heading('Pat Lee');
+  getProfile.mockRejectedValueOnce(new Error('No signal.'));
+  tap('End coaching');
+  await act(async () => tap('End'));
+  await heading('Today');
+  expect(screen.queryByRole('button', { name: 'PT' })).toBeNull();
+});
+
+test("back on the dashboard, a PT's invite sent meanwhile shows", async () => {
+  await signedInWith({ ptInvites: 0 });
+  await heading('Today');
+  getMyCoach.mockResolvedValue({
+    invites: [{ id: 5, name: 'Pat Lee', since: '2026-12-01T00:00:00Z' }],
+    active: null,
+  });
+  tap('Calories');
+  await heading('Calories');
+  tap('Dashboard');
+  await screen.findByRole('heading', { name: 'Pat Lee wants to be your PT' });
+});
+
+// A profile load answers late: by then member 7 logged out and member 8 is signed in on this phone
+async function lateProfileFor7(start) {
+  let answer;
+  const late = new Promise((resolve) => (answer = resolve));
+  await start(late);
+  fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  tap('Log out');
+  login.mockResolvedValue({ accessToken: tokenFor('8'), isAdmin: false, twoFactor: false });
+  getProfile.mockResolvedValueOnce({
+    firstName: 'Bo',
+    email: 'bo@x.com',
+    plus: false,
+    privacyAccepted: POLICY_VERSION,
+  });
+  fireEvent.change(await screen.findByLabelText('Email address'), {
+    target: { value: 'bo@x.com' },
+  });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
+  tap('Log in');
+  await screen.findByText('Bo', { selector: '.nav-name' });
+  await act(async () =>
+    answer({ firstName: 'Ana', email: 'ana@x.com', plus: false, privacyAccepted: POLICY_VERSION }),
+  );
+  expect(screen.getByText('Bo', { selector: '.nav-name' })).toBeTruthy();
+}
+
+test("the last member's profile, loading as they log out, never shows for the next", async () => {
+  await lateProfileFor7(async (late) => {
+    getProfile.mockReturnValueOnce(late);
+    refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+    render(<App />);
+    await heading('Today');
+  });
+});
+
+test('a profile reloaded after ending a PT, landing after log out, never shows for the next member', async () => {
+  await lateProfileFor7(async (late) => {
+    getMyCoach.mockResolvedValueOnce({
+      invites: [],
+      active: { id: 3, name: 'Pat Lee', since: '2026-12-01T00:00:00Z' },
+    });
+    await signedInWith({ hasPt: true });
+    tap('PT');
+    await heading('Pat Lee');
+    getProfile.mockReturnValueOnce(late);
+    tap('End coaching');
+    await act(async () => tap('End'));
+    await heading('Today');
+  });
 });

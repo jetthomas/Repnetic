@@ -120,6 +120,31 @@ impl FromRequestParts<Arc<AppState>> for PlusUser {
     }
 }
 
+// Routes only a PT may use (KAN-28). One more query than AuthUser, on these routes only, so
+// authenticate() and every other extractor stay as they are
+pub struct CoachUser(pub i32, pub Db);
+
+impl FromRequestParts<Arc<AppState>> for CoachUser {
+    type Rejection = (StatusCode, String);
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &Arc<AppState>,
+    ) -> Result<Self, Self::Rejection> {
+        let (id, _, _, mut db) = authenticate(parts, state).await?;
+        let row = one_row(
+            &mut db,
+            "SELECT IsCoach FROM dbo.Users WHERE Id = @P1",
+            &[&id],
+        )
+        .await?;
+        if !row.is_some_and(|r| r.get::<bool, _>("IsCoach") == Some(true)) {
+            return Err((StatusCode::FORBIDDEN, "PTs only.".to_string()));
+        }
+        Ok(CoachUser(id, db))
+    }
+}
+
 pub struct Account {
     pub id: i32,
     pub active: bool,

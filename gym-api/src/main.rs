@@ -2,6 +2,7 @@ mod admin;
 mod auth;
 mod billing;
 mod captcha;
+mod coaching;
 mod exercises;
 mod extractors;
 mod models;
@@ -36,14 +37,17 @@ use lettre::{
 use tiberius::{AuthMethod, Config};
 
 use crate::admin::{
-    admin_health, admin_stats, list_users, reactivate_user, send_reset_link, set_admin,
+    admin_health, admin_stats, list_users, reactivate_user, send_reset_link, set_admin, set_role,
 };
 use crate::auth::{
-    accept_privacy, change_password, delete_account, delete_avatar, erase_account, forgot_password,
-    get_profile, login, logout, put_avatar, reactivate_account, refresh, register, reset_password,
-    send_support, verify_email,
+    accept_privacy, change_email, change_password, confirm_email, delete_account, delete_avatar,
+    erase_account, forgot_password, get_profile, login, logout, put_avatar, put_name,
+    reactivate_account, refresh, register, reset_password, send_support, verify_email,
 };
 use crate::billing::{create_checkout, create_portal, sync_billing, webhook};
+use crate::coaching::{
+    accept_coach, decline_coach, end_client, end_coach, invite_client, list_clients, my_coach,
+};
 use crate::exercises::{
     create_exercise, create_my_exercise, delete_exercise, delete_my_exercise, list_exercises,
     update_exercise, update_my_exercise,
@@ -172,6 +176,27 @@ async fn init_db(state: &AppState) {
     batch(&mut db, "SELECT TOP 0 Bucket FROM dbo.RateLimits")
         .await
         .expect("dbo.RateLimits is missing or gym_app can't use it: run its parts of sql/schema.sql and sql/security.sql");
+    // GET /account reads these each time the app opens, for every member, PT or not
+    batch(
+        &mut db,
+        "SELECT TOP 0 IsCoach, PrivacyAccepted FROM dbo.Users; SELECT TOP 0 Id FROM dbo.Coaching",
+    )
+    .await
+    .expect("PT coaching or the privacy policy isn't set up: run their parts of sql/schema.sql and sql/security.sql");
+    // The hourly clean-up runs it, or unanswered invites outstay the 30 days the privacy policy promises
+    let can_expire = one_row(
+        &mut db,
+        "SELECT HAS_PERMS_BY_NAME('dbo.ExpireInvites', 'OBJECT', 'EXECUTE')",
+        &[],
+    )
+    .await
+    .expect("could not check gym_app's rights")
+    .and_then(|r| r.get::<i32, _>(0));
+    assert_eq!(
+        can_expire,
+        Some(1),
+        "gym_app can't run dbo.ExpireInvites: run the PT coaching part of sql/schema.sql and sql/security.sql"
+    );
     let sealed = seal_old_secrets(state, &mut db)
         .await
         .expect("could not seal the 2FA secrets saved before TOTP_KEY");
@@ -253,9 +278,12 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/auth/2fa/verify", post(totp_verify))
         .route("/auth/reset", post(reset_password))
         .route("/auth/verify", post(verify_email))
+        .route("/auth/email", post(confirm_email))
         .route("/auth/forgot", post(forgot_password))
         // both check a password, so they share the login limit
         .route("/auth/password", post(change_password))
+        // checks a password and sends mail
+        .route("/account/email", post(change_email))
         .route("/auth/2fa/disable", post(totp_disable))
         // checks a password, so it needs the same limit as login
         .route("/auth/reactivate", post(reactivate_account))
@@ -279,13 +307,16 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/auth/logout", post(logout))
         .route("/account", get(get_profile))
         .route("/account/avatar", put(put_avatar).delete(delete_avatar))
+        .route("/account/name", put(put_name))
         .route("/account/support", post(send_support))
         .route("/account/privacy", put(accept_privacy))
         .route("/auth/2fa/confirm", post(totp_confirm))
         .route("/admin/users", get(list_users))
         .route("/admin/stats", get(admin_stats))
         .route("/admin/health", get(admin_health))
+        // Old Admin screens only (before the role menu, KAN-31); remove in the release after
         .route("/admin/users/{id}/admin", put(set_admin))
+        .route("/admin/users/{id}/role", put(set_role))
         .route("/admin/users/{id}/reset-link", post(send_reset_link))
         .route("/admin/users/{id}/reactivate", post(reactivate_user))
         .route("/exercises", get(list_exercises))
@@ -337,6 +368,13 @@ fn routes(state: Arc<AppState>) -> Router {
             get(list_measurements).put(put_measurement),
         )
         .route("/me/measurements/{date}/{part}", delete(delete_measurement))
+        // PT coaching (KAN-28). {id} is the link, never a member's id
+        .route("/coach/clients", get(list_clients).post(invite_client))
+        .route("/coach/clients/{id}/end", post(end_client))
+        .route("/me/coach", get(my_coach))
+        .route("/me/coach/{id}/accept", post(accept_coach))
+        .route("/me/coach/{id}/decline", post(decline_coach))
+        .route("/me/coach/{id}/end", post(end_coach))
         .merge(limited)
         // Outermost, so a request turned away never opens a database connection
         .layer(middleware::from_fn_with_state(
@@ -430,7 +468,8 @@ async fn main() {
     init_db(&state).await;
 
     // A rate-limit row past its Tat has every try back, the same as no row; drop those so the
-    // table stays small. Each process does it, which is harmless
+    // table stays small. Also deletes PT invites unanswered or declined 30 days ago
+    // (dbo.ExpireInvites). Each process does it, which is harmless
     let cleanup_state = state.clone();
     tokio::spawn(async move {
         let mut every_hour = tokio::time::interval(Duration::from_secs(60 * 60));
@@ -440,7 +479,8 @@ async fn main() {
             if let Ok(mut db) = connect(&cleanup_state).await.map_err(internal) {
                 let _ = batch(
                     &mut db,
-                    "DELETE FROM dbo.RateLimits WHERE Tat < SYSUTCDATETIME()",
+                    "DELETE FROM dbo.RateLimits WHERE Tat < SYSUTCDATETIME();
+                     EXEC dbo.ExpireInvites;",
                 )
                 .await;
             }

@@ -51,6 +51,13 @@ async function request(path, { method = 'GET', body, token, timeout = 20_000 } =
   return data;
 }
 
+// Only mails a link to `email`: the change happens when it's opened (confirmEmail).
+// confirmation as for deleteAccount
+export const changeEmail = (token, email, confirmation) =>
+  request('/account/email', { method: 'POST', token, body: { email, ...confirmation } });
+
+export const confirmEmail = (token) => request('/auth/email', { method: 'POST', body: { token } });
+
 export const changePassword = (token, current, next) =>
   request('/auth/password', { method: 'POST', token, body: { current, new: next } });
 
@@ -173,6 +180,9 @@ export const socialLogin = (body) => request('/auth/social', { method: 'POST', b
 
 export const logout = (token) => request('/auth/logout', { method: 'POST', token });
 
+export const putName = (token, firstName, lastName) =>
+  request('/account/name', { method: 'PUT', token, body: { firstName, lastName } });
+
 export const putAvatar = (token, image) =>
   request('/account/avatar', { method: 'PUT', token, body: { image } });
 
@@ -199,8 +209,9 @@ export const register = (firstName, lastName, email, password, captcha) =>
 export const resetPassword = (resetToken, password, code) =>
   request('/auth/reset', { method: 'POST', body: { token: resetToken, password, code } });
 
-export const setAdmin = (token, userId, isAdmin) =>
-  request(`/admin/users/${userId}/admin`, { method: 'PUT', token, body: { isAdmin } });
+// Admin, PT or member (KAN-28): one role each
+export const setRole = (token, userId, role) =>
+  request(`/admin/users/${userId}/role`, { method: 'PUT', token, body: { role } });
 
 export const setup2fa = (token, password) =>
   request('/auth/2fa/setup', { method: 'POST', token, body: { password } });
@@ -267,6 +278,17 @@ export const logMeasurement = (token, date, part, cm) =>
   request('/me/measurements', { method: 'PUT', token, body: { date, part, cm } });
 export const deleteMeasurement = (token, date, part) =>
   request(`/me/measurements/${date}/${part}`, { method: 'DELETE', token });
+
+// PT coaching (KAN-28). {id} is the link between a PT and a client, never a member's id
+export const getClients = (token) => request('/coach/clients', { token });
+export const inviteClient = (token, email) =>
+  request('/coach/clients', { method: 'POST', token, body: { email } });
+export const endClient = (token, id) =>
+  request(`/coach/clients/${id}/end`, { method: 'POST', token });
+export const getMyCoach = (token) => request('/me/coach', { token });
+// action: 'accept', 'decline' or 'end'
+export const answerCoach = (token, id, action) =>
+  request(`/me/coach/${id}/${action}`, { method: 'POST', token });
 
 // A crash or uncaught error, for the API's log (CrashScreen.jsx, main.jsx). Never throws: a report that
 // can't be sent is dropped. Each message once, and at most 5 a visit, so an error that repeats can't flood it

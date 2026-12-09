@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import LoginForm from './LoginForm';
 import CreateAccountForm from './CreateAccountForm';
 import ReactivateAccountForm from './ReactivateAccountForm';
@@ -6,6 +6,8 @@ import ForgotPasswordForm from './ForgotPasswordForm';
 import AccountScreen from './AccountScreen';
 import Brand from './Brand';
 import CaloriesScreen from './CaloriesScreen';
+import ClientsScreen from './ClientsScreen';
+import CoachScreen from './CoachScreen';
 import ExerciseLibrary from './ExerciseLibrary';
 import HomeScreen from './HomeScreen';
 import ImportCard from './ImportCard';
@@ -17,7 +19,16 @@ import RecipesScreen from './RecipesScreen';
 import ResetPasswordForm from './ResetPasswordForm';
 import Skeleton from './Skeleton';
 import ThemeButton from './ThemeButton';
-import { getProfile, logout, refresh, setOnSessionExpired, syncBilling, verifyEmail } from './api';
+import {
+  confirmEmail,
+  getMyCoach,
+  getProfile,
+  logout,
+  refresh,
+  setOnSessionExpired,
+  syncBilling,
+  verifyEmail,
+} from './api';
 import { flush, rememberUser, userIdOf } from './outbox';
 import { forgetLoads } from './useLoad';
 import WeeklySets from './WeeklySets';
@@ -27,6 +38,14 @@ import { ChevronLeft } from './icons';
 // Admins only, so members don't download it
 const AdminScreen = lazy(() => import('./AdminScreen'));
 
+// A new email's link works once, and StrictMode runs effects twice in development: both runs share
+// the one answer, or the second would show "invalid" over the first one's "Email changed"
+const emailConfirms = new Map();
+function confirmEmailOnce(token) {
+  if (!emailConfirms.has(token)) emailConfirms.set(token, confirmEmail(token));
+  return emailConfirms.get(token);
+}
+
 export default function App() {
   // Who is signed in, as the API's login answer has it: { accessToken, isAdmin, twoFactor,
   // lastLogin, failedSince }. null = signed out
@@ -34,11 +53,14 @@ export default function App() {
   const token = session?.accessToken ?? null;
   // A new token for the same session (refreshed, or after a password change)
   const setToken = (accessToken) => setSession((s) => ({ ...s, accessToken }));
-  // Links from emails open the app as /#reset=<token> or /#verify=<token>.
+  // Links from emails open the app as /#reset=<token>, /#verify=<token> or /#email=<token>.
   // The part after # is never sent to the server, so it stays out of access logs
   const [link] = useState(() => new URLSearchParams(window.location.hash.slice(1)));
   const resetToken = link.get('reset');
   const verifyToken = link.get('verify');
+  // A new email address's link. Like a reset link it skips the cookie (below): the login form is
+  // where its notice shows, and logging in after it loads the new address
+  const emailToken = link.get('email');
   // Stripe sends members back to /?membership=done (paid) or /?membership=cancelled
   const [membership] = useState(() =>
     new URLSearchParams(window.location.search).get('membership'),
@@ -54,12 +76,14 @@ export default function App() {
   const [email, setEmail] = useState('');
   const [notice, setNotice] = useState('');
   // True until the "Stay logged in" cookie has been tried, so the login form doesn't flash.
-  // A reset link skips the cookie (see below), so there's nothing to wait for
-  const [checking, setChecking] = useState(!resetToken);
+  // A reset or email link skips the cookie (see below), so there's nothing to wait for
+  const [checking, setChecking] = useState(!resetToken && !emailToken);
   const [visit, setVisit] = useState(0);
   // Opened with no signal by a member who stayed logged in: only the workout screen, saving to this phone
   const [offline, setOffline] = useState(false);
   const [offlineDone, setOfflineDone] = useState(false);
+  // Goes up on each log out, so a profile still loading for the last member can't land on the next
+  const login = useRef(0);
 
   // The Workout and Calories tabs: each on unless the member turned it off in Account. The
   // nav, the dashboard's cards and the pages themselves all read them
@@ -82,23 +106,27 @@ export default function App() {
   // doesn't reload the page, so the link above is never read. Reload to read it
   useEffect(() => {
     const onHash = () =>
-      /[#&](reset|verify)=/.test(window.location.hash) && window.location.reload();
+      /[#&](reset|verify|email)=/.test(window.location.hash) && window.location.reload();
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
   useEffect(() => {
     // Drop #reset=... / #verify=... right away so the token doesn't stay in the address bar or history
-    if (resetToken || verifyToken || membership)
+    if (resetToken || verifyToken || emailToken || membership)
       window.history.replaceState(null, '', window.location.pathname);
     if (verifyToken)
       verifyEmail(verifyToken)
         .then(() => setNotice('Email confirmed. Log in to continue.'))
         .catch((err) => setNotice(err.message));
+    if (emailToken)
+      confirmEmailOnce(emailToken)
+        .then(() => setNotice('Email changed. Log in to continue.'))
+        .catch((err) => setNotice(err.message));
     // A reset link is for whoever it was emailed to, who may not be the member who stayed logged in
     // on this phone: it opens the reset form, not their dashboard. Saving the new password signs
     // out every session of that account anyway
-    if (!resetToken)
+    if (!resetToken && !emailToken)
       refresh()
         .then(signedInWithCookie)
         .catch((err) => {
@@ -123,13 +151,15 @@ export default function App() {
           setNotice('Your session expired. Log in again.');
         }),
     );
-  }, [resetToken, verifyToken, membership]);
+  }, [resetToken, verifyToken, emailToken, membership]);
   // Right after paying, the webhook may still be on its way, so ask again every 2 s for up to 10 s
   useEffect(() => {
     if (!token) return;
     let tries = membership === 'done' ? 5 : 1;
     let timer;
     let plusNow = false;
+    // The token changed (a new hour, or logged out): this load is no longer the one to show
+    let stale = false;
     // sync: back from Stripe, so the API reads Stripe itself first in case the webhook failed.
     // If that fails too, the profile still shows whatever the webhook saved
     const check = (sync) => {
@@ -137,6 +167,7 @@ export default function App() {
       (sync ? syncBilling(token).catch(() => {}) : Promise.resolve())
         .then(() => getProfile(token))
         .then((p) => {
+          if (stale) return;
           setProfile(p);
           plusNow = p.plus;
           tries -= 1;
@@ -155,6 +186,7 @@ export default function App() {
       check(true);
     document.addEventListener('visibilitychange', onShow);
     return () => {
+      stale = true;
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onShow);
     };
@@ -190,6 +222,35 @@ export default function App() {
     return () => window.removeEventListener('popstate', onBack);
   }, []);
 
+  // After a PT link changes: the tabs and the dashboard's invite card read hasPt and ptInvites from it.
+  // Not if they logged out meanwhile: it's the last member's
+  const reloadProfile = () => {
+    const mine = login.current;
+    getProfile(token)
+      .then((p) => mine === login.current && setProfile(p))
+      .catch(() => {});
+  };
+  // The member ended their PT: the PT tab goes now, even if the profile then fails to load
+  const endedPt = () => {
+    setProfile((p) => ({ ...p, hasPt: false }));
+    reloadProfile();
+  };
+
+  // Back on the dashboard (its tab, or the back gesture): a PT's invite sent meanwhile shows, and a
+  // link the PT ended goes. /me/coach, not the whole profile with its photo
+  useEffect(() => {
+    if (!visit || page !== 'home' || !token) return;
+    const mine = login.current;
+    getMyCoach(token)
+      .then(
+        (c) =>
+          mine === login.current &&
+          setProfile((p) => p && { ...p, ptInvites: c.invites.length, hasPt: !!c.active }),
+      )
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once a visit, not again when the token renews
+  }, [visit]);
+
   // `from`: the page it was opened from, so a Back button can step back to it (Recipes)
   function go(next) {
     window.history.pushState({ page: next, from: page }, '');
@@ -218,6 +279,7 @@ export default function App() {
   }
 
   function logOut() {
+    login.current += 1;
     rememberUser(null);
     // The next member mustn't see this one's screens while theirs load
     forgetLoads();
@@ -326,6 +388,14 @@ export default function App() {
         if (tabs.workout)
           return <WorkoutScreen token={token} plus={plus} onDone={() => go('home')} />;
         break;
+      // From the profile, so a page left in history by another account, or a link that ended, shows
+      // the dashboard
+      case 'clients':
+        if (profile?.isCoach) return <ClientsScreen token={token} />;
+        break;
+      case 'coach':
+        if (profile?.hasPt) return <CoachScreen token={token} onEnded={endedPt} />;
+        break;
     }
     return (
       <HomeScreen
@@ -335,6 +405,8 @@ export default function App() {
         showWorkout={tabs.workout}
         onOpenCalories={() => go('calories')}
         plus={plus}
+        ptInvites={profile?.ptInvites ?? 0}
+        onCoachChanged={reloadProfile}
       />
     );
   }

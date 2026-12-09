@@ -3,6 +3,9 @@
 -- only gets what's new (e.g. the Events indexes).
 -- Change Gym_App if your DB_NAME differs.
 USE Gym_App;
+-- The filtered indexes on dbo.Coaching need it, and so does every procedure that writes to that table
+-- (it's saved with the procedure). SSMS and VS Code have it on already; sqlcmd (CI) doesn't
+SET QUOTED_IDENTIFIER ON;
 GO
 
 IF OBJECT_ID('dbo.Users', 'U') IS NULL
@@ -314,13 +317,17 @@ BEGIN
     DELETE FROM dbo.Events WHERE UserId = @UserId;
     DELETE FROM dbo.WaterIntake WHERE UserId = @UserId;
     DELETE FROM dbo.BodyMeasurements WHERE UserId = @UserId;
+    -- PT coaching: their links either way, and invites sent to their email (KAN-28). By email only
+    -- while no client took it: an email can move to another member, whose links and blocks it isn't
+    DELETE FROM dbo.Coaching WHERE CoachId = @UserId OR ClientId = @UserId
+        OR (Email = @Email AND ClientId IS NULL);
     -- Their rate-limit counts, which name them by id or email (the per-IP ones aren't theirs alone).
     -- The table is made further down; a procedure may name a table that doesn't exist yet
     -- Mail counts are mail:<email>:<ip> (once mail:<email>); LEFT, not LIKE, because an email's _ or %
     -- would be a LIKE wildcard
     DELETE FROM dbo.RateLimits
     WHERE Bucket LIKE CONCAT(N'login:', @UserId, N':%')
-       OR Bucket IN (CONCAT(N'totp:', @UserId), N'mail:' + @Email, N'forgot:' + @Email)
+       OR Bucket IN (CONCAT(N'totp:', @UserId), CONCAT(N'invite:', @UserId), N'mail:' + @Email, N'forgot:' + @Email)
        OR LEFT(Bucket, LEN(N'mail:' + @Email + N':')) = N'mail:' + @Email + N':'
        OR LEFT(Bucket, LEN(N'forgot:' + @Email + N':')) = N'forgot:' + @Email + N':';
     DELETE FROM dbo.Users WHERE Id = @UserId;
@@ -362,4 +369,50 @@ GO
 -- The app shows the policy again until they accept the current one
 IF COL_LENGTH('dbo.Users', 'PrivacyAccepted') IS NULL
     ALTER TABLE dbo.Users ADD PrivacyAccepted DATE NULL, PrivacyAcceptedAt DATETIME2 NULL;
+GO
+
+-- PT coaching (KAN-28). A personal trainer: only an admin turns it on (PUT /admin/users/{id}/role)
+IF COL_LENGTH('dbo.Users', 'IsCoach') IS NULL
+    ALTER TABLE dbo.Users ADD IsCoach BIT NOT NULL DEFAULT 0;
+GO
+-- One row per invite a PT sends, kept as it becomes a link.
+-- Email is who was invited (lowercased, like Users.Email); ClientId is set when they accept.
+-- Status: invited -> active -> ended, or invited -> declined. EndedBy is who ended it: the client
+-- ending it stops that PT inviting them again
+IF OBJECT_ID('dbo.Coaching', 'U') IS NULL
+    CREATE TABLE dbo.Coaching (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        CoachId INT NOT NULL REFERENCES dbo.Users(Id),
+        Email NVARCHAR(256) NOT NULL,
+        ClientId INT NULL REFERENCES dbo.Users(Id),
+        Status VARCHAR(10) NOT NULL DEFAULT 'invited',
+        EndedBy INT NULL,
+        CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+        AcceptedAt DATETIME2 NULL,
+        EndedAt DATETIME2 NULL,
+        CONSTRAINT CK_Coaching_Status CHECK (Status IN ('invited', 'active', 'declined', 'ended')),
+        INDEX IX_Coaching_CoachId (CoachId),
+        INDEX IX_Coaching_ClientId (ClientId),
+        INDEX IX_Coaching_Email (Email)
+    );
+GO
+-- One PT per client, and one waiting invite per PT and email, even when two requests race
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Coaching_OneActive')
+    CREATE UNIQUE INDEX UX_Coaching_OneActive ON dbo.Coaching (ClientId) WHERE Status = 'active';
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Coaching_OneInvite')
+    CREATE UNIQUE INDEX UX_Coaching_OneInvite ON dbo.Coaching (CoachId, Email) WHERE Status = 'invited';
+GO
+-- Invites nobody answered, and declined ones, go after 30 days. An invite can hold the email of
+-- someone who never joined, and they never agreed to us keeping it. Run by the API's hourly clean-up.
+-- Unanswered includes one the PT cancelled (ended, no client). An ended link with a client stays:
+-- when the client ended it, it stops that PT inviting them again
+CREATE OR ALTER PROCEDURE dbo.ExpireInvites
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DELETE FROM dbo.Coaching
+    WHERE (Status IN ('invited', 'ended') AND ClientId IS NULL
+           AND CreatedAt < DATEADD(DAY, -30, SYSUTCDATETIME()))
+       OR (Status = 'declined' AND EndedAt < DATEADD(DAY, -30, SYSUTCDATETIME()));
+END
 GO

@@ -3,7 +3,7 @@
 // code: a new kind of data, or a new outside service the API or the app calls, belongs in here
 // The date it last changed, and so its version: members accept each one (PrivacyGate.jsx), so move
 // it on with any change to what the policy says
-export const POLICY_VERSION = '2026-12-09';
+export const POLICY_VERSION = '2026-12-10';
 const UPDATED = new Date(POLICY_VERSION).toLocaleDateString('en-AU', {
   day: 'numeric',
   month: 'long',
@@ -80,6 +80,11 @@ export default function PrivacyPolicy() {
           <strong>Help messages:</strong> if you write to us from Account, we get what you write by
           email, with your name, email address and browser or phone type, so we can reply.
         </li>
+        <li>
+          <strong>PT coaching:</strong> if a personal trainer on BarMetric invites you, the email
+          address they typed and whether you accepted. If you have a PT, the link between your
+          accounts and when it started and ended.
+        </li>
       </ul>
       <p>
         Health details are sensitive information under the Privacy Act. We only have them because
@@ -147,8 +152,15 @@ export default function PrivacyPolicy() {
       <p>
         BarMetric admins can see members&apos; names, email addresses, account status and sign-in
         times, to help with accounts. They can&apos;t see your workouts, food or health details in
-        the app. We would also share information if Australian law required it.
+        the app.
       </p>
+      <p>
+        <strong>Your PT</strong>, only if you accept their invite: they see your workouts, food log
+        and weigh-ins, and can change your routines and calorie targets. They don&apos;t see your
+        water, body measurements, profile photo or anything else. PTs are trainers BarMetric has
+        approved. Either of you can end it at any time, and they lose access straight away.
+      </p>
+      <p>We would also share information if Australian law required it.</p>
 
       <h2>Where it&apos;s stored</h2>
       <p>
@@ -173,8 +185,12 @@ export default function PrivacyPolicy() {
           everywhere. Your data is kept so you can come back, until you delete it.
         </li>
         <li>
-          <strong>Delete</strong> erases your account, workouts, food log and health details for
-          good, and disconnects Sign in with Apple. Copies in our backups are gone within 30 days.
+          An invite from a PT that isn&apos;t answered, or is declined, is deleted after 30 days.
+        </li>
+        <li>
+          <strong>Delete</strong> erases your account, workouts, food log, health details, PT links
+          and invites for good, and disconnects Sign in with Apple. Copies in our backups are gone
+          within 30 days.
         </li>
         <li>Stripe keeps payment records for as long as tax law requires.</li>
       </ul>
