@@ -1,6 +1,6 @@
 # BarMetric
 
-A full-stack workout tracker for a gym's members. Members log workouts set by set (even with no signal), see which muscles they've trained, and work out which plates to load. Admins manage members and the shared exercise library.
+A full-stack workout tracker. Members log workouts set by set (even with no signal), see which muscles they've trained, and work out which plates to load. Admins manage members and the shared exercise library.
 
 - **gym-web/**: the website, React 19 + Vite
 - **gym-api/**: the API, Rust + axum + Tokio
