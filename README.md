@@ -395,7 +395,7 @@ flowchart LR
 - **The API** decides who you are, what you may do and what's valid. It's the only thing with database access.
 - **The database** stores everything. The API connects as the limited `gym_app` login, and row-level security filters workouts to the signed-in member.
 
-In development, Vite passes `/api/auth/login` from the browser to Rust unchanged. Because the website and API share one origin, there's no CORS, and the login cookie can be `SameSite=Strict`. On the live site, Cloudflare serves the built site (`gym-web/wrangler.jsonc`, with the security headers in `vite.config.js`), and `/api/*` skips it and goes through a Cloudflare tunnel straight to the API, so it stays one origin. The API runs with `cargo run --release`: a debug build hashes passwords many times slower.
+In development, Vite passes `/api/auth/login` from the browser to Rust unchanged. Because the website and API share one origin, there's no CORS, and the login cookie can be `SameSite=Strict`. On the live site, Cloudflare serves the built site (`wrangler.jsonc`, with the security headers in `vite.config.js`), and `/api/*` skips it and goes through a Cloudflare tunnel straight to the API, so it stays one origin. The API runs with `cargo run --release`: a debug build hashes passwords many times slower.
 
 ### Life of a request
 

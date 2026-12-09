@@ -1,5 +1,6 @@
-// Cloudflare serves the built site (npm run build), not this folder: the source isn't runnable,
-// and nothing here but dist/ should be public
+// Cloudflare serves the built site (npm run build in gym-web), not the source: it isn't runnable,
+// and nothing but gym-web/dist/ should be public. Here at the top, where Cloudflare's builds start
+// (root directory /, build command: cd gym-web && npm ci && npm run build), new branches included
 {
   "name": "barmetric",
   "compatibility_date": "2026-12-01",
@@ -9,7 +10,7 @@
   // Pull requests get a preview copy of the site (npx wrangler preview, which needs this block)
   "previews": {},
   "assets": {
-    "directory": "./dist",
+    "directory": "./gym-web/dist",
     // Addresses that aren't files (/privacy) get the app, which draws the right screen
     "not_found_handling": "single-page-application",
   },
