@@ -15,7 +15,7 @@ use crate::billing::can_join;
 use crate::extractors::{Account, AuthUser, has_plus, verify_credentials};
 use crate::models::{
     Claims, Confirmation, Credentials, ForgotRequest, LoginResponse, NewAvatar, NewUser,
-    PasswordChange, Profile, ResetRequest, SupportMessage, TokenRequest,
+    PasswordChange, PrivacyAcceptance, Profile, ResetRequest, SupportMessage, TokenRequest,
 };
 use crate::passwords::{
     check_password, fits, hash_password, password_matches, plain, totp_for, use_totp_code,
@@ -332,7 +332,7 @@ pub async fn get_profile(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<
     let row = one_row(
         &mut db,
         "SELECT FirstName, LastName, Email, IsAdmin, MembershipStatus, MembershipEndsAt, Avatar,
-                CAST(IIF(PasswordHash IS NULL, 0, 1) AS BIT) AS HasPassword,
+                PrivacyAccepted, CAST(IIF(PasswordHash IS NULL, 0, 1) AS BIT) AS HasPassword,
                 (SELECT STRING_AGG(Provider, ',') FROM dbo.UserLogins WHERE UserId = @P1) AS Logins
          FROM dbo.Users WHERE Id = @P1",
         &[&user_id],
@@ -353,7 +353,28 @@ pub async fn get_profile(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<
         logins: row
             .get::<&str, _>("Logins")
             .map_or_else(Vec::new, |s| s.split(',').map(String::from).collect()),
+        privacy_accepted: row.get("PrivacyAccepted"),
     }))
+}
+
+pub async fn accept_privacy(
+    AuthUser(user_id, mut db): AuthUser,
+    Json(body): Json<PrivacyAcceptance>,
+) -> ApiResult<StatusCode> {
+    save_privacy(&mut db, user_id, body.version).await?;
+    Ok(StatusCode::OK)
+}
+
+// Which policy they accepted, and when: the record to show if anyone asks
+async fn save_privacy(db: &mut Db, user_id: i32, version: chrono::NaiveDate) -> ApiResult<()> {
+    db.execute(
+        "UPDATE dbo.Users SET PrivacyAccepted = @P2, PrivacyAcceptedAt = SYSUTCDATETIME()
+         WHERE Id = @P1",
+        &[&user_id, &version],
+    )
+    .await
+    .map_err(internal)?;
+    Ok(())
 }
 
 // The page sends a 256 px JPEG of about 20 to 60 KB; 256 KB of base64 leaves plenty of room
@@ -742,6 +763,45 @@ mod tests {
         assert!(
             check_can_leave(&mut db, id, &row, "delete").await.is_ok(),
             "with another admin they may go"
+        );
+        crate::state::batch(&mut db, "ROLLBACK").await.unwrap();
+    }
+
+    // As gym_app in CI: the columns are there (schema.sql) and it may write them
+    #[tokio::test]
+    #[ignore = "needs SQL Server"]
+    async fn an_accepted_privacy_policy_is_saved_with_its_date() {
+        let mut db = crate::state::test_db().await;
+        crate::state::batch(&mut db, "BEGIN TRANSACTION")
+            .await
+            .unwrap();
+        let email = format!("privacy-{}@test.invalid", std::process::id());
+        let id: i32 = one_row(
+            &mut db,
+            "INSERT INTO dbo.Users (Email, PasswordHash) OUTPUT INSERTED.Id VALUES (@P1, N'x')",
+            &[&email],
+        )
+        .await
+        .unwrap()
+        .and_then(|r| r.get(0))
+        .unwrap();
+        let version = chrono::NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+        save_privacy(&mut db, id, version).await.unwrap();
+        let row = one_row(
+            &mut db,
+            "SELECT PrivacyAccepted, PrivacyAcceptedAt FROM dbo.Users WHERE Id = @P1",
+            &[&id],
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            row.get::<chrono::NaiveDate, _>("PrivacyAccepted"),
+            Some(version)
+        );
+        assert!(
+            row.get::<chrono::NaiveDateTime, _>("PrivacyAcceptedAt")
+                .is_some()
         );
         crate::state::batch(&mut db, "ROLLBACK").await.unwrap();
     }

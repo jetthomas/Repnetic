@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
-import { getUsers, login, logout, refresh, verify2fa } from './api';
+import { acceptPrivacy, getProfile, getUsers, login, logout, refresh, verify2fa } from './api';
 import App from './App';
+import { POLICY_VERSION } from './PrivacyPolicy';
 
-vi.mock('./api', () => {
+vi.mock('./api', async () => {
+  const { POLICY_VERSION } = await import('./PrivacyPolicy');
   const answers = (value) => vi.fn(() => Promise.resolve(value));
   return {
     refresh: vi.fn(),
@@ -13,7 +15,15 @@ vi.mock('./api', () => {
     setOnSessionExpired: vi.fn(),
     verifyEmail: answers(),
     syncBilling: answers(),
-    getProfile: answers({ firstName: 'Ana', lastName: 'Lima', email: 'ana@x.com', plus: false }),
+    // Has accepted this version of the privacy policy, so the app opens straight away
+    getProfile: answers({
+      firstName: 'Ana',
+      lastName: 'Lima',
+      email: 'ana@x.com',
+      plus: false,
+      privacyAccepted: POLICY_VERSION,
+    }),
+    acceptPrivacy: answers(),
     getWorkouts: answers([]),
     getWorkoutDays: answers([]),
     getHealth: answers(null),
@@ -22,6 +32,9 @@ vi.mock('./api', () => {
     getExercises: answers([]),
     getUsers: answers([]),
     getStats: answers([]),
+    // Admin's Status card
+    timeApi: answers(84),
+    getDbHealth: answers({ queryMs: 1, usedMb: 41, maxMb: null }),
     getRoutines: answers([]),
     getWeights: answers([]),
     getWater: vi.fn((_t, date) => Promise.resolve({ date, ml: 0 })),
@@ -68,6 +81,35 @@ test("logging in keeps the API's answer: admin tab, last login, and no stay-logg
   tap('Admin');
   await heading('Admin');
   expect(screen.getByText(/2 failed attempts since then/)).toBeTruthy();
+});
+
+test('the privacy policy comes first until this version is accepted, then the app opens', async () => {
+  getProfile.mockResolvedValueOnce({
+    email: 'ana@x.com',
+    plus: false,
+    privacyAccepted: '2026-01-01',
+  });
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  // The policy's end comes on screen as soon as it's watched
+  onTestFinished(() => vi.unstubAllGlobals());
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(seen) {
+        this.seen = seen;
+      }
+      observe() {
+        this.seen([{ isIntersecting: true }]);
+      }
+      disconnect() {}
+    },
+  );
+  render(<App />);
+  await heading('Our privacy policy has changed');
+  expect(screen.queryByRole('button', { name: /^Account/ })).toBeNull();
+  tap('I accept');
+  await heading('Today');
+  expect(acceptPrivacy).toHaveBeenCalledWith(tokenFor('7'), POLICY_VERSION);
 });
 
 test('logging in with a code: 2FA shows as on, and staying logged in remembers who it was', async () => {

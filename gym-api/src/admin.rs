@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Instant;
 
 use axum::{
     Json,
@@ -9,10 +10,10 @@ use chrono::NaiveDateTime;
 
 use crate::auth::password_hash;
 use crate::extractors::AdminUser;
-use crate::models::{AdminFlag, DayCount, RangeQuery, UserSummary};
+use crate::models::{AdminFlag, DayCount, DbHealth, RangeQuery, UserSummary};
 use crate::nutrition::sane;
 use crate::state::{
-    ApiResult, AppState, GYM_TZ, all_rows, bad_request, batch, col, internal, one_row, record,
+    ApiResult, AppState, Db, GYM_TZ, all_rows, bad_request, batch, col, internal, one_row, record,
     send_mail, send_security_notice,
 };
 use crate::tokens::make_reset_token;
@@ -213,10 +214,48 @@ pub async fn admin_stats(
     ))
 }
 
+// The Admin Health tab's database row: how long one query takes, and the space the data uses
+pub async fn admin_health(AdminUser(_, mut db): AdminUser) -> ApiResult<Json<DbHealth>> {
+    let started = Instant::now();
+    batch(&mut db, "SELECT 1").await?;
+    let query_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let (used_mb, max_mb) = db_space(&mut db).await?;
+    Ok(Json(DbHealth {
+        query_ms,
+        used_mb,
+        max_mb,
+    }))
+}
+
+// MB the data files use, and Azure SQL's size limit (None on SQL Server, which reports none).
+// Any database user may read these: gym_app needs no grant for them
+async fn db_space(db: &mut Db) -> ApiResult<(i64, Option<i64>)> {
+    let row = one_row(
+        db,
+        "SELECT SUM(CAST(FILEPROPERTY(name, 'SpaceUsed') AS bigint)) * 8 / 1024 AS UsedMb,
+                CAST(DATABASEPROPERTYEX(DB_NAME(), 'MaxSizeInBytes') AS bigint) / 1048576 AS MaxMb
+         FROM sys.database_files WHERE type = 0",
+        &[],
+    )
+    .await?
+    .ok_or_else(|| internal("no data files"))?;
+    Ok((col(&row, "UsedMb")?, row.get("MaxMb")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use chrono::NaiveDate;
+
+    // As gym_app in CI, so it also checks that reading the space needs no grant
+    #[tokio::test]
+    #[ignore = "needs SQL Server"]
+    async fn the_database_space_is_read() {
+        let mut db = crate::state::test_db().await;
+        let (used, max) = db_space(&mut db).await.unwrap();
+        assert!(used > 0);
+        assert!(max.is_none_or(|m| m >= used));
+    }
 
     fn range(from: &str, to: &str) -> RangeQuery {
         RangeQuery {

@@ -15,6 +15,8 @@ test('only the built site answers a tunnel, and it sends the security headers', 
   // The captcha's script and frame
   assert.match(csp, /script-src [^;]*https:\/\/challenges\.cloudflare\.com/);
   assert.match(csp, /frame-src [^;]*https:\/\/challenges\.cloudflare\.com/);
+  // Cloudflare Web Analytics' script (the Admin Status card's Website row)
+  assert.match(csp, /script-src [^;]*https:\/\/static\.cloudflareinsights\.com/);
   assert.equal(headers['X-Frame-Options'], 'DENY');
   assert.equal(headers['X-Content-Type-Options'], 'nosniff');
   assert.match(headers['Strict-Transport-Security'], /max-age=63072000/);

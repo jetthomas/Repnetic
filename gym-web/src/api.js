@@ -73,6 +73,10 @@ export const deleteAccount = (token, confirmation) =>
 
 export const deleteAvatar = (token) => request('/account/avatar', { method: 'DELETE', token });
 
+// The member read this version of the privacy policy (its date, YYYY-MM-DD) to the end and accepted it
+export const acceptPrivacy = (token, version) =>
+  request('/account/privacy', { method: 'PUT', token, body: { version } });
+
 export const deleteExercise = (token, id) =>
   request(`/admin/exercises/${id}`, { method: 'DELETE', token });
 
@@ -126,6 +130,16 @@ export const getStats = (token, from, to) =>
   request(`/admin/stats?from=${from}&to=${to}`, { token });
 
 export const getUsers = (token) => request('/admin/users', { token });
+
+// The Admin Status card's database figures: { queryMs, usedMb, maxMb }, maxMb null off Azure SQL
+export const getDbHealth = (token) => request('/admin/health', { token });
+
+// How long the API takes to answer this device, in ms. /health touches no database
+export async function timeApi() {
+  const started = performance.now();
+  await request('/health');
+  return performance.now() - started;
+}
 
 export const getWorkout = (token, id) => request(`/workouts/${id}`, { token });
 

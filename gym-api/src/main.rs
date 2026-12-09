@@ -35,11 +35,13 @@ use lettre::{
 };
 use tiberius::{AuthMethod, Config};
 
-use crate::admin::{admin_stats, list_users, reactivate_user, send_reset_link, set_admin};
+use crate::admin::{
+    admin_health, admin_stats, list_users, reactivate_user, send_reset_link, set_admin,
+};
 use crate::auth::{
-    change_password, delete_account, delete_avatar, erase_account, forgot_password, get_profile,
-    login, logout, put_avatar, reactivate_account, refresh, register, reset_password, send_support,
-    verify_email,
+    accept_privacy, change_password, delete_account, delete_avatar, erase_account, forgot_password,
+    get_profile, login, logout, put_avatar, reactivate_account, refresh, register, reset_password,
+    send_support, verify_email,
 };
 use crate::billing::{create_checkout, create_portal, sync_billing, webhook};
 use crate::exercises::{
@@ -278,9 +280,11 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/account", get(get_profile))
         .route("/account/avatar", put(put_avatar).delete(delete_avatar))
         .route("/account/support", post(send_support))
+        .route("/account/privacy", put(accept_privacy))
         .route("/auth/2fa/confirm", post(totp_confirm))
         .route("/admin/users", get(list_users))
         .route("/admin/stats", get(admin_stats))
+        .route("/admin/health", get(admin_health))
         .route("/admin/users/{id}/admin", put(set_admin))
         .route("/admin/users/{id}/reset-link", post(send_reset_link))
         .route("/admin/users/{id}/reactivate", post(reactivate_user))

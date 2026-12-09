@@ -17,6 +17,11 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 };
+// Never reports anything on screen: PrivacyGate.test.jsx brings the policy's end into view itself
+globalThis.IntersectionObserver ??= class {
+  observe() {}
+  disconnect() {}
+};
 if (!document.fonts)
   Object.defineProperty(document, 'fonts', { value: { ready: Promise.resolve() } });
 

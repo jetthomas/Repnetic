@@ -1836,6 +1836,11 @@ button.row:focus-visible {
   margin: 40px 0;
 }
 
+/* Overview's Status card (AdminHealth.jsx): as far from the charts as they are from the figures */
+.admin-status {
+  margin-top: 40px;
+}
+
 .stat dd.stat-note {
   margin-top: 4px;
   font-size: 0.8125rem;
@@ -4938,6 +4943,44 @@ p.superset-link {
 /* The crash screen's line between its headline and Reload */
 .empty-state .hint {
   margin: -16px 0 32px;
+}
+
+/* The privacy gate (PrivacyGate.jsx): its accept bar stays over the bottom of the screen while the
+   policy scrolls under it, and rests after the policy's end. The page's colour, so text behind it
+   doesn't show through */
+.privacy-lead {
+  margin: -16px 0 24px;
+}
+
+.privacy-end {
+  height: 1px;
+}
+
+.privacy-accept {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-top: 24px;
+  padding: 16px 0 calc(16px + env(safe-area-inset-bottom));
+  background: var(--background);
+  border-top: 1px solid var(--border);
+}
+
+.privacy-accept .msg {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.privacy-accept .login-btn {
+  flex: 1;
+  width: auto;
+}
+
+.privacy-accept .link-btn {
+  margin: 0;
 }
 
 /* The public policy page's way back: a link styled as the back button */

@@ -13,6 +13,12 @@ pub struct Credentials {
     pub captcha: Option<String>,
 }
 
+// The privacy policy a member read to its end and accepted: its Last updated date
+#[derive(Deserialize)]
+pub struct PrivacyAcceptance {
+    pub version: NaiveDate,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewAvatar {
@@ -368,6 +374,15 @@ pub struct DaysQuery {
     pub days: Option<i32>,
 }
 
+// GET /admin/health: the database's side of the Admin Health tab
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DbHealth {
+    pub query_ms: f64,
+    pub used_mb: i64,
+    pub max_mb: Option<i64>, // Azure SQL's size limit; None on SQL Server
+}
+
 #[derive(Serialize)]
 pub struct DayCount {
     pub day: String, // YYYY-MM-DD, gym time
@@ -405,6 +420,8 @@ pub struct Profile {
     pub has_password: bool,
     // The sign-in services linked to the account: "apple", "google"
     pub logins: Vec<String>,
+    // The privacy policy they last accepted (its Last updated date); the app asks again when it changes
+    pub privacy_accepted: Option<NaiveDate>,
 }
 
 // What the member told the Calories screen. Every answer is optional; the same shape is sent back to them

@@ -604,26 +604,27 @@ Routes are shown without the `/api` prefix every one of them has. Bodies are JSO
 
 **Accounts**
 
-| Method | Route               | Auth          | Body                                         | Returns                                                                                         |
-| ------ | ------------------- | ------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| POST   | `/auth/register`    | Limited       | `firstName`, `lastName`, `email`, `password` | 200 (always)                                                                                    |
-| POST   | `/auth/verify`      | Limited       | `token`                                      | 200                                                                                             |
-| POST   | `/auth/login`       | Limited       | `email`, `password`, `remember`              | `accessToken` (or `challenge` if 2FA is on), `isAdmin`, `twoFactor`, `lastLogin`, `failedSince` |
-| POST   | `/auth/2fa/verify`  | Limited       | `challenge`, `code`, `remember`              | Same as login                                                                                   |
-| POST   | `/auth/refresh`     |               | none (uses the refresh cookie)               | `accessToken`, `isAdmin`, `twoFactor`                                                           |
-| POST   | `/auth/logout`      | Auth          | none                                         | 200; signs out every session                                                                    |
-| POST   | `/auth/forgot`      | Limited       | `email`                                      | 200 (always)                                                                                    |
-| POST   | `/auth/reset`       | Limited       | `token`, `password`, `code` (2FA accounts)   | 200                                                                                             |
-| POST   | `/client-errors`    | Limited       | `kind`, `message`, `stack` (16 KB at most)   | 204; written to the API log, for crashes in the app                                             |
-| POST   | `/auth/password`    | Auth, Limited | `current`, `new`                             | A new `accessToken`                                                                             |
-| GET    | `/account`          | Auth          |                                              | `firstName`, `lastName`, `email`, `plus`, `membershipStatus`, `membershipEndsAt`, `avatar`      |
-| PUT    | `/account/avatar`   | Auth          | `image` (base64 JPEG, up to 256 KB of text)  | 200                                                                                             |
-| DELETE | `/account/avatar`   | Auth          |                                              | 200                                                                                             |
-| DELETE | `/auth/delete`      | Auth, Limited | `password`                                   | 200; deactivates the account                                                                    |
-| POST   | `/auth/reactivate`  | Limited       | `email`, `password`                          | 200                                                                                             |
-| POST   | `/auth/2fa/setup`   | Auth, Limited | `password`                                   | `qr` (base64 PNG), `secret`                                                                     |
-| POST   | `/auth/2fa/confirm` | Auth          | `code`                                       | `codes` (10 recovery codes), `accessToken` (the old one stops working)                          |
-| POST   | `/auth/2fa/disable` | Auth, Limited | `password`, `code`                           | 200                                                                                             |
+| Method | Route               | Auth          | Body                                         | Returns                                                                                                       |
+| ------ | ------------------- | ------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| POST   | `/auth/register`    | Limited       | `firstName`, `lastName`, `email`, `password` | 200 (always)                                                                                                  |
+| POST   | `/auth/verify`      | Limited       | `token`                                      | 200                                                                                                           |
+| POST   | `/auth/login`       | Limited       | `email`, `password`, `remember`              | `accessToken` (or `challenge` if 2FA is on), `isAdmin`, `twoFactor`, `lastLogin`, `failedSince`               |
+| POST   | `/auth/2fa/verify`  | Limited       | `challenge`, `code`, `remember`              | Same as login                                                                                                 |
+| POST   | `/auth/refresh`     |               | none (uses the refresh cookie)               | `accessToken`, `isAdmin`, `twoFactor`                                                                         |
+| POST   | `/auth/logout`      | Auth          | none                                         | 200; signs out every session                                                                                  |
+| POST   | `/auth/forgot`      | Limited       | `email`                                      | 200 (always)                                                                                                  |
+| POST   | `/auth/reset`       | Limited       | `token`, `password`, `code` (2FA accounts)   | 200                                                                                                           |
+| POST   | `/client-errors`    | Limited       | `kind`, `message`, `stack` (16 KB at most)   | 204; written to the API log, for crashes in the app                                                           |
+| POST   | `/auth/password`    | Auth, Limited | `current`, `new`                             | A new `accessToken`                                                                                           |
+| GET    | `/account`          | Auth          |                                              | `firstName`, `lastName`, `email`, `plus`, `membershipStatus`, `membershipEndsAt`, `avatar`, `privacyAccepted` |
+| PUT    | `/account/privacy`  | Auth          | `version` (the policy's date, YYYY-MM-DD)    | 200; saves which privacy policy they accepted, and when                                                       |
+| PUT    | `/account/avatar`   | Auth          | `image` (base64 JPEG, up to 256 KB of text)  | 200                                                                                                           |
+| DELETE | `/account/avatar`   | Auth          |                                              | 200                                                                                                           |
+| DELETE | `/auth/delete`      | Auth, Limited | `password`                                   | 200; deactivates the account                                                                                  |
+| POST   | `/auth/reactivate`  | Limited       | `email`, `password`                          | 200                                                                                                           |
+| POST   | `/auth/2fa/setup`   | Auth, Limited | `password`                                   | `qr` (base64 PNG), `secret`                                                                                   |
+| POST   | `/auth/2fa/confirm` | Auth          | `code`                                       | `codes` (10 recovery codes), `accessToken` (the old one stops working)                                        |
+| POST   | `/auth/2fa/disable` | Auth, Limited | `password`, `code`                           | 200                                                                                                           |
 
 **Workouts and exercises**
 
@@ -674,6 +675,7 @@ Routes are shown without the `/api` prefix every one of them has. Bodies are JSO
 | ------ | ------------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | GET    | `/admin/users`                 |                                                           | Every user with join date, login and workout counts                                  |
 | GET    | `/admin/stats`                 | `?from=&to=` (YYYY-MM-DD, up to a year apart)             | `[{ day, kind, n }]` event counts per day, in Sydney time                            |
+| GET    | `/admin/health`                |                                                           | `{ queryMs, usedMb, maxMb }` one query's time, data space, Azure SQL's limit or null |
 | PUT    | `/admin/users/{id}/admin`      | `isAdmin`                                                 | 200                                                                                  |
 | POST   | `/admin/users/{id}/reset-link` |                                                           | 200; emails the member a link (valid 15 minutes; turns 2FA off), or 403 for an admin |
 | POST   | `/admin/users/{id}/reactivate` |                                                           | 200                                                                                  |

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import AdminScreen from './AdminScreen';
-import { getStats, getUsers, reactivateUser, sendResetLink } from './api';
+import { getDbHealth, getStats, getUsers, reactivateUser, sendResetLink, timeApi } from './api';
 import { lastDays } from './perDay';
 
 vi.mock('./api', () => ({
@@ -31,6 +31,9 @@ vi.mock('./api', () => ({
   reactivateUser: vi.fn(),
   // The Exercises tab
   getExercises: vi.fn(() => Promise.resolve([])),
+  // Overview's Status card
+  timeApi: vi.fn(() => Promise.resolve(84.4)),
+  getDbHealth: vi.fn(() => Promise.resolve({ queryMs: 0.4, usedMb: 41, maxMb: 2048 })),
 }));
 
 // Ana, admin 1, signed in
@@ -173,6 +176,31 @@ test('Members has a column each for logins and workouts, and the chips filter th
   fireEvent.click(screen.getByRole('button', { name: /^Deactivated/ }));
   expect(screen.queryByText('Ana Lima')).toBeNull();
   expect(screen.getByText('Bo Ek')).toBeTruthy();
+});
+
+// The text of one row of the Status card
+const statusRow = async (name) =>
+  (await screen.findByText(name, { selector: '.row-text' }))
+    .closest('li')
+    .textContent.replace(name, '');
+
+test('Status says how fast the API and database answered, and the space the data uses', async () => {
+  render(<AdminScreen token={token} />);
+  expect(await statusRow('API')).toBe('Answered in 84 ms, from this deviceUp');
+  expect(await statusRow('Database')).toBe('Answers a query in under 1 ms41 MB used of 2,048 MBUp');
+});
+
+test("Status shows the database down with why, and doesn't blame it when the API is down", async () => {
+  getDbHealth.mockRejectedValueOnce(new Error('server error'));
+  render(<AdminScreen token={token} />);
+  expect(await statusRow('Database')).toBe('server errorDown');
+  cleanup();
+
+  timeApi.mockRejectedValueOnce(new Error("Couldn't connect."));
+  getDbHealth.mockRejectedValueOnce(new Error("Couldn't connect."));
+  render(<AdminScreen token={token} />);
+  expect(await statusRow('API')).toBe("Couldn't connect.Down");
+  expect(await statusRow('Database')).toBe("Can't be checked while the API is downDown");
 });
 
 test("Activity loads the days picked; a slow answer for the days before can't replace it", async () => {

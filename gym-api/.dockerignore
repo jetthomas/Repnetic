@@ -1,0 +1,5 @@
+# Kept out of the image: secrets (they're set in Azure), and the build folder (the image builds its own)
+.env
+.env.*
+*.p8
+target

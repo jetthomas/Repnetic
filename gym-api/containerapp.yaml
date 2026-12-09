@@ -1,0 +1,116 @@
+# Azure Container Apps: two copies of the API, each with its own cloudflared beside it (hosting guide).
+# Never fill this file in here: copy it into Azure Cloud Shell, replace every <...> there (values from
+# the hosting PC's gym-api/.env), create the app from the copy, then delete the copy: it holds secrets.
+# Values go in single quotes; a ' inside one is written ''. Delete the lines for anything the PC's
+# .env doesn't have (marked "optional").
+location: australiaeast
+name: barmetric-api
+type: Microsoft.App/containerApps
+properties:
+  # az containerapp env show -n barmetric-env -g barmetric --query id -o tsv
+  managedEnvironmentId: '<the environment id>'
+  configuration:
+    # One version live at a time; a new one starts before the old one stops
+    activeRevisionsMode: Single
+    # No ingress: nothing from the internet reaches the app except through the Cloudflare tunnel
+    registries:
+      - server: ghcr.io
+        username: '<your GitHub username>'
+        passwordSecretRef: ghcr-token
+    secrets:
+      - name: ghcr-token
+        value: '<GitHub token with read:packages>'
+      - name: tunnel-token
+        value: '<the barmetric-azure tunnel token>'
+      - name: db-password
+        value: '<the gym_app password set in Azure SQL>'
+      - name: jwt-secret
+        value: '<JWT_SECRET>'
+      - name: totp-key
+        value: '<TOTP_KEY>'
+      - name: smtp-password
+        value: '<SMTP_PASSWORD>'
+      - name: stripe-key
+        value: '<STRIPE_KEY>'
+      - name: stripe-webhook-secret
+        value: '<the whsec_ from the Stripe webhook endpoint, not from stripe listen>'
+      - name: turnstile-secret # optional
+        value: '<TURNSTILE_SECRET>'
+  template:
+    containers:
+      - name: api
+        # CI swaps this for the exact image of each merge
+        image: ghcr.io/jetthomas/barmetric-api:latest
+        resources:
+          cpu: 0.25
+          memory: 0.5Gi
+        env:
+          - name: DB_HOST
+            value: '<server name>.database.windows.net'
+          - name: DB_USER
+            value: gym_app
+          - name: DB_PASSWORD
+            secretRef: db-password
+          - name: JWT_SECRET
+            secretRef: jwt-secret
+          - name: TOTP_KEY
+            secretRef: totp-key
+          - name: SMTP_HOST
+            value: '<SMTP_HOST>'
+          - name: SMTP_PORT
+            value: '<SMTP_PORT>'
+          - name: SMTP_USER
+            value: '<SMTP_USER>'
+          - name: SMTP_PASSWORD
+            secretRef: smtp-password
+          - name: MAIL_FROM
+            value: '<MAIL_FROM>'
+          - name: ERROR_MAIL_TO # optional
+            value: '<ERROR_MAIL_TO>'
+          - name: SUPPORT_MAIL_TO # optional
+            value: '<SUPPORT_MAIL_TO>'
+          - name: FRONTEND_URL
+            value: https://barmetric.app
+          - name: STRIPE_KEY
+            secretRef: stripe-key
+          - name: STRIPE_PRICE_ID
+            value: '<STRIPE_PRICE_ID>'
+          - name: STRIPE_WEBHOOK_SECRET
+            secretRef: stripe-webhook-secret
+          - name: FOOD_USER_AGENT
+            value: '<FOOD_USER_AGENT>'
+          - name: GOOGLE_CLIENT_IDS # optional
+            value: '<GOOGLE_CLIENT_IDS>'
+          - name: TURNSTILE_SECRET # optional
+            secretRef: turnstile-secret
+        probes:
+          # Restarts the API if /api/health stops answering for 30 seconds
+          - type: Liveness
+            httpGet:
+              path: /api/health
+              port: 5080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+      - name: cloudflared
+        image: cloudflare/cloudflared:2026.12.0
+        # Reads TUNNEL_TOKEN; /ready on port 2000 answers once it's connected to Cloudflare
+        args: [tunnel, --no-autoupdate, --metrics, 0.0.0.0:2000, run]
+        resources:
+          cpu: 0.25
+          memory: 0.5Gi
+        env:
+          - name: TUNNEL_TOKEN
+            secretRef: tunnel-token
+        probes:
+          - type: Liveness
+            httpGet:
+              path: /ready
+              port: 2000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+    scale:
+      # Two copies, so one can restart or fail while the other answers
+      minReplicas: 2
+      maxReplicas: 2

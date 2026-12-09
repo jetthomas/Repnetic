@@ -11,7 +11,8 @@ import HomeScreen from './HomeScreen';
 import ImportCard from './ImportCard';
 import MuscleMap from './musclemap';
 import NavBar from './NavBar';
-import PrivacyPolicy from './PrivacyPolicy';
+import PrivacyGate from './PrivacyGate';
+import PrivacyPolicy, { POLICY_VERSION } from './PrivacyPolicy';
 import RecipesScreen from './RecipesScreen';
 import ResetPasswordForm from './ResetPasswordForm';
 import Skeleton from './Skeleton';
@@ -421,6 +422,20 @@ export default function App() {
         onReactivateAccount={(e) => openPage('reactivate', e)}
         onForgotPassword={(e) => openPage('forgot', e)}
       />,
+    );
+  }
+  // Signed in, but this version of the privacy policy isn't accepted yet. Only once the profile has
+  // loaded: offline, or while it loads, the app opens as usual
+  if (profile && profile.privacyAccepted !== POLICY_VERSION) {
+    return (
+      <div className="admin-page">
+        <PrivacyGate
+          token={token}
+          changed={profile.privacyAccepted != null}
+          onAccepted={(version) => setProfile((p) => ({ ...p, privacyAccepted: version }))}
+          onLogOut={handleLogOut}
+        />
+      </div>
     );
   }
   return (

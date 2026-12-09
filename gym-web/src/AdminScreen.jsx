@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { getUsers, getStats, sendResetLink, reactivateUser, setAdmin } from './api';
 import AdminActivity from './AdminActivity';
+import AdminHealth from './AdminHealth';
 import BarChart from './BarChart';
 import ExerciseLibrary from './ExerciseLibrary';
 import ConfirmDialog from './ConfirmDialog';
@@ -377,6 +378,8 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
               );
             })}
           </div>
+
+          <AdminHealth token={token} />
         </>
       )}
 
