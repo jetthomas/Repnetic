@@ -18,48 +18,16 @@ use crate::state::{
 };
 use crate::tokens::make_reset_token;
 
+// The Admin screen from before roles (KAN-28) sends this; kept one release for phones still running it.
+// Through set_role, so making a PT an admin ends their PT role and links, as the role menu does
 pub async fn set_admin(
-    State(state): State<Arc<AppState>>,
-    AdminUser(admin_id, mut db): AdminUser,
-    Path(user_id): Path<i32>,
+    state: State<Arc<AppState>>,
+    admin: AdminUser,
+    user: Path<i32>,
     Json(body): Json<AdminFlag>, // Json must be the last argument
 ) -> ApiResult<StatusCode> {
-    // If nobody can remove their own access, the last admin always stays
-    if user_id == admin_id && !body.is_admin {
-        return Err(bad_request("You can't remove your own admin access."));
-    }
-    // One transaction, so a removed admin is never saved without the event send_reset_link checks.
-    // An early return closes the connection, which undoes it
-    batch(&mut db, "BEGIN TRANSACTION").await?;
-    // Active = 1: a deactivated account's role is frozen, here and not just on the Admin screen
-    let row = one_row(
-        &mut db,
-        "UPDATE dbo.Users SET IsAdmin = @P2 OUTPUT INSERTED.Email, DELETED.IsAdmin AS WasAdmin
-         WHERE Id = @P1 AND Active = 1",
-        &[&user_id, &body.is_admin],
-    )
-    .await?
-    .ok_or_else(|| {
-        (
-            StatusCode::NOT_FOUND,
-            "User not found, or deactivated.".to_string(),
-        )
-    })?;
-    let removed = col::<bool>(&row, "WasAdmin")? && !body.is_admin;
-    if removed {
-        // Against the member, not the admin: send_reset_link looks for it
-        record(&mut db, user_id, "admin_removed").await?;
-    }
-    record(&mut db, admin_id, "admin_changed").await?;
-    batch(&mut db, "COMMIT").await?;
-    if removed {
-        send_security_notice(
-            &state,
-            col(&row, "Email")?,
-            "An admin removed your admin access.",
-        );
-    }
-    Ok(StatusCode::OK)
+    let role = if body.is_admin { "admin" } else { "member" };
+    set_role(state, admin, user, Json(RoleChange { role: role.into() })).await
 }
 
 // Admin, PT or member: one role each (KAN-28). The Admin screen's role menu sends it
@@ -151,13 +119,14 @@ pub async fn send_reset_link(
                 .to_string(),
         ));
     }
-    let token =
-        make_reset_token(user_id, &state.jwt_secret, password_hash(&row)).map_err(internal)?;
+    let email = col::<&str>(&row, "Email")?;
+    let token = make_reset_token(user_id, &state.jwt_secret, email, password_hash(&row))
+        .map_err(internal)?;
     // The link turns off the member's 2FA, so keep a record of which admin sent it
     record(&mut db, admin_id, "reset_link").await?;
     send_mail(
         state.clone(),
-        col::<&str>(&row, "Email")?.to_string(),
+        email.to_string(),
         "Reset your BarMetric password",
         format!(
             "An admin sent you this link to choose a new password. It also turns off two-factor, so you can set it up again on a new phone:\n{}/#reset={token}\n\nThe link works for 15 minutes. If you didn't ask for this, ignore this email and tell an admin.",

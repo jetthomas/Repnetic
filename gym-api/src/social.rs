@@ -184,29 +184,42 @@ async fn find_login(db: &mut Db, provider: &str, subject: &str) -> ApiResult<Opt
     .and_then(|r| r.get(0)))
 }
 
-// Links the Apple or Google account to the member with this email, or makes a new member.
+// The member with this email, looked up once per sign-in (owner_of), so the password checked and the
+// account linked are the same one even if an email moves to another account in between (change_email)
+pub(crate) async fn owner_of(db: &mut Db, email: &str) -> ApiResult<Option<Row>> {
+    one_row(
+        db,
+        "SELECT Id, EmailVerified, CAST(IIF(PasswordHash IS NULL, 0, 1) AS BIT) AS HasPassword
+         FROM dbo.Users WHERE Email = @P1",
+        &[&email],
+    )
+    .await
+}
+
+// The sign-in found one account by email and that account has since changed its email
+fn email_moved() -> (StatusCode, String) {
+    bad_request("Your account changed while you were signing in. Try again.")
+}
+
+// Links the Apple or Google account to `existing` (owner_of), or makes a new member.
 // `apple` is the client id and refresh token Apple issued, kept to revoke on deletion
-async fn link_or_create(
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn link_or_create(
     state: &Arc<AppState>,
     db: &mut Db,
     provider: &str,
     subject: &str,
     email: &str,
+    existing: Option<&Row>,
     names: (Option<String>, Option<String>),
     apple: Option<(String, String)>,
 ) -> ApiResult<i32> {
-    let existing = one_row(
-        db,
-        "SELECT Id, EmailVerified FROM dbo.Users WHERE Email = @P1",
-        &[&email],
-    )
-    .await?;
     let (id, existing): (i32, bool) = match existing {
         Some(row) => {
-            let id = col(&row, "Id")?;
+            let id = col(row, "Id")?;
             // Whoever made this account never proved the address was theirs; its owner just has.
             // So the password that person chose stops working, and any session ends
-            if !col::<bool>(&row, "EmailVerified")? {
+            if !col::<bool>(row, "EmailVerified")? {
                 db.execute(
                     "UPDATE dbo.Users SET PasswordHash = NULL, EmailVerified = 1, SessionVersion = SessionVersion + 1 WHERE Id = @P1",
                     &[&id],
@@ -227,12 +240,19 @@ async fn link_or_create(
         ),
     };
     let (client_id, refresh) = apple.unzip();
-    db.execute(
-        "INSERT INTO dbo.UserLogins (UserId, Provider, Subject, AppleClientId, AppleRefreshToken) VALUES (@P1, @P2, @P3, @P4, @P5)",
-        &[&id, &provider, &subject, &client_id, &refresh],
-    )
-    .await
-    .map_err(internal)?;
+    // Only while that account still has this email: Apple's code swap can take a while
+    let linked = db
+        .execute(
+            "INSERT INTO dbo.UserLogins (UserId, Provider, Subject, AppleClientId, AppleRefreshToken)
+             SELECT Id, @P2, @P3, @P4, @P5 FROM dbo.Users WHERE Id = @P1 AND Email = @P6",
+            &[&id, &provider, &subject, &client_id, &refresh, &email],
+        )
+        .await
+        .map_err(internal)?
+        .total();
+    if linked == 0 {
+        return Err(email_moved());
+    }
     // A new way into an account that was already there: its owner hears about it, as with a new password
     if existing {
         let what = if provider == "apple" {
@@ -354,20 +374,17 @@ const LINK_NEEDS_PASSWORD: &str =
 // Linking Apple or Google to a confirmed account that has a password needs that password. Whoever
 // confirmed the email may not be whoever chose the password (someone signs up with your address and
 // you click the link by mistake), and linking must not leave a stranger's password working beside it
-async fn check_link_password(
+pub(crate) async fn check_link_password(
     db: &mut Db,
+    existing: Option<&Row>,
     email: &str,
     password: Option<String>,
     ip: IpAddr,
 ) -> ApiResult<()> {
-    let has_password = one_row(
-        db,
-        "SELECT 1 FROM dbo.Users WHERE Email = @P1 AND EmailVerified = 1 AND PasswordHash IS NOT NULL",
-        &[&email],
-    )
-    .await?
-    .is_some();
-    if !has_password {
+    let Some(row) = existing else {
+        return Ok(());
+    };
+    if !(col::<bool>(row, "EmailVerified")? && col::<bool>(row, "HasPassword")?) {
         return Ok(());
     }
     let password =
@@ -379,7 +396,11 @@ async fn check_link_password(
         remember: false,
         captcha: None, // Apple or Google's sign-in already showed a person is here
     };
-    verify_credentials(db, &c, ip).await.map(|_| ())
+    // verify_credentials finds the account by email again: it must be the one looked up
+    if verify_credentials(db, &c, ip).await?.id != col::<i32>(row, "Id")? {
+        return Err(email_moved());
+    }
+    Ok(())
 }
 
 pub async fn social_login(
@@ -399,7 +420,8 @@ pub async fn social_login(
             // Before Apple's one-time code is swapped: it can't be swapped twice, and the sign-in is
             // sent again once the member has typed the password
             let ip = client_ip(peer.ip(), &headers);
-            check_link_password(&mut db, &email, r.password.clone(), ip).await?;
+            let existing = owner_of(&mut db, &email).await?;
+            check_link_password(&mut db, existing.as_ref(), &email, r.password.clone(), ip).await?;
             let apple = match (&state.apple, r.provider.as_str()) {
                 (Some(a), "apple") => Some((
                     claims.aud.clone(),
@@ -417,6 +439,7 @@ pub async fn social_login(
                 &r.provider,
                 &claims.sub,
                 &email,
+                existing.as_ref(),
                 names,
                 apple,
             )

@@ -43,25 +43,27 @@ pub fn make_token(
 }
 
 // Labelled like every other kind: a member with no password has an empty hash, and the bare
-// `secret` + "" would be the access token's key, letting a login token pass as an admin reset link
-pub fn reset_key(secret: &str, password_hash: &str) -> Vec<u8> {
-    format!("{secret}:reset:{password_hash}").into_bytes()
+// `secret` + "" would be the access token's key, letting a login token pass as an admin reset link.
+// The email too: a link mailed to an address the account has since moved away from stops working
+pub fn reset_key(secret: &str, email: &str, password_hash: &str) -> Vec<u8> {
+    format!("{secret}:reset:{email}:{password_hash}").into_bytes()
 }
 
 // Different from the admin key, so the server can tell the two kinds of link apart
-pub fn self_reset_key(secret: &str, password_hash: &str) -> Vec<u8> {
-    format!("{secret}:reset-self:{password_hash}").into_bytes()
+pub fn self_reset_key(secret: &str, email: &str, password_hash: &str) -> Vec<u8> {
+    format!("{secret}:reset-self:{email}:{password_hash}").into_bytes()
 }
 
 pub fn make_reset_token(
     user_id: i32,
     secret: &str,
+    email: &str,
     password_hash: &str,
 ) -> Result<String, jsonwebtoken::errors::Error> {
     sign(
         user_id,
         0,
-        &reset_key(secret, password_hash),
+        &reset_key(secret, email, password_hash),
         chrono::Duration::minutes(15),
     )
 }
@@ -70,12 +72,13 @@ pub fn make_reset_token(
 pub fn make_self_reset_token(
     user_id: i32,
     secret: &str,
+    email: &str,
     password_hash: &str,
 ) -> Result<String, jsonwebtoken::errors::Error> {
     sign(
         user_id,
         0,
-        &self_reset_key(secret, password_hash),
+        &self_reset_key(secret, email, password_hash),
         chrono::Duration::minutes(15),
     )
 }
@@ -141,11 +144,14 @@ pub fn make_verify_token(
     sign(user_id, 0, &verify_key(secret), chrono::Duration::hours(24))
 }
 
-// An email-change link, mailed to the new address: whose, and the change it makes
+// An email-change link, mailed to the new address: whose, and the change it makes. ver is the
+// SessionVersion when it was asked for: using it bumps that, so it works once, and a log out,
+// password change or reactivation since also ends it
 #[derive(Serialize, Deserialize)]
 pub struct EmailChange {
     pub sub: i32,
     pub exp: usize,
+    pub ver: i32,
     pub from: String,
     pub to: String,
 }
@@ -156,6 +162,7 @@ fn email_key(secret: &str) -> Vec<u8> {
 
 pub fn make_email_token(
     user_id: i32,
+    session_version: i32,
     from: &str,
     to: &str,
     secret: &str,
@@ -163,6 +170,7 @@ pub fn make_email_token(
     let claims = EmailChange {
         sub: user_id,
         exp: (Utc::now() + chrono::Duration::hours(1)).timestamp() as usize,
+        ver: session_version,
         from: from.into(),
         to: to.into(),
     };
@@ -173,7 +181,7 @@ pub fn make_email_token(
     )
 }
 
-// None if forged or expired. A used link still reads: the change itself checks `from` is current
+// None if forged or expired. A used link still reads: the change itself checks `ver` is current
 pub fn read_email_token(token: &str, secret: &str) -> Option<EmailChange> {
     decode::<EmailChange>(
         token,
@@ -230,18 +238,22 @@ mod tests {
 
     #[test]
     fn reset_token_only_works_with_the_hash_it_was_made_for() {
-        let token = make_reset_token(7, "secret", "old-hash").unwrap();
-        let check = |hash: &str| {
+        let token = make_reset_token(7, "secret", "a@b.com", "old-hash").unwrap();
+        let check = |email: &str, hash: &str| {
             decode::<Claims>(
                 &token,
-                &DecodingKey::from_secret(&reset_key("secret", hash)),
+                &DecodingKey::from_secret(&reset_key("secret", email, hash)),
                 &Validation::default(),
             )
         };
-        assert_eq!(check("old-hash").unwrap().claims.sub, "7");
+        assert_eq!(check("a@b.com", "old-hash").unwrap().claims.sub, "7");
         assert!(
-            check("new-hash").is_err(),
+            check("a@b.com", "new-hash").is_err(),
             "link must die once the password changes"
+        );
+        assert!(
+            check("new@b.com", "old-hash").is_err(),
+            "and once the account moves to another email"
         );
         // a reset token must not pass as a login token
         assert!(
@@ -256,11 +268,16 @@ mod tests {
 
     #[test]
     fn an_email_link_reads_back_and_is_no_other_kind_of_token() {
-        let link = make_email_token(7, "old@a.com", "new@a.com", "secret").unwrap();
+        let link = make_email_token(7, 3, "old@a.com", "new@a.com", "secret").unwrap();
         let change = read_email_token(&link, "secret").unwrap();
         assert_eq!(
-            (change.sub, change.from.as_str(), change.to.as_str()),
-            (7, "old@a.com", "new@a.com")
+            (
+                change.sub,
+                change.ver,
+                change.from.as_str(),
+                change.to.as_str()
+            ),
+            (7, 3, "old@a.com", "new@a.com")
         );
         assert!(read_email_token(&link, "other-secret").is_none(), "forged");
         assert_eq!(read_token(&link, b"secret"), None, "not a login token");

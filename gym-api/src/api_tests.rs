@@ -18,11 +18,13 @@ use serde_json::{Value, json};
 
 use crate::passwords::{MAX_TOTP_FAILURES, decode_secret, make_totp, open_secret, totp_key};
 use crate::social::{
-    Apple, Provider,
+    Apple, Provider, check_link_password, link_or_create, owner_of,
     tests::{EC_KEY, id_token, key_set},
 };
 use crate::state::{AppState, all_rows, connect, count_rows, one_row, set_user};
-use crate::tokens::{CLEAR_REFRESH, make_email_token, make_reset_token, make_verify_token};
+use crate::tokens::{
+    CLEAR_REFRESH, make_email_token, make_reset_token, make_self_reset_token, make_verify_token,
+};
 use crate::two_factor::seal_old_secrets;
 
 // Strong enough for check_password (zxcvbn 4), and the same for every test member
@@ -404,6 +406,31 @@ impl Api {
         )
         .await
         .unwrap();
+    }
+
+    // Moves a member to another email straight in the database, as an opened change link would
+    async fn set_email(&self, id: i32, email: &str) {
+        let mut db = connect(&self.state).await.unwrap();
+        db.execute(
+            "UPDATE dbo.Users SET Email = @P1 WHERE Id = @P2",
+            &[&email, &id],
+        )
+        .await
+        .unwrap();
+    }
+
+    // The member's SessionVersion now, which an email-change link carries
+    async fn session_version(&self, id: i32) -> i32 {
+        let mut db = connect(&self.state).await.unwrap();
+        one_row(
+            &mut db,
+            "SELECT SessionVersion FROM dbo.Users WHERE Id = @P1",
+            &[&id],
+        )
+        .await
+        .unwrap()
+        .and_then(|r| r.get(0))
+        .unwrap()
     }
 
     // One of the member's own exercises, for a workout or routine to use: CI's database has no library
@@ -2043,7 +2070,7 @@ async fn a_login_token_is_no_reset_link_but_an_admins_link_still_works() {
         StatusCode::UNAUTHORIZED,
         "no password was set"
     );
-    let link = make_reset_token(m.id, &api.state.jwt_secret, "").unwrap();
+    let link = make_reset_token(m.id, &api.state.jwt_secret, &email, "").unwrap();
     let (status, text) = reset(link).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     assert_eq!(
@@ -2674,31 +2701,137 @@ async fn taking_pt_away_ends_their_links() {
     );
 }
 
+// The block goes with the member, not the address: a new email doesn't get round it, and whoever gets
+// the old address isn't blocked. When they delete their account, the first member's block stays
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_client_who_ended_it_stays_blocked_at_a_new_email() {
+    let api = api().await;
+    let (pt, sam, kim) = (api.member().await, api.member().await, api.member().await);
+    api.grant(&pt, "IsCoach").await;
+    let invite = |email: &str| {
+        let body = Some(json!({ "email": email }));
+        api.by(&pt, Method::POST, "/coach/clients", body)
+    };
+    let clients = || api.by(&pt, Method::GET, "/coach/clients", None);
+    invite(&sam.email).await;
+    let id = invite_id(&api, &sam).await;
+    for action in ["accept", "end"] {
+        let path = format!("/me/coach/{id}/{action}");
+        assert_eq!(
+            api.by(&sam, Method::POST, &path, None).await.0,
+            StatusCode::OK
+        );
+    }
+
+    let moved = format!("moved-{}@test.invalid", unique());
+    api.set_email(sam.id, &moved).await;
+    assert_eq!(invite(&moved).await.0, StatusCode::OK);
+    assert_eq!(
+        clients().await.1,
+        json!([]),
+        "still blocked at the new address"
+    );
+
+    api.set_email(kim.id, &sam.email).await;
+    invite(&sam.email).await;
+    assert_eq!(
+        api.by(&kim, Method::GET, "/account", None).await.1["ptInvites"],
+        1,
+        "Kim has Sam's old address, and isn't blocked"
+    );
+
+    let erase = Some(json!({ "password": PASSWORD }));
+    let (status, text) = api.by(&kim, Method::DELETE, "/auth/erase", erase).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(clients().await.1, json!([]), "Kim's invite went with her");
+    invite(&moved).await;
+    assert_eq!(clients().await.1, json!([]), "Sam's block didn't");
+}
+
+// The Admin screen from before roles, kept a release: making a PT an admin ends their PT role and
+// links, as the role menu does
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn the_old_admin_switch_keeps_one_role_each() {
+    let api = api().await;
+    let (admin, pt, sam) = (api.member().await, api.member().await, api.member().await);
+    api.grant(&admin, "IsAdmin").await;
+    api.grant(&pt, "IsCoach").await;
+    api.by(
+        &pt,
+        Method::POST,
+        "/coach/clients",
+        Some(json!({ "email": sam.email })),
+    )
+    .await;
+    let id = invite_id(&api, &sam).await;
+    api.by(&sam, Method::POST, &format!("/me/coach/{id}/accept"), None)
+        .await;
+
+    let switch = async |m: &Member, on: bool| {
+        let path = format!("/admin/users/{}/admin", m.id);
+        api.by(&admin, Method::PUT, &path, Some(json!({ "isAdmin": on })))
+            .await
+    };
+    let roles = async || {
+        let (_, list) = api.by(&admin, Method::GET, "/admin/users", None).await;
+        let row = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u["id"] == pt.id)
+            .unwrap()
+            .clone();
+        (row["isAdmin"].clone(), row["isCoach"].clone())
+    };
+    assert_eq!(switch(&pt, true).await.0, StatusCode::OK);
+    assert_eq!(roles().await, (json!(true), json!(false)));
+    assert_eq!(
+        api.by(&sam, Method::GET, "/me/coach", None).await.1["active"],
+        Value::Null,
+        "their client's link ended"
+    );
+    assert_eq!(switch(&pt, false).await.0, StatusCode::OK);
+    assert_eq!(roles().await, (json!(false), json!(false)));
+    assert_eq!(
+        switch(&admin, false).await.0,
+        StatusCode::BAD_REQUEST,
+        "not your own"
+    );
+}
+
 // The hourly clean-up's procedure, run as gym_app like the API, so this also proves its grant
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn old_unanswered_invites_are_deleted() {
     let api = api().await;
-    let pt = api.member().await;
-    let (old, new, declined) = (
+    let (pt, sam) = (api.member().await, api.member().await);
+    let (old, new, declined, cancelled) = (
         format!("old-{}@test.invalid", unique()),
         format!("new-{}@test.invalid", unique()),
         format!("declined-{}@test.invalid", unique()),
+        format!("cancelled-{}@test.invalid", unique()),
     );
     let mut db = connect(&api.state).await.unwrap();
+    // Also one the PT cancelled before anyone answered (gone), and an old link Sam ended (kept: it
+    // stops this PT inviting Sam again)
     db.execute(
         "INSERT INTO dbo.Coaching (CoachId, Email, CreatedAt) VALUES
              (@P1, @P2, DATEADD(DAY, -31, SYSUTCDATETIME())), (@P1, @P3, SYSUTCDATETIME());
          INSERT INTO dbo.Coaching (CoachId, Email, Status, CreatedAt, EndedAt) VALUES
-             (@P1, @P4, 'declined', DATEADD(DAY, -40, SYSUTCDATETIME()), DATEADD(DAY, -31, SYSUTCDATETIME()))",
-        &[&pt.id, &old, &new, &declined],
+             (@P1, @P4, 'declined', DATEADD(DAY, -40, SYSUTCDATETIME()), DATEADD(DAY, -31, SYSUTCDATETIME()));
+         INSERT INTO dbo.Coaching (CoachId, Email, ClientId, Status, EndedBy, CreatedAt, EndedAt) VALUES
+             (@P1, @P5, NULL, 'ended', @P1, DATEADD(DAY, -31, SYSUTCDATETIME()), DATEADD(DAY, -30, SYSUTCDATETIME())),
+             (@P1, @P6, @P7, 'ended', @P7, DATEADD(DAY, -60, SYSUTCDATETIME()), DATEADD(DAY, -40, SYSUTCDATETIME()))",
+        &[&pt.id, &old, &new, &declined, &cancelled, &sam.email, &sam.id],
     )
     .await
     .unwrap();
     db.execute("EXEC dbo.ExpireInvites", &[]).await.unwrap();
     let left: Vec<String> = all_rows(
         &mut db,
-        "SELECT Email FROM dbo.Coaching WHERE CoachId = @P1",
+        "SELECT Email FROM dbo.Coaching WHERE CoachId = @P1 ORDER BY Id",
         &[&pt.id],
     )
     .await
@@ -2706,7 +2839,7 @@ async fn old_unanswered_invites_are_deleted() {
     .iter()
     .filter_map(|r| r.get::<&str, _>(0).map(String::from))
     .collect();
-    assert_eq!(left, vec![new]);
+    assert_eq!(left, vec![new, sam.email]);
 }
 
 #[tokio::test]
@@ -2754,14 +2887,16 @@ async fn a_member_renames_and_changes_email_only_once_the_link_is_opened() {
         "unchanged until the link"
     );
 
-    let open = async |from: &str, to: &str| {
-        let token = make_email_token(m.id, from, to, &api.state.jwt_secret).unwrap();
+    // ver: the SessionVersion when the link was asked for
+    let open = async |ver: i32, from: &str, to: &str| {
+        let token = make_email_token(m.id, ver, from, to, &api.state.jwt_secret).unwrap();
         let body = json!({ "token": token });
         api.call(Method::POST, "/auth/email", None, &m.ip, Some(body))
             .await
             .0
     };
-    assert_eq!(open(&m.email, &new).await, StatusCode::OK);
+    let ver = api.session_version(m.id).await;
+    assert_eq!(open(ver, &m.email, &new).await, StatusCode::OK);
     assert_eq!(api.user_id(&new).await, Some(m.id));
     assert!(
         api.mailed(&m.email, "Your BarMetric account was changed")
@@ -2769,14 +2904,120 @@ async fn a_member_renames_and_changes_email_only_once_the_link_is_opened() {
         "old address told"
     );
     assert_eq!(
-        open(&m.email, &new).await,
+        open(ver, &m.email, &new).await,
         StatusCode::BAD_REQUEST,
         "works once"
     );
     assert_eq!(
-        api.login(&new, PASSWORD, &m.ip, false).await.status(),
+        api.by(&m, Method::GET, "/account", None).await.0,
+        StatusCode::UNAUTHORIZED,
+        "signed out everywhere, to log in with the new address"
+    );
+    // Changed back with a new link, the first one still doesn't work: it's spent, not just stale
+    assert_eq!(open(ver + 1, &new, &m.email).await, StatusCode::OK);
+    assert_eq!(
+        open(ver, &m.email, &new).await,
+        StatusCode::BAD_REQUEST,
+        "still spent, back on its old address"
+    );
+    assert_eq!(api.user_id(&m.email).await, Some(m.id));
+    assert_eq!(
+        api.login(&m.email, PASSWORD, &m.ip, false).await.status(),
         StatusCode::OK
     );
     // Someone took the address after the link was sent
-    assert_eq!(open(&new, &other.email).await, StatusCode::CONFLICT);
+    let ver = api.session_version(m.id).await;
+    assert_eq!(
+        open(ver, &m.email, &other.email).await,
+        StatusCode::CONFLICT
+    );
+    // Not once the account is deactivated
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute("UPDATE dbo.Users SET Active = 0 WHERE Id = @P1", &[&m.id])
+        .await
+        .unwrap();
+    assert_eq!(
+        open(ver, &m.email, &new).await,
+        StatusCode::BAD_REQUEST,
+        "deactivated"
+    );
+}
+
+// A reset link mailed before the member moved to another email is no use: that inbox may not be theirs
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_reset_link_dies_once_the_email_changes() {
+    let api = api().await;
+    let m = api.member().await;
+    let mut db = connect(&api.state).await.unwrap();
+    let hash: String = one_row(
+        &mut db,
+        "SELECT PasswordHash FROM dbo.Users WHERE Id = @P1",
+        &[&m.id],
+    )
+    .await
+    .unwrap()
+    .and_then(|r| r.get::<&str, _>(0).map(String::from))
+    .unwrap();
+    let secret = &api.state.jwt_secret;
+    let old_inbox = make_self_reset_token(m.id, secret, &m.email, &hash).unwrap();
+    let moved = format!("moved-{}@test.invalid", unique());
+    api.set_email(m.id, &moved).await;
+    let reset = |token: String| {
+        let body = json!({ "token": token, "password": "fresh-Lantern-orbit-42!" });
+        api.call(Method::POST, "/auth/reset", None, &m.ip, Some(body))
+    };
+    assert_eq!(reset(old_inbox).await.0, StatusCode::BAD_REQUEST);
+    let new_inbox = make_self_reset_token(m.id, secret, &moved, &hash).unwrap();
+    let (status, text) = reset(new_inbox).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "one for the new address works: {text}"
+    );
+}
+
+// Sign in with Apple or Google looks up the account with its email once. If the email moves to another
+// account before the link is saved (Apple's code swap takes a moment), that account's password doesn't
+// pass for the first, and neither account gets the link
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_sign_in_links_only_the_account_it_checked() {
+    let api = api().await;
+    let (m, n) = (api.member().await, api.member().await);
+    let address = m.email.clone();
+    let mut db = connect(&api.state).await.unwrap();
+    let looked_up = owner_of(&mut db, &address).await.unwrap();
+    api.set_email(m.id, &format!("moved-{}@test.invalid", unique()))
+        .await;
+    api.set_email(n.id, &address).await;
+
+    let ip = n.ip.parse().unwrap();
+    let password = Some(PASSWORD.to_string()); // N's, which is right for N
+    let refused = check_link_password(&mut db, looked_up.as_ref(), &address, password, ip)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.0, StatusCode::BAD_REQUEST, "{}", refused.1);
+    let subject = format!("g-{}", unique());
+    let refused = link_or_create(
+        &api.state,
+        &mut db,
+        "google",
+        &subject,
+        &address,
+        looked_up.as_ref(),
+        (None, None),
+        None,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(refused.0, StatusCode::BAD_REQUEST, "{}", refused.1);
+    let links = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.UserLogins WHERE Subject = @P1",
+        &[&subject],
+    )
+    .await
+    .unwrap();
+    assert_eq!(links, 0);
 }

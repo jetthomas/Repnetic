@@ -47,17 +47,20 @@ pub async fn invite_client(
             "You've sent a lot of invites. Try again in an hour.".into(),
         ));
     }
-    // Nothing is made while an invite is waiting or they're linked already, or after the client
-    // ended a link with this PT (the block). Every case answers the same, so the answer never says
-    // whether the email has an account
+    // Nothing is made while an invite to this email is waiting, while its member is this PT's client,
+    // or after they ended a link with this PT (the block). Those two go by the member's account, not
+    // the email the link began with: they may have changed it since. Every case answers the same, so
+    // the answer never says whether the email has an account
     let made = db
         .execute(
             "INSERT INTO dbo.Coaching (CoachId, Email)
              SELECT @P1, @P2
              WHERE NOT EXISTS (
-                 SELECT 1 FROM dbo.Coaching
-                 WHERE CoachId = @P1 AND Email = @P2
-                   AND (Status IN ('invited', 'active') OR (Status = 'ended' AND EndedBy = ClientId)))",
+                 SELECT 1 FROM dbo.Coaching c
+                 WHERE c.CoachId = @P1
+                   AND ((c.Status = 'invited' AND c.Email = @P2)
+                     OR (c.ClientId = (SELECT Id FROM dbo.Users WHERE Email = @P2)
+                         AND (c.Status = 'active' OR (c.Status = 'ended' AND c.EndedBy = c.ClientId)))))",
             &[&coach_id, &email],
         )
         .await;

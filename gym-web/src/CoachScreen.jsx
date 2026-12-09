@@ -9,7 +9,7 @@ import { shortDate } from './week';
 
 // A member's PT: who, since when, what they can see, and End. The chat goes here in phase 3
 export default function CoachScreen({ token, onEnded }) {
-  const { data, error } = useLoad(() => getMyCoach(token), [token], 'my-coach');
+  const { data, error, setData } = useLoad(() => getMyCoach(token), [token], 'my-coach');
   const [ending, setEnding] = useState(false);
   const { loading, message, run } = useSubmit();
   const pt = data?.active;
@@ -37,7 +37,7 @@ export default function CoachScreen({ token, onEnded }) {
           </p>
         </section>
       )}
-      {ending && (
+      {ending && pt && (
         <ConfirmDialog
           title={`Stop being coached by ${pt.name}?`}
           body="They’ll stop seeing your workouts and food, and won’t be able to invite you again. Routines they made stay yours."
@@ -47,6 +47,7 @@ export default function CoachScreen({ token, onEnded }) {
           onConfirm={() =>
             run(async () => {
               await answerCoach(token, pt.id, 'end');
+              setData((d) => ({ ...d, active: null })); // ended, whatever the profile says next
               setEnding(false);
               onEnded(); // hasPt goes false, so the PT tab goes and App shows the dashboard
             })

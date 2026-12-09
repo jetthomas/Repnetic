@@ -317,8 +317,10 @@ BEGIN
     DELETE FROM dbo.Events WHERE UserId = @UserId;
     DELETE FROM dbo.WaterIntake WHERE UserId = @UserId;
     DELETE FROM dbo.BodyMeasurements WHERE UserId = @UserId;
-    -- PT coaching: their links either way, and invites sent to their email (KAN-28)
-    DELETE FROM dbo.Coaching WHERE CoachId = @UserId OR ClientId = @UserId OR Email = @Email;
+    -- PT coaching: their links either way, and invites sent to their email (KAN-28). By email only
+    -- while no client took it: an email can move to another member, whose links and blocks it isn't
+    DELETE FROM dbo.Coaching WHERE CoachId = @UserId OR ClientId = @UserId
+        OR (Email = @Email AND ClientId IS NULL);
     -- Their rate-limit counts, which name them by id or email (the per-IP ones aren't theirs alone).
     -- The table is made further down; a procedure may name a table that doesn't exist yet
     -- Mail counts are mail:<email>:<ip> (once mail:<email>); LEFT, not LIKE, because an email's _ or %
@@ -401,13 +403,16 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Coaching_OneInvite')
     CREATE UNIQUE INDEX UX_Coaching_OneInvite ON dbo.Coaching (CoachId, Email) WHERE Status = 'invited';
 GO
 -- Invites nobody answered, and declined ones, go after 30 days. An invite can hold the email of
--- someone who never joined, and they never agreed to us keeping it. Run by the API's hourly clean-up
+-- someone who never joined, and they never agreed to us keeping it. Run by the API's hourly clean-up.
+-- Unanswered includes one the PT cancelled (ended, no client). An ended link with a client stays:
+-- when the client ended it, it stops that PT inviting them again
 CREATE OR ALTER PROCEDURE dbo.ExpireInvites
 AS
 BEGIN
     SET NOCOUNT ON;
     DELETE FROM dbo.Coaching
-    WHERE (Status = 'invited' AND CreatedAt < DATEADD(DAY, -30, SYSUTCDATETIME()))
+    WHERE (Status IN ('invited', 'ended') AND ClientId IS NULL
+           AND CreatedAt < DATEADD(DAY, -30, SYSUTCDATETIME()))
        OR (Status = 'declined' AND EndedAt < DATEADD(DAY, -30, SYSUTCDATETIME()));
 END
 GO

@@ -203,7 +203,7 @@ pub async fn forgot_password(
     let mut db = connect(&state).await.map_err(internal)?;
     let row = one_row(
         &mut db,
-        "SELECT Id, PasswordHash FROM dbo.Users WHERE Email = @P1 AND Active = 1",
+        "SELECT Id, Email, PasswordHash FROM dbo.Users WHERE Email = @P1 AND Active = 1",
         &[&email],
     )
     .await?;
@@ -215,8 +215,14 @@ pub async fn forgot_password(
         && may
     {
         let id: i32 = col(&row, "Id")?;
-        let token =
-            make_self_reset_token(id, &state.jwt_secret, password_hash(&row)).map_err(internal)?;
+        // The stored email, as reset_password checks it (= also matches the typed one with spaces after)
+        let token = make_self_reset_token(
+            id,
+            &state.jwt_secret,
+            col(&row, "Email")?,
+            password_hash(&row),
+        )
+        .map_err(internal)?;
         send_mail(
             state.clone(),
             email,
@@ -232,10 +238,10 @@ pub async fn forgot_password(
 
 // Which reset link a token is: Some(true) = an admin's (turns 2FA off), Some(false) = the member's
 // own "Forgot password?" link (still needs the 2FA code), None = forged, expired or already used
-fn reset_kind(token: &str, secret: &str, password_hash: &str) -> Option<bool> {
-    if read_token(token, &reset_key(secret, password_hash)).is_some() {
+fn reset_kind(token: &str, secret: &str, email: &str, password_hash: &str) -> Option<bool> {
+    if read_token(token, &reset_key(secret, email, password_hash)).is_some() {
         Some(true)
-    } else if read_token(token, &self_reset_key(secret, password_hash)).is_some() {
+    } else if read_token(token, &self_reset_key(secret, email, password_hash)).is_some() {
         Some(false)
     } else {
         None
@@ -260,10 +266,10 @@ pub async fn reset_password(
     )
     .await?
     .ok_or_else(invalid)?;
-    let by_admin =
-        reset_kind(&r.token, &state.jwt_secret, password_hash(&row)).ok_or_else(invalid)?;
-    check_password(&r.password, &own_words(&row)).map_err(bad_request)?;
     let email: &str = col(&row, "Email")?;
+    let by_admin =
+        reset_kind(&r.token, &state.jwt_secret, email, password_hash(&row)).ok_or_else(invalid)?;
+    check_password(&r.password, &own_words(&row)).map_err(bad_request)?;
 
     // A self-service reset must not get around 2FA, so it needs the current code
     if !by_admin && row.get::<bool, _>("TotpEnabled") == Some(true) {
@@ -425,7 +431,14 @@ pub async fn change_email(
             "We've sent a few links already. Try again in 20 minutes.".into(),
         ));
     }
-    let token = make_email_token(user_id, from, &to, &state.jwt_secret).map_err(internal)?;
+    let token = make_email_token(
+        user_id,
+        col(&row, "SessionVersion")?,
+        from,
+        &to,
+        &state.jwt_secret,
+    )
+    .map_err(internal)?;
     send_mail(
         state.clone(),
         to,
@@ -438,7 +451,9 @@ pub async fn change_email(
     Ok(StatusCode::OK)
 }
 
-// The link change_email mailed. `AND Email = from`: it works once, and not after any other change
+// The link change_email mailed. It bumps SessionVersion, which the link must match: so it works once
+// (even if the email later changes back), not after a log out or password change, and the member
+// logs in again with the new address. Active = 1: not for a deactivated account
 pub async fn confirm_email(
     State(state): State<Arc<AppState>>,
     Json(r): Json<TokenRequest>,
@@ -448,8 +463,9 @@ pub async fn confirm_email(
     let mut db = connect(&state).await.map_err(internal)?;
     let changed = match db
         .execute(
-            "UPDATE dbo.Users SET Email = @P1, EmailVerified = 1 WHERE Id = @P2 AND Email = @P3",
-            &[&change.to.as_str(), &change.sub, &change.from.as_str()],
+            "UPDATE dbo.Users SET Email = @P1, EmailVerified = 1, SessionVersion = SessionVersion + 1
+             WHERE Id = @P2 AND Email = @P3 AND SessionVersion = @P4 AND Active = 1",
+            &[&change.to.as_str(), &change.sub, &change.from.as_str(), &change.ver],
         )
         .await
     {
@@ -692,7 +708,8 @@ pub fn password_hash(row: &Row) -> &str {
 pub async fn member_row(db: &mut Db, user_id: i32) -> ApiResult<Row> {
     one_row(
         db,
-        "SELECT PasswordHash, Email, FirstName, LastName, IsAdmin, TotpEnabled, TotpSecret, MembershipStatus
+        "SELECT PasswordHash, Email, FirstName, LastName, IsAdmin, TotpEnabled, TotpSecret, MembershipStatus,
+                SessionVersion
          FROM dbo.Users WHERE Id = @P1",
         &[&user_id],
     )
@@ -810,17 +827,26 @@ mod tests {
     #[test]
     fn a_members_own_reset_link_never_counts_as_an_admins() {
         use crate::tokens::make_reset_token;
-        let own = make_self_reset_token(7, "secret", "hash").unwrap();
-        let admin = make_reset_token(7, "secret", "hash").unwrap();
+        let own = make_self_reset_token(7, "secret", "a@b.com", "hash").unwrap();
+        let admin = make_reset_token(7, "secret", "a@b.com", "hash").unwrap();
         // Some(false) is what still asks for the 2FA code
-        assert_eq!(reset_kind(&own, "secret", "hash"), Some(false));
-        assert_eq!(reset_kind(&admin, "secret", "hash"), Some(true));
+        assert_eq!(reset_kind(&own, "secret", "a@b.com", "hash"), Some(false));
+        assert_eq!(reset_kind(&admin, "secret", "a@b.com", "hash"), Some(true));
         assert_eq!(
-            reset_kind(&own, "secret", "new-hash"),
+            reset_kind(&own, "secret", "a@b.com", "new-hash"),
             None,
             "dies once the password changes"
         );
-        assert_eq!(reset_kind(&own, "other-secret", "hash"), None, "forged");
+        assert_eq!(
+            reset_kind(&admin, "secret", "new@b.com", "hash"),
+            None,
+            "and once the email changes: the old inbox's link is no use"
+        );
+        assert_eq!(
+            reset_kind(&own, "other-secret", "a@b.com", "hash"),
+            None,
+            "forged"
+        );
     }
 
     // A member who joined with Apple or Google has no password hash; their login token must not
@@ -829,9 +855,13 @@ mod tests {
     fn a_login_token_is_never_a_reset_link() {
         for hash in ["", "hash"] {
             let login = make_token(7, 0, "secret").unwrap();
-            assert_eq!(reset_kind(&login, "secret", hash), None, "hash {hash:?}");
+            assert_eq!(
+                reset_kind(&login, "secret", "", hash),
+                None,
+                "hash {hash:?}"
+            );
             // and the other way: an admin's reset link is no login token
-            let admin = crate::tokens::make_reset_token(7, "secret", hash).unwrap();
+            let admin = crate::tokens::make_reset_token(7, "secret", "", hash).unwrap();
             assert_eq!(read_token(&admin, b"secret"), None, "hash {hash:?}");
         }
     }

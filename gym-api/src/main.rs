@@ -176,6 +176,27 @@ async fn init_db(state: &AppState) {
     batch(&mut db, "SELECT TOP 0 Bucket FROM dbo.RateLimits")
         .await
         .expect("dbo.RateLimits is missing or gym_app can't use it: run its parts of sql/schema.sql and sql/security.sql");
+    // GET /account reads these each time the app opens, for every member, PT or not
+    batch(
+        &mut db,
+        "SELECT TOP 0 IsCoach, PrivacyAccepted FROM dbo.Users; SELECT TOP 0 Id FROM dbo.Coaching",
+    )
+    .await
+    .expect("PT coaching or the privacy policy isn't set up: run their parts of sql/schema.sql and sql/security.sql");
+    // The hourly clean-up runs it, or unanswered invites outstay the 30 days the privacy policy promises
+    let can_expire = one_row(
+        &mut db,
+        "SELECT HAS_PERMS_BY_NAME('dbo.ExpireInvites', 'OBJECT', 'EXECUTE')",
+        &[],
+    )
+    .await
+    .expect("could not check gym_app's rights")
+    .and_then(|r| r.get::<i32, _>(0));
+    assert_eq!(
+        can_expire,
+        Some(1),
+        "gym_app can't run dbo.ExpireInvites: run the PT coaching part of sql/schema.sql and sql/security.sql"
+    );
     let sealed = seal_old_secrets(state, &mut db)
         .await
         .expect("could not seal the 2FA secrets saved before TOTP_KEY");
