@@ -10,7 +10,7 @@ use chrono::NaiveDateTime;
 
 use crate::auth::password_hash;
 use crate::extractors::AdminUser;
-use crate::models::{AdminFlag, DayCount, DbHealth, RangeQuery, UserSummary};
+use crate::models::{AdminFlag, DayCount, DbHealth, RangeQuery, RoleChange, UserSummary};
 use crate::nutrition::sane;
 use crate::state::{
     ApiResult, AppState, Db, GYM_TZ, all_rows, bad_request, batch, col, internal, one_row, record,
@@ -46,6 +46,69 @@ pub async fn set_admin(
         )
     })?;
     let removed = col::<bool>(&row, "WasAdmin")? && !body.is_admin;
+    if removed {
+        // Against the member, not the admin: send_reset_link looks for it
+        record(&mut db, user_id, "admin_removed").await?;
+    }
+    record(&mut db, admin_id, "admin_changed").await?;
+    batch(&mut db, "COMMIT").await?;
+    if removed {
+        send_security_notice(
+            &state,
+            col(&row, "Email")?,
+            "An admin removed your admin access.",
+        );
+    }
+    Ok(StatusCode::OK)
+}
+
+// Admin, PT or member: one role each (KAN-28). The Admin screen's role menu sends it
+pub async fn set_role(
+    State(state): State<Arc<AppState>>,
+    AdminUser(admin_id, mut db): AdminUser,
+    Path(user_id): Path<i32>,
+    Json(body): Json<RoleChange>, // Json must be the last argument
+) -> ApiResult<StatusCode> {
+    let (is_admin, is_coach) = match body.role.as_str() {
+        "admin" => (true, false),
+        "pt" => (false, true),
+        "member" => (false, false),
+        _ => return Err(bad_request("Role must be admin, pt or member.")),
+    };
+    // If nobody can remove their own access, the last admin always stays
+    if user_id == admin_id && !is_admin {
+        return Err(bad_request("You can't remove your own admin access."));
+    }
+    // One transaction: the role, the ended links and the events are saved together or not at all.
+    // An early return closes the connection, which undoes it
+    batch(&mut db, "BEGIN TRANSACTION").await?;
+    // Active = 1: a deactivated account's role is frozen, as in set_admin
+    let row = one_row(
+        &mut db,
+        "UPDATE dbo.Users SET IsAdmin = @P2, IsCoach = @P3
+         OUTPUT INSERTED.Email, DELETED.IsAdmin AS WasAdmin, DELETED.IsCoach AS WasCoach
+         WHERE Id = @P1 AND Active = 1",
+        &[&user_id, &is_admin, &is_coach],
+    )
+    .await?
+    .ok_or_else(|| {
+        (
+            StatusCode::NOT_FOUND,
+            "User not found, or deactivated.".to_string(),
+        )
+    })?;
+    // No longer a PT: their clients and waiting invites end with it. EndedBy is the PT, so it
+    // doesn't count as a client blocking them
+    if col::<bool>(&row, "WasCoach")? && !is_coach {
+        db.execute(
+            "UPDATE dbo.Coaching SET Status = 'ended', EndedAt = SYSUTCDATETIME(), EndedBy = @P1
+             WHERE CoachId = @P1 AND Status IN ('invited', 'active')",
+            &[&user_id],
+        )
+        .await
+        .map_err(internal)?;
+    }
+    let removed = col::<bool>(&row, "WasAdmin")? && !is_admin;
     if removed {
         // Against the member, not the admin: send_reset_link looks for it
         record(&mut db, user_id, "admin_removed").await?;
@@ -137,14 +200,14 @@ pub async fn list_users(
 ) -> ApiResult<Json<Vec<UserSummary>>> {
     let rows = all_rows(
         &mut db,
-        "SELECT u.Id, u.FirstName, u.LastName, u.Email, u.Active, u.IsAdmin, u.TotpEnabled, u.CreatedAt,
+        "SELECT u.Id, u.FirstName, u.LastName, u.Email, u.Active, u.IsAdmin, u.IsCoach, u.TotpEnabled, u.CreatedAt,
            COUNT(CASE WHEN e.Kind = 'login' THEN 1 END)    AS Logins,
            MAX(CASE WHEN e.Kind = 'login' THEN e.At END)   AS LastLogin,
            COUNT(CASE WHEN e.Kind = 'login_failed' AND e.At > DATEADD(day, -7, SYSUTCDATETIME()) THEN 1 END) AS FailedLast7d,
            COUNT(CASE WHEN e.Kind = 'workout' THEN 1 END)  AS Workouts
          FROM dbo.Users u
          LEFT JOIN dbo.Events e ON e.UserId = u.Id
-         GROUP BY u.Id, u.FirstName, u.LastName, u.Email, u.Active, u.IsAdmin, u.TotpEnabled, u.CreatedAt
+         GROUP BY u.Id, u.FirstName, u.LastName, u.Email, u.Active, u.IsAdmin, u.IsCoach, u.TotpEnabled, u.CreatedAt
          ORDER BY u.Email",
         &[],
     )
@@ -159,6 +222,7 @@ pub async fn list_users(
             email: r.get::<&str, _>("Email").unwrap_or_default().to_string(),
             active: r.get("Active").unwrap_or_default(),
             is_admin: r.get("IsAdmin").unwrap_or_default(),
+            is_coach: r.get("IsCoach").unwrap_or_default(),
             is_you: r.get::<i32, _>("Id") == Some(admin_id),
             totp_enabled: r.get("TotpEnabled").unwrap_or_default(),
             logins: r.get("Logins").unwrap_or_default(),

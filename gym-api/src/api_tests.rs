@@ -22,7 +22,7 @@ use crate::social::{
     tests::{EC_KEY, id_token, key_set},
 };
 use crate::state::{AppState, all_rows, connect, count_rows, one_row, set_user};
-use crate::tokens::{CLEAR_REFRESH, make_reset_token, make_verify_token};
+use crate::tokens::{CLEAR_REFRESH, make_email_token, make_reset_token, make_verify_token};
 use crate::two_factor::seal_old_secrets;
 
 // Strong enough for check_password (zxcvbn 4), and the same for every test member
@@ -392,6 +392,18 @@ impl Api {
             token,
             ip,
         }
+    }
+
+    // Turns on IsAdmin or IsCoach for a member, straight in the database. flag is always a literal
+    // typed in a test, never input, so building the SQL from it is fine
+    async fn grant(&self, m: &Member, flag: &str) {
+        let mut db = connect(&self.state).await.unwrap();
+        db.execute(
+            format!("UPDATE dbo.Users SET {flag} = 1 WHERE Id = @P1"),
+            &[&m.id],
+        )
+        .await
+        .unwrap();
     }
 
     // One of the member's own exercises, for a workout or routine to use: CI's database has no library
@@ -1307,6 +1319,17 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
         let (status, text) = api.by(&a, method, path, Some(body)).await;
         assert!(status.is_success(), "{path}: {status} {text}");
     }
+    // A PT who coaches this member, and someone this member invited as a PT. Left behind, they'd
+    // stop the account's row going (foreign keys)
+    let pt = api.member().await;
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "INSERT INTO dbo.Coaching (CoachId, Email, ClientId, Status)
+         VALUES (@P1, @P2, @P3, 'active'), (@P3, 'someone@test.invalid', NULL, 'invited')",
+        &[&pt.id, &a.email, &a.id],
+    )
+    .await
+    .unwrap();
 
     let (status, text) = api
         .by(
@@ -1322,9 +1345,16 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
         None,
         "the member's row is gone"
     );
+    let links = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.Coaching WHERE CoachId = @P1 OR ClientId = @P1 OR Email = @P2",
+        &[&a.id, &a.email],
+    )
+    .await
+    .unwrap();
+    assert_eq!(links, 0, "their PT links went too");
     // Their rate-limit counts name them by email (the sign-up's confirmation mail made one). Checked
     // before the login below, which counts a try against the now unknown email like any other
-    let mut db = connect(&api.state).await.unwrap();
     let named = count_rows(
         &mut db,
         "SELECT COUNT(*) FROM dbo.RateLimits WHERE CHARINDEX(@P1, Bucket) > 0",
@@ -2208,4 +2238,545 @@ async fn a_crash_report_is_emailed_once() {
         !api.mailed_times("errors@test.invalid", &message, 2).await,
         "the same error is emailed once a day"
     );
+}
+
+// PT coaching (KAN-28) ---------------------------------------------------------------------------
+
+// The Admin screen's role menu: one role each, and only an admin may change one
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn an_admin_sets_one_role_and_only_an_admin_can() {
+    let api = api().await;
+    let (admin, sam) = (api.member().await, api.member().await);
+    api.grant(&admin, "IsAdmin").await;
+    let role = |r: &str| Some(json!({ "role": r }));
+    let path = format!("/admin/users/{}/role", sam.id);
+    let account = |m| api.by(m, Method::GET, "/account", None);
+
+    assert_eq!(
+        api.by(&admin, Method::PUT, &path, role("pt")).await.0,
+        StatusCode::OK
+    );
+    let (_, profile) = account(&sam).await;
+    assert_eq!(
+        (profile["isCoach"].clone(), profile["plus"].clone()),
+        (json!(true), json!(false))
+    );
+    let (_, list) = api.by(&admin, Method::GET, "/admin/users", None).await;
+    let row = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["id"] == sam.id)
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (row["isCoach"].clone(), row["isAdmin"].clone()),
+        (json!(true), json!(false))
+    );
+
+    // Admin and PT are separate jobs: making a PT an admin ends their PT role
+    assert_eq!(
+        api.by(&admin, Method::PUT, &path, role("admin")).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(account(&sam).await.1["isCoach"], false);
+    assert_eq!(
+        api.by(&admin, Method::PUT, &path, role("member")).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(account(&sam).await.1["isCoach"], false);
+
+    assert_eq!(
+        api.by(&admin, Method::PUT, &path, role("boss")).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        api.by(&sam, Method::PUT, &path, role("admin")).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let own = format!("/admin/users/{}/role", admin.id);
+    assert_eq!(
+        api.by(&admin, Method::PUT, &own, role("pt")).await.0,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+// The id of the first invite waiting for `m`, as GET /me/coach lists it
+async fn invite_id(api: &Api, m: &Member) -> i64 {
+    let (_, mine) = api.by(m, Method::GET, "/me/coach", None).await;
+    mine["invites"][0]["id"].as_i64().expect("an invite")
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_pt_invites_a_member_who_accepts_and_later_ends_it() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    api.grant(&pt, "IsCoach").await;
+    let invite = |email: &str| Some(json!({ "email": email }));
+
+    // A member can't use PT routes
+    assert_eq!(
+        api.by(&sam, Method::POST, "/coach/clients", invite(&pt.email))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        api.by(&sam, Method::GET, "/coach/clients", None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        api.by(&pt, Method::POST, "/coach/clients", invite(&pt.email))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST,
+        "not yourself"
+    );
+
+    // Upper case and spaces are the same email
+    let shouted = format!(" {} ", sam.email.to_uppercase());
+    assert_eq!(
+        api.by(&pt, Method::POST, "/coach/clients", invite(&shouted))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        api.by(&pt, Method::POST, "/coach/clients", invite(&sam.email))
+            .await
+            .0,
+        StatusCode::OK,
+        "again: still one invite"
+    );
+    let (_, list) = api.by(&pt, Method::GET, "/coach/clients", None).await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["status"], "invited");
+    assert!(
+        list[0]["name"].is_null(),
+        "a waiting invite shows its email only"
+    );
+
+    assert_eq!(
+        api.by(&sam, Method::GET, "/account", None).await.1["ptInvites"],
+        1
+    );
+    let id = invite_id(&api, &sam).await;
+    assert_eq!(
+        api.by(&sam, Method::POST, &format!("/me/coach/{id}/accept"), None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let (_, profile) = api.by(&sam, Method::GET, "/account", None).await;
+    assert_eq!(
+        (profile["hasPt"].clone(), profile["ptInvites"].clone()),
+        (json!(true), json!(0))
+    );
+    let (_, mine) = api.by(&sam, Method::GET, "/me/coach", None).await;
+    assert_eq!(mine["active"]["name"], "Test Member");
+    let (_, list) = api.by(&pt, Method::GET, "/coach/clients", None).await;
+    assert_eq!(
+        (list[0]["status"].clone(), list[0]["name"].clone()),
+        (json!("active"), json!("Test Member"))
+    );
+
+    // The client ends it, and that blocks this PT: the next invite answers 200 but makes nothing
+    assert_eq!(
+        api.by(&sam, Method::POST, &format!("/me/coach/{id}/end"), None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        api.by(&sam, Method::GET, "/account", None).await.1["hasPt"],
+        false
+    );
+    assert_eq!(
+        api.by(&pt, Method::POST, "/coach/clients", invite(&sam.email))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        api.by(&pt, Method::GET, "/coach/clients", None).await.1,
+        json!([])
+    );
+}
+
+// A PT ending it doesn't block them; declining doesn't either. The PT can cancel a waiting invite
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_pt_can_cancel_end_and_invite_again() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    api.grant(&pt, "IsCoach").await;
+    let invite = Some(json!({ "email": sam.email }));
+    let first = |list: Value| list[0]["id"].as_i64().unwrap();
+
+    api.by(&pt, Method::POST, "/coach/clients", invite.clone())
+        .await;
+    let id = first(api.by(&pt, Method::GET, "/coach/clients", None).await.1);
+    assert_eq!(
+        api.by(&pt, Method::POST, &format!("/coach/clients/{id}/end"), None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        api.by(&sam, Method::GET, "/account", None).await.1["ptInvites"],
+        0,
+        "cancelled"
+    );
+
+    api.by(&pt, Method::POST, "/coach/clients", invite.clone())
+        .await;
+    let id = invite_id(&api, &sam).await;
+    assert_eq!(
+        api.by(&sam, Method::POST, &format!("/me/coach/{id}/decline"), None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        api.by(&pt, Method::GET, "/coach/clients", None).await.1,
+        json!([])
+    );
+
+    api.by(&pt, Method::POST, "/coach/clients", invite.clone())
+        .await;
+    let id = invite_id(&api, &sam).await;
+    api.by(&sam, Method::POST, &format!("/me/coach/{id}/accept"), None)
+        .await;
+    assert_eq!(
+        api.by(&pt, Method::POST, &format!("/coach/clients/{id}/end"), None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        api.by(&sam, Method::GET, "/account", None).await.1["hasPt"],
+        false
+    );
+    api.by(&pt, Method::POST, "/coach/clients", invite).await;
+    assert_eq!(
+        api.by(&sam, Method::GET, "/account", None).await.1["ptInvites"],
+        1,
+        "the PT ended it, so they may ask again"
+    );
+}
+
+// The answer, and the PT's list, are the same whether or not the email has an account
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn an_invite_answers_the_same_for_anyone() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    api.grant(&pt, "IsCoach").await;
+    let nobody = format!("nobody-{}@test.invalid", unique());
+    for email in [&sam.email, &nobody] {
+        let (status, body) = api
+            .by(
+                &pt,
+                Method::POST,
+                "/coach/clients",
+                Some(json!({ "email": email })),
+            )
+            .await;
+        assert_eq!((status, body), (StatusCode::OK, json!("")));
+    }
+    let (_, list) = api.by(&pt, Method::GET, "/coach/clients", None).await;
+    let rows: Vec<_> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["status"].clone(), r["name"].clone()))
+        .collect();
+    assert_eq!(rows, vec![(json!("invited"), Value::Null); 2]);
+    let bad = api
+        .by(
+            &pt,
+            Method::POST,
+            "/coach/clients",
+            Some(json!({ "email": "not an email" })),
+        )
+        .await;
+    assert_eq!(bad.0, StatusCode::BAD_REQUEST);
+}
+
+// Knowing a link's id isn't enough: it has to be your invite, your PT or your client
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_member_cant_take_someone_elses_invite() {
+    let api = api().await;
+    let (pt, other_pt, sam, eve) = (
+        api.member().await,
+        api.member().await,
+        api.member().await,
+        api.member().await,
+    );
+    api.grant(&pt, "IsCoach").await;
+    api.grant(&other_pt, "IsCoach").await;
+    api.by(
+        &pt,
+        Method::POST,
+        "/coach/clients",
+        Some(json!({ "email": sam.email })),
+    )
+    .await;
+    let id = invite_id(&api, &sam).await;
+    for action in ["accept", "decline", "end"] {
+        let status = api
+            .by(
+                &eve,
+                Method::POST,
+                &format!("/me/coach/{id}/{action}"),
+                None,
+            )
+            .await
+            .0;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{action}");
+    }
+    assert_eq!(
+        api.by(
+            &other_pt,
+            Method::POST,
+            &format!("/coach/clients/{id}/end"),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        api.by(&sam, Method::POST, &format!("/me/coach/{id}/accept"), None)
+            .await
+            .0,
+        StatusCode::OK,
+        "still Sam's"
+    );
+    // Once it's a link: not Eve's PT (404), and Eve isn't a PT at all (403)
+    for (path, refused) in [
+        (format!("/me/coach/{id}/end"), StatusCode::NOT_FOUND),
+        (format!("/coach/clients/{id}/end"), StatusCode::FORBIDDEN),
+    ] {
+        assert_eq!(
+            api.by(&eve, Method::POST, &path, None).await.0,
+            refused,
+            "{path}"
+        );
+    }
+    assert_eq!(
+        api.by(&sam, Method::GET, "/account", None).await.1["hasPt"],
+        true
+    );
+}
+
+// One PT at a time: the second invite waits until the first PT is ended
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_second_pt_waits_until_the_first_is_ended() {
+    let api = api().await;
+    let (pt1, pt2, sam) = (api.member().await, api.member().await, api.member().await);
+    for pt in [&pt1, &pt2] {
+        api.grant(pt, "IsCoach").await;
+        api.by(
+            pt,
+            Method::POST,
+            "/coach/clients",
+            Some(json!({ "email": sam.email })),
+        )
+        .await;
+    }
+    let (_, mine) = api.by(&sam, Method::GET, "/me/coach", None).await;
+    let ids: Vec<i64> = mine["invites"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    let accept: Vec<String> = ids
+        .iter()
+        .map(|id| format!("/me/coach/{id}/accept"))
+        .collect();
+    assert_eq!(
+        api.by(&sam, Method::POST, &accept[0], None).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        api.by(&sam, Method::POST, &accept[1], None).await.0,
+        StatusCode::CONFLICT
+    );
+    api.by(
+        &sam,
+        Method::POST,
+        &format!("/me/coach/{}/end", ids[0]),
+        None,
+    )
+    .await;
+    assert_eq!(
+        api.by(&sam, Method::POST, &accept[1], None).await.0,
+        StatusCode::OK
+    );
+}
+
+// An admin making a PT a member again ends their clients and waiting invites
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn taking_pt_away_ends_their_links() {
+    let api = api().await;
+    let (admin, pt, sam, kim) = (
+        api.member().await,
+        api.member().await,
+        api.member().await,
+        api.member().await,
+    );
+    api.grant(&admin, "IsAdmin").await;
+    let role = |r: &str| Some(json!({ "role": r }));
+    let path = format!("/admin/users/{}/role", pt.id);
+    api.by(&admin, Method::PUT, &path, role("pt")).await;
+    for m in [&sam, &kim] {
+        api.by(
+            &pt,
+            Method::POST,
+            "/coach/clients",
+            Some(json!({ "email": m.email })),
+        )
+        .await;
+    }
+    let id = invite_id(&api, &sam).await;
+    api.by(&sam, Method::POST, &format!("/me/coach/{id}/accept"), None)
+        .await;
+
+    assert_eq!(
+        api.by(&admin, Method::PUT, &path, role("member")).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        api.by(&sam, Method::GET, "/me/coach", None).await.1,
+        json!({ "invites": [], "active": null })
+    );
+    assert_eq!(
+        api.by(&kim, Method::GET, "/account", None).await.1["ptInvites"],
+        0
+    );
+    assert_eq!(
+        api.by(&pt, Method::GET, "/coach/clients", None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    // Made a PT again, they start with no clients: the old ones aren't brought back
+    api.by(&admin, Method::PUT, &path, role("pt")).await;
+    assert_eq!(
+        api.by(&pt, Method::GET, "/coach/clients", None).await.1,
+        json!([])
+    );
+}
+
+// The hourly clean-up's procedure, run as gym_app like the API, so this also proves its grant
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn old_unanswered_invites_are_deleted() {
+    let api = api().await;
+    let pt = api.member().await;
+    let (old, new, declined) = (
+        format!("old-{}@test.invalid", unique()),
+        format!("new-{}@test.invalid", unique()),
+        format!("declined-{}@test.invalid", unique()),
+    );
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "INSERT INTO dbo.Coaching (CoachId, Email, CreatedAt) VALUES
+             (@P1, @P2, DATEADD(DAY, -31, SYSUTCDATETIME())), (@P1, @P3, SYSUTCDATETIME());
+         INSERT INTO dbo.Coaching (CoachId, Email, Status, CreatedAt, EndedAt) VALUES
+             (@P1, @P4, 'declined', DATEADD(DAY, -40, SYSUTCDATETIME()), DATEADD(DAY, -31, SYSUTCDATETIME()))",
+        &[&pt.id, &old, &new, &declined],
+    )
+    .await
+    .unwrap();
+    db.execute("EXEC dbo.ExpireInvites", &[]).await.unwrap();
+    let left: Vec<String> = all_rows(
+        &mut db,
+        "SELECT Email FROM dbo.Coaching WHERE CoachId = @P1",
+        &[&pt.id],
+    )
+    .await
+    .unwrap()
+    .iter()
+    .filter_map(|r| r.get::<&str, _>(0).map(String::from))
+    .collect();
+    assert_eq!(left, vec![new]);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_member_renames_and_changes_email_only_once_the_link_is_opened() {
+    let api = api().await;
+    let (m, other) = (api.member().await, api.member().await);
+    let name = |first: &str| json!({ "firstName": first, "lastName": "Lee" });
+    let (status, text) = api
+        .by(&m, Method::PUT, "/account/name", Some(name(" Sam ")))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let blank = api
+        .by(&m, Method::PUT, "/account/name", Some(name(" ")))
+        .await;
+    assert_eq!(blank.0, StatusCode::BAD_REQUEST);
+    let (_, profile) = api.by(&m, Method::GET, "/account", None).await;
+    assert_eq!(
+        (&profile["firstName"], &profile["lastName"]),
+        (&json!("Sam"), &json!("Lee"))
+    );
+
+    let new = format!("moved-{}@test.invalid", unique());
+    let ask = async |email: &str, password: &str| {
+        let body = json!({ "email": email, "password": password });
+        api.by(&m, Method::POST, "/account/email", Some(body))
+            .await
+            .0
+    };
+    assert_eq!(
+        ask(&other.email, PASSWORD).await,
+        StatusCode::CONFLICT,
+        "taken"
+    );
+    assert_eq!(
+        ask(&new, "wrong").await,
+        StatusCode::BAD_REQUEST,
+        "wrong password"
+    );
+    assert_eq!(ask(&new.to_uppercase(), PASSWORD).await, StatusCode::OK);
+    assert!(api.mailed(&new, "Confirm your new BarMetric email").await);
+    assert_eq!(
+        api.user_id(&m.email).await,
+        Some(m.id),
+        "unchanged until the link"
+    );
+
+    let open = async |from: &str, to: &str| {
+        let token = make_email_token(m.id, from, to, &api.state.jwt_secret).unwrap();
+        let body = json!({ "token": token });
+        api.call(Method::POST, "/auth/email", None, &m.ip, Some(body))
+            .await
+            .0
+    };
+    assert_eq!(open(&m.email, &new).await, StatusCode::OK);
+    assert_eq!(api.user_id(&new).await, Some(m.id));
+    assert!(
+        api.mailed(&m.email, "Your BarMetric account was changed")
+            .await,
+        "old address told"
+    );
+    assert_eq!(
+        open(&m.email, &new).await,
+        StatusCode::BAD_REQUEST,
+        "works once"
+    );
+    assert_eq!(
+        api.login(&new, PASSWORD, &m.ip, false).await.status(),
+        StatusCode::OK
+    );
+    // Someone took the address after the link was sent
+    assert_eq!(open(&new, &other.email).await, StatusCode::CONFLICT);
 }

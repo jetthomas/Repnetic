@@ -29,6 +29,8 @@ vi.mock('./api', () => ({
   getRoutines: vi.fn(),
   getWorkouts: vi.fn(),
   getUsers: vi.fn(),
+  getClients: vi.fn(),
+  getMyCoach: vi.fn(),
 }));
 // Today: toast at breakfast. Yesterday: oats at breakfast and soup at lunch
 getFood.mockImplementation((_t, day) =>

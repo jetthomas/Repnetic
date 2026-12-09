@@ -807,6 +807,26 @@ form > .hint:first-child {
   }
 }
 
+/* Account's Name and Email forms: a gap under the row's grey line, so the first label doesn't read
+   as more of it, and a normal-size button under the row's Cancel, not a page's full-width one */
+.row-panel .form-grid {
+  margin-top: 8px;
+}
+
+.panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.panel-actions .hint {
+  flex: 1 1 14rem;
+  margin: 0;
+  text-wrap: pretty;
+}
+
 .field input.code-input {
   text-align: center;
   font-size: 1.25rem;
@@ -2800,9 +2820,11 @@ html:has(dialog:modal) {
   margin-bottom: 16px;
 }
 
-/* Recent workouts and My recipes: room between the title and the first row, as Routines has */
+/* Recent workouts, My recipes and a PT's clients: room between the title and the first row, as
+   Routines has */
 .workout .section-head + .list,
-.my-recipes {
+.my-recipes,
+.client-list {
   margin-top: 16px;
 }
 
@@ -4326,6 +4348,12 @@ html:has(.rest-bar) {
 
 .dash .hint {
   margin: 4px 0 20px;
+}
+
+/* A PT's invite above the dashboard: as far from its buttons as the cards below it */
+.pt-invite .row-sub {
+  max-width: 65ch;
+  margin-bottom: 20px;
 }
 
 /* The last workout's name, with its exercise and set counts on the right */

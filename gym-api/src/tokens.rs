@@ -8,6 +8,7 @@ use axum::{
 };
 use chrono::Utc;
 use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
+use serde::{Deserialize, Serialize};
 use tiberius::Row;
 
 use crate::models::{Claims, LoginResponse};
@@ -140,6 +141,49 @@ pub fn make_verify_token(
     sign(user_id, 0, &verify_key(secret), chrono::Duration::hours(24))
 }
 
+// An email-change link, mailed to the new address: whose, and the change it makes
+#[derive(Serialize, Deserialize)]
+pub struct EmailChange {
+    pub sub: i32,
+    pub exp: usize,
+    pub from: String,
+    pub to: String,
+}
+
+fn email_key(secret: &str) -> Vec<u8> {
+    format!("{secret}:email").into_bytes()
+}
+
+pub fn make_email_token(
+    user_id: i32,
+    from: &str,
+    to: &str,
+    secret: &str,
+) -> Result<String, jsonwebtoken::errors::Error> {
+    let claims = EmailChange {
+        sub: user_id,
+        exp: (Utc::now() + chrono::Duration::hours(1)).timestamp() as usize,
+        from: from.into(),
+        to: to.into(),
+    };
+    encode(
+        &Header::default(),
+        &claims,
+        &EncodingKey::from_secret(&email_key(secret)),
+    )
+}
+
+// None if forged or expired. A used link still reads: the change itself checks `from` is current
+pub fn read_email_token(token: &str, secret: &str) -> Option<EmailChange> {
+    decode::<EmailChange>(
+        token,
+        &DecodingKey::from_secret(&email_key(secret)),
+        &Validation::default(),
+    )
+    .ok()
+    .map(|d| d.claims)
+}
+
 // The user id and session version from a token signed with `key`; None if it is forged or expired
 pub fn read_token(token: &str, key: &[u8]) -> Option<(i32, i32)> {
     let claims = decode::<Claims>(
@@ -208,6 +252,20 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn an_email_link_reads_back_and_is_no_other_kind_of_token() {
+        let link = make_email_token(7, "old@a.com", "new@a.com", "secret").unwrap();
+        let change = read_email_token(&link, "secret").unwrap();
+        assert_eq!(
+            (change.sub, change.from.as_str(), change.to.as_str()),
+            (7, "old@a.com", "new@a.com")
+        );
+        assert!(read_email_token(&link, "other-secret").is_none(), "forged");
+        assert_eq!(read_token(&link, b"secret"), None, "not a login token");
+        let login = make_token(7, 0, "secret").unwrap();
+        assert!(read_email_token(&login, "secret").is_none());
     }
 
     #[test]

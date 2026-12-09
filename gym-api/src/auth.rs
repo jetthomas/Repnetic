@@ -14,8 +14,9 @@ use jsonwebtoken::{DecodingKey, Validation, decode};
 use crate::billing::can_join;
 use crate::extractors::{Account, AuthUser, has_plus, verify_credentials};
 use crate::models::{
-    Claims, Confirmation, Credentials, ForgotRequest, LoginResponse, NewAvatar, NewUser,
-    PasswordChange, PrivacyAcceptance, Profile, ResetRequest, SupportMessage, TokenRequest,
+    Claims, Confirmation, Credentials, EmailChangeRequest, ForgotRequest, LoginResponse,
+    NameChange, NewAvatar, NewUser, PasswordChange, PrivacyAcceptance, Profile, ResetRequest,
+    SupportMessage, TokenRequest,
 };
 use crate::passwords::{
     check_password, fits, hash_password, password_matches, plain, totp_for, use_totp_code,
@@ -28,8 +29,9 @@ use crate::state::{
     send_security_notice, send_verify_mail, set_user,
 };
 use crate::tokens::{
-    CLEAR_REFRESH, cookie, make_challenge, make_self_reset_token, make_token, read_token,
-    refresh_key, reset_key, self_reset_key, session_valid, verify_key, with_refresh_cookie,
+    CLEAR_REFRESH, cookie, make_challenge, make_email_token, make_self_reset_token, make_token,
+    read_email_token, read_token, refresh_key, reset_key, self_reset_key, session_valid,
+    verify_key, with_refresh_cookie,
 };
 use tiberius::Row;
 
@@ -45,17 +47,7 @@ pub async fn register(
     }
     let first_name = c.first_name.trim();
     let last_name = c.last_name.trim();
-    if first_name.is_empty() || last_name.is_empty() {
-        return Err(bad_request("First and last name are required."));
-    }
-    if !fits(first_name, 100) || !fits(last_name, 100) {
-        return Err(bad_request("Names must be 100 characters or fewer."));
-    }
-    if !plain(first_name, false) || !plain(last_name, false) {
-        return Err(bad_request(
-            "Names can't contain hidden or control characters.",
-        ));
-    }
+    check_names(first_name, last_name)?;
     if !valid_email(&c.email) || !fits(&c.email, 256) {
         return Err(bad_request("Invalid email address."));
     }
@@ -98,6 +90,22 @@ pub async fn register(
         }
         Err(e) => Err(internal(e)),
     }
+}
+
+// Trimmed names, as sign-up and the Account screen take them
+fn check_names(first_name: &str, last_name: &str) -> ApiResult<()> {
+    if first_name.is_empty() || last_name.is_empty() {
+        return Err(bad_request("First and last name are required."));
+    }
+    if !fits(first_name, 100) || !fits(last_name, 100) {
+        return Err(bad_request("Names must be 100 characters or fewer."));
+    }
+    if !plain(first_name, false) || !plain(last_name, false) {
+        return Err(bad_request(
+            "Names can't contain hidden or control characters.",
+        ));
+    }
+    Ok(())
 }
 
 pub async fn login(
@@ -331,10 +339,16 @@ pub async fn reactivate_account(
 pub async fn get_profile(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Profile>> {
     let row = one_row(
         &mut db,
-        "SELECT FirstName, LastName, Email, IsAdmin, MembershipStatus, MembershipEndsAt, Avatar,
-                PrivacyAccepted, CAST(IIF(PasswordHash IS NULL, 0, 1) AS BIT) AS HasPassword,
-                (SELECT STRING_AGG(Provider, ',') FROM dbo.UserLogins WHERE UserId = @P1) AS Logins
-         FROM dbo.Users WHERE Id = @P1",
+        "SELECT u.FirstName, u.LastName, u.Email, u.IsAdmin, u.IsCoach, u.MembershipStatus,
+                u.MembershipEndsAt, u.Avatar, u.PrivacyAccepted,
+                CAST(IIF(u.PasswordHash IS NULL, 0, 1) AS BIT) AS HasPassword,
+                (SELECT STRING_AGG(Provider, ',') FROM dbo.UserLogins WHERE UserId = @P1) AS Logins,
+                (SELECT COUNT(*) FROM dbo.Coaching WHERE ClientId = @P1 AND Status = 'active') AS HasPt,
+                -- Only from someone who is still a PT, as GET /me/coach lists them
+                (SELECT COUNT(*) FROM dbo.Coaching c
+                 JOIN dbo.Users pt ON pt.Id = c.CoachId AND pt.IsCoach = 1 AND pt.Active = 1
+                 WHERE c.Email = u.Email AND c.Status = 'invited') AS PtInvites
+         FROM dbo.Users u WHERE u.Id = @P1",
         &[&user_id],
     )
     .await?
@@ -354,7 +368,107 @@ pub async fn get_profile(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<
             .get::<&str, _>("Logins")
             .map_or_else(Vec::new, |s| s.split(',').map(String::from).collect()),
         privacy_accepted: row.get("PrivacyAccepted"),
+        is_coach: col(&row, "IsCoach")?,
+        has_pt: col::<i32>(&row, "HasPt")? > 0,
+        pt_invites: col(&row, "PtInvites")?,
     }))
+}
+
+pub async fn put_name(
+    AuthUser(user_id, mut db): AuthUser,
+    Json(n): Json<NameChange>,
+) -> ApiResult<StatusCode> {
+    let (first_name, last_name) = (n.first_name.trim(), n.last_name.trim());
+    check_names(first_name, last_name)?;
+    db.execute(
+        "UPDATE dbo.Users SET FirstName = @P1, LastName = @P2 WHERE Id = @P3",
+        &[&first_name, &last_name, &user_id],
+    )
+    .await
+    .map_err(internal)?;
+    Ok(StatusCode::OK)
+}
+
+const EMAIL_TAKEN: &str = "Another account already uses that email.";
+
+// Mails a link to the new address, and the email changes only when it's opened: proof they read that
+// inbox. Unlike sign-up it says when the address is taken, but only after the password, and the per-IP
+// limit and may_mail keep that from being a fast way to find out who's a member
+pub async fn change_email(
+    State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    AuthUser(user_id, mut db): AuthUser,
+    Json(r): Json<EmailChangeRequest>,
+) -> ApiResult<StatusCode> {
+    let to = r.email.trim().to_lowercase();
+    if !valid_email(&to) || !fits(&to, 256) {
+        return Err(bad_request("Invalid email address."));
+    }
+    let row = confirm_member(&state, &mut db, user_id, r.confirmation).await?;
+    let from = col::<&str>(&row, "Email")?;
+    if to == from {
+        return Err(bad_request("That's already your email."));
+    }
+    let taken = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.Users WHERE Email = @P1",
+        &[&to],
+    )
+    .await?;
+    if taken > 0 {
+        return Err((StatusCode::CONFLICT, EMAIL_TAKEN.into()));
+    }
+    if !may_mail(&mut db, "email", &to, client_ip(peer.ip(), &headers)).await? {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            "We've sent a few links already. Try again in 20 minutes.".into(),
+        ));
+    }
+    let token = make_email_token(user_id, from, &to, &state.jwt_secret).map_err(internal)?;
+    send_mail(
+        state.clone(),
+        to,
+        "Confirm your new BarMetric email",
+        format!(
+            "Open this link to use this address for BarMetric:\n{}/#email={token}\n\nThe link works for an hour. If you didn't ask for this, ignore this email.",
+            state.frontend_url
+        ),
+    );
+    Ok(StatusCode::OK)
+}
+
+// The link change_email mailed. `AND Email = from`: it works once, and not after any other change
+pub async fn confirm_email(
+    State(state): State<Arc<AppState>>,
+    Json(r): Json<TokenRequest>,
+) -> ApiResult<StatusCode> {
+    let invalid = || bad_request("This link is invalid or has expired.");
+    let change = read_email_token(&r.token, &state.jwt_secret).ok_or_else(invalid)?;
+    let mut db = connect(&state).await.map_err(internal)?;
+    let changed = match db
+        .execute(
+            "UPDATE dbo.Users SET Email = @P1, EmailVerified = 1 WHERE Id = @P2 AND Email = @P3",
+            &[&change.to.as_str(), &change.sub, &change.from.as_str()],
+        )
+        .await
+    {
+        Ok(done) => done.total(),
+        // 2627 / 2601: someone signed up with it after the link was sent
+        Err(tiberius::error::Error::Server(e)) if e.code() == 2627 || e.code() == 2601 => {
+            return Err((StatusCode::CONFLICT, EMAIL_TAKEN.into()));
+        }
+        Err(e) => return Err(internal(e)),
+    };
+    if changed == 0 {
+        return Err(invalid());
+    }
+    send_security_notice(
+        &state,
+        &change.from,
+        &format!("Your BarMetric email was changed to {}.", change.to),
+    );
+    Ok(StatusCode::OK)
 }
 
 pub async fn accept_privacy(

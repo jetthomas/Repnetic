@@ -153,3 +153,12 @@ ALTER SECURITY POLICY Security.WorkoutPolicy
     ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.BodyMeasurements AFTER INSERT,
     ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.BodyMeasurements AFTER UPDATE;
 GO
+
+-- PT coaching (KAN-28). Already set up? Run just this part, after schema.sql has made the table and
+-- dbo.ExpireInvites. No row-level security: each row belongs to two members (the PT and the client),
+-- and a PT's link is checked before the connection is tagged with the client. The API's WHERE clauses
+-- do it, as for UserLogins. No DELETE: the rows go with an account (dbo.DeleteMember), and old
+-- invites through dbo.ExpireInvites
+GRANT SELECT, INSERT, UPDATE ON dbo.Coaching TO gym_app;
+GRANT EXECUTE ON dbo.ExpireInvites TO gym_app;
+GO

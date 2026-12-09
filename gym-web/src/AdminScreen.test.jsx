@@ -1,7 +1,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import AdminScreen from './AdminScreen';
-import { getDbHealth, getStats, getUsers, reactivateUser, sendResetLink, timeApi } from './api';
+import {
+  getDbHealth,
+  getStats,
+  getUsers,
+  reactivateUser,
+  sendResetLink,
+  setRole,
+  timeApi,
+} from './api';
 import { lastDays } from './perDay';
 
 vi.mock('./api', () => ({
@@ -29,6 +37,7 @@ vi.mock('./api', () => ({
   getStats: vi.fn(),
   sendResetLink: vi.fn(),
   reactivateUser: vi.fn(),
+  setRole: vi.fn(() => Promise.resolve()),
   // The Exercises tab
   getExercises: vi.fn(() => Promise.resolve([])),
   // Overview's Status card
@@ -273,4 +282,45 @@ test('reactivating a member marks their row active; a failure shows on the row',
   expect(screen.queryByText('Deactivated', { selector: '.badge' })).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByText('Bo Ek is active again')).toBeTruthy();
+});
+
+test('a member is made a PT after a yes; their menu then offers the other two roles, in red', async () => {
+  const users = await getUsers();
+  const cy = { id: 3, firstName: 'Cy', lastName: 'Do', email: 'cy@x.com', active: true };
+  getUsers.mockResolvedValueOnce([...users, cy]);
+  render(<AdminScreen token={token} />);
+  await tab('Members');
+  const badge = () =>
+    within(screen.getByText('cy@x.com').closest('tr')).getByText(/./, { selector: '.badge' });
+  expect(badge().textContent).toBe('Member');
+
+  await fromMenu('Cy Do', 'Make PT', 'Make PT');
+  expect(setRole).toHaveBeenCalledWith(token, 3, 'pt');
+  expect(badge().textContent).toBe('PT');
+  expect(screen.getByText('Cy Do is now a PT')).toBeTruthy();
+
+  // Losing PT takes their clients away, so both choices are red
+  fireEvent.click(screen.getByRole('button', { name: 'More for Cy Do' }));
+  expect(screen.queryByRole('button', { name: 'Make PT' })).toBeNull();
+  for (const role of ['Make admin', 'Make member'])
+    expect(screen.getByRole('button', { name: role }).className).toContain('danger');
+  fireEvent.click(screen.getByRole('button', { name: 'Make member' }));
+  expect(
+    within(screen.getByRole('dialog')).getByText(/Their clients lose them as their PT/),
+  ).toBeTruthy();
+});
+
+test('cancelling a role change leaves the role as it was', async () => {
+  const users = await getUsers();
+  getUsers.mockResolvedValueOnce([
+    ...users,
+    { id: 3, firstName: 'Cy', lastName: 'Do', email: 'cy@x.com', active: true },
+  ]);
+  render(<AdminScreen token={token} />);
+  await tab('Members');
+  fireEvent.click(await screen.findByRole('button', { name: 'More for Cy Do' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Make admin' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+  expect(setRole).not.toHaveBeenCalled();
+  expect(within(screen.getByText('cy@x.com').closest('tr')).getByText('Member')).toBeTruthy();
 });

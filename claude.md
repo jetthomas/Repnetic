@@ -68,6 +68,15 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - Do it after the change's own tests pass, and before handing the change over to be committed.
 - Report what it finds. If `npm audit fix` can't fix an issue (its dry run changes nothing), say why and propose a fix.
 
+## 6. Check the Styling
+
+**Any change people can see: look at it rendered before handing it over. Passing tests are not looking.**
+
+- Screenshot every state you added (opened, error, empty, signed in with Apple or Google) in dark mode, at desktop width and at 375px (a phone).
+- Match the sections beside it: the same gaps, button sizes and alignment. A small edit inside a row gets a normal-size button, not the full-width button of a page's main form.
+- Headless Chrome won't go narrower than 500px: for the phone shot, load the page inside a 375px-wide iframe.
+- Delete any preview page you made for the screenshots.
+
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.

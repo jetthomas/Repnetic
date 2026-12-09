@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { getUsers, getStats, sendResetLink, reactivateUser, setAdmin } from './api';
+import { getUsers, getStats, sendResetLink, reactivateUser, setRole } from './api';
 import AdminActivity from './AdminActivity';
 import AdminHealth from './AdminHealth';
 import BarChart from './BarChart';
@@ -21,6 +21,14 @@ const TABS = [
   { value: 'exercises', label: 'Exercises' },
   { value: 'activity', label: 'Activity' },
 ];
+
+// One role each (KAN-28): what each is called in a sentence, on its badge, and in the ⋯ menu
+const ROLES = {
+  admin: { a: 'an admin', label: 'Admin', make: 'Make admin' },
+  pt: { a: 'a PT', label: 'PT', make: 'Make PT' },
+  member: { a: 'a member', label: 'Member', make: 'Make member' },
+};
+const roleOf = (u) => (u.isAdmin ? 'admin' : u.isCoach ? 'pt' : 'member');
 
 const DAY = 24 * 60 * 60 * 1000;
 const within = (iso, days) => iso != null && Date.now() - new Date(iso) < days * DAY;
@@ -84,7 +92,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all'); // one of FILTERS
   const [announce, setAnnounce] = useState('');
-  const [confirming, setConfirming] = useState(null); // { user, kind: 'role' | 'reactivate' | 'reset' } awaiting a yes
+  const [confirming, setConfirming] = useState(null); // { user, kind: 'role' | 'reactivate' | 'reset', role? } awaiting a yes
   const [view, setView] = useState('overview'); // one of TABS
   // undefined = still loading; setUsers updates a row after a change, without loading them all again
   const {
@@ -135,7 +143,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   }
 
   // What the confirm dialog says and does for the change that's waiting
-  function pendingChange({ user, kind }) {
+  function pendingChange({ user, kind, role }) {
     const name = displayName(user);
     if (kind === 'reset')
       return {
@@ -158,19 +166,30 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
             `${name} is active again`,
           ),
       };
+    const from = roleOf(user);
+    // What changes for them, and for anyone who relied on the old role
+    const lose = {
+      admin: ' They will no longer see every account or send reset links.',
+      pt: ' Their clients lose them as their PT, and their waiting invites are cancelled.',
+      member: '',
+    }[from];
+    const gain = {
+      admin: 'They will see every account and can send reset links.',
+      pt: 'They will get a Clients tab, and can invite members to be coached.',
+      member: 'They will have a member’s account only.',
+    }[role];
     return {
-      title: user.isAdmin ? `Remove admin from ${name}?` : `Make ${name} an admin?`,
-      body: user.isAdmin
-        ? 'They will no longer see every account or send reset links.'
-        : 'They will see every account and can send reset links.',
-      confirmLabel: user.isAdmin ? 'Remove admin' : 'Make admin',
-      danger: user.isAdmin,
+      title: `Make ${name} ${ROLES[role].a}?`,
+      body: gain + lose,
+      confirmLabel: ROLES[role].make,
+      // Red when someone loses something
+      danger: from !== 'member',
       run: () =>
         save(
           user,
-          () => setAdmin(token, user.id, !user.isAdmin),
-          { isAdmin: !user.isAdmin },
-          `${name} is ${user.isAdmin ? 'no longer' : 'now'} an admin`,
+          () => setRole(token, user.id, role),
+          { isAdmin: role === 'admin', isCoach: role === 'pt' },
+          `${name} is now ${ROLES[role].a}`,
         ),
     };
   }
@@ -467,7 +486,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
                         </th>
                         <td>
                           <div className="access-cell">
-                            <span className="badge muted">{u.isAdmin ? 'Admin' : 'Member'}</span>
+                            <span className="badge muted">{ROLES[roleOf(u)].label}</span>
                             <TwoFactor user={u} />
                           </div>
                         </td>
@@ -502,11 +521,14 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
                                 actions={
                                   u.active
                                     ? [
-                                        [
-                                          u.isAdmin ? 'Remove admin' : 'Make admin',
-                                          () => setConfirming({ user: u, kind: 'role' }),
-                                          u.isAdmin,
-                                        ],
+                                        // The two roles they don't have; red when they'd lose one
+                                        ...Object.keys(ROLES)
+                                          .filter((r) => r !== roleOf(u))
+                                          .map((r) => [
+                                            ROLES[r].make,
+                                            () => setConfirming({ user: u, kind: 'role', role: r }),
+                                            roleOf(u) !== 'member',
+                                          ]),
                                         !u.isAdmin && [
                                           'Send reset link',
                                           () => setConfirming({ user: u, kind: 'reset' }),

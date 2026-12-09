@@ -493,7 +493,7 @@ pub async fn send_verify_mail(
 
 // Tells the member about a security change they may not have made.
 // Not capped by may_mail, or an attacker could use up the allowance first to silence it
-pub fn send_security_notice(state: &Arc<AppState>, email: &str, what: &'static str) {
+pub fn send_security_notice(state: &Arc<AppState>, email: &str, what: &str) {
     send_mail(
         state.clone(),
         email.to_string(),
