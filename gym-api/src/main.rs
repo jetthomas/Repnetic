@@ -24,7 +24,9 @@ use std::{env, net::SocketAddr, sync::Arc, time::Duration};
 use axum::{
     Router,
     extract::DefaultBodyLimit,
+    http::{HeaderMap, header},
     middleware,
+    response::{Html, IntoResponse, Response},
     routing::{delete, get, post, put},
 };
 use lettre::{
@@ -224,6 +226,19 @@ async fn init_db(state: &AppState) {
     }
 }
 
+// "ok" for scripts and uptime checks; a small page when a person opens it in a browser
+async fn health(headers: HeaderMap) -> Response {
+    let browser = headers
+        .get(header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|accept| accept.contains("text/html"));
+    if browser {
+        Html(include_str!("health.html")).into_response()
+    } else {
+        "ok".into_response()
+    }
+}
+
 // Every route, with the per-IP limit on the ones that check a password or send mail. main() serves it,
 // and so do the API tests (api_tests.rs), so they exercise exactly what members reach
 fn routes(state: Arc<AppState>) -> Router {
@@ -255,7 +270,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), ip_limit));
 
     Router::new()
-        .route("/health", get(|| async { "ok" }))
+        .route("/health", get(health))
         // Not per-IP limited: it checks no password and sends no mail, so it costs no more than any
         // signed-in request. Limited, a gym's shared Wi-Fi ran out of tries and signed members out
         .route("/auth/refresh", post(refresh))
@@ -464,6 +479,25 @@ mod tests {
         );
         let missing = dotenvy::Error::Io(std::io::ErrorKind::NotFound.into());
         assert!(env_file_problem(missing, "").is_none(), "no .env is fine");
+    }
+
+    #[tokio::test]
+    async fn health_is_plain_ok_unless_a_browser_asks() {
+        let body = async |accept: Option<&str>| {
+            let mut headers = HeaderMap::new();
+            if let Some(a) = accept {
+                headers.insert(header::ACCEPT, a.parse().unwrap());
+            }
+            let res = health(headers).await;
+            let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            String::from_utf8(bytes.to_vec()).unwrap()
+        };
+        assert_eq!(body(None).await, "ok");
+        assert_eq!(body(Some("*/*")).await, "ok", "curl");
+        let page = body(Some("text/html,application/xhtml+xml,*/*;q=0.8")).await;
+        assert!(page.contains("BarMetric API is running"), "{page}");
     }
 
     // A rule added to security.sql without RLS_RULES would stop a live API from starting

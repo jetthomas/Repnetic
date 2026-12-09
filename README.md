@@ -681,7 +681,7 @@ Routes are shown without the `/api` prefix every one of them has. Bodies are JSO
 | PUT    | `/admin/exercises/{id}`        | Same as POST                                              | 200                                                                                  |
 | DELETE | `/admin/exercises/{id}`        |                                                           | 204, or 409 if it's in a logged workout                                              |
 
-`GET /api/health` answers `ok` with no auth.
+`GET /api/health` answers `ok` with no auth, or a small "running" page when a browser opens it.
 
 ## Project structure
 

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>BarMetric API: running</title>
+<!-- The site's colours: Rubber page, Steel card, Chalk text; turned round in light mode -->
+<style>
+  :root {
+    color-scheme: dark;
+    background: #000;
+    color: #f4f4f1;
+    font: 600 1.125rem/1.4 system-ui, sans-serif;
+  }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+  }
+  p {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    margin: 0;
+    padding: 1em 1.5em;
+    border-radius: 1em;
+    background: #18191b;
+  }
+  p::before {
+    content: '';
+    width: 0.6em;
+    height: 0.6em;
+    border-radius: 50%;
+    background: oklch(0.72 0.17 150);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      color-scheme: light;
+      background: #f4f4f1;
+      color: #18191b;
+    }
+    p {
+      background: #fff;
+    }
+  }
+</style>
+<p>BarMetric API is running</p>
