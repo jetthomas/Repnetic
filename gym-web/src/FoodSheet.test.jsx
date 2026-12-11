@@ -12,6 +12,8 @@ vi.mock('./api', () => ({
   deleteSavedMeal: vi.fn(),
 }));
 
+// A login token for member 7: its middle part is read for who they are (foodCache.js)
+const token = `x.${btoa(JSON.stringify({ sub: '7' }))}.y`;
 const type = (label, value) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const value = (label) => screen.getByLabelText(label).value;
@@ -19,7 +21,7 @@ const value = (label) => screen.getByLabelText(label).value;
 test('macros take decimals, with a comma too, and fill in whole calories', async () => {
   const onAdded = vi.fn();
   render(
-    <FoodSheet token="t" date="2026-11-30" meal="lunch" onAdded={onAdded} onClose={vi.fn()} />,
+    <FoodSheet token={token} date="2026-11-30" meal="lunch" onAdded={onAdded} onClose={vi.fn()} />,
   );
   type('Food', 'Yoghurt');
   type('Protein (g)', '2,5');
@@ -33,7 +35,7 @@ test('macros take decimals, with a comma too, and fill in whole calories', async
   expect(value('Calories')).toBe('56', '51 + 9 × 0.5 = 55.5, rounded');
   fireEvent.click(screen.getByRole('button', { name: 'Add' }));
   await waitFor(() => expect(onAdded).toHaveBeenCalled());
-  expect(addFood).toHaveBeenCalledWith('t', {
+  expect(addFood).toHaveBeenCalledWith(token, {
     date: '2026-11-30',
     meal: 'lunch',
     name: 'Yoghurt',
@@ -44,9 +46,39 @@ test('macros take decimals, with a comma too, and fill in whole calories', async
   });
 });
 
+// Offline mode: the member who stayed logged in, with Recent and My foods from the last download
+test('offline (no token), a food waits on the phone, and what needs the server is left out', async () => {
+  localStorage.setItem('user-id', '7');
+  const oats = { name: 'Oats', kcal: 300, proteinG: 10, carbsG: 50, fatG: 5 };
+  const milk = { name: 'Milk', kcal: 120, proteinG: 8, carbsG: 12, fatG: 4 };
+  localStorage.setItem('recent-food-7', JSON.stringify([oats]));
+  localStorage.setItem(
+    'saved-meals-7',
+    JSON.stringify([{ id: 1, name: 'Oats, Milk', foods: [oats, milk] }]),
+  );
+  const onAdded = vi.fn();
+  render(<FoodSheet date="2026-12-11" meal="lunch" plus onAdded={onAdded} onClose={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Oats/ }));
+  await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Oats, Milk' }));
+  await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(2));
+
+  expect(addFood).not.toHaveBeenCalled();
+  expect(getSavedMeals).not.toHaveBeenCalled();
+  const day = { date: '2026-12-11', meal: 'lunch' };
+  expect(JSON.parse(localStorage.getItem('outbox')).map((i) => [i.userId, i.food])).toEqual([
+    ['7', { ...day, ...oats, clientId: expect.any(String) }],
+    ['7', { ...day, ...oats, clientId: expect.any(String) }],
+    ['7', { ...day, ...milk, clientId: expect.any(String) }],
+  ]);
+  expect(screen.queryByRole('button', { name: 'Scan barcode' })).toBeNull();
+  expect(screen.queryByLabelText('Save to My foods')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+});
+
 test('calories typed by hand stay put, and take whole numbers only', () => {
   render(
-    <FoodSheet token="t" date="2026-11-30" meal="lunch" onAdded={vi.fn()} onClose={vi.fn()} />,
+    <FoodSheet token={token} date="2026-11-30" meal="lunch" onAdded={vi.fn()} onClose={vi.fn()} />,
   );
   type('Calories', '300');
   type('Calories', '300.5');
@@ -65,7 +97,9 @@ test('editing a food shows its exact grams', () => {
     carbsG: 27,
     fatG: 2.75,
   };
-  render(<FoodSheet token="t" date="2026-11-30" food={food} onAdded={vi.fn()} onClose={vi.fn()} />);
+  render(
+    <FoodSheet token={token} date="2026-11-30" food={food} onAdded={vi.fn()} onClose={vi.fn()} />,
+  );
   expect([value('Protein (g)'), value('Carbs (g)'), value('Fat (g)')]).toEqual([
     '5.5',
     '27',
@@ -76,7 +110,7 @@ test('editing a food shows its exact grams', () => {
 test('typing a popular food suggests it, and a tap fills in its usual portion', async () => {
   const onAdded = vi.fn();
   render(
-    <FoodSheet token="t" date="2026-11-30" meal="lunch" onAdded={onAdded} onClose={vi.fn()} />,
+    <FoodSheet token={token} date="2026-11-30" meal="lunch" onAdded={onAdded} onClose={vi.fn()} />,
   );
   type('Food', 'ban');
   fireEvent.click(screen.getByRole('button', { name: /^Banana ?105 kcal in 118 g$/ }));
@@ -94,7 +128,7 @@ test('typing a popular food suggests it, and a tap fills in its usual portion', 
   expect(value('Calories')).toBe('210');
   fireEvent.click(screen.getByRole('button', { name: 'Add' }));
   await waitFor(() => expect(onAdded).toHaveBeenCalled());
-  expect(addFood).toHaveBeenCalledWith('t', {
+  expect(addFood).toHaveBeenCalledWith(token, {
     date: '2026-11-30',
     meal: 'lunch',
     name: 'Banana (236 g)',
@@ -107,7 +141,7 @@ test('typing a popular food suggests it, and a tap fills in its usual portion', 
 
 test('a food typed by hand is left alone: nothing fills in without a tap', () => {
   render(
-    <FoodSheet token="t" date="2026-11-30" meal="lunch" onAdded={vi.fn()} onClose={vi.fn()} />,
+    <FoodSheet token={token} date="2026-11-30" meal="lunch" onAdded={vi.fn()} onClose={vi.fn()} />,
   );
   type('Food', 'Apple');
   expect(value('Calories')).toBe('');
@@ -118,7 +152,7 @@ test('a food typed by hand is left alone: nothing fills in without a tap', () =>
 
 test('a pick from the keyboard moves focus on to its grams; a tap leaves the phone keyboard down', () => {
   render(
-    <FoodSheet token="t" date="2026-11-30" meal="lunch" onAdded={vi.fn()} onClose={vi.fn()} />,
+    <FoodSheet token={token} date="2026-11-30" meal="lunch" onAdded={vi.fn()} onClose={vi.fn()} />,
   );
   const grams = () => screen.getByLabelText('Grams eaten');
   type('Food', 'egg');
@@ -133,7 +167,7 @@ test('a pick from the keyboard moves focus on to its grams; a tap leaves the pho
 test('Add stops on too many calories, and on a blank name, and says why', () => {
   addFood.mockClear();
   render(
-    <FoodSheet token="t" date="2026-11-30" meal="lunch" onAdded={vi.fn()} onClose={vi.fn()} />,
+    <FoodSheet token={token} date="2026-11-30" meal="lunch" onAdded={vi.fn()} onClose={vi.fn()} />,
   );
   type('Calories', '20000');
   fireEvent.click(screen.getByRole('button', { name: 'Add' }));
@@ -147,7 +181,7 @@ test('picking a recipe ingredient hands the foods back, a saved meal as all of i
   const milk = { name: 'Milk', kcal: 100, proteinG: 7, carbsG: 10, fatG: 4 };
   getSavedMeals.mockResolvedValueOnce([{ id: 1, name: 'Oats, Milk', foods: [oats, milk] }]);
   const onPick = vi.fn();
-  render(<FoodSheet token="t" onPick={onPick} onClose={vi.fn()} />);
+  render(<FoodSheet token={token} onPick={onPick} onClose={vi.fn()} />);
   expect(screen.getByRole('heading', { name: 'Add ingredient' })).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: 'Add Oats, Milk' }));
   expect(onPick).toHaveBeenLastCalledWith([oats, milk]);
@@ -173,7 +207,14 @@ test("Plus: recipes log a serving to the meal, the member's own first, then this
   getRecipes.mockResolvedValue([shake]);
   const onAdded = vi.fn();
   const { unmount } = render(
-    <FoodSheet token="t" plus date="2026-11-30" meal="lunch" onAdded={onAdded} onClose={vi.fn()} />,
+    <FoodSheet
+      token={token}
+      plus
+      date="2026-11-30"
+      meal="lunch"
+      onAdded={onAdded}
+      onClose={vi.fn()}
+    />,
   );
   const adds = async () =>
     (await screen.findAllByRole('button', { name: /^Add a serving of / })).map((b) =>
@@ -186,7 +227,7 @@ test("Plus: recipes log a serving to the meal, the member's own first, then this
   ]);
   fireEvent.click(screen.getByRole('button', { name: 'Add a serving of Shake' }));
   await waitFor(() => expect(onAdded).toHaveBeenCalled());
-  expect(addFood).toHaveBeenCalledWith('t', {
+  expect(addFood).toHaveBeenCalledWith(token, {
     date: '2026-11-30',
     meal: 'lunch',
     ...serving(shake),
@@ -195,7 +236,7 @@ test("Plus: recipes log a serving to the meal, the member's own first, then this
 
   // The Recipes page's switch turns the ready-made ones off here too
   showReadyMade(false);
-  render(<FoodSheet token="t" plus date="2026-11-30" meal="lunch" onClose={vi.fn()} />);
+  render(<FoodSheet token={token} plus date="2026-11-30" meal="lunch" onClose={vi.fn()} />);
   await waitFor(async () => expect(await adds()).toEqual(['Shake']));
 });
 
@@ -211,7 +252,7 @@ test('no recipes without Plus, while editing a food, or while picking ingredient
   };
   for (const props of [{ plus: false }, { plus: true, food }, { plus: true, onPick: vi.fn() }]) {
     const { unmount } = render(
-      <FoodSheet token="t" date="2026-11-30" meal="lunch" onClose={vi.fn()} {...props} />,
+      <FoodSheet token={token} date="2026-11-30" meal="lunch" onClose={vi.fn()} {...props} />,
     );
     expect(screen.queryByRole('heading', { name: 'Recipes' })).toBeNull();
     unmount();
@@ -224,7 +265,7 @@ test('a meal removed from My foods goes at once, and comes back saying why if th
   deleteSavedMeal.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
   const oats = { name: 'Oats', kcal: 150, proteinG: 5, carbsG: 27, fatG: 3 };
   getSavedMeals.mockResolvedValueOnce([{ id: 1, name: 'Oats', foods: [oats] }]);
-  render(<FoodSheet token="t" date="2026-12-08" meal="breakfast" onClose={vi.fn()} />);
+  render(<FoodSheet token={token} date="2026-12-08" meal="breakfast" onClose={vi.fn()} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Remove Oats from My foods' }));
   expect(screen.queryByRole('button', { name: 'Add Oats' })).toBeNull();
   await act(async () => fail(new Error("Couldn't connect.")));

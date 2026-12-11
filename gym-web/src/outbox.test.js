@@ -7,6 +7,7 @@ import {
   forget,
   onOutboxChange,
   queue,
+  queueFood,
   rememberUser,
   reopen,
   userIdOf,
@@ -157,6 +158,40 @@ test('offline, a workout is queued for the saved member and waits for a real log
   });
   assert.equal(sent, false);
   await flush(token, async () => {});
+  assert.deepEqual(waiting(), []);
+});
+
+// Logged in offline mode (no token): waits beside the workouts, sent by the same flush
+test('a food goes to addFood with its own clientId, and a refused one is kept apart', async () => {
+  localStorage.setItem('user-id', '7');
+  const oats = { date: '2026-12-11', meal: 'lunch', name: 'Oats', kcal: 300 };
+  queueFood(null, oats);
+  queueFood(null, { ...oats, name: 'Eggs' });
+  queue(token, workout('w'));
+  const [first, second] = waiting().map((i) => i.food?.clientId);
+  assert.match(first, /^[0-9a-f-]{36}$/);
+  assert.notEqual(first, second);
+  const sent = [];
+  await flush(
+    token,
+    async (_, w) => sent.push(w.clientId),
+    async (_, f) => {
+      if (f.name === 'Eggs') throw Object.assign(new Error('That day is full.'), { status: 400 });
+      sent.push(f);
+    },
+  );
+  assert.deepEqual(sent, [{ clientId: first, ...oats }, 'w']);
+  assert.deepEqual(
+    waiting().map((i) => [i.food.name, i.error]),
+    [['Eggs', 'That day is full.']],
+  );
+  assert.equal(
+    reopen(token, () => assert.fail('a food has no draft')),
+    false,
+  );
+  drop(token, 'workout');
+  assert.equal(waiting().length, 1, 'discarding workouts leaves a refused food');
+  drop(token, 'food');
   assert.deepEqual(waiting(), []);
 });
 

@@ -13,10 +13,12 @@ import HomeScreen from './HomeScreen';
 import ImportCard from './ImportCard';
 import MuscleMap from './musclemap';
 import NavBar from './NavBar';
+import OfflineCalories from './OfflineCalories';
 import PrivacyGate from './PrivacyGate';
 import PrivacyPolicy, { POLICY_VERSION } from './PrivacyPolicy';
 import RecipesScreen from './RecipesScreen';
 import ResetPasswordForm from './ResetPasswordForm';
+import SegmentedNav from './SegmentedNav';
 import Skeleton from './Skeleton';
 import ThemeButton from './ThemeButton';
 import {
@@ -33,7 +35,7 @@ import { flush, rememberUser, userIdOf } from './outbox';
 import { forgetLoads } from './useLoad';
 import WeeklySets from './WeeklySets';
 import WorkoutScreen from './WorkoutScreen';
-import { ChevronLeft } from './icons';
+import { ChevronLeft, Dumbbell, Utensils } from './icons';
 
 // Admins only, so members don't download it
 const AdminScreen = lazy(() => import('./AdminScreen'));
@@ -79,9 +81,11 @@ export default function App() {
   // A reset or email link skips the cookie (see below), so there's nothing to wait for
   const [checking, setChecking] = useState(!resetToken && !emailToken);
   const [visit, setVisit] = useState(0);
-  // Opened with no signal by a member who stayed logged in: only the workout screen, saving to this phone
+  // Opened with no signal by a member who stayed logged in: only the workout and calories screens,
+  // saving to this phone
   const [offline, setOffline] = useState(false);
   const [offlineDone, setOfflineDone] = useState(false);
+  const [offlineTab, setOfflineTab] = useState('workout'); // or 'calories', its other tab
   // Goes up on each log out, so a profile still loading for the last member can't land on the next
   const login = useRef(0);
 
@@ -201,7 +205,8 @@ export default function App() {
         .then((r) => {
           signedInWithCookie(r);
           // Mid-workout, stay on the workout screen; Finish then goes to the dashboard
-          if (offlineDone) setOffline(false);
+          if (offlineTab === 'calories') openCalories();
+          else if (offlineDone) setOffline(false);
         })
         .catch(() => {});
     window.addEventListener('online', retry);
@@ -210,7 +215,13 @@ export default function App() {
       window.removeEventListener('online', retry);
       clearInterval(timer);
     };
-  }, [offline, offlineDone, token]);
+  }, [offline, offlineDone, offlineTab, token]);
+
+  // Offline mode's Calories tab once signed in again: the whole page, with the day and the target
+  function openCalories() {
+    setPage('calories');
+    setOffline(false);
+  }
 
   // The phone's back gesture goes to the previous page instead of closing the app
   useEffect(() => {
@@ -442,7 +453,26 @@ export default function App() {
   if (offline) {
     return (
       <div className="admin-page">
-        {offlineDone ? (
+        {tabs.calories && (
+          <header className="nav">
+            <Brand />
+            <SegmentedNav
+              className="nav-links"
+              label="Main"
+              items={[
+                { value: 'workout', label: 'Workout', icon: <Dumbbell /> },
+                { value: 'calories', label: 'Calories', icon: <Utensils /> },
+              ]}
+              value={offlineTab}
+              onChange={(tab) =>
+                tab === 'calories' && token ? openCalories() : setOfflineTab(tab)
+              }
+            />
+          </header>
+        )}
+        {offlineTab === 'calories' ? (
+          <OfflineCalories />
+        ) : offlineDone ? (
           <main className="admin-content">
             <p className="hint" role="status">
               No signal. Your workout is saved on this phone and will upload when you&apos;re back

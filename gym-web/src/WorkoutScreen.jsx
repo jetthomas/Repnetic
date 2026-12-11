@@ -148,7 +148,8 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
             </button>
           </div>
         </div>
-        <RoutineList token={token} plus={plus} onStart={setDraft} />
+        {/* Offline mode has no token: routines can't load, so leave them out */}
+        {token && <RoutineList token={token} plus={plus} onStart={setDraft} />}
         {!recentError && recent?.length > 0 && (
           <section className="card" aria-labelledby="recent-title">
             <div className="section-head">

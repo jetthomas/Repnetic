@@ -1474,6 +1474,33 @@ async fn logged_foods_come_back_as_they_were_sent() {
     assert_eq!(status, StatusCode::NOT_FOUND, "already gone");
 }
 
+// A food logged with no signal is sent again until the phone hears back: it's stored once.
+// Another member's food with the same clientId is their own
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_food_sent_twice_is_stored_once() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let today = chrono::Utc::now().date_naive().to_string();
+    let food = json!({ "date": today, "meal": "lunch", "name": "Oats", "kcal": 300,
+        "clientId": client_id() });
+    for (who, status) in [
+        (&a, StatusCode::CREATED),
+        (&a, StatusCode::OK),
+        (&b, StatusCode::CREATED),
+    ] {
+        let (got, text) = api
+            .by(who, Method::POST, "/me/food", Some(food.clone()))
+            .await;
+        assert_eq!(got, status, "{text}");
+    }
+    let day = format!("/me/food?date={today}");
+    for who in [&a, &b] {
+        let (_, list) = api.by(who, Method::GET, &day, None).await;
+        assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
+    }
+}
+
 // A delete that cascades (ON DELETE CASCADE) finds the child rows through an index on their link
 // column. Without one it reads and locks the whole child table: two members deleting their accounts
 // at once deadlocked on RoutineExercises.ExerciseId that way
