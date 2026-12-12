@@ -11,6 +11,7 @@ import {
   timeApi,
 } from './api';
 import { lastDays } from './perDay';
+import { addDays } from './week';
 
 vi.mock('./api', () => ({
   getUsers: vi.fn(() =>
@@ -226,6 +227,19 @@ test("Activity loads the days picked; a slow answer for the days before can't re
   // The 30 days asked for first answer last
   await act(async () => answerMonth([{ day: lastDays(30).from, kind: 'login', n: 30 }]));
   expect(chartTotal('Logins per day')).toBe('7');
+});
+
+test('a typed From after To, or a half-typed year, shows no charts instead of crashing', async () => {
+  render(<AdminScreen token={token} />);
+  await tab('Activity');
+  await screen.findByText('Logins per day', { selector: 'figcaption' });
+  const chart = () => screen.queryByText('Logins per day', { selector: 'figcaption' });
+  const from = screen.getByLabelText('From');
+  fireEvent.change(from, { target: { value: addDays(screen.getByLabelText('To').value, 1) } });
+  expect(chart()).toBeNull();
+  // Typing 2025 into the year starts at 0002: 740,000 days
+  fireEvent.change(from, { target: { value: '0002-01-01' } });
+  expect(chart()).toBeNull();
 });
 
 test('Activity starts at 30 days again each time it opens', async () => {

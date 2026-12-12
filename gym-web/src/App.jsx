@@ -51,8 +51,9 @@ export default function App() {
   // lastLogin, failedSince }. null = signed out
   const [session, setSession] = useState(null);
   const token = session?.accessToken ?? null;
-  // A new token for the same session (refreshed, or after a password change)
-  const setToken = (accessToken) => setSession((s) => ({ ...s, accessToken }));
+  // A new token for the same session (refreshed, or after a password change). Not once logged
+  // out: a refresh that answers late mustn't sign the member back in
+  const setToken = (accessToken) => setSession((s) => s && { ...s, accessToken });
   // Links from emails open the app as /#reset=<token>, /#verify=<token> or /#email=<token>.
   // The part after # is never sent to the server, so it stays out of access logs
   const [link] = useState(() => new URLSearchParams(window.location.hash.slice(1)));
@@ -291,9 +292,11 @@ export default function App() {
   }
 
   function handleLogOut() {
-    // Tell the server so the token and the "Stay logged in" cookie stop working;
-    // sign out locally even if that call fails
-    logout(token).catch(() => {});
+    // Tell the server so the token and the "Stay logged in" cookie stop working; sign out locally
+    // even if that call fails. A token over an hour old gets a fresh one from the cookie first
+    logout(token)
+      .catch((err) => err.status === 401 && refresh().then((r) => logout(r.accessToken)))
+      .catch(() => {});
     logOut();
   }
 

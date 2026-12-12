@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import {
@@ -11,6 +11,7 @@ import {
   login,
   logout,
   refresh,
+  setOnSessionExpired,
   verify2fa,
 } from './api';
 import App from './App';
@@ -232,6 +233,26 @@ test('logging out tells the server and forgets who was signed in on this phone',
   expect(logout).toHaveBeenCalled();
   expect(localStorage.getItem('user-id')).toBeNull();
   expect(window.history.state, 'a refresh now opens the dashboard, not Account').toBeNull();
+});
+
+test('logging out with an hour-old token still signs out, here and on the server', async () => {
+  localStorage.setItem('user-id', '7');
+  refresh
+    .mockResolvedValueOnce({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false })
+    .mockResolvedValue({ accessToken: 'fresh', isAdmin: false, twoFactor: false });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  // The API answers 401, and api.js asks App for a new token, as it does for any request
+  const expired = setOnSessionExpired.mock.calls.at(-1)[0];
+  logout.mockImplementationOnce(() => {
+    expired();
+    return Promise.reject(noCookie);
+  });
+  tap('Log out');
+  await heading('Log in');
+  await waitFor(() => expect(logout).toHaveBeenLastCalledWith('fresh'));
+  expect(screen.getByRole('heading', { level: 1, name: 'Log in' })).toBeTruthy();
 });
 
 test('a refresh reopens the page the member was on', async () => {
