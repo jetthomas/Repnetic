@@ -70,11 +70,13 @@ export default function HomeScreen({
     [token, calories],
     'health',
   );
-  const { data: entries } = useLoad(
+  const { data: entries, reload: reloadFood } = useLoad(
     () => (calories ? getFood(token, dayKey(new Date())) : null),
     [token, calories],
     `food-${dayKey(new Date())}`,
   );
+  // A food logged with no signal uploaded: the Calories card's total changed
+  useEffect(() => onOutboxChange(reloadFood), [reloadFood]);
   // The routines, for the one to do next at the top (null if they fail to load and none are kept
   // from before: the top is then Today)
   const training = view === 'home' && showWorkout;

@@ -200,6 +200,15 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
   useEffect(() => onOutboxChange(reloadDay), [reloadDay]);
   // Why the server refused one; only a full day or one over a year old, which can't be fixed
   const refused = useRefused(token, 'food');
+  // On the target form too, or a member with no target would never see it
+  const refusedNote = refused && (
+    <>
+      <ErrorMsg>{`A food logged with no signal couldn't be saved: ${refused}`}</ErrorMsg>
+      <button className="link-btn danger" type="button" onClick={() => drop(token, 'food')}>
+        Discard it
+      </button>
+    </>
+  );
 
   const target = profile && targets(profile);
   // Another day's entries are not shown while this day's are loading
@@ -299,6 +308,7 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
         <div className="page-head">
           <h1 className="page-title">Calories</h1>
         </div>
+        {refusedNote}
         <ProfileForm
           token={token}
           profile={profile}
@@ -360,12 +370,7 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
         </div>
       </div>
       <ErrorMsg>{shownError}</ErrorMsg>
-      <ErrorMsg>{refused && `A food logged with no signal couldn't be saved: ${refused}`}</ErrorMsg>
-      {refused && (
-        <button className="link-btn danger" type="button" onClick={() => drop(token, 'food')}>
-          Discard it
-        </button>
-      )}
+      {refusedNote}
 
       <section className="card" aria-label="Summary">
         <RingSummary eaten={eaten} goal={target.kcal} />

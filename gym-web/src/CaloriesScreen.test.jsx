@@ -197,3 +197,19 @@ test('before a calorie target is set, Recipes is still there under the form', as
   fireEvent.click(recipes);
   expect(onOpenRecipes).toHaveBeenCalled();
 });
+
+test('before a target is set, a food the server refused still shows, and can be discarded', async () => {
+  getHealth.mockResolvedValueOnce(null);
+  const token = `x.${btoa(JSON.stringify({ sub: '7' }))}.y`;
+  const refused = { clientId: 'c1', date: today, meal: 'lunch', name: 'Oats', kcal: 300 };
+  localStorage.setItem(
+    'outbox',
+    JSON.stringify([{ userId: '7', food: refused, error: 'That day is full.' }]),
+  );
+  render(<CaloriesScreen token={token} />);
+  expect(await screen.findByLabelText('Height (cm)'), 'the target form shows').toBeTruthy();
+  expect(screen.getByText(/couldn't be saved: That day is full\./)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Discard it' }));
+  expect(JSON.parse(localStorage.getItem('outbox'))).toEqual([]);
+  expect(screen.queryByRole('button', { name: 'Discard it' })).toBeNull();
+});

@@ -13,7 +13,7 @@ import {
 import seed from '../../exercises.json';
 import { newDraft, saveDraft } from './Draft';
 import HomeScreen from './HomeScreen';
-import { flush, queue } from './outbox';
+import { flush, queue, queueFood } from './outbox';
 import { shortDate } from './week';
 
 const token = `x.${btoa(JSON.stringify({ sub: '7' }))}.y`;
@@ -82,6 +82,17 @@ test('History loads again when a waiting workout uploads', async () => {
   const before = getWorkouts.mock.calls.length;
   await flush(token, () => Promise.resolve()); // it reaches the server
   await waitFor(() => expect(getWorkouts.mock.calls.length).toBeGreaterThan(before));
+});
+
+test("today's calories load again when a food logged with no signal uploads", async () => {
+  renderHome();
+  await screen.findAllByText('Workout 999');
+  localStorage.setItem('user-id', '7');
+  queueFood(null, { date: '2026-12-13', meal: 'lunch', name: 'Oats', kcal: 300 });
+  const before = getFood.mock.calls.length;
+  const sent = () => Promise.resolve(); // it reaches the server
+  await flush(token, sent, sent);
+  await waitFor(() => expect(getFood.mock.calls.length).toBeGreaterThan(before));
 });
 
 test('the last food logged comes after every other card, for a screen reader as on screen', async () => {

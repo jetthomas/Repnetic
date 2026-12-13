@@ -203,12 +203,7 @@ export default function App() {
     if (!offline || token) return;
     const retry = () =>
       refresh()
-        .then((r) => {
-          signedInWithCookie(r);
-          // Mid-workout, stay on the workout screen; Finish then goes to the dashboard
-          if (offlineTab === 'calories') openCalories();
-          else if (offlineDone) setOffline(false);
-        })
+        .then(signedInWithCookie)
         .catch(() => {});
     window.addEventListener('online', retry);
     const timer = setInterval(retry, 30_000);
@@ -216,10 +211,12 @@ export default function App() {
       window.removeEventListener('online', retry);
       clearInterval(timer);
     };
-  }, [offline, offlineDone, offlineTab, token]);
+  }, [offline, token]);
 
-  // Offline mode's Calories tab once signed in again: the whole page, with the day and the target
+  // Offline mode's Calories tab once signed in again: the whole page, with the day and the target.
+  // Foods added since signing in missed that upload, so send them now
   function openCalories() {
+    flush(token);
     setPage('calories');
     setOffline(false);
   }
@@ -453,7 +450,10 @@ export default function App() {
     );
   }
 
-  if (offline) {
+  // Signed in again: read from the tab showing now, not the one when the try began. A finished
+  // workout goes on to the dashboard; mid-workout it stays, and Finish then goes there. On Calories,
+  // OfflineCalories calls openCalories once no food is half typed
+  if (offline && !(token && offlineDone && offlineTab === 'workout')) {
     return (
       <div className="admin-page">
         {tabs.calories && (
@@ -467,27 +467,27 @@ export default function App() {
                 { value: 'calories', label: 'Calories', icon: <Utensils /> },
               ]}
               value={offlineTab}
-              onChange={(tab) =>
-                tab === 'calories' && token ? openCalories() : setOfflineTab(tab)
-              }
+              onChange={setOfflineTab}
             />
           </header>
         )}
-        {offlineTab === 'calories' ? (
-          <OfflineCalories />
-        ) : offlineDone ? (
-          <main className="admin-content">
-            <p className="hint" role="status">
-              No signal. Your workout is saved on this phone and will upload when you&apos;re back
-              online.
-            </p>
-          </main>
-        ) : (
-          <WorkoutScreen
-            token={token}
-            onDone={() => (token ? setOffline(false) : setOfflineDone(true))}
-          />
-        )}
+        {offlineTab === 'calories' && <OfflineCalories online={!!token} onOnline={openCalories} />}
+        {/* Kept mounted behind Calories, so a rest keeps counting down and its alert stays set */}
+        <div hidden={offlineTab === 'calories'}>
+          {offlineDone ? (
+            <main className="admin-content">
+              <p className="hint" role="status">
+                No signal. Your workout is saved on this phone and will upload when you&apos;re back
+                online.
+              </p>
+            </main>
+          ) : (
+            <WorkoutScreen
+              token={token}
+              onDone={() => (token ? setOffline(false) : setOfflineDone(true))}
+            />
+          )}
+        </div>
       </div>
     );
   }

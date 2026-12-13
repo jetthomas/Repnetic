@@ -48,6 +48,10 @@ export function queueFood(token, food) {
 }
 
 let flushing = false;
+// The next try after no signal or a busy server: gym signal can be weak without ever going
+// offline, so the 'online' event that would send them never fires
+let retry;
+const RETRY_MS = 30_000;
 // A flush was asked for while one was running, e.g. Finish while the app-open flush waits on bad signal
 let again = false;
 
@@ -80,7 +84,13 @@ async function sendWaiting(token, send, sendFood) {
     } catch (err) {
       // No signal, a server error, an expired login or too many tries: these can heal,
       // so leave everything for the next try
-      if (!err.status || err.status >= 500 || err.status === 401 || err.status === 429) return;
+      if (!err.status || err.status >= 500 || err.status === 429) {
+        clearTimeout(retry);
+        retry = setTimeout(() => flush(token, send, sendFood), RETRY_MS);
+        return;
+      }
+      // An expired login: the new token's flush (App.jsx) sends them
+      if (err.status === 401) return;
       // Any other 4xx (400, 422) = the server will never accept it, so stop retrying but keep it
       // until the member discards it (drop, below)
       write(read().map((i) => (idOf(i) === clientId ? { ...i, error: err.message } : i)));

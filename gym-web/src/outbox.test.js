@@ -1,4 +1,4 @@
-import { beforeEach, test } from 'node:test';
+import { beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fakeStorage from './fakeStorage.js';
 import {
@@ -27,7 +27,12 @@ const token = tokenFor('7');
 const waiting = () => JSON.parse(localStorage.getItem('outbox'));
 const workout = (clientId) => ({ clientId, name: 'Push', exercises: [] });
 
+// Fake, so a retry a test leaves waiting never fires on its own (flush keeps one at most)
+mock.timers.enable({ apis: ['setTimeout'] });
+
 beforeEach(() => store.clear());
+// The next turn of the event loop; setTimeout is fake here
+const nextTask = () => new Promise((r) => globalThis.setImmediate(r));
 
 test('a sent workout leaves the outbox', async () => {
   queue(token, workout('a'));
@@ -41,6 +46,39 @@ test('no signal, a server error or an expired login keep it for the next try', a
     queue(token, workout('a'));
     await flush(token, failWith(status));
     assert.equal(waiting()[0].error, undefined, `status ${status}`);
+  }
+});
+
+test('no signal or a busy server tries again in 30 s; an expired login or a refusal does not', async () => {
+  for (const status of [undefined, 503]) {
+    store.clear();
+    queue(token, workout('a'));
+    let tries = 0;
+    let sent;
+    const done = new Promise((r) => (sent = r));
+    await flush(token, async () => {
+      tries += 1;
+      if (tries === 1) throw Object.assign(new Error('no signal'), { status });
+      sent();
+    });
+    mock.timers.tick(29_999);
+    assert.equal(tries, 1, `status ${status}: not yet`);
+    mock.timers.tick(1);
+    await done;
+    await nextTask();
+    assert.deepEqual(waiting(), [], `status ${status}: sent on the retry`);
+  }
+  for (const status of [401, 400]) {
+    store.clear();
+    queue(token, workout('a'));
+    let tries = 0;
+    await flush(token, async () => {
+      tries += 1;
+      throw Object.assign(new Error('refused'), { status });
+    });
+    mock.timers.tick(60_000);
+    await nextTask();
+    assert.equal(tries, 1, `status ${status}: no retry`);
   }
 });
 
@@ -65,7 +103,7 @@ test('two flushes at once send each workout once', async () => {
   const sent = [];
   const slowSend = async (_, w) => {
     sent.push(w.clientId);
-    await new Promise((r) => setTimeout(r, 10));
+    await nextTask();
   };
   await Promise.all([flush(token, slowSend), flush(token, slowSend)]);
   assert.deepEqual(sent, ['a']);
