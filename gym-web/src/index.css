@@ -1144,10 +1144,15 @@ form > .hint:first-child {
   color: var(--primary-foreground);
 }
 
-.seg-nav-btn:focus-visible,
 .nav-account:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* Inside the tab, in its text colour: outside, it ringed the open tab's pill twice over */
+.seg-nav-btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1407,6 +1412,7 @@ form > .hint:first-child {
 .next-tip {
   max-width: 60ch;
   margin: 12px 0 0;
+  font-size: 0.875rem;
 }
 
 /* Fades in when it arrives, in place of its skeleton-text stand-in */
@@ -1702,8 +1708,13 @@ button.row:focus-visible {
   font-size: 1rem;
 }
 
+/* Under the title it belongs to, not a page-head's gap away */
+.page-head:has(+ .last-login) {
+  margin-bottom: 8px;
+}
+
 .last-login {
-  margin: 0 0 16px;
+  margin: 0 0 24px;
 }
 
 .stat-grid {
@@ -1917,18 +1928,10 @@ button.row:focus-visible {
   color: var(--muted-foreground);
 }
 
-/* The Members tab's filters, each with its count. One line that scrolls sideways on a phone; the
-   4px all round leaves room for the focus ring, which the scrolling would otherwise cut off */
+/* The Members tab's filters, each with its count. They wrap onto a second line on a phone rather
+   than scroll, so every one shows */
 .chips.admin-filters {
-  flex-wrap: nowrap;
-  margin: -4px -4px 12px;
-  padding: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.admin-filters .chip {
-  flex-shrink: 0;
+  margin: 12px 0;
 }
 
 .chip-count {
@@ -2141,6 +2144,14 @@ button.row:focus-visible {
 
   .user-table .cell-unit {
     display: inline;
+  }
+
+  /* Last login, logins and workouts: one small line, not three body-size ones */
+  .user-table tbody tr:not(.detail-row) > td:is(:nth-child(3), :nth-child(4), :nth-child(5)) {
+    display: inline-block;
+    margin-right: 16px;
+    font-size: 0.8125rem;
+    color: var(--muted-foreground);
   }
 
   /* The ⋯ menu in the block's top corner, beside the name it acts on */
@@ -2714,6 +2725,11 @@ html:has(dialog:modal) {
 
 .sheet.picker .admin-search {
   max-width: none;
+  margin-left: 0;
+}
+
+/* Members has no title for the search to sit right of */
+.admin-members .admin-search {
   margin-left: 0;
 }
 
@@ -4304,6 +4320,11 @@ html:has(.rest-bar) {
 .week-tick.done {
   color: var(--primary-foreground);
   background: var(--primary);
+}
+
+/* No day trained yet: no empty row of ticks under the dates */
+.week-days:not(:has(.week-tick.done)) .week-tick {
+  display: none;
 }
 
 /* Phones: no boxes, which come out as tall thin capsules. Like the iPhone's Calendar: the day's

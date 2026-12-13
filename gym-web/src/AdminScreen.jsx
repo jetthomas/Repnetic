@@ -403,11 +403,9 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
       )}
 
       {view === 'members' && (
-        <section aria-labelledby="members-title">
+        // No heading: the open Members tab just above already says it
+        <section className="admin-members" aria-label="Members">
           <div className="section-head">
-            <h2 id="members-title" className="section-title">
-              Members
-            </h2>
             <input
               className="admin-search"
               type="search"

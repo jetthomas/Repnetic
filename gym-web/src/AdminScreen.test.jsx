@@ -79,6 +79,13 @@ test("the open section is marked pressed, not as the current page: it's part of 
   expect(document.querySelector('[aria-current]')).toBeNull();
 });
 
+test('Members has no heading of its own under its tab, but its section is still named', async () => {
+  render(<AdminScreen token={token} />);
+  await tab('Members');
+  expect(screen.queryByRole('heading', { name: 'Members' })).toBeNull();
+  expect(screen.getByRole('region', { name: 'Members' })).toBeTruthy();
+});
+
 test('the figures count members, and the last 30 days of workouts against the 30 before', async () => {
   const [span, month] = [lastDays(60), lastDays(30)];
   getStats.mockResolvedValue([
