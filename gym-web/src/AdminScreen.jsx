@@ -314,7 +314,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
 
       {view === 'overview' && (
         <>
-          <section className="card attention" aria-labelledby="attention-title">
+          <section className="card hero attention" aria-labelledby="attention-title">
             <h2 id="attention-title" className="card-title">
               Needs attention
             </h2>
@@ -356,7 +356,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
             )}
           </section>
 
-          <dl className="stat-grid stat-row admin-figures">
+          <dl className="stat-grid admin-figures">
             {figures.map(([label, value, change, note]) => (
               <div key={label} className="stat">
                 <dt>{label}</dt>

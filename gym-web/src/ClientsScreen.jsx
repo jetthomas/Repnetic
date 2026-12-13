@@ -45,7 +45,7 @@ export default function ClientsScreen({ token }) {
       <div className="page-head">
         <h1 className="page-title">Clients</h1>
       </div>
-      <section className="card" aria-labelledby="invite-title">
+      <section className="card hero" aria-labelledby="invite-title">
         <h2 id="invite-title" className="section-title">
           Invite a client
         </h2>

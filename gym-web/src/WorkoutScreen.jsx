@@ -318,6 +318,9 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   }
 
   const rest = restEnds - now;
+  // The exercise being done now, the first with a set still to tick, stands out as the hero. None in
+  // one typed in afterwards: there's no "now" in it
+  const current = draft.past ? -1 : draft.exercises.findIndex((e) => e.sets.some((s) => !s.done));
 
   return (
     <>
@@ -385,6 +388,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
               unit={unit}
               showRir={showRir}
               past={draft.past}
+              current={i === current}
               suggestion={optsFor(e).suggestion}
               bodyKg={draft.bodyKg}
               onBodyWeight={saveBodyWeight}

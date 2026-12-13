@@ -163,7 +163,13 @@ test('Export image saves the day as a PNG, then takes the hidden card away again
   HTMLImageElement.prototype.decode = () => Promise.resolve();
   render(<CaloriesScreen token="t" />);
   await screen.findByText('Toast');
-  fireEvent.click(screen.getByRole('button', { name: 'Export image' }));
+  // In the day's ⋯ menu, named after the day shown
+  const day = new Date().toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  fireEvent.click(fromMenu(day, 'Export image'));
   await waitFor(() =>
     expect(saveFile).toHaveBeenCalledWith(`calories-${today}.png`, 'image/png', png),
   );

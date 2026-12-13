@@ -22,7 +22,7 @@ export default function CoachScreen({ token, onEnded }) {
       {data === undefined && !error && <Skeleton cards={1} />}
       <ErrorMsg>{error}</ErrorMsg>
       {pt && (
-        <section className="card" aria-labelledby="pt-sees">
+        <section className="card hero" aria-labelledby="pt-sees">
           <div className="section-head split-head">
             <h2 id="pt-sees" className="section-title">
               What they can see

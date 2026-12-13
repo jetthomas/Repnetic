@@ -133,7 +133,7 @@ export default function RecipesScreen({ token, plus, onBack }) {
       <Notice>{notice}</Notice>
       <ErrorMsg>{removing.message}</ErrorMsg>
       {plus && (
-        <section className="card" aria-labelledby="mine-title">
+        <section className="card hero" aria-labelledby="mine-title">
           <div className="section-head split-head">
             <div>
               <h2 id="mine-title" className="section-title">

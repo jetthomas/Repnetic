@@ -328,13 +328,17 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
 
   const isToday = date === today();
 
+  const dayName = dateText(`${date}T12:00:00`, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+
   return (
     <main className="admin-content calories">
       <div className="page-head">
         <div>
-          <p className="eyebrow">
-            {dateText(`${date}T12:00:00`, { weekday: 'short', day: 'numeric', month: 'short' })}
-          </p>
+          <p className="eyebrow">{dayName}</p>
           <h1 className="page-title">{isToday ? 'Today' : 'Calories'}</h1>
         </div>
         <div className="head-actions">
@@ -359,20 +363,18 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
             <Sliders size={18} />
             Edit target
           </button>
-          <button
-            className="outline-btn"
-            type="button"
-            disabled={!entries || exporting.loading}
-            onClick={exportImage}
-          >
-            {exporting.loading ? 'Preparing…' : 'Export image'}
-          </button>
+          {/* Used now and then, so in the ⋯ menu: on a phone it would wrap onto a row of its own */}
+          {exporting.loading ? (
+            <span className="hint">Preparing…</span>
+          ) : (
+            <MoreMenu name={dayName} actions={[['Export image', exportImage, false, !entries]]} />
+          )}
         </div>
       </div>
       <ErrorMsg>{shownError}</ErrorMsg>
       {refusedNote}
 
-      <section className="card" aria-label="Summary">
+      <section className="card hero" aria-label="Summary">
         <RingSummary eaten={eaten} goal={target.kcal} />
         <dl className="macros">
           {MACROS.map(([label, field]) => (

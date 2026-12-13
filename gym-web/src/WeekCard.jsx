@@ -23,17 +23,10 @@ export default function WeekCard({ dates }) {
             {week[6].toLocaleDateString(undefined, { ...short, year: 'numeric' })}
           </p>
         </div>
-        <div className="streak">
-          <span className="streak-icon" aria-hidden="true">
-            <Flame size={18} />
-          </span>
-          <div>
-            <p className="streak-count">
-              <strong>{inARow}</strong> {inARow === 1 ? 'week' : 'weeks'}
-            </p>
-            <p className="row-sub">Trained in a row</p>
-          </div>
-        </div>
+        <p className="streak">
+          <Flame size={16} />
+          {inARow ? `${inARow} week streak` : 'No streak yet'}
+        </p>
       </div>
       <ol className="week-days">
         {week.map((d) => {

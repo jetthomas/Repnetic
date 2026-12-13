@@ -8,6 +8,7 @@ import {
   getHealth,
   getLastSets,
   getRoutines,
+  getWorkoutDays,
   getWorkouts,
 } from './api';
 import seed from '../../exercises.json';
@@ -146,8 +147,11 @@ test('the top is the routine done longest ago, and Start opens it as a workout',
   expect(top()).toBe('Pull');
   expect(screen.getByText(`Last done ${shortDate(done[1].date)}`)).toBeTruthy();
   expect(getBest, 'the weight to try is for Plus').not.toHaveBeenCalled();
-  const card = screen.getByRole('button', { name: 'Start workout' });
-  expect(card.className, 'one filled Start on the screen').toBe('outline-btn');
+  expect(
+    screen.queryByRole('button', { name: 'Start workout' }),
+    "one Start on the screen: the Workout card doesn't add its own",
+  ).toBeNull();
+  expect(screen.getByRole('button', { name: 'View workout' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Start Pull' }));
   expect((await screen.findByLabelText('Workout name')).value).toBe('Pull');
   expect(screen.getAllByText('Bench Press').length).toBeGreaterThan(0);
@@ -189,13 +193,19 @@ test("a routine not in History's first page isn't called never done", async () =
   const legs = [{ id: 3, name: 'Legs', exercises: [bench] }];
   getRoutines.mockResolvedValueOnce(legs);
   renderHome(); // page1 is a full 200, so there may be older workouts
-  expect(await screen.findByText('Not in your last 200 workouts')).toBeTruthy();
+  await screen.findByRole('button', { name: 'Start Legs' });
+  expect(screen.queryByText(/Last done|Not done|Not in your/)).toBeNull();
+});
+
+test('Your week has the streak in a small pill, and says when there is none yet', async () => {
+  getWorkoutDays.mockResolvedValueOnce([new Date().toISOString()]);
+  renderHome();
+  expect(await screen.findByText('1 week streak')).toBeTruthy();
   cleanup();
 
-  getRoutines.mockResolvedValueOnce(legs);
-  getWorkouts.mockResolvedValue(done); // all of History
-  renderHome();
-  expect(await screen.findByText('Not done yet')).toBeTruthy();
+  renderHome(); // no workout days
+  await screen.findAllByText('Workout 999');
+  expect(await screen.findByText('No streak yet')).toBeTruthy();
 });
 
 test('a Start still loading is dropped once the member opens something else', async () => {

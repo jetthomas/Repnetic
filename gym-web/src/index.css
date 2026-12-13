@@ -41,6 +41,8 @@
   --background: #000000; /* page: Rubber */
   --surface: #0e0f10; /* inputs, inset boxes */
   --card: #18191b; /* panels: Steel */
+  --hero: #202124; /* a page's main card, a step up from Steel */
+  --hero-shadow: none;
   --foreground: #f4f4f1; /* text: Chalk */
   --muted: #2a2c2f; /* tracks, badges */
   --muted-foreground: #a3a29c; /* secondary text: 6.8:1 on a card */
@@ -61,8 +63,6 @@
   /* Plate red, the one accent: the rest ring, a ticked set, a PR. The same in both themes: it shows on
      Chalk, Steel and Rubber alike (3.7:1 or more), and white text on it reads (4.8:1) */
   --plate-red: #d9302b;
-  /* Primary calls to action float on a soft white glow */
-  --glow: 0 14px 44px -16px color-mix(in oklab, var(--primary) 40%, transparent);
   /* Photo-less avatars: light grey with dark initials */
   --avatar: linear-gradient(145deg, oklch(0.93 0 0), oklch(0.74 0 0));
   --font-body: Archivo, Roboto, 'Open Sans', Lato, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -72,9 +72,8 @@
   /* The tab bar's dark track, also behind the camera's lens buttons */
   --track: #18191b;
   --track-border: #2a2c2f;
-  /* The open tab's Chalk pill: a thin Steel ring just inside its edge */
+  /* The open tab's pill */
   --pill: #f4f4f1;
-  --pill-ring: inset 0 0 0 2px #f4f4f1, inset 0 0 0 3.5px #18191b;
 }
 
 @media (min-width: 640px) {
@@ -90,6 +89,8 @@
   --background: #f4f4f1;
   --surface: #fafaf8;
   --card: #ffffff;
+  --hero: #ffffff;
+  --hero-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 12px 32px -16px rgb(0 0 0 / 16%);
   --foreground: #18191b;
   --muted: #e8e8e4;
   --muted-foreground: #64635e; /* 4.9:1 on --muted, 6:1 on a card */
@@ -111,7 +112,6 @@
   --track: #e8e8e4;
   --track-border: #d9d9d4;
   --pill: #18191b;
-  --pill-ring: inset 0 0 0 2px #18191b, inset 0 0 0 3.5px #e8e8e4;
 }
 
 /* Before theme.js runs: a phone set to light doesn't flash the dark page first */
@@ -165,7 +165,6 @@ body {
   .ring-value,
   .kcal-bar strong,
   .card-stats dd,
-  .streak-count,
   .week-date,
   .macro-tiles strong,
   .body-weight strong,
@@ -249,7 +248,6 @@ label:has(> input[type='file']:focus-visible) {
   color: var(--primary-foreground);
   background: var(--primary);
   border-color: var(--primary);
-  box-shadow: var(--glow);
 }
 
 /* Main actions: every form's submit button, and .wide */
@@ -1114,7 +1112,6 @@ form > .hint:first-child {
   left: 0;
   background: var(--pill);
   border-radius: 999px;
-  box-shadow: var(--pill-ring);
   /* Forced colours drop the background and shadow; this outline only shows up there */
   outline: 2px solid transparent;
   outline-offset: -2px;
@@ -1211,11 +1208,10 @@ form > .hint:first-child {
   cursor: pointer;
 }
 
-/* The same white double-ring pill as the open tab. One button, so it fades in rather than slides */
+/* The same pill as the open tab. One button, so it fades in rather than slides */
 .nav-account[aria-current='page'] {
   color: var(--primary-foreground);
   background: var(--pill);
-  box-shadow: var(--pill-ring);
 }
 
 /* Like the tab pill's: this outline only shows in forced colours. Not while focused, so the focus
@@ -1362,14 +1358,50 @@ form > .hint:first-child {
   font-variant-numeric: tabular-nums;
 }
 
-/* The dashboard's top when there's a routine to do next (NextUp.jsx): the date over its name, when
-   it was last done, and Plus's weight to try, with Start at the right (under it on a phone) */
-.next-up .row-sub {
+/* The dashboard's top when there's a routine to do next (NextUp.jsx): the date, then the routine on
+   the page's hero card, with Start across it */
+.next-date {
+  margin: 0 0 12px;
+}
+
+.next-up {
+  display: grid;
+  justify-items: start;
+  margin-bottom: 40px;
+}
+
+.next-up :is(.eyebrow, .row-sub) {
   margin: 0;
 }
 
 .next-up .today-title {
-  margin: 4px 0;
+  margin: 4px 0 8px;
+}
+
+.next-up .start {
+  margin-top: 20px;
+}
+
+/* A wide screen: Start at its own width on the right, level with the bottom line, so the card
+   isn't a tall empty slab across the page */
+@media (min-width: 640px) {
+  .next-up {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 24px;
+  }
+
+  .next-up > :not(.start) {
+    grid-column: 1;
+  }
+
+  .next-up .start {
+    grid-row: 1 / span 5;
+    grid-column: 2;
+    align-self: end;
+    width: auto;
+    margin-top: 0;
+    padding: 0 32px;
+  }
 }
 
 .next-tip {
@@ -1399,6 +1431,14 @@ form > .hint:first-child {
   .card {
     padding: 20px;
   }
+}
+
+/* A page's one main card: raised a step above the rest, a lighter surface with a firmer edge (a soft
+   shadow in light), the way the main panel sits in most dark apps. Its filled button is what stands out */
+.hero {
+  background: var(--hero);
+  border-color: var(--input);
+  box-shadow: var(--hero-shadow);
 }
 
 /* A bold name: an exercise, a muscle chart */
@@ -1683,6 +1723,13 @@ button.row:focus-visible {
 
 .stat {
   padding: 20px 24px;
+}
+
+/* Two to a row on a phone: less padding, so a label like "Workouts, last 30 days" keeps its width */
+@media (max-width: 480px) {
+  .stat {
+    padding: 16px;
+  }
 }
 
 .stat dt {
@@ -3239,9 +3286,7 @@ html:has(dialog:modal) {
   color: var(--primary-foreground);
   background: var(--primary);
   border-radius: 999px;
-  box-shadow:
-    0 18px 50px -12px rgba(0, 0, 0, 0.7),
-    var(--glow);
+  box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.7);
 }
 
 .rest-label {
@@ -3680,6 +3725,14 @@ html:has(.rest-bar) {
   gap: 8px;
 }
 
+/* A phone: the actions wrap under the title, so a text button leading them lines its words up with the
+   page's edge, as the back button does */
+@media (max-width: 480px) {
+  .head-actions > .ghost-btn:first-child {
+    margin-left: -12px;
+  }
+}
+
 /* A track with a white fill; --v is how full it is, from 0 to 1 */
 .meter {
   height: 8px;
@@ -3902,7 +3955,7 @@ html:has(.rest-bar) {
 }
 
 /* A save went through (pulse.js): a ring in the button's own colour spreads out and fades. Drawn
-   with an outline, so a main button keeps its glow. A filled button sets --pulse to its fill */
+   with an outline, so it leaves the button's own look alone. A filled button sets --pulse to its fill */
 .login-btn,
 .pill-btn.filled {
   --pulse: var(--primary);
@@ -4188,33 +4241,18 @@ html:has(.rest-bar) {
   margin: 0;
 }
 
+/* Weeks in a row with a workout: a small pill */
 .streak {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-}
-
-.streak p {
+  gap: 8px;
   margin: 0;
-}
-
-.streak-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  color: var(--primary-foreground);
-  background: var(--primary);
-  border-radius: 50%;
-}
-
-.streak-count {
+  padding: 4px 12px;
+  font-size: 0.8125rem;
   font-weight: 600;
-}
-
-.streak-count strong {
-  font-size: 2rem;
-  letter-spacing: -0.02em;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
 }
 
 /* The last seven days; today is solid white */
@@ -4243,10 +4281,10 @@ html:has(.rest-bar) {
   opacity: 0.7;
 }
 
+/* Today: a Chalk edge (Steel in light). Outlined, not filled, so the hero stays the one solid block */
 .week-days li.today {
-  color: var(--primary-foreground);
-  background: var(--primary);
   border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
 }
 
 .week-date {
@@ -4268,11 +4306,6 @@ html:has(.rest-bar) {
   background: var(--primary);
 }
 
-.today .week-tick.done {
-  color: var(--primary);
-  background: var(--primary-foreground);
-}
-
 /* Phones: no boxes, which come out as tall thin capsules. Like the iPhone's Calendar: the day's
    name over its date in a circle, today's circle solid white, a tick under each day trained */
 @media (max-width: 640px) {
@@ -4287,6 +4320,7 @@ html:has(.rest-bar) {
     color: var(--foreground);
     background: none;
     border: none;
+    box-shadow: none;
   }
 
   .week-date {
@@ -4298,12 +4332,7 @@ html:has(.rest-bar) {
     border-radius: 50%;
   }
 
-  .today .week-date {
-    color: var(--primary-foreground);
-    background: var(--primary);
-  }
-
-  .today .week-tick.done {
+  .week-days li.today .week-date {
     color: var(--primary-foreground);
     background: var(--primary);
   }
@@ -4325,21 +4354,6 @@ html:has(.rest-bar) {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-
-/* A phone: the dashboard's sections stand on the page, set apart by space and their headings,
-   not each in a box */
-@media (max-width: 480px) {
-  .dash {
-    gap: 48px;
-  }
-
-  .dash > .card {
-    padding: 0;
-    background: none;
-    border: none;
-    border-radius: 0;
-  }
 }
 
 .dash .wide {
@@ -4366,10 +4380,8 @@ html:has(.rest-bar) {
   margin-bottom: 8px;
 }
 
-/* No bigger than the page title above it */
-.card-top .headline {
-  margin: 0 0 8px;
-  font-size: 2rem;
+.card-top .section-title {
+  margin: 0 0 4px;
 }
 
 .card-top .row-sub {

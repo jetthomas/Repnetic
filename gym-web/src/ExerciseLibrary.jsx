@@ -69,7 +69,7 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
 
   return (
     <section
-      className="card"
+      className="card hero"
       aria-labelledby={mine ? undefined : `${id}-title`}
       aria-label={mine ? 'Your exercises' : undefined}
     >

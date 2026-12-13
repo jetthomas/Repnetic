@@ -48,6 +48,7 @@ export default function ExerciseCard({
   onPlates,
   onRemove,
   onRemoveLastSet,
+  current, // the exercise being done now: the page's hero card
 }) {
   // The rest picked is kept in localStorage (Draft.jsx), so this draws the card again after a pick
   const [, restPicked] = useReducer((n) => n + 1, 0);
@@ -90,7 +91,7 @@ export default function ExerciseCard({
   }
 
   return (
-    <section className="card" aria-label={e.name}>
+    <section className={current ? 'card hero' : 'card'} aria-label={e.name}>
       <div className="exercise-head">
         <h2 className="card-title">{e.name}</h2>
         <div className="head-tools">

@@ -189,7 +189,6 @@ export default function HomeScreen({
             plus={plus}
             date={today}
             next={next}
-            older={history.data.more}
             onStart={(draft) => {
               setRepeat(draft);
               show('active');

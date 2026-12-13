@@ -156,11 +156,11 @@ export default function MuscleMap({ token, plus }) {
   const hoveredSets = sets[hovered] ?? 0;
 
   return (
-    <section className="card" aria-labelledby="muscles-title">
+    <section className="card hero" aria-labelledby="muscles-title">
       <h2 id="muscles-title" className="card-title">
         Muscles trained
       </h2>
-      <p className="row-sub">Sets in the last {days} days. Brighter means more.</p>
+      <p className="row-sub">Sets in the last {days} days. The bolder the shade, the more sets.</p>
       {plus ? (
         <select
           className="role-select"
