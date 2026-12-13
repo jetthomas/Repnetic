@@ -183,6 +183,10 @@ async fn init_db(state: &AppState) {
     )
     .await
     .expect("PT coaching or the privacy policy isn't set up: run their parts of sql/schema.sql and sql/security.sql");
+    // Every food logged names it; without it they'd all answer "server error"
+    batch(&mut db, "SELECT TOP 0 ClientId FROM dbo.FoodEntries")
+        .await
+        .expect("dbo.FoodEntries has no ClientId: run its part of sql/schema.sql");
     // The hourly clean-up runs it, or unanswered invites outstay the 30 days the privacy policy promises
     let can_expire = one_row(
         &mut db,

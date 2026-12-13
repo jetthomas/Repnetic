@@ -22,6 +22,7 @@ const workout = (id) => ({ id, name: `Workout ${id}`, date: new Date().toISOStri
 const page1 = Array.from({ length: 200 }, (_, i) => workout(1000 - i));
 const page2 = [workout(800), workout(5)];
 vi.mock('./api', () => ({
+  addFood: vi.fn(), // the outbox sends waiting foods with it
   getWorkouts: vi.fn(),
   getWorkoutDays: vi.fn(() => Promise.resolve([])),
   getWorkout: vi.fn((_t, id) => Promise.resolve({ ...workout(id), exercises: [] })),

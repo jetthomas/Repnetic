@@ -35,8 +35,8 @@ export default function HomeScreen({
   const [editing, setEditing] = useState(null); // a saved workout open for editing
   const [repeat, setRepeat] = useState(null); // a new workout laid out: "Do this again", or Start on the next routine
   const [error, setError] = useState(''); // from Show older, or reopening a refused workout
-  const waiting = useWaiting(token);
-  const refused = useRefused(token);
+  const waiting = useWaiting(token, 'workout');
+  const refused = useRefused(token, 'workout');
   const [discarding, setDiscarding] = useState(false);
   const [calendar, setCalendar] = useState(false); // History as a month calendar instead of a list
   const [picked, setPicked] = useState(null); // the day tapped on the calendar, YYYY-MM-DD
@@ -224,7 +224,7 @@ export default function HomeScreen({
           confirmLabel="Discard"
           danger
           onConfirm={() => {
-            drop(token);
+            drop(token, 'workout');
             setDiscarding(false);
           }}
           onCancel={() => setDiscarding(false)}

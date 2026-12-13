@@ -4,6 +4,7 @@ import { createWorkout, getLastSets, getWorkouts } from './api';
 import WorkoutScreen from './WorkoutScreen';
 
 vi.mock('./api', () => ({
+  addFood: vi.fn(), // the outbox sends waiting foods with it
   createWorkout: vi.fn(() => Promise.resolve({})),
   getLastSets: vi.fn(),
   getBest: vi.fn(() => Promise.resolve({ e1rmKg: 120 })),

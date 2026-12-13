@@ -128,6 +128,13 @@ pub fn check_food(f: &NewFood) -> Result<&str, &'static str> {
     if !sane(f.date) {
         return Err(BAD_DATE);
     }
+    // crypto.randomUUID() in the browser: 36 characters of hex and dashes
+    if f.client_id
+        .as_deref()
+        .is_some_and(|c| c.len() != 36 || !c.chars().all(|ch| ch.is_ascii_hexdigit() || ch == '-'))
+    {
+        return Err("clientId must be a UUID");
+    }
     Ok(name)
 }
 
@@ -514,15 +521,28 @@ pub async fn add_food(
         return Err(bad_request(NOT_RECENT));
     }
     set_user(&mut db, user_id).await.map_err(internal)?;
+    // A phone that never heard our answer sends the food again: it's stored already.
+    // Two copies arriving in the same instant: the unique index fails the second, which answers 500 and is retried
+    if let Some(c) = &f.client_id {
+        let sql = "SELECT COUNT(*) FROM dbo.FoodEntries WHERE UserId = @P1 AND ClientId = @P2";
+        if count_rows(&mut db, sql, &[&user_id, c]).await? > 0 {
+            return Ok(StatusCode::OK);
+        }
+    }
     if day_count(&mut db, user_id, f.date).await? >= DAY_LIMIT {
         return Err(bad_request(DAY_FULL));
     }
     let macros = [f.protein_g, f.carbs_g, f.fat_g];
-    insert_food(&mut db, user_id, f.date, &f.meal, name, f.kcal, macros).await?;
+    let client_id = f.client_id.as_deref();
+    insert_food(
+        &mut db, user_id, f.date, &f.meal, name, f.kcal, macros, client_id,
+    )
+    .await?;
     Ok(StatusCode::CREATED)
 }
 
-// One logged food, its name already checked
+// One logged food, its name already checked; client_id as for add_food
+#[allow(clippy::too_many_arguments)]
 async fn insert_food(
     db: &mut Db,
     user_id: i32,
@@ -531,12 +551,13 @@ async fn insert_food(
     name: &str,
     kcal: i32,
     [protein_g, carbs_g, fat_g]: [f64; 3],
+    client_id: Option<&str>,
 ) -> ApiResult<()> {
     db.execute(
-        "INSERT INTO dbo.FoodEntries (UserId, [Date], Meal, Name, Kcal, ProteinG, CarbsG, FatG)
-         VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8)",
+        "INSERT INTO dbo.FoodEntries (UserId, [Date], Meal, Name, Kcal, ProteinG, CarbsG, FatG, ClientId)
+         VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9)",
         &[
-            &user_id, &day, &meal, &name, &kcal, &protein_g, &carbs_g, &fat_g,
+            &user_id, &day, &meal, &name, &kcal, &protein_g, &carbs_g, &fat_g, &client_id,
         ],
     )
     .await
@@ -576,7 +597,10 @@ pub async fn add_foods(
     batch(&mut db, "BEGIN TRANSACTION").await?;
     for (name, food) in names.iter().zip(&f.foods) {
         let macros = [food.protein_g, food.carbs_g, food.fat_g];
-        insert_food(&mut db, user_id, f.date, &f.meal, name, food.kcal, macros).await?;
+        insert_food(
+            &mut db, user_id, f.date, &f.meal, name, food.kcal, macros, None,
+        )
+        .await?;
     }
     batch(&mut db, "COMMIT").await?;
     Ok(StatusCode::CREATED)
@@ -940,6 +964,7 @@ mod tests {
             protein_g,
             carbs_g: 0.0,
             fat_g: 0.0,
+            client_id: None,
         }
     }
 
@@ -968,6 +993,15 @@ mod tests {
         assert!(
             check_food(&food("Oats", "lunch", 300, f64::NAN)).is_err(),
             "NaN macro"
+        );
+        let with_id = |c: &str| NewFood {
+            client_id: Some(c.into()),
+            ..food("Oats", "lunch", 300, 10.0)
+        };
+        assert!(check_food(&with_id("0b8f5c2e-6a1d-4c3b-9e7f-2d4a6b8c0e1f")).is_ok());
+        assert!(
+            check_food(&with_id("not-a-uuid")).is_err(),
+            "client id not a UUID"
         );
     }
 
