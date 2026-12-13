@@ -147,7 +147,3 @@ test("Admin's filters wrap onto another line rather than scroll sideways", () =>
   assert.ok(filters.length > 0);
   assert.doesNotMatch(filters.join(';'), /flex-wrap:\s*nowrap|overflow-x/);
 });
-
-test('the week strip leaves out its row of ticks until a day is trained', () => {
-  assert.match(rule('.week-days:not(:has(.week-tick.done)) .week-tick'), /display:\s*none/);
-});

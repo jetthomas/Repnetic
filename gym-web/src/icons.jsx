@@ -86,12 +86,6 @@ export const Sliders = (p) => (
   </Icon>
 );
 
-export const Flame = (p) => (
-  <Icon {...p}>
-    <path d="M12 3c.5 3.5 5 5.5 5 10.5a5 5 0 0 1-10 0c0-2.4 1.2-4 2.5-5 .2 1.8 1 2.8 2 3.2-.6-2.8-.4-5.8.5-8.7Z" />
-  </Icon>
-);
-
 export const Grid = (p) => (
   <Icon {...p}>
     <rect x="4" y="4" width="7" height="7" rx="1.5" />

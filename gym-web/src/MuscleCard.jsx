@@ -20,14 +20,19 @@ export default function MuscleCard({ token }) {
   return (
     <section className="card" aria-labelledby="muscles-card-title">
       <h2 id="muscles-card-title" className="section-title">
-        Muscles trained in the last 30 days
+        Muscles, last 30 days
       </h2>
       {rows.length === 0 && <p className="hint">Nothing logged in the last 30 days.</p>}
       <dl className="bar-list">
         {rows.map((r) => (
           <div key={r.muscle}>
             <dt>{r.muscle}</dt>
-            <dd>
+            {/* Plate red, paler the fewer the sets: solid, not see-through, so it's one clear colour */}
+            <dd
+              style={{
+                '--macro': `color-mix(in oklab, var(--plate-red) ${Math.round(55 + (45 * r.sets) / most)}%, var(--muted))`,
+              }}
+            >
               <Meter value={r.sets} max={most} />
             </dd>
             <dd>{r.sets}</dd>

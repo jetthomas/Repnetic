@@ -12,7 +12,7 @@ import { shortDate } from './week';
 // The top of the dashboard: the routine to do next (nextRoutine.js) on its own card, the muscles it
 // works, when it was last done, and for Plus the weight to try on its first exercise. Start lays it
 // out and hands it to `onStart`
-export default function NextUp({ token, plus, date, next, onStart }) {
+export default function NextUp({ token, plus, next, onStart }) {
   const { routine, last } = next;
   const first = routine.exercises[0];
   const unit = weightUnit();
@@ -64,11 +64,10 @@ export default function NextUp({ token, plus, date, next, onStart }) {
   }
 
   return (
-    <>
-      <p className="row-sub next-date">{date}</p>
-      <section className="card hero next-up" aria-labelledby="next-title">
-        <p className="eyebrow">Up next</p>
-        <h1 id="next-title" className="page-title today-title">
+    <section className="card hero next-up" aria-labelledby="next-title">
+      <div className="next-text">
+        <p className="row-sub">Up next</p>
+        <h1 id="next-title" className="next-title">
           {routine.name}
         </h1>
         {muscles && <p className="row-sub">{muscles}</p>}
@@ -90,16 +89,31 @@ export default function NextUp({ token, plus, date, next, onStart }) {
             </p>
           )
         )}
-        <button
-          className="pill-btn filled wide start"
-          type="button"
-          disabled={starting}
-          onClick={start}
-        >
-          <Play size={16} />
-          {starting ? 'Starting…' : `Start ${routine.name}`}
-        </button>
-      </section>
-    </>
+      </div>
+      <Plate />
+      <button
+        className="pill-btn filled wide start"
+        type="button"
+        disabled={starting}
+        onClick={start}
+      >
+        <Play size={16} />
+        {starting ? 'Starting…' : `Start ${routine.name}`}
+      </button>
+    </section>
+  );
+}
+
+// A red 25 kg plate, the card's picture
+function Plate() {
+  return (
+    <svg className="next-plate" viewBox="0 0 96 96" aria-hidden="true">
+      <circle cx="48" cy="48" r="46" fill="var(--plate-red)" />
+      <circle cx="48" cy="48" r="36" fill="none" stroke="#a92420" strokeWidth="2" />
+      <circle cx="48" cy="48" r="13" fill="var(--hero)" stroke="#a92420" strokeWidth="4" />
+      <text x="48" y="25" textAnchor="middle" fontWeight="800" fontSize="12" fill="#fff">
+        25 KG
+      </text>
+    </svg>
   );
 }

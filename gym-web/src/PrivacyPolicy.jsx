@@ -3,7 +3,7 @@
 // code: a new kind of data, or a new outside service the API or the app calls, belongs in here
 // The date it last changed, and so its version: members accept each one (PrivacyGate.jsx), so move
 // it on with any change to what the policy says
-export const POLICY_VERSION = '2026-12-10';
+export const POLICY_VERSION = '2026-12-13';
 const UPDATED = new Date(POLICY_VERSION).toLocaleDateString('en-AU', {
   day: 'numeric',
   month: 'long',
@@ -125,8 +125,10 @@ export default function PrivacyPolicy() {
       </p>
       <ul>
         <li>
-          <strong>Stripe</strong> processes Plus payments. It gets your email address and a customer
-          number.
+          <strong>Stripe</strong> processes Plus payments. We give it your email address, and it
+          gives us a customer number. On its payment page you give Stripe your card and billing
+          details, and it looks at your device and connection to catch fraud. Stripe handles these
+          under its own <a href="https://stripe.com/privacy">privacy policy</a>.
         </li>
         <li>
           <strong>Apple and Google</strong> handle sign-in if you choose Continue with Apple or

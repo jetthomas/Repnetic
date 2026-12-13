@@ -63,6 +63,8 @@
   /* Plate red, the one accent: the rest ring, a ticked set, a PR. The same in both themes: it shows on
      Chalk, Steel and Rubber alike (3.7:1 or more), and white text on it reads (4.8:1) */
   --plate-red: #d9302b;
+  /* Plate red as text on a red-tinted chip (4.5:1 or more) */
+  --plate-red-text: #ff8a84;
   /* Photo-less avatars: light grey with dark initials */
   --avatar: linear-gradient(145deg, oklch(0.93 0 0), oklch(0.74 0 0));
   --font-body: Archivo, Roboto, 'Open Sans', Lato, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -107,6 +109,7 @@
   --protein: #2560c8;
   --carbs: #8a6a00;
   --fat: #23824a;
+  --plate-red-text: #b0241f;
   /* Dark with light initials */
   --avatar: linear-gradient(145deg, oklch(0.42 0 0), oklch(0.24 0 0));
   --track: #e8e8e4;
@@ -163,8 +166,8 @@ body {
   .stat dd,
   .figures dd,
   .ring-value,
-  .kcal-bar strong,
-  .card-stats dd,
+  .kcal-left strong,
+  .next-title,
   .week-date,
   .macro-tiles strong,
   .body-weight strong,
@@ -285,6 +288,10 @@ label:has(> input[type='file']:focus-visible) {
   .login-btn:hover:not(:disabled),
   .pill-btn.filled:hover:not(:disabled) {
     background: color-mix(in oklab, var(--primary) 88%, var(--background));
+  }
+
+  .next-up .start:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--plate-red) 88%, var(--background));
   }
 
   .login-btn.danger:hover:not(:disabled),
@@ -1165,6 +1172,15 @@ form > .hint:first-child {
   }
 }
 
+/* The app's own tabs: the open one is a plate-red pill with a white label (4.8:1) */
+.nav-links .seg-nav-pill {
+  background: var(--plate-red);
+}
+
+.nav-links .seg-nav-btn[aria-current='page'] {
+  color: #ffffff;
+}
+
 /* First paint, resizes and font loads: straight there, no slide */
 .seg-nav-pill.instant {
   transition: none;
@@ -1363,46 +1379,76 @@ form > .hint:first-child {
   font-variant-numeric: tabular-nums;
 }
 
-/* The dashboard's top when there's a routine to do next (NextUp.jsx): the date, then the routine on
-   the page's hero card, with Start across it */
+/* The dashboard's date, over Your week when there's a routine to do next */
 .next-date {
   margin: 0 0 12px;
 }
 
+/* The routine to do next (NextUp.jsx): its name beside a red plate, Start across the bottom */
 .next-up {
   display: grid;
-  justify-items: start;
-  margin-bottom: 40px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  margin-bottom: 16px;
 }
 
-.next-up :is(.eyebrow, .row-sub) {
+/* Close under Your week, as the cards are under it, not a section's 40px away */
+.admin-content > .next-up {
+  margin-top: 0;
+}
+
+.next-text > p {
   margin: 0;
 }
 
-.next-up .today-title {
-  margin: 4px 0 8px;
+.next-title {
+  margin: 4px 0;
+  font-size: 1.875rem;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.next-plate {
+  width: 76px;
+  height: 76px;
 }
 
 .next-up .start {
+  grid-column: 1 / -1;
   margin-top: 20px;
+  color: #ffffff;
+  background: var(--plate-red);
+  border-color: var(--plate-red);
 }
 
-/* A wide screen: Start at its own width on the right, level with the bottom line, so the card
-   isn't a tall empty slab across the page */
+/* A wide screen: plate, name, then Start at its own width on the right, so the card isn't a tall
+   empty slab across the page */
 @media (min-width: 640px) {
   .next-up {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     column-gap: 24px;
   }
 
-  .next-up > :not(.start) {
+  .next-plate {
+    grid-row: 1;
     grid-column: 1;
+    width: 84px;
+    height: 84px;
+  }
+
+  .next-text {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .next-title {
+    font-size: 2.25rem;
   }
 
   .next-up .start {
-    grid-row: 1 / span 5;
-    grid-column: 2;
-    align-self: end;
+    grid-row: 1;
+    grid-column: 3;
     width: auto;
     margin-top: 0;
     padding: 0 32px;
@@ -4243,40 +4289,42 @@ html:has(.rest-bar) {
   margin: 0 0 8px;
 }
 
-/* "Your week" and its dates on the left, days in a row on the right */
-.week-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
+/* Your week (WeekCard.jsx): its card over Up next, the streak on the right */
+.week-card {
   margin-bottom: 16px;
 }
 
-.week-head .row-sub {
-  margin: 0;
+.week-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
-/* Weeks in a row with a workout: a small pill */
+/* Weeks in a row with a workout: a small pill, red once there's a streak */
 .streak {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
   margin: 0;
   padding: 4px 12px;
   font-size: 0.8125rem;
-  font-weight: 600;
-  background: var(--card);
-  border: 1px solid var(--border);
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  background: var(--muted);
   border-radius: 999px;
 }
 
-/* The last seven days; today is solid white */
+.streak.on {
+  color: var(--plate-red-text);
+  background: color-mix(in oklab, var(--plate-red) 16%, transparent);
+}
+
+/* A disc a day: red with a tick when trained, solid Chalk today, grey otherwise */
 .week-days {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 12px;
-  margin: 0 0 32px;
+  gap: 4px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -4285,77 +4333,47 @@ html:has(.rest-bar) {
   display: grid;
   justify-items: center;
   gap: 8px;
-  padding: 16px 4px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-}
-
-.week-name {
   font-size: 0.75rem;
-  font-weight: 600;
-  opacity: 0.7;
+  font-weight: 500;
+  color: var(--muted-foreground);
 }
 
-/* Today: a Chalk edge (Steel in light). Outlined, not filled, so the hero stays the one solid block */
 .week-days li.today {
-  border-color: var(--primary);
-  box-shadow: inset 0 0 0 1px var(--primary);
+  font-weight: 700;
+  color: var(--foreground);
 }
 
 .week-date {
-  font-size: 1.5rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.week-tick {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 36px;
+  height: 36px;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  background: var(--muted);
   border-radius: 50%;
 }
 
-.week-tick.done {
+.week-days li.today .week-date {
+  font-weight: 800;
   color: var(--primary-foreground);
   background: var(--primary);
 }
 
-/* No day trained yet: no empty row of ticks under the dates */
-.week-days:not(:has(.week-tick.done)) .week-tick {
-  display: none;
+.week-days li.done .week-date {
+  color: #ffffff;
+  background: var(--plate-red);
 }
 
-/* Phones: no boxes, which come out as tall thin capsules. Like the iPhone's Calendar: the day's
-   name over its date in a circle, today's circle solid white, a tick under each day trained */
-@media (max-width: 640px) {
-  .week-days {
-    gap: 4px;
-  }
+.week-days li.done svg {
+  stroke-width: 2.5;
+}
 
-  .week-days li,
-  .week-days li.today {
-    gap: 4px;
-    padding: 0;
-    color: var(--foreground);
-    background: none;
-    border: none;
-    box-shadow: none;
-  }
-
+@media (min-width: 640px) {
   .week-date {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    font-size: 1.0625rem;
-    border-radius: 50%;
-  }
-
-  .week-days li.today .week-date {
-    color: var(--primary-foreground);
-    background: var(--primary);
+    width: 48px;
+    height: 48px;
+    font-size: 0.9375rem;
   }
 }
 
@@ -4368,6 +4386,17 @@ html:has(.rest-bar) {
 @media (min-width: 768px) {
   .dash {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Wide: Last workout, Calories and Muscles side by side, History across under them */
+@media (min-width: 1200px) {
+  .dash {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .dash > .dash-wide {
+    grid-column: 1 / -1;
   }
 }
 
@@ -4391,47 +4420,36 @@ html:has(.rest-bar) {
   margin-bottom: 20px;
 }
 
-/* The last workout's name, with its exercise and set counts on the right */
+/* Last workout, with its date on the right; then the workout's name, sets and time */
 .card-top {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 8px;
+  gap: 4px 16px;
+  margin-bottom: 12px;
 }
 
-.card-top .section-title {
-  margin: 0 0 4px;
-}
-
-.card-top .row-sub {
+.card-top .row-sub,
+.last-sum,
+.last-sum .row-sub {
   margin: 0;
 }
 
-.card-stats {
+/* A red pip a set, beside each exercise */
+.pips {
   display: flex;
-  gap: 24px;
-  margin: 0;
-  text-align: center;
-}
-
-.card-stats div {
-  display: flex;
-  flex-direction: column-reverse;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 4px;
+  max-width: 50%;
 }
 
-.card-stats dt {
-  font-size: 0.6875rem;
-  color: var(--muted-foreground);
-}
-
-.card-stats dd {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+.pips i {
+  width: 16px;
+  height: 6px;
+  background: var(--plate-red);
+  border-radius: 4px;
 }
 
 /* One line per meal or exercise, with its amount on the right */
@@ -4441,7 +4459,7 @@ html:has(.rest-bar) {
 
 .card-rows li {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding: 12px 0;
@@ -4468,10 +4486,10 @@ html:has(.rest-bar) {
   min-height: 52px;
 }
 
-/* Phones: the Workout card's buttons come before its exercise list, so Start or Resume is on
-   screen without scrolling, and the filled button is the first of the two */
+/* Phones: when the Workout card has Start or Resume, its buttons come before its exercise list, so
+   that is on screen without scrolling, and the filled button is the first of the two */
 @media (max-width: 767px) {
-  .dash .card:has(> .card-actions) > .card-rows {
+  .dash .card:has(> .card-actions .filled) > .card-rows {
     order: 1;
     margin-bottom: 0;
   }
@@ -4532,49 +4550,101 @@ html:has(.rest-bar) {
   height: 5px;
 }
 
-/* The last food logged: across the whole grid, after every other card (HomeScreen renders it last,
-   so a screen reader and the Tab key reach it last too) */
-.dash > .last-entry {
+/* The dashboard's calories (CaloriesCard.jsx): a ring per macro, with what's left and each macro
+   eaten out of its goal beside them */
+.kcal-rings {
   display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  grid-column: 1 / -1;
+  gap: 20px;
+  margin: 16px 0 12px;
 }
 
-.last-entry > div {
-  padding-left: 16px;
-  border-left: 3px solid var(--primary);
-}
-
-.last-entry p {
-  margin: 0;
-}
-
-.last-entry .link-btn {
-  margin: 0;
-}
-
-/* The dashboard's calories: what's left, one bar, and eaten out of the goal (CaloriesCard.jsx) */
-.kcal-bar {
+.kcal-rings > div {
   display: grid;
+  flex: 1;
   gap: 12px;
-  margin: 16px 0 8px;
+  min-width: 0;
 }
 
-.kcal-bar p {
+/* Filled clockwise from the top */
+.macro-rings {
+  flex: none;
+  width: 124px;
+  height: 124px;
+  rotate: -90deg;
+}
+
+.macro-rings circle {
+  fill: none;
+  stroke-width: 9;
+}
+
+.macro-ring-track {
+  stroke: var(--muted);
+}
+
+.macro-ring-fill {
+  stroke: var(--protein);
+  stroke-linecap: round;
+}
+
+.macro-rings g:nth-child(2) .macro-ring-fill {
+  stroke: var(--carbs);
+}
+
+.macro-rings g:nth-child(3) .macro-ring-fill {
+  stroke: var(--fat);
+}
+
+.kcal-left {
   margin: 0;
   color: var(--muted-foreground);
 }
 
-.kcal-bar strong {
-  font-size: 2rem;
+.kcal-left strong {
+  font-size: 2.25rem;
   font-weight: 700;
-  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--foreground);
+}
+
+.macro-legend {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.macro-legend div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.macro-legend dt {
+  font-weight: 700;
+  color: var(--protein);
+}
+
+.macro-legend div:nth-child(2) dt {
+  color: var(--carbs);
+}
+
+.macro-legend div:nth-child(3) dt {
+  color: var(--fat);
+}
+
+.macro-legend dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.macro-legend dd span {
+  color: var(--muted-foreground);
+}
+
+.kcal-eaten {
+  margin: 0 0 20px;
 }
 
 /* Progress: name, bar and count per muscle */

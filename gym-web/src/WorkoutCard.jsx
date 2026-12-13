@@ -38,34 +38,30 @@ export default function WorkoutCard({ token, last, quiet, onStart, onOpen, onPla
       {last && (
         <>
           <div className="card-top">
-            <div>
-              <h2 id="workout-title" className="section-title">
-                {last.name}
-              </h2>
-              <p className="row-sub">
-                Last trained {shortDate(last.date)}
-                {last.durationSec ? ` for ${duration(last.durationSec)}` : ''}
-              </p>
-            </div>
-            <dl className="card-stats">
-              {exercises && (
-                <div>
-                  <dt>Exercises</dt>
-                  <dd>{exercises.length}</dd>
-                </div>
-              )}
-              <div>
-                <dt>Sets</dt>
-                <dd>{last.sets}</dd>
-              </div>
-            </dl>
+            <h2 id="workout-title" className="section-title">
+              Last workout
+            </h2>
+            <p className="row-sub">{shortDate(last.date)}</p>
           </div>
+          <p className="last-sum">
+            <strong>{last.name}</strong>{' '}
+            <span className="row-sub">
+              {last.sets} {last.sets === 1 ? 'set' : 'sets'}
+              {last.durationSec ? ` in ${duration(last.durationSec)}` : ''}
+            </span>
+          </p>
           {exercises?.length > 0 && (
             <ul className="list card-rows">
               {exercises.map((e, i) => (
                 <li key={i}>
                   {e.name}
-                  <span className="row-sub">
+                  {/* A pip a set, like the plates on a bar */}
+                  <span className="pips" aria-hidden="true">
+                    {e.sets.map((_, k) => (
+                      <i key={k} />
+                    ))}
+                  </span>
+                  <span className="visually-hidden">
                     {e.sets.length} {e.sets.length === 1 ? 'set' : 'sets'}
                   </span>
                 </li>

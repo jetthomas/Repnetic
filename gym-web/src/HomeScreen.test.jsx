@@ -1,11 +1,10 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import {
   createRoutine,
   getBest,
   getExercises,
   getFood,
-  getHealth,
   getLastSets,
   getRoutines,
   getWorkoutDays,
@@ -96,16 +95,6 @@ test("today's calories load again when a food logged with no signal uploads", as
   await waitFor(() => expect(getFood.mock.calls.length).toBeGreaterThan(before));
 });
 
-test('the last food logged comes after every other card, for a screen reader as on screen', async () => {
-  getHealth.mockResolvedValueOnce({ kcalTarget: 2000 });
-  getFood.mockResolvedValueOnce([
-    { id: 1, meal: 'breakfast', name: 'Oats', kcal: 300, proteinG: 10, carbsG: 50, fatG: 5 },
-  ]);
-  const { container } = renderHome();
-  await screen.findByText('Oats');
-  expect(container.querySelector('.dash').lastElementChild.className).toContain('last-entry');
-});
-
 test("today's calories load again when the member comes back to the home screen", async () => {
   renderHome();
   await screen.findAllByText('Workout 999');
@@ -121,9 +110,9 @@ test('a History row says its sets and time as a phrase; Today has no label over 
     { ...workout(1), sets: 1 },
   ]);
   renderHome();
-  await screen.findByText('18 sets in 66 min');
-  expect(screen.getByText('1 set')).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'History' })).toBeTruthy();
+  const history = await screen.findByRole('region', { name: 'History' });
+  expect(within(history).getByText('18 sets in 66 min')).toBeTruthy();
+  expect(within(history).getByText('1 set')).toBeTruthy();
   expect(screen.queryByText('Dashboard')).toBeNull();
 });
 
