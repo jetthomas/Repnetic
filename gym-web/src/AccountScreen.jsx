@@ -15,6 +15,7 @@ import {
 import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
 import { forgetExercises } from './exerciseCache';
+import { forgetFoods } from './foodCache';
 import toCsv from './exportCsv';
 import { ChevronRight, LogOut } from './icons';
 import UpgradeDialog from './UpgradeDialog';
@@ -77,7 +78,7 @@ export default function AccountScreen({
   const [weighIn, setWeighIn] = useState(() => String(weighInEvery()));
   const [waterGoalMl, setWaterGoalMl] = useState(() => String(waterGoal()));
   const [unit, setUnit] = useState(weightUnit);
-  const waiting = useWaiting(token);
+  const waiting = useWaiting(token, 'workout');
   const theme = useTheme();
   const photo = useSubmit();
   const [photoSavedAt, setPhotoSavedAt] = useState(0); // a new value restarts the 3 s timer
@@ -131,12 +132,13 @@ export default function AccountScreen({
       }
       if (confirming === 'delete') {
         await eraseAccount(token, confirmation);
-        // None of it stays on this phone either: the workout in progress, ones waiting to upload,
-        // and the copy of their exercises
+        // None of it stays on this phone either: the workout in progress, workouts and foods waiting
+        // to upload, and the copies of their exercises and foods
         const me = userIdOf(token);
         clearDraft(me);
         forget(token);
         forgetExercises(me);
+        forgetFoods(me);
         onSignedOut('Your account and all its data are deleted.');
       } else {
         await deleteAccount(token, confirmation);

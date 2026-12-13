@@ -1,4 +1,4 @@
-import { forwardRef, useRef, useState } from 'react';
+import { forwardRef, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { addFoods, deleteFood, getFood, getHealth, saveMeal } from './api';
 import Brand from './Brand';
@@ -10,6 +10,7 @@ import MacroLine from './MacroLine';
 import MoreMenu from './MoreMenu';
 import { ChevronLeft, ChevronRight, Sliders } from './icons';
 import Odometer from './Odometer';
+import { drop, onOutboxChange, useRefused } from './outbox';
 import ProfileForm from './ProfileForm';
 import Skeleton from './Skeleton';
 import targets from './targets';
@@ -195,6 +196,10 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
     reload: reloadDay,
   } = useLoad(() => loadDay(token, date), [token, date], `day-${date}`);
   const shownError = removal.message || dayError || profileError || exporting.message;
+  // A food logged offline uploaded (outbox.js), maybe after the day loaded: load it again
+  useEffect(() => onOutboxChange(reloadDay), [reloadDay]);
+  // Why the server refused one; only a full day or one over a year old, which can't be fixed
+  const refused = useRefused(token, 'food');
 
   const target = profile && targets(profile);
   // Another day's entries are not shown while this day's are loading
@@ -353,6 +358,12 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
         </div>
       </div>
       <ErrorMsg>{shownError}</ErrorMsg>
+      <ErrorMsg>{refused && `A food logged with no signal couldn't be saved: ${refused}`}</ErrorMsg>
+      {refused && (
+        <button className="link-btn danger" type="button" onClick={() => drop(token, 'food')}>
+          Discard it
+        </button>
+      )}
 
       <section className="card" aria-label="Summary">
         <RingSummary eaten={eaten} goal={target.kcal} />

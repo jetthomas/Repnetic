@@ -4,9 +4,7 @@ import {
   addFood,
   addFoods,
   deleteSavedMeal,
-  getRecentFood,
   getRecipes,
-  getSavedMeals,
   lookupBarcode,
   saveMeal,
   updateFood,
@@ -15,9 +13,11 @@ import BarcodeScanner from './BarcodeScanner';
 import { matchFoods } from './commonFoods';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
+import { loadRecentFood, loadSavedMeals } from './foodCache';
 import MacroLine from './MacroLine';
 import { forGrams, total } from './meals';
 import { decimal, digits, rangeCheck } from './numberInput';
+import { queueFood } from './outbox';
 import { readyMadeShown, RECIPES, serving } from './recipes';
 import UpgradeDialog from './UpgradeDialog';
 import useModal from './useModal';
@@ -26,14 +26,16 @@ import useLoad from './useLoad';
 
 // Adds one food to a meal (type it in, or tap a saved one or one logged before), or edits `food`,
 // one already logged. With `onPick(foods)` it picks a recipe's ingredients instead (RecipeEditor.jsx):
-// the foods are handed back, not logged
+// the foods are handed back, not logged. With no token (offline mode) foods wait on this phone
+// (outbox.js), and what needs the server (scanning, My foods changes) is left out
 export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, food, onPick }) {
   const ref = useModal();
-  // Shortcuts: the form works without them, so a failure just leaves them out
-  const recent = useLoad(() => getRecentFood(token), [token], 'recent-food').data ?? [];
+  // Shortcuts: the form works without them, so a failure just leaves them out. Offline, the copies
+  // from the last download (foodCache.js)
+  const recent = useLoad(() => loadRecentFood(token), [token], 'recent-food').data ?? [];
   // My foods: saved meals, and single foods kept with the tick box
   const { data: saved = [], setData: setSaved } = useLoad(
-    () => getSavedMeals(token),
+    () => loadSavedMeals(token),
     [token],
     'saved-meals',
   );
@@ -83,6 +85,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
       }
       if (onPick) return onPick([f]);
       if (food) await updateFood(token, food.id, { date, meal, ...f });
+      else if (!token) queueFood(token, { date, meal, ...f });
       else await addFood(token, { date, meal, ...f });
       onAdded();
     });
@@ -106,7 +109,8 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
   function addSaved(m) {
     if (onPick) return onPick(m.foods);
     run(async () => {
-      await addFoods(token, { date, meal, foods: m.foods });
+      if (token) await addFoods(token, { date, meal, foods: m.foods });
+      else for (const f of m.foods) queueFood(token, { date, meal, ...f });
       onAdded();
     });
   }
@@ -241,7 +245,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
               />
             ))}
           </div>
-          {!food && (
+          {!food && token && (
             <label className="check">
               <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
               Save to My foods
@@ -250,7 +254,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
           {scanning && <BarcodeScanner onCode={scanned} />}
           <ErrorMsg>{message}</ErrorMsg>
           <div className="sheet-actions">
-            {plus ? (
+            {!token ? null : plus ? (
               <button
                 className="pill-btn scan-btn"
                 type="button"
@@ -341,15 +345,17 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                   >
                     Add
                   </button>
-                  <button
-                    className="ghost-btn danger"
-                    type="button"
-                    aria-label={`Remove ${m.name} from My foods`}
-                    disabled={loading}
-                    onClick={() => removeSaved(m)}
-                  >
-                    Remove
-                  </button>
+                  {token && (
+                    <button
+                      className="ghost-btn danger"
+                      type="button"
+                      aria-label={`Remove ${m.name} from My foods`}
+                      disabled={loading}
+                      onClick={() => removeSaved(m)}
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

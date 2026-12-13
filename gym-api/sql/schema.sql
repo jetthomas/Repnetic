@@ -416,3 +416,13 @@ BEGIN
        OR (Status = 'declined' AND EndedAt < DATEADD(DAY, -30, SYSUTCDATETIME()));
 END
 GO
+
+-- A food logged with no signal is made on the phone with this id, so one sent twice is stored once.
+-- NULL for foods logged online; the index only covers the ones that have one
+IF COL_LENGTH('dbo.FoodEntries', 'ClientId') IS NULL
+    ALTER TABLE dbo.FoodEntries ADD ClientId VARCHAR(36) NULL;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_FoodEntries_User_Client')
+    CREATE UNIQUE INDEX UX_FoodEntries_User_Client
+        ON dbo.FoodEntries (UserId, ClientId) WHERE ClientId IS NOT NULL;
+GO

@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
-import { createWorkout } from './api.js';
+import { addFood, createWorkout } from './api.js';
 
-// Finished workouts that haven't reached the server yet. They stay in this browser until they do,
-// so a workout finished with no signal is never lost.
+// Finished workouts, and foods logged with no signal, that haven't reached the server yet. They stay
+// in this browser until they do, so neither is lost. Each item holds a `workout` or a `food`; the
+// functions below that take a `kind` ('workout' or 'food') do both when it's left out
 // shortcut: localStorage (about 5 MB, plenty for workouts); move to IndexedDB if saves ever get big
 const KEY = 'outbox';
 
@@ -32,11 +33,18 @@ function write(items) {
 }
 
 const mine = (token) => read().filter((i) => i.userId === userIdOf(token));
+// The server stores each clientId once
+const idOf = (i) => (i.workout ?? i.food).clientId;
 
 // Each save is tagged with who made it, so a shared phone can't upload it to someone else's account.
 // `draft` is the workout as the workout screen had it, so a refused one can be reopened there (reopen)
 export function queue(token, workout, draft) {
   write([...read(), { userId: userIdOf(token), workout, draft }]);
+}
+
+// A food logged in offline mode: { date, meal, name, kcal, proteinG, carbsG, fatG }
+export function queueFood(token, food) {
+  write([...read(), { userId: userIdOf(token), food: { clientId: crypto.randomUUID(), ...food } }]);
 }
 
 let flushing = false;
@@ -45,7 +53,7 @@ let again = false;
 
 // Sends this member's waiting workouts, oldest first. Safe to call as often as you like:
 // the server stores each clientId once, however many times it arrives
-export async function flush(token, send = createWorkout) {
+export async function flush(token, send = createWorkout, sendFood = addFood) {
   // Offline mode has no token; the next real login sends them
   if (!token) return;
   if (flushing) {
@@ -56,36 +64,34 @@ export async function flush(token, send = createWorkout) {
   try {
     do {
       again = false;
-      await sendWaiting(token, send);
+      await sendWaiting(token, send, sendFood);
     } while (again);
   } finally {
     flushing = false;
   }
 }
 
-async function sendWaiting(token, send) {
+async function sendWaiting(token, send, sendFood) {
   for (const item of mine(token).filter((i) => !i.error)) {
-    const { clientId } = item.workout;
+    const clientId = idOf(item);
     try {
-      await send(token, item.workout);
-      write(read().filter((i) => i.workout.clientId !== clientId));
+      await (item.food ? sendFood(token, item.food) : send(token, item.workout));
+      write(read().filter((i) => idOf(i) !== clientId));
     } catch (err) {
       // No signal, a server error, an expired login or too many tries: these can heal,
       // so leave everything for the next try
       if (!err.status || err.status >= 500 || err.status === 401 || err.status === 429) return;
       // Any other 4xx (400, 422) = the server will never accept it, so stop retrying but keep it
       // until the member discards it (drop, below)
-      write(
-        read().map((i) => (i.workout.clientId === clientId ? { ...i, error: err.message } : i)),
-      );
+      write(read().map((i) => (idOf(i) === clientId ? { ...i, error: err.message } : i)));
     }
   }
 }
 
-// Deletes this member's workouts that the server refused
-export function drop(token) {
+// Deletes this member's workouts (or foods) that the server refused
+export function drop(token, kind) {
   const me = userIdOf(token);
-  write(read().filter((i) => !(i.error && i.userId === me)));
+  write(read().filter((i) => !(i.error && i.userId === me && (!kind || i[kind]))));
 }
 
 // Hands this member's first refused workout to `save` (which makes it the workout in progress again,
@@ -93,10 +99,10 @@ export function drop(token) {
 // False when there's none, or it was queued before drafts were kept with it
 export function reopen(token, save) {
   const me = userIdOf(token);
-  const item = read().find((i) => i.error && i.userId === me);
+  const item = read().find((i) => i.error && i.workout && i.userId === me);
   if (!item?.draft) return false;
   save(item.draft);
-  write(read().filter((i) => i.workout.clientId !== item.workout.clientId));
+  write(read().filter((i) => idOf(i) !== idOf(item)));
   return true;
 }
 
@@ -113,11 +119,26 @@ export const onOutboxChange = (onChange) => {
   return () => window.removeEventListener('outbox', onChange);
 };
 
-// Why the server refused a waiting workout, or '' when none was refused
-export const useRefused = (token) =>
-  useSyncExternalStore(onOutboxChange, () => mine(token).find((i) => i.error)?.error ?? '');
+// Why the server refused a waiting workout (or food), or '' when none was refused
+export const useRefused = (token, kind) =>
+  useSyncExternalStore(
+    onOutboxChange,
+    () => mine(token).find((i) => i.error && (!kind || i[kind]))?.error ?? '',
+  );
 
-// How many of this member's workouts are still waiting; re-renders the component when that changes.
-// Refused ones aren't counted: they never upload (useRefused shows them instead)
-export const useWaiting = (token) =>
-  useSyncExternalStore(onOutboxChange, () => mine(token).filter((i) => !i.error).length);
+// How many of this member's workouts (or foods) are still waiting; re-renders the component when that
+// changes. Refused ones aren't counted: they never upload (useRefused shows them instead)
+export const useWaiting = (token, kind) =>
+  useSyncExternalStore(
+    onOutboxChange,
+    () => mine(token).filter((i) => !i.error && (!kind || i[kind])).length,
+  );
+
+// This member's foods still waiting, as logged; re-renders the component when they change
+export function useWaitingFoods(token) {
+  // The stored text, not a new list each time: React compares it to tell whether anything changed
+  useSyncExternalStore(onOutboxChange, () => localStorage.getItem(KEY));
+  return mine(token)
+    .filter((i) => i.food && !i.error)
+    .map((i) => i.food);
+}

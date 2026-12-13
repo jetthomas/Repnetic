@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import {
   acceptPrivacy,
+  addFood,
   answerCoach,
   confirmEmail,
   getMyCoach,
@@ -55,6 +56,9 @@ vi.mock('./api', async () => {
     getMeasurements: answers([]),
     getRecipes: answers([]),
     createWorkout: answers({}),
+    addFood: answers(),
+    getRecentFood: answers([]),
+    getSavedMeals: answers([]),
     // PT coaching
     getClients: answers([]),
     getMyCoach: answers({ invites: [], active: null }),
@@ -320,6 +324,7 @@ test('with the server down, a member who stayed logged in can still log a workou
   render(<App />);
   expect(await screen.findByRole('button', { name: 'Start workout' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: 'Log in' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Routines' }), "routines can't load").toBeNull();
 });
 
 test("one who didn't stay logged in gets the login form, as with no signal", async () => {
@@ -340,6 +345,36 @@ test('offline mode tries every 30 s to sign in again, and stops once it has', as
     expect(refresh, 'back: signed in').toHaveBeenCalledTimes(2);
     await act(async () => vi.advanceTimersByTime(90_000));
     expect(refresh, 'no more tries once signed in').toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('offline, the Calories tab logs food on the phone, and once signed in it uploads and the whole page opens', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    localStorage.setItem('user-id', '7');
+    refresh.mockRejectedValueOnce(serverDown).mockResolvedValue(signedIn);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Calories' }));
+    const lunch = screen.getByRole('region', { name: 'Lunch' });
+    fireEvent.click(within(lunch).getByRole('button', { name: '+ Add food' }));
+    fireEvent.change(screen.getByLabelText('Food'), { target: { value: 'Oats' } });
+    fireEvent.change(screen.getByLabelText('Calories'), { target: { value: '300' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await within(lunch).findByText('Oats')).toBeTruthy();
+    expect(addFood).not.toHaveBeenCalled();
+
+    await act(async () => vi.advanceTimersByTime(30_000));
+    await waitFor(() =>
+      expect(addFood).toHaveBeenCalledWith(
+        signedIn.accessToken,
+        expect.objectContaining({ meal: 'lunch', name: 'Oats', kcal: 300 }),
+      ),
+    );
+    // No target saved yet (getHealth answers null), so Calories opens on setting one
+    await heading('Calories');
+    expect(JSON.parse(localStorage.getItem('outbox'))).toEqual([]);
   } finally {
     vi.useRealTimers();
   }

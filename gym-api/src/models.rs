@@ -500,6 +500,8 @@ pub struct NewFood {
     pub carbs_g: f64,
     #[serde(default)]
     pub fat_g: f64,
+    // Made on the phone for a food logged with no signal, so one sent twice is stored once
+    pub client_id: Option<String>,
 }
 
 // Deserialize too: the app sends foods back to log several at once (POST /me/food/many, saved meals)
