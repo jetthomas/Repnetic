@@ -306,6 +306,8 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
           onSaved={() => {
             setEditing(false);
             reloadProfile();
+            // Deleting the health data deletes the food log too
+            reloadDay();
           }}
           onCancel={() => setEditing(false)}
         />

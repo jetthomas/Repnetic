@@ -10,7 +10,7 @@ import { routineExercises } from './routineBody';
 import { suggestFor } from './routineSuggestions';
 import SupersetLink from './SupersetLink';
 import { withoutExercise } from './supersets';
-import { fromKg, weightField, weightUnit } from './units';
+import { maxWeight, weightField, weightUnit } from './units';
 import useFieldError from './useFieldError';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
@@ -169,17 +169,12 @@ function RoutineItem({ item: it, unit, showRir, onChange, onRemove }) {
   // Whole numbers only, up to `max` digits
   const digits = (field, max) => (e) =>
     new RegExp(`^\\d{0,${max}}$`).test(e.target.value) && onChange({ [field]: e.target.value });
-  const maxWeight = fromKg(1000, unit);
+  const max = maxWeight(unit);
   const checks = {
     // Blank sets save as 1, and blank reps, weight and RIR as no target
     sets: rangeCheck(it.sets, 1, 20, 'Sets must be 1 to 20.'),
     reps: rangeCheck(it.reps, 1, 1000, 'Reps must be 1 to 1,000.'),
-    weight: rangeCheck(
-      it.weight,
-      0,
-      maxWeight,
-      `Weight must be 0 to ${maxWeight.toLocaleString()} ${unit}.`,
-    ),
+    weight: rangeCheck(it.weight, 0, max, `Weight must be 0 to ${max.toLocaleString()} ${unit}.`),
     rir: rangeCheck(it.rir, 0, 10, 'RIR must be 0 to 10.'),
   };
   const box = (field) => ({ ...checks[field], errorId: `${id}-${field}` });

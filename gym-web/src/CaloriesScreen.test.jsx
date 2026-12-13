@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { toBlob } from 'html-to-image';
 import { expect, test, vi } from 'vitest';
-import { addFoods, deleteFood, getFood, getHealth, saveMeal } from './api';
+import { addFoods, deleteFood, deleteHealth, getFood, getHealth, saveMeal } from './api';
 import CaloriesScreen from './CaloriesScreen';
 import NavBar from './NavBar';
 import saveFile from './saveFile';
@@ -19,6 +19,7 @@ const food = (id, meal, name) => ({
 });
 vi.mock('./api', () => ({
   getHealth: vi.fn(() => Promise.resolve({ kcalTarget: 2000 })),
+  deleteHealth: vi.fn(() => Promise.resolve()),
   getFood: vi.fn(),
   deleteFood: vi.fn(() => Promise.resolve()),
   addFoods: vi.fn(() => Promise.resolve()),
@@ -99,6 +100,17 @@ test('removing a food loads the day again, but not the calorie target', async ()
   await waitFor(() => expect(getFood.mock.calls.length).toBe(days + 2));
   expect(deleteFood).toHaveBeenCalledWith('t', 1);
   expect(getHealth).toHaveBeenCalledTimes(1);
+});
+
+test('deleting the health data loads the day again, so the deleted foods go', async () => {
+  render(<CaloriesScreen token="t" />);
+  await screen.findByText('Toast');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit target' }));
+  const days = getFood.mock.calls.length;
+  fireEvent.click(screen.getByRole('button', { name: 'Delete my health data' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(deleteHealth).toHaveBeenCalledWith('t'));
+  await waitFor(() => expect(getFood.mock.calls.length).toBeGreaterThan(days));
 });
 
 test('a removed food goes at once, before the server answers', async () => {

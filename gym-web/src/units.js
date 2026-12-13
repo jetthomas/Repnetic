@@ -10,6 +10,9 @@ export const saveWeightUnit = (unit) => localStorage.setItem('weight-unit', unit
 export const fromKg = (kg, unit) =>
   unit === 'lb' ? Math.round((kg / KG_PER_LB) * 10) / 10 : Math.round(kg * 100) / 100;
 
+// The heaviest weight the API takes (1000 kg, check_workout and check_routine), in `unit`
+export const maxWeight = (unit) => fromKg(1000, unit);
+
 // A typed weight -> kg for the API, kept to the gram so lb survive the round trip
 export const toKg = (weight, unit) =>
   unit === 'lb' ? Math.round(weight * KG_PER_LB * 1000) / 1000 : weight;

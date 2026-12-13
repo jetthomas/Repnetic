@@ -89,17 +89,18 @@ pub fn verify_signature(header: &str, body: &[u8], secret: &str, now: i64) -> bo
     })
 }
 
+// Signs the way Stripe does, to test the checker and the webhook against
+#[cfg(test)]
+pub(crate) fn sign(t: i64, body: &[u8], secret: &str) -> String {
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
+    mac.update(format!("{t}.").as_bytes());
+    mac.update(body);
+    hex::encode(mac.finalize().into_bytes())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // Signs the way Stripe does, to test the checker against
-    fn sign(t: i64, body: &[u8], secret: &str) -> String {
-        let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
-        mac.update(format!("{t}.").as_bytes());
-        mac.update(body);
-        hex::encode(mac.finalize().into_bytes())
-    }
 
     #[test]
     fn only_stripes_recent_signature_passes() {

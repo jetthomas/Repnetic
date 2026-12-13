@@ -680,17 +680,19 @@ pub async fn create_saved_meal(
 ) -> ApiResult<StatusCode> {
     let (name, names) = check_saved_meal(&m).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
+    // Same as add_foods: an early return closes the connection, which undoes the transaction
+    batch(&mut db, "BEGIN TRANSACTION").await?;
+    // Counted inside it and locked, like create_recipe, so two at once can't both take the last place
     let count = count_rows(
         &mut db,
-        "SELECT COUNT(*) FROM dbo.SavedMeals WHERE UserId = @P1 AND Servings IS NULL",
+        "SELECT COUNT(*) FROM dbo.SavedMeals WITH (UPDLOCK, HOLDLOCK)
+         WHERE UserId = @P1 AND Servings IS NULL",
         &[&user_id],
     )
     .await?;
     if count >= MAX_SAVED_MEALS {
         return Err(bad_request("You can keep up to 100 saved meals."));
     }
-    // Same as add_foods: an early return closes the connection, which undoes the transaction
-    batch(&mut db, "BEGIN TRANSACTION").await?;
     let id = insert_id(
         &mut db,
         "INSERT INTO dbo.SavedMeals (UserId, Name) OUTPUT INSERTED.Id VALUES (@P1, @P2)",

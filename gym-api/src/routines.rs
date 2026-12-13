@@ -118,9 +118,13 @@ pub async fn create_routine(
 ) -> ApiResult<StatusCode> {
     let name = check_routine(&r).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
+    check_exercises(&mut db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
+    // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
+    batch(&mut db, "BEGIN TRANSACTION").await?;
+    // Counted inside it and locked, like create_recipe, so two at once can't both take the last place
     let count = count_rows(
         &mut db,
-        "SELECT COUNT(*) FROM dbo.Routines WHERE UserId = @P1",
+        "SELECT COUNT(*) FROM dbo.Routines WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @P1",
         &[&user_id],
     )
     .await?;
@@ -133,9 +137,6 @@ pub async fn create_routine(
     if count >= MAX_ROUTINES {
         return Err(bad_request("You can keep up to 100 routines."));
     }
-    check_exercises(&mut db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
-    // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
-    batch(&mut db, "BEGIN TRANSACTION").await?;
     let id = insert_id(
         &mut db,
         "INSERT INTO dbo.Routines (UserId, Name) OUTPUT INSERTED.Id VALUES (@P1, @P2)",

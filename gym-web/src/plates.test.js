@@ -48,3 +48,10 @@ test('the picked plate is the biggest used, smaller ones fill the gap', () => {
   assert.deepEqual(plates(100, 20, upTo(15)).side, [15, 15, 10]);
   assert.deepEqual(plates(100, 20, upTo(10)).side, [10, 10, 10, 10]);
 });
+
+test('a huge typed weight answers fast instead of freezing the screen', () => {
+  const start = performance.now();
+  const { total } = plates(10_000_000);
+  assert.ok(performance.now() - start < 50, 'under 50 ms');
+  assert.ok(total <= 20 + 2 * 1250, 'never more than the cap');
+});
