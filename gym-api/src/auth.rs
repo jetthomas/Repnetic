@@ -484,6 +484,21 @@ pub async fn confirm_email(
         &change.from,
         &format!("Your BarMetric email was changed to {}.", change.to),
     );
+    // Stripe mails receipts and failed-payment notices to the address it got at checkout. The email
+    // has changed either way, so a failure here is only logged (internal() does that)
+    let customer = one_row(
+        &mut db,
+        "SELECT StripeCustomerId FROM dbo.Users WHERE Id = @P1",
+        &[&change.sub],
+    )
+    .await
+    .ok()
+    .flatten()
+    .and_then(|r| r.get::<&str, _>(0).map(String::from));
+    if let Some(id) = customer {
+        let email = [("email", change.to.as_str())];
+        let _ = crate::stripe::post(&state, &format!("customers/{id}"), &email, None).await;
+    }
     Ok(StatusCode::OK)
 }
 

@@ -17,7 +17,10 @@ export default function AdminActivity({ token }) {
     [token, range],
     `stats-${range.from}-${range.to}`,
   );
-  const charts = stats ? loginCharts(stats, range) : [];
+  // Typed dates skip min and max. A From after To, or a year typed a digit at a time (0002), would
+  // crash the charts or draw 700,000 bars; the API refuses them too (check_range) and says why
+  const days = (new Date(range.to) - new Date(range.from)) / 86_400_000;
+  const charts = stats && days >= 0 && days <= 365 ? loginCharts(stats, range) : [];
   // Rounded up to even, so the middle gridline is a whole number
   const chartMax =
     2 * Math.ceil(Math.max(1, ...charts.flatMap((c) => c.data.map((d) => d.value))) / 2);

@@ -10,7 +10,7 @@ use crate::state::{ApiResult, AppState, internal};
 // Upgrade on purpose: https://docs.stripe.com/upgrades
 pub const API_VERSION: &str = "2026-11-18.endive";
 
-// POST https://api.stripe.com/v1/<path>. `once` = an Idempotency-Key: the same key twice
+// POST <stripe_url>/<path>. `once` = an Idempotency-Key: the same key twice
 // returns the first answer instead of doing the work again
 pub async fn post(
     state: &AppState,
@@ -20,18 +20,18 @@ pub async fn post(
 ) -> ApiResult<Value> {
     let mut req = state
         .http
-        .post(format!("https://api.stripe.com/v1/{path}"))
+        .post(format!("{}/{path}", state.stripe_url))
         .form(form);
     if let Some(key) = once {
         req = req.header("Idempotency-Key", key);
     }
     send(state, req).await
 }
-// GET https://api.stripe.com/v1/<path>?<query>
+// GET <stripe_url>/<path>?<query>
 pub async fn get(state: &AppState, path: &str, query: &[(&str, &str)]) -> ApiResult<Value> {
     let req = state
         .http
-        .get(format!("https://api.stripe.com/v1/{path}"))
+        .get(format!("{}/{path}", state.stripe_url))
         .query(query);
     send(state, req).await
 }

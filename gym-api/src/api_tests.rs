@@ -143,10 +143,12 @@ const APPLE_APP: &str = "com.barmetric.app";
 const APPLE_WEB: &str = "com.barmetric.web";
 
 // Apple and Google, played by a server on a spare port: the key set they sign tokens with, and
-// Apple's code swap and revoke, which answer as Apple does and note what they were sent
+// Apple's code swap and revoke, which answer as Apple does and note what they were sent. Also
+// Stripe's customer update, under /stripe
 async fn fake_apple_and_google(calls: Calls) -> String {
     use axum::{
         Form, Json,
+        extract::Path,
         routing::{get, post},
     };
     type Sent = Form<HashMap<String, String>>;
@@ -163,9 +165,23 @@ async fn fake_apple_and_google(calls: Calls) -> String {
         )
         .route(
             "/revoke",
-            post(move |Form(f): Sent| async move {
-                calls.lock().unwrap().push(("revoke", f));
+            post({
+                let calls = calls.clone();
+                move |Form(f): Sent| async move {
+                    calls.lock().unwrap().push(("revoke", f));
+                }
             }),
+        )
+        // Stripe's customer update, as confirm_email sends it
+        .route(
+            "/stripe/customers/{id}",
+            post(
+                move |Path(id): Path<String>, Form(mut f): Sent| async move {
+                    f.insert("id".into(), id);
+                    calls.lock().unwrap().push(("stripe-customer", f));
+                    Json(json!({}))
+                },
+            ),
         );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -203,6 +219,7 @@ async fn api() -> Api {
         support_mail_to: "support@test.invalid".into(),
         http: reqwest::Client::new(),
         stripe_key: "sk_test_none".into(),
+        stripe_url: format!("{fake}/stripe"),
         stripe_price_id: "price_none".into(),
         stripe_webhook_secret: "whsec_none".into(),
         food_user_agent: "BarMetricTests/1.0".into(),
@@ -2968,6 +2985,37 @@ async fn a_member_renames_and_changes_email_only_once_the_link_is_opened() {
         StatusCode::BAD_REQUEST,
         "deactivated"
     );
+}
+
+// Stripe mails receipts and failed-payment notices to the email it was given at checkout, so a
+// paying member's new email goes to Stripe too
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_paying_member_who_changes_email_is_moved_in_stripe_too() {
+    let api = api().await;
+    let m = api.member().await;
+    let customer = format!("cus_{}", unique());
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "UPDATE dbo.Users SET StripeCustomerId = @P1 WHERE Id = @P2",
+        &[&customer.as_str(), &m.id],
+    )
+    .await
+    .unwrap();
+    let new = format!("moved-{}@test.invalid", unique());
+    let ver = api.session_version(m.id).await;
+    let token = make_email_token(m.id, ver, &m.email, &new, &api.state.jwt_secret).unwrap();
+    let body = json!({ "token": token });
+    let (status, text) = api
+        .call(Method::POST, "/auth/email", None, &m.ip, Some(body))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let calls = api.apple_calls.lock().unwrap();
+    let sent = calls
+        .iter()
+        .find(|(kind, f)| *kind == "stripe-customer" && f["id"] == customer)
+        .map(|(_, f)| &f["email"]);
+    assert_eq!(sent, Some(&new));
 }
 
 // A reset link mailed before the member moved to another email is no use: that inbox may not be theirs

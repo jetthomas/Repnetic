@@ -453,6 +453,7 @@ async fn main() {
             .build()
             .expect("could not build the HTTPS client"),
         stripe_key: env_required("STRIPE_KEY"),
+        stripe_url: "https://api.stripe.com/v1".into(),
         stripe_price_id: env_required("STRIPE_PRICE_ID"),
         stripe_webhook_secret: env_required("STRIPE_WEBHOOK_SECRET"),
         food_user_agent: env_required("FOOD_USER_AGENT"),
