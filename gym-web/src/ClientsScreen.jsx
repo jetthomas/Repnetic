@@ -30,12 +30,15 @@ export default function ClientsScreen({ token }) {
     });
   }
 
-  const end = () =>
+  // The dialog closes first, so a failure shows on the page, not behind the dialog
+  const end = () => {
+    const row = ending;
+    setEnding(null);
     removing.run(async () => {
-      await endClient(token, ending.id);
-      setEnding(null);
+      await endClient(token, row.id);
       reload();
     });
+  };
 
   return (
     <main className="admin-content">
@@ -87,7 +90,12 @@ export default function ClientsScreen({ token }) {
                       : `Invite sent ${shortDate(c.since)}`}
                   </span>
                 </span>
-                <button className="ghost-btn danger" type="button" onClick={() => setEnding(c)}>
+                <button
+                  className="ghost-btn danger"
+                  type="button"
+                  onClick={() => setEnding(c)}
+                  disabled={removing.loading}
+                >
                   {c.status === 'active' ? 'End' : 'Cancel'}
                 </button>
               </li>
@@ -107,7 +115,6 @@ export default function ClientsScreen({ token }) {
           }
           confirmLabel={ending.status === 'active' ? 'End' : 'Cancel invite'}
           danger
-          busy={removing.loading}
           onConfirm={end}
           onCancel={() => setEnding(null)}
         />

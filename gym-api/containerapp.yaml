@@ -36,7 +36,18 @@ properties:
         value: '<the whsec_ from the Stripe webhook endpoint, not from stripe listen>'
       - name: turnstile-secret # optional
         value: '<TURNSTILE_SECRET>'
+      # optional (Apple sign-in): the .p8 key file's text. A block, not quotes, so its line breaks stay
+      - name: apple-key
+        value: |
+          <every line of the .p8 file from Apple, each indented to here>
   template:
+    # optional (Apple sign-in): only the apple-key secret becomes a file, /secrets/apple-key.p8
+    volumes:
+      - name: apple-key
+        storageType: Secret
+        secrets:
+          - secretRef: apple-key
+            path: apple-key.p8
     containers:
       - name: api
         # CI swaps this for the exact image of each merge
@@ -83,6 +94,21 @@ properties:
             value: '<GOOGLE_CLIENT_IDS>'
           - name: TURNSTILE_SECRET # optional
             secretRef: turnstile-secret
+          # optional (Apple sign-in): with APPLE_APP_ID set, the API won't start without the other three
+          - name: APPLE_APP_ID
+            value: '<APPLE_APP_ID>'
+          - name: APPLE_WEB_ID # optional
+            value: '<APPLE_WEB_ID>'
+          - name: APPLE_TEAM_ID
+            value: '<APPLE_TEAM_ID>'
+          - name: APPLE_KEY_ID
+            value: '<APPLE_KEY_ID>'
+          - name: APPLE_PRIVATE_KEY_FILE
+            value: /secrets/apple-key.p8
+        # optional (Apple sign-in)
+        volumeMounts:
+          - volumeName: apple-key
+            mountPath: /secrets
         probes:
           # Restarts the API if /api/health stops answering for 30 seconds
           - type: Liveness

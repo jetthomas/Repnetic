@@ -144,7 +144,7 @@ const APPLE_WEB: &str = "com.barmetric.web";
 
 // Apple and Google, played by a server on a spare port: the key set they sign tokens with, and
 // Apple's code swap and revoke, which answer as Apple does and note what they were sent. Also
-// Stripe's customer update, under /stripe
+// Stripe's customer update, the Plus price, and one active Plus subscription for any customer, under /stripe
 async fn fake_apple_and_google(calls: Calls) -> String {
     use axum::{
         Form, Json,
@@ -170,6 +170,19 @@ async fn fake_apple_and_google(calls: Calls) -> String {
                 move |Form(f): Sent| async move {
                     calls.lock().unwrap().push(("revoke", f));
                 }
+            }),
+        )
+        // The Plus price's product (plus_product), and the subscriptions sync_customer reads
+        .route(
+            "/stripe/prices/{id}",
+            get(|| async { Json(json!({ "product": "prod_plus" })) }),
+        )
+        .route(
+            "/stripe/subscriptions",
+            get(|| async {
+                Json(json!({ "data": [{ "status": "active", "items": { "data": [
+                    { "current_period_end": 1_900_000_000, "price": { "id": "price_none", "product": "prod_plus" } }
+                ] } }] }))
             }),
         )
         // Stripe's customer update, as confirm_email sends it
@@ -1222,6 +1235,387 @@ async fn the_recipe_cap_holds_when_several_arrive_at_once() {
     .await
     .unwrap();
     assert_eq!(kept, 100);
+}
+
+// Sends 8 POSTs to `path` at once (body(i) for the i-th) and counts how many were created.
+// Every other answer must be the cap's 400 or 403
+async fn race(api: &Api, m: &Member, path: &str, body: impl Fn(usize) -> Value) -> usize {
+    let mut sent = tokio::task::JoinSet::new();
+    for i in 0..8 {
+        let req = api
+            .http
+            .post(format!("{}{path}", api.base))
+            .bearer_auth(&m.token)
+            .header("x-forwarded-for", &m.ip)
+            .json(&body(i));
+        sent.spawn(async move { req.send().await.unwrap().status() });
+    }
+    let mut created = 0;
+    while let Some(status) = sent.join_next().await {
+        let status = status.unwrap();
+        assert!(
+            [
+                StatusCode::CREATED,
+                StatusCode::BAD_REQUEST,
+                StatusCode::FORBIDDEN
+            ]
+            .contains(&status),
+            "{status}"
+        );
+        created += usize::from(status == StatusCode::CREATED);
+    }
+    created
+}
+
+// A free member's 3-routine cap holds when the last place is asked for all at once
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn the_free_routine_cap_holds_when_several_arrive_at_once() {
+    let api = api().await;
+    let m = api.member().await;
+    let press = api.own_exercise(&m, "Race press").await;
+    let routine = |i: usize| json!({ "name": format!("R{i}"), "exercises": [{ "exerciseId": press, "sets": 3 }] });
+    for i in 0..2 {
+        let (status, text) = api
+            .by(&m, Method::POST, "/routines", Some(routine(100 + i)))
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+    }
+    assert_eq!(
+        race(&api, &m, "/routines", routine).await,
+        1,
+        "only the 1 place left"
+    );
+    let mut db = connect(&api.state).await.unwrap();
+    set_user(&mut db, m.id).await.unwrap();
+    let kept = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.Routines WHERE UserId = @P1",
+        &[&m.id],
+    )
+    .await
+    .unwrap();
+    assert_eq!(kept, 3);
+}
+
+// A free member's 5 own exercises cap holds when the last place is asked for all at once
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn the_free_own_exercise_cap_holds_when_several_arrive_at_once() {
+    let api = api().await;
+    let m = api.member().await;
+    for i in 0..4 {
+        api.own_exercise(&m, &format!("Old {i}")).await;
+    }
+    // Different names, so the duplicate-name check can't be what stops them
+    let exercise = |i: usize| json!({ "name": format!("New {i}"), "primaryMuscles": ["chest"], "secondaryMuscles": [] });
+    assert_eq!(
+        race(&api, &m, "/me/exercises", exercise).await,
+        1,
+        "only the 1 place left"
+    );
+    let mut db = connect(&api.state).await.unwrap();
+    let kept = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.Exercises WHERE OwnerUserId = @P1",
+        &[&m.id],
+    )
+    .await
+    .unwrap();
+    assert_eq!(kept, 5);
+}
+
+// The 100 saved-meal cap holds when the last places are asked for all at once
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn the_saved_meal_cap_holds_when_several_arrive_at_once() {
+    let api = api().await;
+    let m = api.member().await;
+    let mut db = connect(&api.state).await.unwrap();
+    set_user(&mut db, m.id).await.unwrap();
+    // 98 saved meals already, so 2 places are left
+    db.execute(
+        "INSERT INTO dbo.SavedMeals (UserId, Name)
+         SELECT @P1, CONCAT(N'Old ', a.d * 10 + b.d)
+         FROM (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) a(d),
+              (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) b(d)
+         WHERE a.d * 10 + b.d < 98",
+        &[&m.id],
+    )
+    .await
+    .unwrap();
+    let meal = |i: usize| {
+        json!({ "name": format!("New {i}"), "foods": [
+        { "name": "Oats", "kcal": 300, "proteinG": 10.0, "carbsG": 50.0, "fatG": 5.0 }
+    ] })
+    };
+    assert_eq!(
+        race(&api, &m, "/me/meals", meal).await,
+        2,
+        "only the 2 places left"
+    );
+    let kept = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.SavedMeals WHERE UserId = @P1 AND Servings IS NULL",
+        &[&m.id],
+    )
+    .await
+    .unwrap();
+    assert_eq!(kept, 100);
+}
+
+// Changing the password signs out every other session, and only the new password logs in
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn changing_the_password_ends_old_sessions() {
+    let api = api().await;
+    let m = api.member().await;
+    let new = "a-brand-new-long-passphrase-9";
+    let wrong = json!({ "current": "not-the-password", "new": new });
+    let (status, _) = api
+        .by(&m, Method::POST, "/auth/password", Some(wrong))
+        .await;
+    assert_ne!(status, StatusCode::OK, "the current password is checked");
+    let change = json!({ "current": PASSWORD, "new": new });
+    let (status, body) = api
+        .by(&m, Method::POST, "/auth/password", Some(change))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _) = api.by(&m, Method::GET, "/account", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "the old token is dead");
+    let fresh = body["accessToken"].as_str().unwrap();
+    let (status, _) = api
+        .call(Method::GET, "/account", Some(fresh), &m.ip, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "this device gets a new token");
+    assert_ne!(
+        api.login(&m.email, PASSWORD, &m.ip, false).await.status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        api.login(&m.email, new, &m.ip, false).await.status(),
+        StatusCode::OK
+    );
+}
+
+// Turning 2FA off needs both the password and a code from the authenticator app
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn turning_2fa_off_needs_the_password_and_a_code() {
+    let api = api().await;
+    let m = api.member().await;
+    let recovery = api.turn_on_2fa(&m).await;
+    // Turning it on ended the session: sign in again, with a recovery code, so the app's code is unused
+    let (_, challenge) = api
+        .call(
+            Method::POST,
+            "/auth/login",
+            None,
+            &m.ip,
+            Some(json!({ "email": m.email, "password": PASSWORD })),
+        )
+        .await;
+    let verify = json!({ "challenge": challenge["challenge"], "code": recovery[0] });
+    let (status, signed_in) = api
+        .call(Method::POST, "/auth/2fa/verify", None, &m.ip, Some(verify))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{signed_in}");
+    let m = Member {
+        token: signed_in["accessToken"].as_str().unwrap().into(),
+        ..m
+    };
+    let mut db = connect(&api.state).await.unwrap();
+    let sealed = one_row(
+        &mut db,
+        "SELECT TotpSecret FROM dbo.Users WHERE Id = @P1",
+        &[&m.id],
+    )
+    .await
+    .unwrap()
+    .and_then(|r| r.get::<&str, _>(0).map(String::from))
+    .unwrap();
+    let code = make_totp(
+        open_secret(&api.state.totp_key, m.id, &sealed).unwrap(),
+        &m.email,
+    )
+    .unwrap()
+    .generate_current()
+    .unwrap();
+    let off = |password: &str, code: &str| Some(json!({ "password": password, "code": code }));
+    let (status, _) = api
+        .by(
+            &m,
+            Method::POST,
+            "/auth/2fa/disable",
+            off("not-the-password", &code),
+        )
+        .await;
+    assert_ne!(status, StatusCode::OK, "the password is checked");
+    let wrong = if code == "000000" { "111111" } else { "000000" };
+    let (status, _) = api
+        .by(&m, Method::POST, "/auth/2fa/disable", off(PASSWORD, wrong))
+        .await;
+    assert_ne!(status, StatusCode::OK, "the code is checked");
+    let (status, text) = api
+        .by(&m, Method::POST, "/auth/2fa/disable", off(PASSWORD, &code))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let body: Value = api
+        .login(&m.email, PASSWORD, &m.ip, false)
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert!(
+        body["accessToken"].is_string() && body["challenge"].is_null(),
+        "no 2FA now: {body}"
+    );
+}
+
+// An admin's reset link turns off 2FA, so it's only for members who are not and never were admins
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn only_plain_members_get_an_admins_reset_link() {
+    let api = api().await;
+    let (admin, m, a2) = (api.member().await, api.member().await, api.member().await);
+    api.grant(&admin, "IsAdmin").await;
+    api.grant(&a2, "IsAdmin").await;
+    let link = |id: i32| format!("/admin/users/{id}/reset-link");
+    assert_eq!(
+        api.by(&admin, Method::POST, &link(m.id), None).await.0,
+        StatusCode::OK
+    );
+    assert!(api.mailed(&m.email, "Reset your BarMetric password").await);
+    assert_eq!(
+        api.by(&admin, Method::POST, &link(a2.id), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    // A former admin too: removing someone's admin first must not open their account
+    let demote = Some(json!({ "role": "member" }));
+    let (status, text) = api
+        .by(
+            &admin,
+            Method::PUT,
+            &format!("/admin/users/{}/role", a2.id),
+            demote,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(
+        api.by(&admin, Method::POST, &link(a2.id), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+}
+
+// Coming back after deactivating gives a fresh start: tokens from before stay dead
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn reactivating_keeps_old_tokens_dead() {
+    let api = api().await;
+    let m = api.member().await;
+    let (status, text) = api
+        .by(
+            &m,
+            Method::DELETE,
+            "/auth/delete",
+            Some(json!({ "password": PASSWORD })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let back = json!({ "email": m.email, "password": PASSWORD });
+    let (status, text) = api
+        .call(Method::POST, "/auth/reactivate", None, &m.ip, Some(back))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(
+        api.by(&m, Method::GET, "/account", None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        api.login(&m.email, PASSWORD, &m.ip, false).await.status(),
+        StatusCode::OK
+    );
+}
+
+// The same when an admin brings the account back, who can only do it once, and the member is told
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn an_admin_reactivating_keeps_old_tokens_dead() {
+    let api = api().await;
+    let (admin, m) = (api.member().await, api.member().await);
+    api.grant(&admin, "IsAdmin").await;
+    let (status, text) = api
+        .by(
+            &m,
+            Method::DELETE,
+            "/auth/delete",
+            Some(json!({ "password": PASSWORD })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let path = format!("/admin/users/{}/reactivate", m.id);
+    assert_eq!(
+        api.by(&admin, Method::POST, &path, None).await.0,
+        StatusCode::OK
+    );
+    assert!(api.mailed(&m.email, "reactivated by an admin").await);
+    assert_eq!(
+        api.by(&admin, Method::POST, &path, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        api.by(&m, Method::GET, "/account", None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        api.login(&m.email, PASSWORD, &m.ip, false).await.status(),
+        StatusCode::OK
+    );
+}
+
+// A webhook signed with Stripe's secret brings the member's Plus up to date; a forged one is refused
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_signed_stripe_webhook_turns_plus_on_and_a_forged_one_is_refused() {
+    let api = api().await;
+    let m = api.member().await;
+    let customer = format!("cus_{}", unique());
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "UPDATE dbo.Users SET StripeCustomerId = @P1 WHERE Id = @P2",
+        &[&customer, &m.id],
+    )
+    .await
+    .unwrap();
+    let body = json!({ "type": "customer.subscription.updated", "data": { "object": { "customer": customer } } })
+        .to_string();
+    let send = |signature: String| {
+        api.http
+            .post(format!("{}/stripe/webhook", api.base))
+            .header("stripe-signature", signature)
+            .header("x-forwarded-for", &m.ip)
+            .body(body.clone())
+            .send()
+    };
+    let now = chrono::Utc::now().timestamp();
+    let forged = crate::stripe::sign(now, body.as_bytes(), "whsec_someone_else");
+    assert_eq!(
+        send(format!("t={now},v1={forged}")).await.unwrap().status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        api.by(&m, Method::GET, "/account", None).await.1["plus"],
+        false
+    );
+    let signed = crate::stripe::sign(now, body.as_bytes(), &api.state.stripe_webhook_secret);
+    assert_eq!(
+        send(format!("t={now},v1={signed}")).await.unwrap().status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        api.by(&m, Method::GET, "/account", None).await.1["plus"],
+        true
+    );
 }
 
 // The Plus extras the app shows come from the server, so a changed app can't show them to a free

@@ -15,7 +15,9 @@ export const KIT = {
 // or the bar alone when it's too light.
 export default function plates(target, bar = 20, have = PLATES) {
   // Counted in 1.25 kg steps, so the decimals add up exactly
-  const steps = Math.max(0, Math.floor((target - bar) / 2 / 1.25 + 1e-9));
+  // Capped at 1000 steps (1,250 a side): a set can't be over 1000 kg anyway, and a typo of
+  // 10,000,000 would otherwise build a 4-million-row table every second
+  const steps = Math.min(1000, Math.max(0, Math.floor((target - bar) / 2 / 1.25 + 1e-9)));
   const sizes = have.map((p) => Math.round(p / 1.25));
   // fewest[n] = fewest plates that make exactly n steps; last[n] = the plate added to get there.
   // Heaviest-first can't be used: with only 25s and 20s it would load 25 for 40 and get stuck.

@@ -257,9 +257,13 @@ pub async fn create_my_exercise(
     Member(user_id, plus, mut db): Member,
     Json(e): Json<NewExercise>,
 ) -> ApiResult<StatusCode> {
+    // An early return closes the connection, which undoes the transaction. save_exercise's own
+    // BEGIN/COMMIT nest inside this one; the COMMIT below is the real one
+    batch(&mut db, "BEGIN TRANSACTION").await?;
+    // Counted inside it and locked, like create_recipe, so two at once can't both take the last place
     let count = count_rows(
         &mut db,
-        "SELECT COUNT(*) FROM dbo.Exercises WHERE OwnerUserId = @P1",
+        "SELECT COUNT(*) FROM dbo.Exercises WITH (UPDLOCK, HOLDLOCK) WHERE OwnerUserId = @P1",
         &[&user_id],
     )
     .await?;
@@ -272,7 +276,9 @@ pub async fn create_my_exercise(
     if count >= MAX_OWN_EXERCISES {
         return Err(bad_request("You can add up to 200 exercises of your own."));
     }
-    save_exercise(&mut db, user_id, &e).await
+    let status = save_exercise(&mut db, user_id, &e).await?;
+    batch(&mut db, "COMMIT").await?;
+    Ok(status)
 }
 
 pub async fn update_my_exercise(

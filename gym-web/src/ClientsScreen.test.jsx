@@ -59,3 +59,15 @@ test("End asks first, and only the dialog's End ends it", async () => {
   expect(endClient).toHaveBeenCalledWith('t', 9);
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+test('a failed End closes the dialog and shows why on the page', async () => {
+  endClient.mockRejectedValueOnce(new Error('No signal.'));
+  render(<ClientsScreen token="t" />);
+  await screen.findByText('Sam Lee');
+  fireEvent.click(within(row('Sam Lee')).getByRole('button', { name: 'End' }));
+  await act(async () =>
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End' })),
+  );
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(await screen.findByText('No signal.')).toBeTruthy();
+});

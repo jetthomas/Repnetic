@@ -10,7 +10,7 @@ import { isOneSided } from './oneSided';
 import { KIT } from './plates';
 import { validSet } from './setLimits';
 import { nextType, setLabel, typeName } from './setTypes';
-import { bodyWeightCheck, fromKg, toKg } from './units';
+import { bodyWeightCheck, fromKg, maxWeight, toKg } from './units';
 import useFieldError from './useFieldError';
 import useSubmit from './useSubmit';
 import warmups from './warmups';
@@ -330,7 +330,13 @@ function SetRow({
   const prevWeight = had ? fromKg(prev.weightKg, unit) : '';
   // As typed, like validSet; a blank box is fine, as ticking fills it from its hint
   const id = useId();
-  const weightCheck = rangeCheck(s.weight, 0, 1000, `Weight must be 0 to 1,000 ${unit}.`);
+  const max = maxWeight(unit);
+  const weightCheck = rangeCheck(
+    s.weight,
+    0,
+    max,
+    `Weight must be 0 to ${max.toLocaleString()} ${unit}.`,
+  );
   const repsCheck = rangeCheck(s.reps, 1, 1000, 'Reps must be 1 to 1,000.');
   const weight = useFieldError({
     ...weightCheck,
@@ -403,7 +409,7 @@ function SetRow({
             aria-pressed={s.done}
             aria-label={`Set ${label} done`}
             // Nothing to log until there's a weight and at least 1 rep
-            disabled={!s.done && !validSet(ready)}
+            disabled={!s.done && !validSet(ready, unit)}
             onClick={onTick}
           >
             <Check size={18} />

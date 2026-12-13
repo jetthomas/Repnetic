@@ -20,14 +20,19 @@ export default function CoachScreen({ token, onEnded }) {
         {pt && <p className="row-sub">Your PT since {shortDate(pt.since)}</p>}
       </div>
       {data === undefined && !error && <Skeleton cards={1} />}
-      <ErrorMsg>{message || error}</ErrorMsg>
+      <ErrorMsg>{error}</ErrorMsg>
       {pt && (
         <section className="card" aria-labelledby="pt-sees">
           <div className="section-head split-head">
             <h2 id="pt-sees" className="section-title">
               What they can see
             </h2>
-            <button className="ghost-btn danger" type="button" onClick={() => setEnding(true)}>
+            <button
+              className="ghost-btn danger"
+              type="button"
+              onClick={() => setEnding(true)}
+              disabled={loading}
+            >
               End coaching
             </button>
           </div>
@@ -35,6 +40,7 @@ export default function CoachScreen({ token, onEnded }) {
             Your workouts, food log and weigh-ins. They can change your routines and calorie
             targets. Your water, body measurements and profile photo stay private.
           </p>
+          <ErrorMsg>{message}</ErrorMsg>
         </section>
       )}
       {ending && pt && (
@@ -43,15 +49,15 @@ export default function CoachScreen({ token, onEnded }) {
           body="They’ll stop seeing your workouts and food, and won’t be able to invite you again. Routines they made stay yours."
           confirmLabel="End"
           danger
-          busy={loading}
-          onConfirm={() =>
+          // The dialog closes first, so a failure shows on the page, not behind the dialog
+          onConfirm={() => {
+            setEnding(false);
             run(async () => {
               await answerCoach(token, pt.id, 'end');
               setData((d) => ({ ...d, active: null })); // ended, whatever the profile says next
-              setEnding(false);
               onEnded(); // hasPt goes false, so the PT tab goes and App shows the dashboard
-            })
-          }
+            });
+          }}
           onCancel={() => setEnding(false)}
         />
       )}
