@@ -253,6 +253,20 @@ label:has(> input[type='file']:focus-visible) {
   border-color: var(--primary);
 }
 
+/* A page's go button in plate red: Start on Up next and the Workout tab. White on it reads 4.8:1 */
+.pill-btn.filled.red {
+  color: #ffffff;
+  background: var(--plate-red);
+  border-color: var(--plate-red);
+}
+
+/* A quieter red one, for a list of them: each routine's Start */
+.pill-btn.tint {
+  color: var(--plate-red-text);
+  background: color-mix(in oklab, var(--plate-red) 16%, transparent);
+  border-color: transparent;
+}
+
 /* Main actions: every form's submit button, and .wide */
 .login-btn,
 .wide {
@@ -290,8 +304,12 @@ label:has(> input[type='file']:focus-visible) {
     background: color-mix(in oklab, var(--primary) 88%, var(--background));
   }
 
-  .next-up .start:hover:not(:disabled) {
+  .pill-btn.filled.red:hover:not(:disabled) {
     background: color-mix(in oklab, var(--plate-red) 88%, var(--background));
+  }
+
+  .pill-btn.tint:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--plate-red) 24%, transparent);
   }
 
   .login-btn.danger:hover:not(:disabled),
@@ -1417,9 +1435,6 @@ form > .hint:first-child {
 .next-up .start {
   grid-column: 1 / -1;
   margin-top: 20px;
-  color: #ffffff;
-  background: var(--plate-red);
-  border-color: var(--plate-red);
 }
 
 /* A wide screen: plate, name, then Start at its own width on the right, so the card isn't a tall
@@ -3082,7 +3097,9 @@ html:has(dialog:modal) {
 .set-table {
   width: 100%;
   margin-top: 16px;
-  border-collapse: collapse;
+  /* Separate, so a picked-out row's ends can be rounded, and two in a row don't run together */
+  border-collapse: separate;
+  border-spacing: 0 4px;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -3154,7 +3171,6 @@ html:has(dialog:modal) {
   margin: 0 0 4px;
 }
 
-/* A ticked set: a chalk-dusted row, and its numbers read as text, not boxes */
 /* 8px clear between the tick's tap area (4px wider than its box) and the ×, so a slip off the
    tick doesn't remove the set */
 .set-table td.remove-cell {
@@ -3172,8 +3188,27 @@ html:has(dialog:modal) {
   color: var(--muted-foreground);
 }
 
+/* A ticked set: a red-tinted row, and its numbers read as text, not boxes */
 .set-table tr.done > * {
-  background: color-mix(in oklab, var(--primary) 8%, transparent);
+  background: color-mix(in oklab, var(--plate-red) 13%, transparent);
+}
+
+/* The set to do now, on the hero card: a faint Chalk row, its boxes edged in Chalk */
+.set-table tr.now > * {
+  background: color-mix(in oklab, var(--primary) 7%, transparent);
+}
+
+/* Not over a wrong number's red edge */
+.set-table tr.now input:not([aria-invalid='true']) {
+  border-color: var(--primary);
+}
+
+.set-table tr:is(.done, .now) > :first-child {
+  border-radius: 12px 0 0 12px;
+}
+
+.set-table tr:is(.done, .now) > :last-child {
+  border-radius: 0 12px 12px 0;
 }
 
 .set-table tr.done input {
@@ -3368,11 +3403,16 @@ html:has(dialog:modal) {
   padding: 0 16px;
   font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--primary);
-  background: var(--primary-foreground);
+  color: var(--primary-foreground);
+  background: color-mix(in oklab, var(--primary-foreground) 8%, transparent);
   border: none;
   border-radius: 999px;
   cursor: pointer;
+}
+
+.rest-btn.skip {
+  color: var(--primary);
+  background: var(--primary-foreground);
 }
 
 .rest-bar :focus-visible {
@@ -3396,6 +3436,10 @@ html:has(dialog:modal) {
 
 @media (hover: hover) and (pointer: fine) {
   .rest-btn:hover {
+    background: color-mix(in oklab, var(--primary-foreground) 16%, transparent);
+  }
+
+  .rest-btn.skip:hover {
     background: color-mix(in oklab, var(--primary-foreground) 82%, var(--primary));
   }
 }
@@ -3472,17 +3516,6 @@ html:has(.rest-bar) {
     display: none;
   }
 
-  /* Ring and countdown already say "rest", so the word goes to make room for the time.
-     Hidden, not removed: a screen reader still reads it */
-  .rest-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
   .rest-btn {
     padding: 0 12px;
   }
@@ -3517,6 +3550,59 @@ html:has(.rest-bar) {
   .set-table td.reps {
     width: auto;
   }
+}
+
+/* The plates for the next set's weight, on each side of the usual bar, in their colours */
+.plate-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 12px 0 0;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.plate-chip {
+  padding: 4px 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+  background: var(--muted);
+  border-radius: 8px;
+}
+
+.plate-chip.red {
+  color: #ffffff;
+  background: var(--plate-red);
+}
+
+.plate-chip.blue {
+  color: #ffffff;
+  background: #2f6fdb;
+}
+
+.plate-chip.yellow {
+  color: #18191b;
+  background: #f0c419;
+}
+
+.plate-chip.green {
+  color: #ffffff;
+  background: #23824a;
+}
+
+/* The exercise's best set today, once one beats the record */
+.best-chip {
+  justify-self: start;
+  width: fit-content;
+  margin: 12px 0 0;
+  padding: 4px 12px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-radius: 999px;
 }
 
 /* An exercise's note, under its + Add set; until there is one, + Add a note in its place, its text

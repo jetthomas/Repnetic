@@ -92,7 +92,7 @@ export default function NextUp({ token, plus, next, onStart }) {
       </div>
       <Plate />
       <button
-        className="pill-btn filled wide start"
+        className="pill-btn filled red wide start"
         type="button"
         disabled={starting}
         onClick={start}

@@ -135,7 +135,7 @@ export default function RoutineList({ token, plus, onStart }) {
             Edit
           </button>
           <button
-            className="pill-btn filled"
+            className="pill-btn tint"
             type="button"
             disabled={starting !== null || r.exercises.length === 0}
             onClick={() => start(r)}

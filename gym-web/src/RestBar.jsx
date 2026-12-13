@@ -33,7 +33,7 @@ export default function RestBar({ left, total, onMove, onSkip }) {
       >
         +15s
       </button>
-      <button className="rest-btn" type="button" onClick={onSkip}>
+      <button className="rest-btn skip" type="button" onClick={onSkip}>
         Skip
       </button>
     </div>
