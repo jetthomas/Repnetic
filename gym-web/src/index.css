@@ -3001,6 +3001,19 @@ html:has(dialog:modal) {
   margin: 0;
 }
 
+/* Terms or Privacy policy over the sign-up form (PolicyLink.jsx): the pop-up is the box, so the
+   page's card loses its own, and its paragraphs keep the page's spacing, not the picker's */
+.policy-sheet .policy {
+  margin-top: 8px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.sheet.policy-sheet .policy p {
+  margin: 0 0 8px;
+}
+
 /* A form's own title (Add food, Add ingredient, a recipe): clear of the box or text under it */
 .sheet.picker form > h2 {
   margin-bottom: 16px;

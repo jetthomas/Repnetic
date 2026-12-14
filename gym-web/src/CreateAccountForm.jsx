@@ -6,6 +6,7 @@ import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import FieldError from './FieldError';
 import NewPasswordField from './NewPasswordField';
+import PolicyLink from './PolicyLink';
 import { digits } from './numberInput';
 import useCaptcha from './useCaptcha';
 import useFieldError from './useFieldError';
@@ -150,8 +151,8 @@ export default function CreateAccountForm({ onBack, initialEmail = '' }) {
           {loading ? 'Creating account…' : 'Create account'}
         </button>
         <p className="hint legal-line">
-          By creating an account, you agree to our <a href="/terms">Terms</a> and{' '}
-          <a href="/privacy">Privacy policy</a>.
+          By creating an account, you agree to our <PolicyLink page="terms">Terms</PolicyLink> and{' '}
+          <PolicyLink page="privacy">Privacy policy</PolicyLink>.
         </p>
 
         <button className="link-btn" type="button" onClick={() => onBack()} disabled={loading}>
