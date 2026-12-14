@@ -16,6 +16,7 @@ import NavBar from './NavBar';
 import OfflineCalories from './OfflineCalories';
 import PrivacyGate from './PrivacyGate';
 import PrivacyPolicy, { POLICY_VERSION } from './PrivacyPolicy';
+import Terms from './Terms';
 import RecipesScreen from './RecipesScreen';
 import ResetPasswordForm from './ResetPasswordForm';
 import SegmentedNav from './SegmentedNav';
@@ -391,6 +392,8 @@ export default function App() {
         return fromAccount('Import workouts', <ImportCard token={token} />);
       case 'privacy':
         return fromAccount('Privacy policy', <PrivacyPolicy />);
+      case 'terms':
+        return fromAccount('Terms', <Terms />);
       case 'calories':
         if (tabs.calories)
           return <CaloriesScreen token={token} plus={plus} onOpenRecipes={() => go('recipes')} />;
@@ -438,9 +441,13 @@ export default function App() {
     );
   }
 
-  // The address the app stores link to: readable with no account, so it comes before signing in.
-  // A link, not go(): a full page load, as the visitor may have arrived from outside the app
-  if (window.location.pathname === '/privacy') {
+  // The addresses the app stores and Stripe link to: readable with no account, so they come before
+  // signing in. A link, not go(): a full page load, as the visitor may have arrived from outside the app
+  const policy = {
+    '/privacy': ['Privacy policy', <PrivacyPolicy key="privacy" />],
+    '/terms': ['Terms', <Terms key="terms" />],
+  }[window.location.pathname];
+  if (policy) {
     return (
       <div className="admin-page">
         <main className="admin-content">
@@ -448,9 +455,9 @@ export default function App() {
             <ChevronLeft size={18} /> BarMetric
           </a>
           <div className="page-head">
-            <h1 className="page-title">Privacy policy</h1>
+            <h1 className="page-title">{policy[0]}</h1>
           </div>
-          <PrivacyPolicy />
+          {policy[1]}
         </main>
         <ThemeButton />
       </div>

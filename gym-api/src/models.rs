@@ -48,6 +48,15 @@ pub struct RangeQuery {
 pub struct RedirectUrl {
     pub url: String,
 }
+// The Plus price: amount in cents, a lower-case currency code, and every interval_count intervals
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlusPrice {
+    pub amount: i64,
+    pub currency: String,
+    pub interval: String,
+    pub interval_count: i64,
+}
 #[derive(Serialize)]
 pub struct MuscleSets {
     pub muscle: String,

@@ -270,9 +270,10 @@ export default function LoginForm({
         >
           New here? Create an account
         </button>
-        <a className="link-btn" href="/privacy">
-          Privacy policy
-        </a>
+        <p className="hint legal-line">
+          By continuing, you agree to our <a href="/terms">Terms</a> and{' '}
+          <a href="/privacy">Privacy policy</a>.
+        </p>
 
         <Captcha key={captcha.tries} onToken={captcha.setToken} />
       </form>

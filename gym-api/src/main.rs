@@ -44,7 +44,7 @@ use crate::auth::{
     erase_account, forgot_password, get_profile, login, logout, put_avatar, put_name,
     reactivate_account, refresh, register, reset_password, send_support, verify_email,
 };
-use crate::billing::{create_checkout, create_portal, sync_billing, webhook};
+use crate::billing::{create_checkout, create_portal, get_price, sync_billing, webhook};
 use crate::coaching::{
     accept_coach, decline_coach, end_client, end_coach, invite_client, list_clients, my_coach,
 };
@@ -369,6 +369,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/me/recipes/{id}", put(update_recipe).delete(delete_recipe))
         .route("/me/weights", get(list_weights).put(put_weight))
         .route("/me/food/{id}", put(update_food).delete(delete_food))
+        .route("/billing/price", get(get_price))
         .route("/billing/checkout", post(create_checkout))
         .route("/billing/portal", post(create_portal))
         .route("/billing/sync", post(sync_billing))

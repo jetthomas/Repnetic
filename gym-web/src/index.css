@@ -172,6 +172,7 @@ body {
   .macro-tiles strong,
   .body-weight strong,
   .estimate-value,
+  .upgrade-price,
   .trend-readout,
   .set-table,
   .set-table input,
@@ -820,6 +821,18 @@ form > .hint:first-child {
   min-width: 0;
 }
 
+/* iPhone Safari gives a date box a width of its own, wider than half the form on a phone, so Date
+   of birth ran under Sex beside it. Without the native look it takes its column's width, and its
+   date sits at the start like the other boxes' text, not centred */
+.field input[type='date'] {
+  min-width: 0;
+  appearance: none;
+}
+
+.field input[type='date']::-webkit-date-and-time-value {
+  text-align: start;
+}
+
 .span-2 {
   grid-column: 1 / -1;
 }
@@ -873,6 +886,9 @@ form > .hint:first-child {
 /* Cloudflare's captcha box, at the bottom of the form, once it wants a click (Captcha.jsx) */
 .captcha.asking {
   margin-top: 24px;
+  /* Cloudflare's box is never under 300px wide, more than the form's width on a 375px phone: there
+     it spreads into the card's side padding, centred */
+  margin-inline: min(0px, (100% - 300px) / 2);
 }
 
 /* Light or dark, in the bottom right corner of the signed-out pages */
@@ -925,6 +941,17 @@ form > .hint:first-child {
 
 .login-card .link-btn {
   font-size: 0.9375rem;
+}
+
+/* "By continuing, you agree to..." under the main button: Terms and Privacy policy as links */
+.legal-line {
+  margin-top: 16px;
+  text-align: center;
+}
+
+.legal-line a {
+  color: var(--foreground);
+  text-underline-offset: 3px;
 }
 
 .login-card .check {
@@ -2837,6 +2864,28 @@ html:has(dialog:modal) {
   color: var(--muted-foreground);
 }
 
+/* Plus's price under the upgrade pop-up's title, and the renewal and terms line under its list
+   (UpgradeDialog.jsx). With .sheet, or .sheet p's muted colour and size win */
+.sheet .upgrade-price {
+  /* One line high before the price arrives, so the list doesn't move */
+  min-height: 1.3em;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet .upgrade-terms {
+  font-size: 0.8125rem;
+}
+
+.upgrade-terms a {
+  font-weight: 600;
+  color: var(--foreground);
+  text-underline-offset: 3px;
+}
+
 .sheet-actions {
   /* Its width, for the scan button below */
   container: sheet-actions / inline-size;
@@ -2950,6 +2999,19 @@ html:has(dialog:modal) {
 /* The title level with Close: the gap .sheet h2 leaves under it would lift it */
 .sheet.picker .section-head h2 {
   margin: 0;
+}
+
+/* Terms or Privacy policy over the sign-up form (PolicyLink.jsx): the pop-up is the box, so the
+   page's card loses its own, and its paragraphs keep the page's spacing, not the picker's */
+.policy-sheet .policy {
+  margin-top: 8px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.sheet.policy-sheet .policy p {
+  margin: 0 0 8px;
 }
 
 /* A form's own title (Add food, Add ingredient, a recipe): clear of the box or text under it */
@@ -4404,6 +4466,14 @@ html:has(.rest-bar) {
   margin-top: 12px;
 }
 
+/* Sharing the row, like the meal cards' buttons: at their natural width the three ran past the
+   card's edge on a 375px phone */
+.water-buttons .outline-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px;
+}
+
 /* The weight trend (WeightCard.jsx): a readout, then the line between its top and bottom weights */
 .weight-trend {
   margin: 16px 0 0;
@@ -4507,6 +4577,11 @@ html:has(.rest-bar) {
 
 .estimate .eyebrow {
   margin-bottom: 8px;
+}
+
+/* The not-medical-advice line under the estimate's own note */
+.estimate .row-sub + .row-sub {
+  margin-top: 8px;
 }
 
 .estimate .estimate-value {

@@ -3,7 +3,7 @@
 // code: a new kind of data, or a new outside service the API or the app calls, belongs in here
 // The date it last changed, and so its version: members accept each one (PrivacyGate.jsx), so move
 // it on with any change to what the policy says
-export const POLICY_VERSION = '2026-12-14';
+export const POLICY_VERSION = '2026-12-15';
 const UPDATED = new Date(POLICY_VERSION).toLocaleDateString('en-AU', {
   day: 'numeric',
   month: 'long',
@@ -192,8 +192,7 @@ export default function PrivacyPolicy() {
         </li>
         <li>
           <strong>Delete</strong> erases your account, workouts, food log, health details, PT links
-          and invites for good, and disconnects Sign in with Apple. Copies in our backups are gone
-          within 30 days.
+          and invites for good, and disconnects Sign in with Apple.
         </li>
         <li>Stripe keeps payment records for as long as tax law requires.</li>
       </ul>

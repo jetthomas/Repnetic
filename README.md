@@ -126,6 +126,8 @@ FOOD_USER_AGENT=BarMetric/1.0 (<your contact email>)
 
 Never commit `.env`; it's already in `.gitignore`. Every setting is listed under [Configuration](#configuration).
 
+**Stripe's terms URL.** Stripe's payment page makes members tick "I agree to the Terms of Service" (`consent_collection` in `billing.rs`), so the Stripe account needs a terms URL before anyone can pay. In the Stripe Dashboard, under [Settings, Public details](https://dashboard.stripe.com/settings/public), set Terms of service to the site's `/terms` page (`https://barmetric.app/terms`), and Privacy policy to `/privacy`, which Stripe then links too. When going live: put up the website with `/terms` first, then set the URL, then start the API. Keep `/terms` served from then on, including after rolling the website back: payment pages already opened, and the URL in Stripe, still point at it.
+
 ### 4. Run the API
 
 ```sh

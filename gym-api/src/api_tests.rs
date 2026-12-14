@@ -175,7 +175,10 @@ async fn fake_apple_and_google(calls: Calls) -> String {
         // The Plus price's product (plus_product), and the subscriptions sync_customer reads
         .route(
             "/stripe/prices/{id}",
-            get(|| async { Json(json!({ "product": "prod_plus" })) }),
+            get(|| async {
+                Json(json!({ "product": "prod_plus", "unit_amount": 999, "currency": "aud",
+                    "recurring": { "interval": "month", "interval_count": 1 } }))
+            }),
         )
         .route(
             "/stripe/subscriptions",
@@ -1678,6 +1681,27 @@ async fn a_signed_stripe_webhook_turns_plus_on_and_a_forged_one_is_refused() {
         api.by(&m, Method::GET, "/account", None).await.1["plus"],
         true
     );
+}
+
+// The upgrade pop-up shows the price Stripe will charge, read from Stripe, to members only
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn the_plus_price_comes_from_stripe() {
+    let api = api().await;
+    let m = api.member().await;
+    let (status, price) = api.by(&m, Method::GET, "/billing/price", None).await;
+    assert_eq!(status, StatusCode::OK, "{price}");
+    assert_eq!(
+        price,
+        json!({ "amount": 999, "currency": "aud", "interval": "month", "intervalCount": 1 })
+    );
+    let anyone = api
+        .http
+        .get(format!("{}/billing/price", api.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(anyone.status(), StatusCode::UNAUTHORIZED);
 }
 
 // The Plus extras the app shows come from the server, so a changed app can't show them to a free
