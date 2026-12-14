@@ -172,6 +172,7 @@ body {
   .macro-tiles strong,
   .body-weight strong,
   .estimate-value,
+  .upgrade-price,
   .trend-readout,
   .set-table,
   .set-table input,
@@ -2846,6 +2847,28 @@ html:has(dialog:modal) {
   font-size: 0.9375rem;
   line-height: 1.45;
   color: var(--muted-foreground);
+}
+
+/* Plus's price under the upgrade pop-up's title, and the renewal and terms line under its list
+   (UpgradeDialog.jsx). With .sheet, or .sheet p's muted colour and size win */
+.sheet .upgrade-price {
+  /* One line high before the price arrives, so the list doesn't move */
+  min-height: 1.3em;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet .upgrade-terms {
+  font-size: 0.8125rem;
+}
+
+.upgrade-terms a {
+  font-weight: 600;
+  color: var(--foreground);
+  text-underline-offset: 3px;
 }
 
 .sheet-actions {

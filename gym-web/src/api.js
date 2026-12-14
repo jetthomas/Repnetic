@@ -240,6 +240,8 @@ export const lookupBarcode = (token, code) =>
 export const openPortal = (token) => request('/billing/portal', { method: 'POST', token });
 export const saveHealth = (token, profile) =>
   request('/me/health', { method: 'PUT', token, body: profile });
+// What Plus costs, from Stripe: { amount (cents), currency, interval, intervalCount }
+export const getPlusPrice = (token) => request('/billing/price', { token });
 export const startCheckout = (token) => request('/billing/checkout', { method: 'POST', token });
 export const syncBilling = (token) => request('/billing/sync', { method: 'POST', token });
 export const updateFood = (token, id, food) =>

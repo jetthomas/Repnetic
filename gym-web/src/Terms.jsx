@@ -37,13 +37,13 @@ export default function Terms() {
           heavy lifts. Stop if you feel pain, dizziness or shortness of breath.
         </li>
         <li>
-          Food details, including those from barcodes (from Open Food Facts), can be wrong. Check the
-          label if it matters to you, for example with an allergy.
+          Food details, including those from barcodes (from Open Food Facts), can be wrong. Check
+          the label if it matters to you, for example with an allergy.
         </li>
       </ul>
       <p>
-        <strong>Personal trainers</strong> on BarMetric are independent. They don&apos;t work for us,
-        and their advice is their own.
+        <strong>Personal trainers</strong> on BarMetric are independent. They don&apos;t work for
+        us, and their advice is their own.
       </p>
 
       <h2>Your account</h2>
@@ -70,9 +70,7 @@ export default function Terms() {
           Plus is a subscription. The price and how often you pay are shown before you pay, and
           Stripe takes the payment.
         </li>
-        <li>
-          It renews automatically, charging the same card each period, until you cancel.
-        </li>
+        <li>It renews automatically, charging the same card each period, until you cancel.</li>
         <li>
           <strong>Cancel any time</strong> in Account, Manage membership. Plus then lasts to the end
           of the period you&apos;ve paid for, and you won&apos;t be charged again.
@@ -101,11 +99,10 @@ export default function Terms() {
 
       <h2>The service</h2>
       <p>
-        We work to keep BarMetric running and your data safe, but it may
-        sometimes be down, and features may change. Export your data from Account from time to time
-        if it matters to you. If we ever close BarMetric, we&apos;ll tell you at least 30 days before,
-        so you can export your data, and refund Plus for any time you&apos;ve paid for and
-        won&apos;t get.
+        We work to keep BarMetric running and your data safe, but it may sometimes be down, and
+        features may change. Export your data from Account from time to time if it matters to you.
+        If we ever close BarMetric, we&apos;ll tell you at least 30 days before, so you can export
+        your data, and refund Plus for any time you&apos;ve paid for and won&apos;t get.
       </p>
 
       <h2>Our liability</h2>
@@ -119,8 +116,8 @@ export default function Terms() {
       <h2>Changes</h2>
       <p>
         We may update these terms. We&apos;ll change the date at the top, and tell you in the app or
-        by email before a change that affects you applies. If you don&apos;t agree with a change, you
-        can cancel Plus or delete your account.
+        by email before a change that affects you applies. If you don&apos;t agree with a change,
+        you can cancel Plus or delete your account.
       </p>
 
       <h2>Law and contact</h2>
