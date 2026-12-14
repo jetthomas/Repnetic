@@ -218,10 +218,10 @@ pub(crate) async fn link_or_create(
         Some(row) => {
             let id = col(row, "Id")?;
             // Whoever made this account never proved the address was theirs; its owner just has.
-            // So the password that person chose stops working, and any session ends
+            // So the password and date of birth that person gave go, and any session ends
             if !col::<bool>(row, "EmailVerified")? {
                 db.execute(
-                    "UPDATE dbo.Users SET PasswordHash = NULL, EmailVerified = 1, SessionVersion = SessionVersion + 1 WHERE Id = @P1",
+                    "UPDATE dbo.Users SET PasswordHash = NULL, EmailVerified = 1, PendingBirthDate = NULL, SessionVersion = SessionVersion + 1 WHERE Id = @P1",
                     &[&id],
                 )
                 .await

@@ -145,6 +145,11 @@ fn db_config() -> Config {
     ));
     if env_or("DB_TRUST_CERT", "false") == "true" {
         db_config.trust_cert(); // development only: accepts SQL Server's self-signed certificate
+    } else if let Ok(ca) = env::var("DB_CA_CERT") {
+        // The certificate SQL Server was given (README), so checks stay on. The built-in roots
+        // replace the OS store, which would be loaded again for every request's new connection
+        db_config.trust_webpki_roots();
+        db_config.trust_cert_ca(ca);
     }
     db_config
 }
@@ -187,6 +192,10 @@ async fn init_db(state: &AppState) {
     batch(&mut db, "SELECT TOP 0 ClientId FROM dbo.FoodEntries")
         .await
         .expect("dbo.FoodEntries has no ClientId: run its part of sql/schema.sql");
+    // Every sign-up writes it
+    batch(&mut db, "SELECT TOP 0 PendingBirthDate FROM dbo.Users")
+        .await
+        .expect("dbo.Users has no PendingBirthDate: run its part of sql/schema.sql");
     // The hourly clean-up runs it, or unanswered invites outstay the 30 days the privacy policy promises
     let can_expire = one_row(
         &mut db,

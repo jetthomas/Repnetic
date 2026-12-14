@@ -12,6 +12,7 @@ A full-stack workout tracker. Members log workouts set by set (even with no sign
 - [Getting started](#getting-started)
 - [Moving the database to another computer](#moving-the-database-to-another-computer)
 - [Automatic backups to a Windows PC](#automatic-backups-to-a-windows-pc)
+- [SQL Server certificate for the live API](#sql-server-certificate-for-the-live-api)
 - [Configuration](#configuration)
   - [Sign in with Apple and Google](#sign-in-with-apple-and-google)
 - [Commands](#commands)
@@ -223,7 +224,7 @@ docker exec -it gymdb /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -d Gym
 
 Row-level security and `gym_app`'s rights come with the backup, so `security.sql` doesn't need running again.
 
-**5. Run the API there.** Copy `gym-api/.env` over the same careful way: it's full of secrets. Keep `TOTP_KEY` exactly as it is, because the 2FA secrets in the backup are sealed with it, and with another key no 2FA member can log in. Then `cargo run --release` in `gym-api`: step 4 of Getting started, built for speed, as the API should be whenever members use it.
+**5. Run the API there.** Copy `gym-api/.env` over the same careful way: it's full of secrets. With a live `STRIPE_KEY`, first give this SQL Server its certificate, as in [SQL Server certificate for the live API](#sql-server-certificate-for-the-live-api), and set `DB_CA_CERT` to where `mssql.pem` is on this computer. Keep `TOTP_KEY` exactly as it is, because the 2FA secrets in the backup are sealed with it, and with another key no 2FA member can log in. Then `cargo run --release` in `gym-api`: step 4 of Getting started, built for speed, as the API should be whenever members use it.
 
 ## Automatic backups to a Windows PC
 
@@ -291,6 +292,44 @@ The next backup comes once the newest is a day old. Change `7` to `1` in `script
 
 A backup is no use to 2FA members without `TOTP_KEY` (see step 5 of the move), and that isn't in it. Keep a copy of `gym-api/.env` somewhere safe as well, such as a password manager.
 
+## SQL Server certificate for the live API
+
+With a live `STRIPE_KEY` the API refuses `DB_TRUST_CERT`, so it has to check SQL Server's certificate. The one SQL Server makes for itself is too old a type to be checked, so give it one of your own, then tell the API to trust that one. These steps are for SQL Server in Docker (the container is `gymdb` here) with the API on the same PC.
+
+**1. Make the certificate.** In Git Bash, in a folder of its own such as `C:\gymdb-cert`. It's valid for `localhost` and `127.0.0.1`; if `DB_HOST` is anything else, add it to `subjectAltName` (`DNS:name` or `IP:address`):
+
+```sh
+MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+  -keyout mssql.key -out mssql.pem -subj "/CN=localhost" \
+  -addext "basicConstraints=critical,CA:FALSE" \
+  -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" -addext "extendedKeyUsage=serverAuth"
+```
+
+`CA:FALSE` matters: OpenSSL otherwise marks it a CA certificate, and the API refuses one of those from a server (`CaUsedAsEndEntity`). `mssql.key` is the certificate's secret: keep it in this folder only, never in the repo. It lasts 10 years; make a new one before then.
+
+**2. Give it to SQL Server.** In PowerShell, from that folder. Copying into the running container keeps its data, so there's no need to make it again. `docker cp` makes the files root's, so the `chown` hands them to SQL Server's own user:
+
+```powershell
+docker cp mssql.pem gymdb:/var/opt/mssql/mssql.pem
+docker cp mssql.key gymdb:/var/opt/mssql/mssql.key
+docker exec -u root gymdb chown mssql /var/opt/mssql/mssql.pem /var/opt/mssql/mssql.key
+docker exec gymdb /opt/mssql/bin/mssql-conf set network.tlscert /var/opt/mssql/mssql.pem
+docker exec gymdb /opt/mssql/bin/mssql-conf set network.tlskey /var/opt/mssql/mssql.key
+docker exec gymdb /opt/mssql/bin/mssql-conf set network.tlsprotocols 1.2
+docker restart gymdb
+docker logs gymdb | Select-String "loaded for encryption"   # the last line must name /var/opt/mssql/mssql.pem
+```
+
+Ignore the "please run systemctl restart" notes: `docker restart` does that.
+
+**3. Tell the API.** In `gym-api/.env` on the PC, remove `DB_TRUST_CERT` and add the path, with forward slashes:
+
+```sh
+DB_CA_CERT=C:/gymdb-cert/mssql.pem
+```
+
+Start the API. If it can't connect, the error names the problem: `UnknownIssuer` or `BadSignature` means `DB_CA_CERT` is a different certificate from the one SQL Server has, and `NotValidForName` means `DB_HOST` isn't in the certificate.
+
 ## Configuration
 
 All API settings live in `gym-api/.env`.
@@ -302,6 +341,7 @@ All API settings live in `gym-api/.env`.
 | `DB_PORT`                    | No       | `1433`           |                                                                                                                                                                                                                                                 |
 | `DB_NAME`                    | No       | `Gym_App`        |                                                                                                                                                                                                                                                 |
 | `DB_TRUST_CERT`              | No       | `false`          | `true` accepts SQL Server's self-signed certificate. Development only: refused with a live `STRIPE_KEY`                                                                                                                                         |
+| `DB_CA_CERT`                 | No       |                  | Path to the certificate file SQL Server was given (see [SQL Server certificate for the live API](#sql-server-certificate-for-the-live-api)). Use it instead of `DB_TRUST_CERT` with a live `STRIPE_KEY`                                         |
 | `JWT_SECRET`                 | Yes      |                  | Signs every token. At least 32 characters, or the API refuses to start                                                                                                                                                                          |
 | `TOTP_KEY`                   | Yes      |                  | Seals members' 2FA secrets in the database. At least 32 characters. Keep it: if it changes or is lost, no 2FA member can log in (not even with a recovery code) until their 2FA is turned off, with an admin reset link, or in SQL for an admin |
 | `SMTP_HOST`                  | Yes      |                  | Mail server                                                                                                                                                                                                                                     |

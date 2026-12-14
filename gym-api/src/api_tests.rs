@@ -397,7 +397,7 @@ impl Api {
             .await;
         assert_eq!(status, StatusCode::OK, "{text}");
         let id = self.user_id(&email).await.expect("the new member's row");
-        let token = make_verify_token(id, None, &self.state.jwt_secret).unwrap();
+        let token = make_verify_token(id, &self.state.jwt_secret).unwrap();
         let (status, text) = self
             .call(
                 Method::POST,
@@ -568,7 +568,7 @@ async fn a_new_member_confirms_their_email_then_logs_in() {
         StatusCode::CONFLICT
     );
     let id = api.user_id(&email).await.unwrap();
-    let link = make_verify_token(id, None, &api.state.jwt_secret).unwrap();
+    let link = make_verify_token(id, &api.state.jwt_secret).unwrap();
     let verify = json!({ "token": link });
     assert_eq!(
         api.call(Method::POST, "/auth/verify", None, &ip, Some(verify))
@@ -907,9 +907,9 @@ async fn a_routine_keeps_its_exercises_in_order_with_their_targets() {
     assert_eq!(status, StatusCode::NOT_FOUND, "already gone");
 }
 
-// A date of birth given at sign-up waits in the confirm link: nothing is saved until the link is
-// opened, so a stranger signing up with someone's email can't put a date on their profile. A second
-// click doesn't undo an edit made since. One in the future, or under 16, is refused with no account made
+// A date of birth given at sign-up waits on the account, not in the emailed link, and moves to the
+// health profile when the email is confirmed: with a resent link too. Confirming again can't bring
+// it back once deleted. One in the future, or under 16, is refused with no account made
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn a_birth_date_given_at_sign_up_is_saved_once_the_email_is_confirmed() {
@@ -917,65 +917,56 @@ async fn a_birth_date_given_at_sign_up_is_saved_once_the_email_is_confirmed() {
     let ip = new_ip();
     let email = format!("member-{}@test.invalid", unique());
     let body = |d: &str| json!({ "firstName": "New", "lastName": "Member", "email": email, "password": PASSWORD, "birthDate": d });
-    let (status, _) = api
-        .call(
-            Method::POST,
-            "/auth/register",
-            None,
-            &ip,
-            Some(body("2999-01-01")),
-        )
-        .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(api.user_id(&email).await, None, "no account made");
+    let register = |d: String| api.call(Method::POST, "/auth/register", None, &ip, Some(body(&d)));
     let ten = (chrono::Utc::now().date_naive() - chrono::Months::new(120)).to_string();
-    let (status, text) = api
-        .call(Method::POST, "/auth/register", None, &ip, Some(body(&ten)))
-        .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert!(text.to_string().contains("16 or over"), "{text}");
-    assert_eq!(api.user_id(&email).await, None, "nor for a 10-year-old");
-    let (status, text) = api
-        .call(
-            Method::POST,
-            "/auth/register",
-            None,
-            &ip,
-            Some(body("1990-05-17")),
-        )
-        .await;
+    for (date, why) in [
+        ("2999-01-01".to_string(), "not born yet"),
+        (ten, "10 years old"),
+    ] {
+        let (status, text) = register(date).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{why}");
+        assert_eq!(api.user_id(&email).await, None, "no account made: {why}");
+        if why == "10 years old" {
+            assert!(text.to_string().contains("16 or over"), "{text}");
+        }
+    }
+    let (status, text) = register("1990-05-17".into()).await;
     assert_eq!(status, StatusCode::OK, "{text}");
+    // Logging in before confirming sends a new link; that one works as well as the first
+    assert_eq!(
+        api.login(&email, PASSWORD, &ip, false).await.status(),
+        StatusCode::CONFLICT
+    );
     let id = api.user_id(&email).await.unwrap();
-    let confirm = |d| {
-        let token = make_verify_token(
-            id,
-            chrono::NaiveDate::from_ymd_opt(d, 5, 17),
-            &api.state.jwt_secret,
-        )
-        .unwrap();
+    let link = make_verify_token(id, &api.state.jwt_secret).unwrap();
+    let confirm = || {
         api.call(
             Method::POST,
             "/auth/verify",
             None,
             &ip,
-            Some(json!({ "token": token })),
+            Some(json!({ "token": link })),
         )
     };
-    let birth_date = || async {
-        let res = api.login(&email, PASSWORD, &ip, false).await;
-        let token = res.json::<Value>().await.unwrap()["accessToken"]
-            .as_str()
-            .unwrap()
-            .to_string();
-        api.call(Method::GET, "/me/health", Some(&token), &ip, None)
-            .await
-            .1["birthDate"]
-            .clone()
-    };
-    assert_eq!(confirm(1990).await.0, StatusCode::OK);
-    assert_eq!(birth_date().await, "1990-05-17");
-    assert_eq!(confirm(1985).await.0, StatusCode::OK, "the link again");
-    assert_eq!(birth_date().await, "1990-05-17", "kept, not replaced");
+    assert_eq!(confirm().await.0, StatusCode::OK);
+    let res = api.login(&email, PASSWORD, &ip, false).await;
+    let token = res.json::<Value>().await.unwrap()["accessToken"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let health = || api.call(Method::GET, "/me/health", Some(&token), &ip, None);
+    assert_eq!(health().await.1["birthDate"], "1990-05-17");
+    // Deleted, then the link opened again: it stays deleted
+    let (status, _) = api
+        .call(Method::DELETE, "/me/health", Some(&token), &ip, None)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(confirm().await.0, StatusCode::OK);
+    assert_eq!(
+        health().await.1["birthDate"],
+        Value::Null,
+        "not brought back"
+    );
 }
 
 // A member's own macros come back as saved; one on its own is refused; an app from before own
@@ -2380,11 +2371,11 @@ async fn google_links_to_the_member_with_that_email_once_their_password_is_given
     );
 
     // Someone signed up with this address but never confirmed it. When its owner signs in with
-    // Google, the stranger's password stops working
+    // Google, the stranger's password stops working, and the date of birth they gave never reaches
+    // the owner's profile, even if the stranger's confirm link is opened later
     let ip = new_ip();
     let email = format!("claimed-{}@test.invalid", unique());
-    let body =
-        json!({ "firstName": "Not", "lastName": "Owner", "email": email, "password": PASSWORD });
+    let body = json!({ "firstName": "Not", "lastName": "Owner", "email": email, "password": PASSWORD, "birthDate": "1990-05-17" });
     let (status, _) = api
         .call(Method::POST, "/auth/register", None, &ip, Some(body))
         .await;
@@ -2395,6 +2386,17 @@ async fn google_links_to_the_member_with_that_email_once_their_password_is_given
         api.login(&email, PASSWORD, &ip, false).await.status(),
         StatusCode::UNAUTHORIZED
     );
+    let link = make_verify_token(owner.id, &api.state.jwt_secret).unwrap();
+    api.call(
+        Method::POST,
+        "/auth/verify",
+        None,
+        &ip,
+        Some(json!({ "token": link })),
+    )
+    .await;
+    let (_, health) = api.by(&owner, Method::GET, "/me/health", None).await;
+    assert_eq!(health["birthDate"], Value::Null, "{health}");
 
     // Google not vouching for the email: no account is made or linked
     let email = format!("unvouched-{}@test.invalid", unique());
@@ -3515,6 +3517,68 @@ async fn a_reset_link_dies_once_the_email_changes() {
         StatusCode::OK,
         "one for the new address works: {text}"
     );
+}
+
+// Someone signs up with another person's email and a date of birth; that person resets the password
+// from their inbox. The stranger's date never reaches their profile, even if the confirm link is
+// opened afterwards
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_reset_drops_a_date_of_birth_waiting_from_sign_up() {
+    let api = api().await;
+    let ip = new_ip();
+    let email = format!("reset-{}@test.invalid", unique());
+    let body = json!({ "firstName": "Not", "lastName": "Owner", "email": email, "password": PASSWORD, "birthDate": "1990-05-17" });
+    let (status, _) = api
+        .call(Method::POST, "/auth/register", None, &ip, Some(body))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let id = api.user_id(&email).await.unwrap();
+    let mut db = connect(&api.state).await.unwrap();
+    let hash: String = one_row(
+        &mut db,
+        "SELECT PasswordHash FROM dbo.Users WHERE Id = @P1",
+        &[&id],
+    )
+    .await
+    .unwrap()
+    .and_then(|r| r.get::<&str, _>(0).map(String::from))
+    .unwrap();
+    let password = "fresh-Lantern-orbit-42!";
+    let token = make_self_reset_token(id, &api.state.jwt_secret, &email, &hash).unwrap();
+    let body = json!({ "token": token, "password": password });
+    let (status, text) = api
+        .call(Method::POST, "/auth/reset", None, &ip, Some(body))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let pending_sql =
+        "SELECT COUNT(*) FROM dbo.Users WHERE Id = @P1 AND PendingBirthDate IS NOT NULL";
+    assert_eq!(count_rows(&mut db, pending_sql, &[&id]).await.unwrap(), 0);
+    // An older API's reset confirms the email but leaves the date: put it back, as that would
+    db.execute(
+        "UPDATE dbo.Users SET PendingBirthDate = '1990-05-17' WHERE Id = @P1",
+        &[&id],
+    )
+    .await
+    .unwrap();
+    let link = make_verify_token(id, &api.state.jwt_secret).unwrap();
+    api.call(
+        Method::POST,
+        "/auth/verify",
+        None,
+        &ip,
+        Some(json!({ "token": link })),
+    )
+    .await;
+    let res = api.login(&email, password, &ip, false).await;
+    let token = res.json::<Value>().await.unwrap()["accessToken"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (_, health) = api
+        .call(Method::GET, "/me/health", Some(&token), &ip, None)
+        .await;
+    assert_eq!(health["birthDate"], Value::Null, "{health}");
 }
 
 // Sign in with Apple or Google looks up the account with its email once. If the email moves to another
