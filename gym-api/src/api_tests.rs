@@ -3551,6 +3551,16 @@ async fn a_reset_drops_a_date_of_birth_waiting_from_sign_up() {
         .call(Method::POST, "/auth/reset", None, &ip, Some(body))
         .await;
     assert_eq!(status, StatusCode::OK, "{text}");
+    let pending_sql =
+        "SELECT COUNT(*) FROM dbo.Users WHERE Id = @P1 AND PendingBirthDate IS NOT NULL";
+    assert_eq!(count_rows(&mut db, pending_sql, &[&id]).await.unwrap(), 0);
+    // An older API's reset confirms the email but leaves the date: put it back, as that would
+    db.execute(
+        "UPDATE dbo.Users SET PendingBirthDate = '1990-05-17' WHERE Id = @P1",
+        &[&id],
+    )
+    .await
+    .unwrap();
     let link = make_verify_token(id, &api.state.jwt_secret).unwrap();
     api.call(
         Method::POST,

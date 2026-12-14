@@ -332,13 +332,14 @@ pub async fn verify_email(
     let mut db = connect(&state).await.map_err(internal)?;
     // One transaction: confirming takes the date of birth given at sign-up off the account and puts
     // it on the profile, or does neither, so a failed try can be tried again. The date is taken only
-    // once: a second click finds none, and can't bring back one deleted since. An error drops the
-    // connection, which rolls it back
+    // once: a second click finds none, and can't bring back one deleted since. Only on the first
+    // confirmation: an account already confirmed some other way (a reset by an older API, which left
+    // the date behind) never takes it. An error drops the connection, which rolls it back
     batch(&mut db, "BEGIN TRANSACTION").await?;
     let pending: Option<chrono::NaiveDate> = one_row(
         &mut db,
         "UPDATE dbo.Users SET EmailVerified = 1, PendingBirthDate = NULL
-         OUTPUT DELETED.PendingBirthDate WHERE Id = @P1",
+         OUTPUT IIF(DELETED.EmailVerified = 0, DELETED.PendingBirthDate, NULL) WHERE Id = @P1",
         &[&id],
     )
     .await?

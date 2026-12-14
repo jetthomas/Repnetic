@@ -224,7 +224,7 @@ docker exec -it gymdb /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -d Gym
 
 Row-level security and `gym_app`'s rights come with the backup, so `security.sql` doesn't need running again.
 
-**5. Run the API there.** Copy `gym-api/.env` over the same careful way: it's full of secrets. Keep `TOTP_KEY` exactly as it is, because the 2FA secrets in the backup are sealed with it, and with another key no 2FA member can log in. Then `cargo run --release` in `gym-api`: step 4 of Getting started, built for speed, as the API should be whenever members use it.
+**5. Run the API there.** Copy `gym-api/.env` over the same careful way: it's full of secrets. With a live `STRIPE_KEY`, first give this SQL Server its certificate, as in [SQL Server certificate for the live API](#sql-server-certificate-for-the-live-api), and set `DB_CA_CERT` to where `mssql.pem` is on this computer. Keep `TOTP_KEY` exactly as it is, because the 2FA secrets in the backup are sealed with it, and with another key no 2FA member can log in. Then `cargo run --release` in `gym-api`: step 4 of Getting started, built for speed, as the API should be whenever members use it.
 
 ## Automatic backups to a Windows PC
 
@@ -301,16 +301,18 @@ With a live `STRIPE_KEY` the API refuses `DB_TRUST_CERT`, so it has to check SQL
 ```sh
 MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
   -keyout mssql.key -out mssql.pem -subj "/CN=localhost" \
+  -addext "basicConstraints=critical,CA:FALSE" \
   -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" -addext "extendedKeyUsage=serverAuth"
 ```
 
-`mssql.key` is the certificate's secret: keep it in this folder only, never in the repo. It lasts 10 years; make a new one before then.
+`CA:FALSE` matters: OpenSSL otherwise marks it a CA certificate, and the API refuses one of those from a server (`CaUsedAsEndEntity`). `mssql.key` is the certificate's secret: keep it in this folder only, never in the repo. It lasts 10 years; make a new one before then.
 
-**2. Give it to SQL Server.** In PowerShell, from that folder. Copying into the running container keeps its data, so there's no need to make it again:
+**2. Give it to SQL Server.** In PowerShell, from that folder. Copying into the running container keeps its data, so there's no need to make it again. `docker cp` makes the files root's, so the `chown` hands them to SQL Server's own user:
 
 ```powershell
 docker cp mssql.pem gymdb:/var/opt/mssql/mssql.pem
 docker cp mssql.key gymdb:/var/opt/mssql/mssql.key
+docker exec -u root gymdb chown mssql /var/opt/mssql/mssql.pem /var/opt/mssql/mssql.key
 docker exec gymdb /opt/mssql/bin/mssql-conf set network.tlscert /var/opt/mssql/mssql.pem
 docker exec gymdb /opt/mssql/bin/mssql-conf set network.tlskey /var/opt/mssql/mssql.key
 docker exec gymdb /opt/mssql/bin/mssql-conf set network.tlsprotocols 1.2
