@@ -1,10 +1,28 @@
+import Skeleton from './Skeleton';
 import targets from './targets';
-import { MACROS, total } from './meals';
+import { MACROS, MEALS, mealNow, total } from './meals';
 
 // Today's calories at a glance; the Calories page has the detail. HomeScreen loads profile and
-// entries. profile: undefined = loading; null = nothing saved yet
-export default function CaloriesCard({ profile, entries, onOpen }) {
-  if (profile === undefined || !entries) return null;
+// entries. profile: undefined = loading; null = nothing saved yet. `onLog(meal)` opens the food
+// sheet here; `onOpen` goes to the Calories page
+export default function CaloriesCard({ profile, entries, error, onRetry, onOpen, onLog }) {
+  if (error) {
+    return (
+      <section className="card" aria-labelledby="calories-title">
+        <h2 id="calories-title" className="section-title">
+          Calories
+        </h2>
+        <p className="hint">Today's calories couldn't load.</p>
+        <div className="card-actions">
+          <button className="outline-btn" type="button" onClick={onRetry}>
+            Try again
+          </button>
+        </div>
+      </section>
+    );
+  }
+  // Its place held, so the cards below don't jump down when it arrives
+  if (profile === undefined || !entries) return <Skeleton cards={1} />;
 
   const target = profile && targets(profile);
   if (!target) {
@@ -15,7 +33,7 @@ export default function CaloriesCard({ profile, entries, onOpen }) {
         </h2>
         <p className="hint">Set a goal to see how much is left to eat each day.</p>
         <div className="card-actions">
-          <button className="pill-btn filled" type="button" onClick={onOpen}>
+          <button className="outline-btn" type="button" onClick={onOpen}>
             Set up calories
           </button>
         </div>
@@ -24,6 +42,7 @@ export default function CaloriesCard({ profile, entries, onOpen }) {
   }
 
   const eaten = total(entries, 'kcal');
+  const meal = mealNow();
 
   return (
     <section className="card" aria-labelledby="calories-title">
@@ -49,11 +68,9 @@ export default function CaloriesCard({ profile, entries, onOpen }) {
           </dl>
         </div>
       </div>
-      <p className="row-sub kcal-eaten">
-        {eaten.toLocaleString()} of {target.kcal.toLocaleString()} kcal eaten
-      </p>
-      <button className="outline-btn wide" type="button" onClick={onOpen}>
-        Log a meal
+      <p className="row-sub kcal-eaten">Target {target.kcal.toLocaleString()} kcal a day</p>
+      <button className="outline-btn wide" type="button" onClick={() => onLog(meal)}>
+        Add food to {MEALS.find(([m]) => m === meal)[1]}
       </button>
     </section>
   );

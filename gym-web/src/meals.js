@@ -9,6 +9,10 @@ export const MEALS = [
   ['snacks', 'Snacks'],
 ];
 
+// The meal it's most likely time for: what the dashboard's "Add food" logs to
+export const mealNow = (hour = new Date().getHours()) =>
+  hour < 11 ? 'breakfast' : hour < 16 ? 'lunch' : hour < 21 ? 'dinner' : 'snacks';
+
 // The Calories screen's day: { date, entries, before }. The day before too, so "Copy previous day"
 // only shows on a meal that has something to copy; it's only for that button, so if it fails the
 // day still loads, without the button. Here so hovering the Calories tab can load it (NavBar.jsx)

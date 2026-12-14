@@ -79,7 +79,8 @@ export default function NavBar({
             {waiting} waiting to upload
           </span>
         )}
-        <div className="account-track">
+        {/* Not on phones, where it's one more button in a full bar: Account has the switch too */}
+        <div className="account-track nav-theme-track">
           <ThemeToggle className="nav-account nav-theme" />
         </div>
         {/* Its own track, so it looks like the tabs */}
@@ -92,7 +93,7 @@ export default function NavBar({
           >
             {profile ? (
               <>
-                <span className="visually-hidden">Account: </span>
+                <span className="visually-hidden">Account </span>
                 <span className="nav-name">{profile.firstName || displayName(profile)}</span>
                 <span className="avatar" aria-hidden="true">
                   <ProfilePhoto profile={profile} />

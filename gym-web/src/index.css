@@ -1391,9 +1391,10 @@ form > .hint:first-child {
   }
 }
 
-/* No room for the name beside the avatar on a small phone */
+/* No room for the name beside the avatar on a small phone, nor for the theme switch (it's in Account) */
 @media (max-width: 480px) {
-  .nav-name {
+  .nav-name,
+  .nav-theme-track {
     display: none;
   }
 
@@ -1464,16 +1465,19 @@ form > .hint:first-child {
   height: 76px;
 }
 
-.next-up .start {
+.next-actions {
+  display: grid;
   grid-column: 1 / -1;
+  justify-items: center;
+  gap: 4px;
   margin-top: 20px;
 }
 
-/* A wide screen: plate, name, then Start at its own width on the right, so the card isn't a tall
-   empty slab across the page */
+/* A wide screen: plate, name, then Start at its own width under the name, so Start sits by what it
+   starts rather than across the page from it */
 @media (min-width: 640px) {
   .next-up {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
     column-gap: 24px;
   }
 
@@ -1493,11 +1497,15 @@ form > .hint:first-child {
     font-size: 2.25rem;
   }
 
+  .next-actions {
+    display: flex;
+    grid-column: 2;
+    align-items: center;
+    gap: 12px;
+  }
+
   .next-up .start {
-    grid-row: 1;
-    grid-column: 3;
     width: auto;
-    margin-top: 0;
     padding: 0 32px;
   }
 }
@@ -1513,10 +1521,6 @@ form > .hint:first-child {
   .next-tip {
     animation: fade-in 150ms var(--ease-out);
   }
-}
-
-.today-title {
-  font-size: 2.5rem;
 }
 
 .card {
@@ -4552,6 +4556,7 @@ html:has(.rest-bar) {
 
 .week-head {
   display: flex;
+  max-width: 640px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -4575,9 +4580,18 @@ html:has(.rest-bar) {
   background: color-mix(in oklab, var(--plate-red) 16%, transparent);
 }
 
-/* A disc a day: red with a tick when trained, solid Chalk today, grey otherwise */
+/* "Train this week to keep your streak", under the pill it's about */
+.week-hint {
+  max-width: 640px;
+  margin: -8px 0 16px;
+  text-align: end;
+}
+
+/* A disc a day: red with a tick when trained, solid Chalk today, grey before today, an outline after.
+   Never wider than this, so the days stay a week's glance apart on a wide screen */
 .week-days {
   display: grid;
+  max-width: 640px;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
   margin: 0;
@@ -4625,6 +4639,12 @@ html:has(.rest-bar) {
   stroke-width: 2.5;
 }
 
+/* Days still to come: an outline, so a day missed (solid grey) doesn't look like one ahead */
+.week-days li.ahead .week-date {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
 @media (min-width: 640px) {
   .week-date {
     width: 48px;
@@ -4668,6 +4688,25 @@ html:has(.rest-bar) {
 
 .dash .hint {
   margin: 4px 0 20px;
+}
+
+/* History's rows: the workout's name leads, its sets and time beside it quieter, as on Last workout */
+.history .row-text {
+  font-weight: 600;
+}
+
+.history .row-text .row-sub {
+  font-weight: 400;
+}
+
+.history .row-end {
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+/* A workout the server refused, above the cards: as far from them as they are from each other */
+.refused-card {
+  margin-bottom: 16px;
 }
 
 /* A PT's invite above the dashboard: as far from its buttons as the cards below it */

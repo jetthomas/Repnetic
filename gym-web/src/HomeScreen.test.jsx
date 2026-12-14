@@ -42,9 +42,17 @@ beforeEach(() => {
 const renderHome = () => render(<HomeScreen token={token} showCalories showWorkout plus={false} />);
 const count = (text) => screen.queryAllByText(text).length;
 
-test('Show older adds the next page, each workout once', async () => {
+test('History shows the latest 5 below the Last workout card, then Show all and Show older', async () => {
   renderHome();
-  await screen.findAllByText('Workout 999');
+  const history = await screen.findByRole('region', { name: 'History' });
+  const rows = () => within(history).getAllByRole('button', { name: /^Workout / });
+  expect(
+    rows().map((r) => r.textContent.match(/^Workout \d+/)[0]),
+    'the newest is on the Last workout card, not repeated',
+  ).toEqual(['Workout 999', 'Workout 998', 'Workout 997', 'Workout 996', 'Workout 995']);
+  expect(screen.queryByRole('button', { name: 'Show older workouts' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show all workouts' }));
+  expect(rows()).toHaveLength(199);
   fireEvent.click(screen.getByRole('button', { name: 'Show older workouts' }));
   await screen.findByText('Workout 5');
   expect(count('Workout 800')).toBe(1);
@@ -59,6 +67,7 @@ test('a failed Show older says why, and the message goes once you leave the home
   );
   renderHome();
   await screen.findAllByText('Workout 999');
+  fireEvent.click(screen.getByRole('button', { name: 'Show all workouts' }));
   fireEvent.click(screen.getByRole('button', { name: 'Show older workouts' }));
   expect((await screen.findByRole('alert')).textContent).toBe('No signal. Try again.');
   fireEvent.click(screen.getByRole('button', { name: /^Workout 998/ }));
@@ -104,8 +113,9 @@ test("today's calories load again when the member comes back to the home screen"
   await waitFor(() => expect(getFood.mock.calls.length).toBe(before + 1));
 });
 
-test('a History row says its sets and time as a phrase; Today has no label over it', async () => {
+test('a History row says its sets and time as a phrase; the page title is for screen readers only', async () => {
   getWorkouts.mockResolvedValue([
+    workout(3),
     { ...workout(2), durationSec: 3960, sets: 18 },
     { ...workout(1), sets: 1 },
   ]);
@@ -113,7 +123,16 @@ test('a History row says its sets and time as a phrase; Today has no label over 
   const history = await screen.findByRole('region', { name: 'History' });
   expect(within(history).getByText('18 sets in 66 min')).toBeTruthy();
   expect(within(history).getByText('1 set')).toBeTruthy();
-  expect(screen.queryByText('Dashboard')).toBeNull();
+  expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' }).className).toBe(
+    'visually-hidden',
+  );
+});
+
+test('with only one workout, History is left out: the Last workout card has it', async () => {
+  getWorkouts.mockResolvedValue([workout(1)]);
+  renderHome();
+  await screen.findByRole('button', { name: 'View workout' });
+  expect(screen.queryByRole('region', { name: 'History' })).toBeNull();
 });
 
 // Two routines, each done before: Pull's last time is the older one
@@ -126,22 +145,25 @@ const done = [
   { id: 2, name: 'Push', date: '2026-12-07T09:00:00', sets: 3 },
   { id: 1, name: 'pull ', date: '2026-12-01T09:00:00', sets: 3 },
 ];
-const top = () => screen.getByRole('heading', { level: 1 }).textContent;
+// The Up next card's routine, or 'none' when there's no Up next
+const top = () => document.querySelector('#next-title')?.textContent ?? 'none';
+const start = () => screen.getByRole('button', { name: 'Start workout', description: /./ });
 
 test('the top is the routine done longest ago, and Start opens it as a workout', async () => {
   getRoutines.mockResolvedValueOnce(routines);
   getWorkouts.mockResolvedValue(done);
   renderHome();
-  await screen.findByRole('button', { name: 'Start Pull' });
+  await screen.findByRole('button', { name: 'Start workout' });
   expect(top()).toBe('Pull');
+  expect(start(), 'the routine is told with its Start').toBeTruthy();
   expect(screen.getByText(`Last done ${shortDate(done[1].date)}`)).toBeTruthy();
   expect(getBest, 'the weight to try is for Plus').not.toHaveBeenCalled();
   expect(
-    screen.queryByRole('button', { name: 'Start workout' }),
+    screen.getAllByRole('button', { name: 'Start workout' }),
     "one Start on the screen: the Workout card doesn't add its own",
-  ).toBeNull();
+  ).toHaveLength(1);
   expect(screen.getByRole('button', { name: 'View workout' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Start Pull' }));
+  fireEvent.click(start());
   expect((await screen.findByLabelText('Workout name')).value).toBe('Pull');
   expect(screen.getAllByText('Bench Press').length).toBeGreaterThan(0);
 });
@@ -155,17 +177,29 @@ test('with Plus the top says the weight to try on the first exercise', async () 
   expect(getBest).toHaveBeenCalledWith(token, 4, 5);
 });
 
-test('the top is Today with no routines, when they fail to load, or during a workout', async () => {
+test('Pick another routine opens the Workout tab', async () => {
+  getRoutines.mockResolvedValueOnce(routines);
+  getWorkouts.mockResolvedValue(done);
+  const onOpenWorkout = vi.fn();
+  render(<HomeScreen token={token} showWorkout plus={false} onOpenWorkout={onOpenWorkout} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Pick another routine' }));
+  expect(onOpenWorkout).toHaveBeenCalled();
+});
+
+test('no Up next with no routines, when they fail to load, or during a workout', async () => {
   renderHome();
   await screen.findAllByText('Workout 999');
-  expect(top()).toBe('Today');
-  expect(screen.getByRole('button', { name: 'Start workout' }).className).toContain('filled');
+  expect(top()).toBe('none');
+  expect(
+    screen.getByRole('button', { name: 'Start workout' }).className,
+    "the Workout card's Start is red, as every Start is",
+  ).toContain('filled red');
   cleanup();
 
   getRoutines.mockRejectedValueOnce(new Error('No signal. Try again.'));
   renderHome();
   await screen.findAllByText('Workout 999');
-  expect(top()).toBe('Today');
+  expect(top()).toBe('none');
   cleanup();
 
   // Resume on the Workout card is the way back to it, not a second Start
@@ -174,15 +208,16 @@ test('the top is Today with no routines, when they fail to load, or during a wor
   renderHome();
   await screen.findAllByText('Workout 999');
   await waitFor(() => expect(getRoutines).toHaveBeenCalledTimes(3));
-  expect(top()).toBe('Today');
-  expect(screen.queryByRole('button', { name: 'Start Pull' })).toBeNull();
+  expect(top()).toBe('none');
+  expect(screen.getByRole('button', { name: 'Resume workout' })).toBeTruthy();
 });
 
 test("a routine not in History's first page isn't called never done", async () => {
   const legs = [{ id: 3, name: 'Legs', exercises: [bench] }];
   getRoutines.mockResolvedValueOnce(legs);
   renderHome(); // page1 is a full 200, so there may be older workouts
-  await screen.findByRole('button', { name: 'Start Legs' });
+  await screen.findByRole('button', { name: 'Start workout' });
+  expect(top()).toBe('Legs');
   expect(screen.queryByText(/Last done|Not done|Not in your/)).toBeNull();
 });
 
@@ -190,10 +225,25 @@ test('Your week has the streak in a small pill, and says when there is none yet'
   getWorkoutDays.mockResolvedValueOnce([new Date().toISOString()]);
   renderHome();
   expect(await screen.findByText('1 week streak')).toBeTruthy();
+  expect(screen.queryByText(/to keep your streak/), 'trained this week').toBeNull();
   cleanup();
 
-  renderHome(); // no workout days
+  // Last week only: the streak still counts, and this week keeps it going
+  const lastWeek = new Date();
+  lastWeek.setDate(lastWeek.getDate() - 7);
+  getWorkoutDays.mockResolvedValueOnce([lastWeek.toISOString()]);
+  renderHome();
+  expect(await screen.findByText('1 week streak')).toBeTruthy();
+  expect(screen.getByText('Train this week to keep your streak.')).toBeTruthy();
+  cleanup();
+
+  renderHome(); // workouts, but none on a workout day: the streak ended
   await screen.findAllByText('Workout 999');
+  expect(await screen.findByText('Start a new streak')).toBeTruthy();
+  cleanup();
+
+  getWorkouts.mockResolvedValue([]);
+  renderHome(); // never trained
   expect(await screen.findByText('No streak yet')).toBeTruthy();
 });
 
@@ -203,8 +253,9 @@ test('a Start still loading is dropped once the member opens something else', as
   let arrive;
   getLastSets.mockReturnValueOnce(new Promise((r) => (arrive = r)));
   renderHome();
-  fireEvent.click(await screen.findByRole('button', { name: 'Start Pull' }));
-  fireEvent.click(screen.getByRole('button', { name: /^Push/ })); // a History row
+  await screen.findByRole('button', { name: 'Start workout' });
+  fireEvent.click(start());
+  fireEvent.click(screen.getByRole('button', { name: /^pull/ })); // a History row
   await screen.findByRole('button', { name: /Back/ });
   await act(async () => arrive([]));
   expect(screen.queryByLabelText('Workout name')).toBeNull();
