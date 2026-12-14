@@ -107,7 +107,7 @@ export default function PrivacyPolicy() {
           To run the app: saving your workouts and food, showing your progress, suggesting weights
           and working out your calorie targets.
         </li>
-        <li>To check you&apos;re 16 or over when you create an account.</li>
+        <li>To check you&apos;re 16 or over when you create an account with your email address.</li>
         <li>
           To keep your account secure, and to send the emails you need: confirming your email
           address, resetting your password, and notices about changes to your account.
@@ -217,9 +217,10 @@ export default function PrivacyPolicy() {
       <p>
         BarMetric is for people aged 16 and over. When you create an account with your email
         address, we ask for your date of birth to check this, and won&apos;t make the account if
-        you&apos;re under 16. Once you confirm your email, your date of birth is saved with your
-        health details and used to work out your calorie target. You can change it on the Calories
-        page.
+        you&apos;re under 16. We keep it with your account until you confirm your email, then move
+        it to your health details, where it&apos;s used to work out your calorie target. You can
+        change it on the Calories page. Signing in with Apple or Google doesn&apos;t ask for your
+        date of birth.
       </p>
 
       <h2>Changes</h2>

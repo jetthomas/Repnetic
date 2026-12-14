@@ -25,7 +25,6 @@ pub fn sign(
         sub: user_id.to_string(),
         exp: (Utc::now() + ttl).timestamp() as usize,
         ver,
-        birth_date: None,
     };
     encode(&Header::default(), &claims, &EncodingKey::from_secret(key))
 }
@@ -140,32 +139,9 @@ pub fn verify_key(secret: &str) -> Vec<u8> {
 
 pub fn make_verify_token(
     user_id: i32,
-    birth_date: Option<chrono::NaiveDate>,
     secret: &str,
 ) -> Result<String, jsonwebtoken::errors::Error> {
-    let claims = Claims {
-        sub: user_id.to_string(),
-        exp: (Utc::now() + chrono::Duration::hours(24)).timestamp() as usize,
-        ver: 0,
-        birth_date,
-    };
-    encode(
-        &Header::default(),
-        &claims,
-        &EncodingKey::from_secret(&verify_key(secret)),
-    )
-}
-
-// The member and the date of birth from a confirm link; None if it is forged or expired
-pub fn read_verify_token(token: &str, secret: &str) -> Option<(i32, Option<chrono::NaiveDate>)> {
-    let claims = decode::<Claims>(
-        token,
-        &DecodingKey::from_secret(&verify_key(secret)),
-        &Validation::default(),
-    )
-    .ok()?
-    .claims;
-    Some((claims.sub.parse().ok()?, claims.birth_date))
+    sign(user_id, 0, &verify_key(secret), chrono::Duration::hours(24))
 }
 
 // An email-change link, mailed to the new address: whose, and the change it makes. ver is the
@@ -307,18 +283,6 @@ mod tests {
         assert_eq!(read_token(&link, b"secret"), None, "not a login token");
         let login = make_token(7, 0, "secret").unwrap();
         assert!(read_email_token(&login, "secret").is_none());
-    }
-
-    #[test]
-    fn a_confirm_link_carries_the_birth_date_and_is_no_login_token() {
-        let date = chrono::NaiveDate::from_ymd_opt(1990, 5, 17);
-        let link = make_verify_token(7, date, "secret").unwrap();
-        assert_eq!(read_verify_token(&link, "secret"), Some((7, date)));
-        assert_eq!(read_token(&link, b"secret"), None);
-        let login = make_token(7, 0, "secret").unwrap();
-        assert_eq!(read_verify_token(&login, "secret"), None);
-        let plain = make_verify_token(7, None, "secret").unwrap();
-        assert_eq!(read_verify_token(&plain, "secret"), Some((7, None)));
     }
 
     #[test]

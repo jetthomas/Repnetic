@@ -25,14 +25,14 @@ use crate::passwords::{
 };
 use crate::social::{confirm_member, revoke_apple};
 use crate::state::{
-    ApiResult, AppState, Db, all_rows, allow, bad_request, client_ip, col, connect, count_rows,
-    internal, last_visit, may_mail, one_row, record, send_mail, send_mail_reply_to,
+    ApiResult, AppState, Db, all_rows, allow, bad_request, batch, client_ip, col, connect,
+    count_rows, internal, last_visit, may_mail, one_row, record, send_mail, send_mail_reply_to,
     send_security_notice, send_verify_mail, set_user,
 };
 use crate::tokens::{
     CLEAR_REFRESH, cookie, make_challenge, make_email_token, make_self_reset_token, make_token,
-    read_email_token, read_token, read_verify_token, refresh_key, reset_key, self_reset_key,
-    session_valid, with_refresh_cookie,
+    read_email_token, read_token, refresh_key, reset_key, self_reset_key, session_valid,
+    verify_key, with_refresh_cookie,
 };
 use tiberius::Row;
 
@@ -64,8 +64,9 @@ pub async fn register(
     // The duplicate-email error can surface from either await, so both feed one match
     let inserted = match db
         .query(
-            "INSERT INTO dbo.Users (FirstName, LastName, Email, PasswordHash) OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3, @P4)",
-            &[&first_name, &last_name, &email, &hash],
+            // The date of birth waits on the account until the email is confirmed (verify_email)
+            "INSERT INTO dbo.Users (FirstName, LastName, Email, PasswordHash, PendingBirthDate) OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3, @P4, @P5)",
+            &[&first_name, &last_name, &email, &hash, &c.birth_date],
         )
         .await
     {
@@ -78,9 +79,7 @@ pub async fn register(
             let id: i32 = row
                 .and_then(|r| r.get(0))
                 .ok_or_else(|| internal("insert returned no Id"))?;
-            // The date of birth rides in the confirm link, and is saved only once the link is opened
-            // (verify_email): never onto an account whose inbox nobody has proved is theirs
-            send_verify_mail(&state, &mut db, email.clone(), id, c.birth_date, ip).await?;
+            send_verify_mail(&state, &mut db, email.clone(), id, ip).await?;
             Ok(StatusCode::OK)
         }
         // 2627 / 2601 = unique constraint violated, so the email already exists.
@@ -146,15 +145,7 @@ pub async fn login(
         return Err((StatusCode::FORBIDDEN, "Account is deactivated.".into()));
     }
     if !account.email_verified {
-        send_verify_mail(
-            &state,
-            &mut db,
-            c.email.to_lowercase(),
-            account.id,
-            None,
-            ip,
-        )
-        .await?;
+        send_verify_mail(&state, &mut db, c.email.to_lowercase(), account.id, ip).await?;
         // 409, not 403: the frontend reads 403 as "deactivated"
         return Err((
             StatusCode::CONFLICT,
@@ -313,16 +304,17 @@ pub async fn reset_password(
     }
     let hash = hash_password(r.password).await?;
     // Bumping SessionVersion signs out every existing session (e.g. a thief's).
-    // EmailVerified = 1: the link came by email, which proves the member reads that inbox
+    // EmailVerified = 1: the link came by email, which proves the member reads that inbox. A date of
+    // birth still waiting from sign-up goes: whoever signed up may not be this inbox's owner
     let (sql, notice) = if by_admin {
         // Also turns 2FA off: an admin reset link is the way back in after losing the phone
         (
-            "UPDATE dbo.Users SET PasswordHash = @P1, EmailVerified = 1, TotpEnabled = 0, TotpSecret = NULL, TotpFailures = 0, SessionVersion = SessionVersion + 1 WHERE Id = @P2",
+            "UPDATE dbo.Users SET PasswordHash = @P1, EmailVerified = 1, PendingBirthDate = NULL, TotpEnabled = 0, TotpSecret = NULL, TotpFailures = 0, SessionVersion = SessionVersion + 1 WHERE Id = @P2",
             "Your password was reset with a link from an admin, and two-factor was turned off.",
         )
     } else {
         (
-            "UPDATE dbo.Users SET PasswordHash = @P1, EmailVerified = 1, SessionVersion = SessionVersion + 1 WHERE Id = @P2",
+            "UPDATE dbo.Users SET PasswordHash = @P1, EmailVerified = 1, PendingBirthDate = NULL, SessionVersion = SessionVersion + 1 WHERE Id = @P2",
             "Your password was reset.",
         )
     };
@@ -336,21 +328,24 @@ pub async fn verify_email(
     Json(r): Json<TokenRequest>,
 ) -> ApiResult<StatusCode> {
     let invalid = || bad_request("This link is invalid or has expired.");
-    let (id, birth_date) = read_verify_token(&r.token, &state.jwt_secret).ok_or_else(invalid)?;
+    let (id, _) = read_token(&r.token, &verify_key(&state.jwt_secret)).ok_or_else(invalid)?;
     let mut db = connect(&state).await.map_err(internal)?;
-    let found = db
-        .execute(
-            "UPDATE dbo.Users SET EmailVerified = 1 WHERE Id = @P1",
-            &[&id],
-        )
-        .await
-        .map_err(internal)?
-        .total();
-    if let Some(birth_date) = birth_date
-        && found > 0
-    {
-        // Profiles only takes the connection's own member's rows (security.sql). Only into an empty
-        // profile: the link works for 24 hours, and a second click mustn't undo a later edit
+    // One transaction: confirming takes the date of birth given at sign-up off the account and puts
+    // it on the profile, or does neither, so a failed try can be tried again. The date is taken only
+    // once: a second click finds none, and can't bring back one deleted since. An error drops the
+    // connection, which rolls it back
+    batch(&mut db, "BEGIN TRANSACTION").await?;
+    let pending: Option<chrono::NaiveDate> = one_row(
+        &mut db,
+        "UPDATE dbo.Users SET EmailVerified = 1, PendingBirthDate = NULL
+         OUTPUT DELETED.PendingBirthDate WHERE Id = @P1",
+        &[&id],
+    )
+    .await?
+    .and_then(|r| r.get(0));
+    if let Some(birth_date) = pending {
+        // Profiles only takes the connection's own member's rows (security.sql). An unconfirmed
+        // account can't sign in, so it has no profile yet; NOT EXISTS is only a guard
         set_user(&mut db, id).await.map_err(internal)?;
         db.execute(
             "INSERT INTO dbo.Profiles (UserId, BirthDate) SELECT @P1, @P2
@@ -360,6 +355,7 @@ pub async fn verify_email(
         .await
         .map_err(internal)?;
     }
+    batch(&mut db, "COMMIT").await?;
     Ok(StatusCode::OK)
 }
 

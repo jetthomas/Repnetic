@@ -10,7 +10,7 @@ tokio-util = { version = "0.7", features = ["compat"] }
 serde = { version = "1", features = ["derive"] }
 chrono = { version = "0.4", features = ["serde"] }
 tiberius = { version = "0.13", default-features = false, features = ["tds73", 
-"rustls", "chrono"] }
+"rustls", "rustls-webpki-roots", "chrono"] }
 argon2 = { version = "0.5", features = ["std"] }
 jsonwebtoken = "9"
 dotenvy = "0.15"

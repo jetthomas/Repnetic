@@ -371,6 +371,12 @@ IF COL_LENGTH('dbo.Users', 'PrivacyAccepted') IS NULL
     ALTER TABLE dbo.Users ADD PrivacyAccepted DATE NULL, PrivacyAcceptedAt DATETIME2 NULL;
 GO
 
+-- The date of birth given at sign-up, held here until the email is confirmed: confirming moves it to
+-- dbo.Profiles and clears it, so it's never on the profile of an inbox nobody has proved is theirs
+IF COL_LENGTH('dbo.Users', 'PendingBirthDate') IS NULL
+    ALTER TABLE dbo.Users ADD PendingBirthDate DATE NULL;
+GO
+
 -- PT coaching (KAN-28). A personal trainer: only an admin turns it on (PUT /admin/users/{id}/role)
 IF COL_LENGTH('dbo.Users', 'IsCoach') IS NULL
     ALTER TABLE dbo.Users ADD IsCoach BIT NOT NULL DEFAULT 0;
