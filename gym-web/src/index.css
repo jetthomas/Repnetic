@@ -1510,6 +1510,28 @@ form > .hint:first-child {
   }
 }
 
+/* Wider still: one short row, plate, name, then Start on the right, to match Your week's row above */
+@media (min-width: 900px) {
+  .next-up {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .next-plate {
+    width: 64px;
+    height: 64px;
+  }
+
+  .next-title {
+    font-size: 1.875rem;
+  }
+
+  .next-actions {
+    grid-row: 1;
+    grid-column: 3;
+    margin-top: 0;
+  }
+}
+
 .next-tip {
   max-width: 60ch;
   margin: 12px 0 0;
@@ -4556,7 +4578,6 @@ html:has(.rest-bar) {
 
 .week-head {
   display: flex;
-  max-width: 640px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -4582,16 +4603,14 @@ html:has(.rest-bar) {
 
 /* "Train this week to keep your streak", under the pill it's about */
 .week-hint {
-  max-width: 640px;
   margin: -8px 0 16px;
   text-align: end;
 }
 
 /* A disc a day: red with a tick when trained, solid Chalk today, grey before today, an outline after.
-   Never wider than this, so the days stay a week's glance apart on a wide screen */
+   Spread across the card, so the row lines up with the card's edges and the streak above it */
 .week-days {
   display: grid;
-  max-width: 640px;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
   margin: 0;
@@ -4643,14 +4662,6 @@ html:has(.rest-bar) {
 .week-days li.ahead .week-date {
   background: none;
   box-shadow: inset 0 0 0 1px var(--border);
-}
-
-@media (min-width: 640px) {
-  .week-date {
-    width: 48px;
-    height: 48px;
-    font-size: 0.9375rem;
-  }
 }
 
 /* Two panels to a row, one on a phone; a panel's main button sits at its bottom */
