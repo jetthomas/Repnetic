@@ -50,26 +50,44 @@ test('sign-up: Create account stops on blank names and says so', () => {
   expect(register).not.toHaveBeenCalled();
 });
 
-test('sign-up: a date of birth that is not a real day says so, and a real one is sent', async () => {
-  const bad = 'Enter a real date, like 17 05 1990, or leave it blank.';
+test('sign-up: a date of birth is needed, a real one, and 16 or over; then it is sent', async () => {
+  const bad = 'Enter a real date, like 17 05 1990.';
+  const young = 'You need to be 16 or over to use BarMetric.';
   render(<CreateAccountForm onBack={vi.fn()} />);
   type('First name', 'Sam');
   type('Last name', 'Lee');
   type('Email address', 'sam@example.com');
   type('Password', 'longenough1!');
-  for (const [day, month, year] of [
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+  expect(shows('Enter your date of birth.'), 'blank').toBe(true);
+  expect(register).not.toHaveBeenCalled();
+  const year = new Date().getFullYear();
+  for (const [day, month, y] of [
     ['31', '02', '1990'],
     ['17', '05', '1899'],
-    ['17', '05', String(new Date().getFullYear() + 1)],
+    ['17', '05', String(year + 1)],
   ]) {
     type('Day', day);
     type('Month', month);
-    type('Year', year);
+    type('Year', y);
     pause();
-    expect(shows(bad), `${day} ${month} ${year}`).toBe(true);
+    expect(shows(bad), `${day} ${month} ${y}`).toBe(true);
   }
+  // 16 tomorrow: too young, and said at once, as more typing can't fix it
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  type('Day', String(tomorrow.getDate()));
+  type('Month', String(tomorrow.getMonth() + 1));
+  type('Year', String(tomorrow.getFullYear() - 16));
+  expect(shows(young)).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
   expect(register).not.toHaveBeenCalled();
+  // 16 today is old enough
+  const today = new Date();
+  type('Day', String(today.getDate()));
+  type('Month', String(today.getMonth() + 1));
+  type('Year', String(today.getFullYear() - 16));
+  expect(shows(young)).toBe(false);
   type('Day', '29');
   type('Month', '2');
   type('Year', '2000');

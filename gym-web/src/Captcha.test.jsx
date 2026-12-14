@@ -113,6 +113,12 @@ test('sign-up waits for the robot check, sends its token, then gets a new one', 
   fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Sam' } });
   fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'Lee' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'long enough!' } });
+  for (const [box, value] of [
+    ['Day', '17'],
+    ['Month', '05'],
+    ['Year', '1990'],
+  ])
+    fireEvent.change(screen.getByLabelText(box), { target: { value } });
   const create = () =>
     act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create account' })));
 
@@ -127,7 +133,7 @@ test('sign-up waits for the robot check, sends its token, then gets a new one', 
     'Lee',
     'sam@example.com',
     'long enough!',
-    null,
+    '1990-05-17',
     'token-1',
   );
   expect(widgets, 'a token works once').toHaveLength(2);

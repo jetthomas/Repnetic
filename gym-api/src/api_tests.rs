@@ -397,7 +397,7 @@ impl Api {
             .await;
         assert_eq!(status, StatusCode::OK, "{text}");
         let id = self.user_id(&email).await.expect("the new member's row");
-        let token = make_verify_token(id, &self.state.jwt_secret).unwrap();
+        let token = make_verify_token(id, None, &self.state.jwt_secret).unwrap();
         let (status, text) = self
             .call(
                 Method::POST,
@@ -568,7 +568,7 @@ async fn a_new_member_confirms_their_email_then_logs_in() {
         StatusCode::CONFLICT
     );
     let id = api.user_id(&email).await.unwrap();
-    let link = make_verify_token(id, &api.state.jwt_secret).unwrap();
+    let link = make_verify_token(id, None, &api.state.jwt_secret).unwrap();
     let verify = json!({ "token": link });
     assert_eq!(
         api.call(Method::POST, "/auth/verify", None, &ip, Some(verify))
@@ -907,11 +907,12 @@ async fn a_routine_keeps_its_exercises_in_order_with_their_targets() {
     assert_eq!(status, StatusCode::NOT_FOUND, "already gone");
 }
 
-// A date of birth given at sign-up is in the health profile once they log in; one in the future
-// is refused, and the account isn't made
+// A date of birth given at sign-up waits in the confirm link: nothing is saved until the link is
+// opened, so a stranger signing up with someone's email can't put a date on their profile. A second
+// click doesn't undo an edit made since. One in the future, or under 16, is refused with no account made
 #[tokio::test]
 #[ignore = "needs SQL Server"]
-async fn a_birth_date_given_at_sign_up_fills_the_health_profile() {
+async fn a_birth_date_given_at_sign_up_is_saved_once_the_email_is_confirmed() {
     let api = api().await;
     let ip = new_ip();
     let email = format!("member-{}@test.invalid", unique());
@@ -927,6 +928,13 @@ async fn a_birth_date_given_at_sign_up_fills_the_health_profile() {
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(api.user_id(&email).await, None, "no account made");
+    let ten = (chrono::Utc::now().date_naive() - chrono::Months::new(120)).to_string();
+    let (status, text) = api
+        .call(Method::POST, "/auth/register", None, &ip, Some(body(&ten)))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(text.to_string().contains("16 or over"), "{text}");
+    assert_eq!(api.user_id(&email).await, None, "nor for a 10-year-old");
     let (status, text) = api
         .call(
             Method::POST,
@@ -938,24 +946,36 @@ async fn a_birth_date_given_at_sign_up_fills_the_health_profile() {
         .await;
     assert_eq!(status, StatusCode::OK, "{text}");
     let id = api.user_id(&email).await.unwrap();
-    let token = make_verify_token(id, &api.state.jwt_secret).unwrap();
-    api.call(
-        Method::POST,
-        "/auth/verify",
-        None,
-        &ip,
-        Some(json!({ "token": token })),
-    )
-    .await;
-    let res = api.login(&email, PASSWORD, &ip, false).await;
-    let token = res.json::<Value>().await.unwrap()["accessToken"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    let (_, health) = api
-        .call(Method::GET, "/me/health", Some(&token), &ip, None)
-        .await;
-    assert_eq!(health["birthDate"], "1990-05-17");
+    let confirm = |d| {
+        let token = make_verify_token(
+            id,
+            chrono::NaiveDate::from_ymd_opt(d, 5, 17),
+            &api.state.jwt_secret,
+        )
+        .unwrap();
+        api.call(
+            Method::POST,
+            "/auth/verify",
+            None,
+            &ip,
+            Some(json!({ "token": token })),
+        )
+    };
+    let birth_date = || async {
+        let res = api.login(&email, PASSWORD, &ip, false).await;
+        let token = res.json::<Value>().await.unwrap()["accessToken"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        api.call(Method::GET, "/me/health", Some(&token), &ip, None)
+            .await
+            .1["birthDate"]
+            .clone()
+    };
+    assert_eq!(confirm(1990).await.0, StatusCode::OK);
+    assert_eq!(birth_date().await, "1990-05-17");
+    assert_eq!(confirm(1985).await.0, StatusCode::OK, "the link again");
+    assert_eq!(birth_date().await, "1990-05-17", "kept, not replaced");
 }
 
 // A member's own macros come back as saved; one on its own is refused; an app from before own

@@ -475,12 +475,13 @@ pub async fn send_verify_mail(
     db: &mut Db,
     email: String,
     user_id: i32,
+    birth_date: Option<chrono::NaiveDate>,
     ip: IpAddr,
 ) -> ApiResult<()> {
     if !may_mail(db, "mail", &email, ip).await? {
         return Ok(());
     }
-    let token = make_verify_token(user_id, &state.jwt_secret).map_err(internal)?;
+    let token = make_verify_token(user_id, birth_date, &state.jwt_secret).map_err(internal)?;
     send_mail(
         state.clone(),
         email,

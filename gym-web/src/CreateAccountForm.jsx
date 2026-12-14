@@ -11,19 +11,24 @@ import useCaptcha from './useCaptcha';
 import useFieldError from './useFieldError';
 import useSubmit from './useSubmit';
 
-// The three boxes as YYYY-MM-DD; '' when all are blank (it's optional), null when it isn't a real
-// day from 1900 to today
-const BAD_DATE = 'Enter a real date, like 17 05 1990, or leave it blank.';
-function birthDateOf(day, month, year) {
-  if (!day && !month && !year) return '';
+// The three boxes as YYYY-MM-DD, and what's wrong with them ('' = nothing). BarMetric is for people
+// aged 16 and over (the privacy policy's Age section); the API checks it again
+function birthDateCheck(day, month, year) {
+  if (!day || !month || !year) return { error: 'Enter your date of birth.' };
   const d = new Date(Date.UTC(+year, month - 1, +day));
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const real =
     year.length === 4 &&
     +year >= 1900 &&
     d.getUTCMonth() === month - 1 &&
     d.getUTCDate() === +day &&
-    d <= new Date();
-  return real ? d.toISOString().slice(0, 10) : null;
+    d <= today;
+  if (!real) return { error: 'Enter a real date, like 17 05 1990.' };
+  if (Date.UTC(+year + 16, month - 1, +day) > today) {
+    return { error: 'You need to be 16 or over to use BarMetric.', wait: false };
+  }
+  return { date: d.toISOString().slice(0, 10), error: '' };
 }
 
 export default function CreateAccountForm({ onBack, initialEmail = '' }) {
@@ -34,10 +39,11 @@ export default function CreateAccountForm({ onBack, initialEmail = '' }) {
   const [day, setDay] = useState('');
   const [month, setMonth] = useState('');
   const [year, setYear] = useState('');
-  const birthDate = birthDateOf(day, month, year);
+  const birthDate = birthDateCheck(day, month, year);
   // On the year box, the last one typed in; shown under all three
   const dob = useFieldError({
-    error: birthDate === null ? BAD_DATE : '',
+    error: birthDate.error,
+    wait: birthDate.wait,
     errorId: 'dob-error',
     describedBy: 'dob-hint',
     onChange: digits(setYear),
@@ -48,7 +54,7 @@ export default function CreateAccountForm({ onBack, initialEmail = '' }) {
   function handleSubmit(event) {
     event.preventDefault();
     run(async () => {
-      await register(firstName, lastName, email, password, birthDate || null, captcha.take());
+      await register(firstName, lastName, email, password, birthDate.date, captcha.take());
       // The API answers the same for an email that's already registered, so don't claim a new account
       onBack(email, 'Thanks for signing up, please check your email to confirm your email');
     });
@@ -121,10 +127,10 @@ export default function CreateAccountForm({ onBack, initialEmail = '' }) {
             />
           </div>
           <FieldError id="dob-error" shown={dob.shown}>
-            {BAD_DATE}
+            {birthDate.error}
           </FieldError>
           <p className="hint" id="dob-hint">
-            We use it to work out your calorie target.
+            To check you&apos;re 16 or over, and to work out your calorie target.
           </p>
         </fieldset>
 

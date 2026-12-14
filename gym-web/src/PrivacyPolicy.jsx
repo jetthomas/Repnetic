@@ -3,7 +3,7 @@
 // code: a new kind of data, or a new outside service the API or the app calls, belongs in here
 // The date it last changed, and so its version: members accept each one (PrivacyGate.jsx), so move
 // it on with any change to what the policy says
-export const POLICY_VERSION = '2026-12-13';
+export const POLICY_VERSION = '2026-12-14';
 const UPDATED = new Date(POLICY_VERSION).toLocaleDateString('en-AU', {
   day: 'numeric',
   month: 'long',
@@ -107,6 +107,7 @@ export default function PrivacyPolicy() {
           To run the app: saving your workouts and food, showing your progress, suggesting weights
           and working out your calorie targets.
         </li>
+        <li>To check you&apos;re 16 or over when you create an account.</li>
         <li>
           To keep your account secure, and to send the emails you need: confirming your email
           address, resetting your password, and notices about changes to your account.
@@ -213,7 +214,13 @@ export default function PrivacyPolicy() {
       <p>We answer requests within 30 days.</p>
 
       <h2>Age</h2>
-      <p>BarMetric is for people aged 16 and over.</p>
+      <p>
+        BarMetric is for people aged 16 and over. When you create an account with your email
+        address, we ask for your date of birth to check this, and won&apos;t make the account if
+        you&apos;re under 16. Once you confirm your email, your date of birth is saved with your
+        health details and used to work out your calorie target. You can change it on the Calories
+        page.
+      </p>
 
       <h2>Changes</h2>
       <p>

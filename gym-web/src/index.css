@@ -862,7 +862,7 @@ form > .hint:first-child {
 /* ---------- Card pages ---------- */
 
 .login-page {
-  min-height: 100dvh;
+  min-height: 100svh;
   /* Room at the bottom, so the end of a long form scrolls clear of the theme button */
   padding: 16px 16px calc(76px + env(safe-area-inset-bottom));
   display: flex;
@@ -1093,7 +1093,7 @@ form > .hint:first-child {
 /* ---------- Top bar (NavBar.jsx) ---------- */
 
 .admin-page {
-  min-height: 100dvh;
+  min-height: 100svh;
 }
 
 /* Wordmark left, tabs centred, account right; its sides line up with the page */
@@ -2754,7 +2754,7 @@ button.row:focus-visible {
    the sheets' shadow; the dialog adds no box of its own */
 .card-sheet {
   width: min(100% - 32px, 480px);
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100svh - 32px);
   padding: 0;
   color: var(--foreground);
   background: none;
@@ -2914,7 +2914,7 @@ html:has(dialog:modal) {
 
 .sheet.picker {
   width: min(100% - 32px, 560px);
-  max-height: min(100dvh - 32px, 720px);
+  max-height: min(100svh - 32px, 720px);
 }
 
 .sheet.picker .section-head + .section-head {
@@ -5299,7 +5299,7 @@ p.superset-link {
 .splash {
   display: grid;
   place-items: center;
-  min-height: 100dvh;
+  min-height: 100svh;
   animation: fade-in 250ms var(--ease-out) 400ms both;
 }
 
