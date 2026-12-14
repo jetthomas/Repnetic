@@ -927,6 +927,17 @@ form > .hint:first-child {
   font-size: 0.9375rem;
 }
 
+/* "By continuing, you agree to..." under the main button: Terms and Privacy policy as links */
+.legal-line {
+  margin-top: 16px;
+  text-align: center;
+}
+
+.legal-line a {
+  color: var(--foreground);
+  text-underline-offset: 3px;
+}
+
 .login-card .check {
   font-size: 0.9375rem;
 }

@@ -196,6 +196,10 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
                   ? 'Your own number.'
                   : 'An estimate; adjust it if your weight is not moving the way you want.'}
             </p>
+            <p className="row-sub">
+              A general guide, not medical advice. Check with a doctor before a big change to how
+              you eat.
+            </p>
           </>
         ) : (
           <p className="row-sub">

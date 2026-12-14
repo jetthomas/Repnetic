@@ -597,6 +597,7 @@ export default function AccountScreen({
               {pageRow('Privacy policy', 'What BarMetric keeps and who sees it', () =>
                 onOpen('privacy'),
               )}
+              {pageRow('Terms', 'Plus, refunds, and training safely', () => onOpen('terms'))}
             </div>
             <ErrorMsg>{exporting.message}</ErrorMsg>
           </section>

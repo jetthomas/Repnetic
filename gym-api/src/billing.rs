@@ -14,7 +14,7 @@ use tiberius::Row;
 use tokio::sync::OnceCell;
 
 use crate::extractors::{AuthUser, PLUS_STATUSES};
-use crate::models::RedirectUrl;
+use crate::models::{PlusPrice, RedirectUrl};
 use crate::state::{ApiResult, AppState, Db, allow, col, connect, internal, one_row};
 use crate::stripe;
 
@@ -137,6 +137,9 @@ pub async fn create_checkout(
             ("line_items[0][quantity]", "1"),
             ("success_url", &success_url),
             ("cancel_url", &cancel_url),
+            // A tick box: "I agree to the Terms of Service", linked to the terms URL set in the Stripe
+            // Dashboard (Settings, Public details). Stripe refuses the session until that URL is set
+            ("consent_collection[terms_of_service]", "required"),
         ],
         None,
     )
@@ -276,22 +279,46 @@ async fn sync_customer(state: &AppState, customer: &str) -> ApiResult<()> {
     Ok(())
 }
 
-// The Plus product: the one STRIPE_PRICE_ID is a price of. Any of its prices gives Plus, so members on
-// an older price keep it after a price change; a subscription to anything else on this Stripe account
-// (or switched to in the Customer Portal) doesn't. Asked of Stripe once, then kept until a restart
-async fn plus_product(state: &AppState) -> ApiResult<&'static str> {
-    static PRODUCT: OnceCell<String> = OnceCell::const_new();
-    PRODUCT
+// The Plus price, as Stripe has it. Asked of Stripe once, then kept until a restart: STRIPE_PRICE_ID
+// only changes with one
+async fn plus_price(state: &AppState) -> ApiResult<&'static Value> {
+    static PRICE: OnceCell<Value> = OnceCell::const_new();
+    PRICE
         .get_or_try_init(|| async {
-            let price =
-                stripe::get(state, &format!("prices/{}", state.stripe_price_id), &[]).await?;
-            price["product"]
-                .as_str()
-                .map(String::from)
-                .ok_or_else(|| internal("STRIPE_PRICE_ID's price has no product"))
+            stripe::get(state, &format!("prices/{}", state.stripe_price_id), &[]).await
         })
         .await
-        .map(String::as_str)
+}
+
+// The Plus product: the one STRIPE_PRICE_ID is a price of. Any of its prices gives Plus, so members on
+// an older price keep it after a price change; a subscription to anything else on this Stripe account
+// (or switched to in the Customer Portal) doesn't
+async fn plus_product(state: &AppState) -> ApiResult<&'static str> {
+    plus_price(state).await?["product"]
+        .as_str()
+        .ok_or_else(|| internal("STRIPE_PRICE_ID's price has no product"))
+}
+
+// What Plus costs and how often, for the upgrade pop-up to show before the member pays. From Stripe,
+// so it can't drift from what Checkout charges
+pub async fn get_price(
+    State(state): State<Arc<AppState>>,
+    AuthUser(..): AuthUser,
+) -> ApiResult<Json<PlusPrice>> {
+    price_of(plus_price(&state).await?)
+        .map(Json)
+        .ok_or_else(|| internal("STRIPE_PRICE_ID isn't a recurring price with a fixed amount"))
+}
+
+// None of these is missing on a recurring price with a fixed amount, which is what Plus is sold at
+fn price_of(price: &Value) -> Option<PlusPrice> {
+    let recurring = &price["recurring"];
+    Some(PlusPrice {
+        amount: price["unit_amount"].as_i64()?,
+        currency: price["currency"].as_str()?.to_string(),
+        interval: recurring["interval"].as_str()?.to_string(),
+        interval_count: recurring["interval_count"].as_i64()?,
+    })
 }
 
 // The subscription that decides Plus, as its status and the end of its paid period. Only those to

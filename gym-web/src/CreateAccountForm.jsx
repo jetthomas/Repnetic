@@ -149,6 +149,10 @@ export default function CreateAccountForm({ onBack, initialEmail = '' }) {
         <button className="login-btn" type="submit" disabled={loading}>
           {loading ? 'Creating account…' : 'Create account'}
         </button>
+        <p className="hint legal-line">
+          By creating an account, you agree to our <a href="/terms">Terms</a> and{' '}
+          <a href="/privacy">Privacy policy</a>.
+        </p>
 
         <button className="link-btn" type="button" onClick={() => onBack()} disabled={loading}>
           Back to login
