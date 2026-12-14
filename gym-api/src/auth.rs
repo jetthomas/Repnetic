@@ -18,6 +18,7 @@ use crate::models::{
     NameChange, NewAvatar, NewUser, PasswordChange, PrivacyAcceptance, Profile, ResetRequest,
     SupportMessage, TokenRequest,
 };
+use crate::nutrition::sane;
 use crate::passwords::{
     check_password, fits, hash_password, password_matches, plain, totp_for, use_totp_code,
     valid_email,
@@ -48,6 +49,11 @@ pub async fn register(
     let first_name = c.first_name.trim();
     let last_name = c.last_name.trim();
     check_names(first_name, last_name)?;
+    if c.birth_date
+        .is_some_and(|d| !sane(d) || d > chrono::Utc::now().date_naive())
+    {
+        return Err(bad_request("Enter your real date of birth."));
+    }
     if !valid_email(&c.email) || !fits(&c.email, 256) {
         return Err(bad_request("Invalid email address."));
     }
@@ -72,6 +78,16 @@ pub async fn register(
             let id: i32 = row
                 .and_then(|r| r.get(0))
                 .ok_or_else(|| internal("insert returned no Id"))?;
+            if let Some(birth_date) = c.birth_date {
+                // Profiles only takes rows for the connection's own member (security.sql)
+                set_user(&mut db, id).await.map_err(internal)?;
+                db.execute(
+                    "INSERT INTO dbo.Profiles (UserId, BirthDate) VALUES (@P1, @P2)",
+                    &[&id, &birth_date],
+                )
+                .await
+                .map_err(internal)?;
+            }
             send_verify_mail(&state, &mut db, email.clone(), id, ip).await?;
             Ok(StatusCode::OK)
         }

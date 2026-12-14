@@ -122,7 +122,14 @@ test('sign-up waits for the robot check, sends its token, then gets a new one', 
 
   act(() => widgets[0].callback('token-1'));
   await create();
-  expect(register).toHaveBeenCalledWith('Sam', 'Lee', 'sam@example.com', 'long enough!', 'token-1');
+  expect(register).toHaveBeenCalledWith(
+    'Sam',
+    'Lee',
+    'sam@example.com',
+    'long enough!',
+    null,
+    'token-1',
+  );
   expect(widgets, 'a token works once').toHaveLength(2);
 });
 

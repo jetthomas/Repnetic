@@ -52,6 +52,9 @@ let flushing = false;
 // offline, so the 'online' event that would send them never fires
 let retry;
 const RETRY_MS = 30_000;
+// The token of the latest flush: the retry sends with it, not with the one that failed, which may
+// have been swapped for a fresh one or signed out since
+let session = null;
 // A flush was asked for while one was running, e.g. Finish while the app-open flush waits on bad signal
 let again = false;
 
@@ -60,6 +63,7 @@ let again = false;
 export async function flush(token, send = createWorkout, sendFood = addFood) {
   // Offline mode has no token; the next real login sends them
   if (!token) return;
+  session = token;
   if (flushing) {
     again = true;
     return;
@@ -75,6 +79,12 @@ export async function flush(token, send = createWorkout, sendFood = addFood) {
   }
 }
 
+// Signing out: no retry may send with the old token
+export function endSession() {
+  clearTimeout(retry);
+  session = null;
+}
+
 async function sendWaiting(token, send, sendFood) {
   for (const item of mine(token).filter((i) => !i.error)) {
     const clientId = idOf(item);
@@ -86,7 +96,7 @@ async function sendWaiting(token, send, sendFood) {
       // so leave everything for the next try
       if (!err.status || err.status >= 500 || err.status === 429) {
         clearTimeout(retry);
-        retry = setTimeout(() => flush(token, send, sendFood), RETRY_MS);
+        retry = setTimeout(() => flush(session, send, sendFood), RETRY_MS);
         return;
       }
       // An expired login: the new token's flush (App.jsx) sends them

@@ -50,6 +50,34 @@ test('sign-up: Create account stops on blank names and says so', () => {
   expect(register).not.toHaveBeenCalled();
 });
 
+test('sign-up: a date of birth that is not a real day says so, and a real one is sent', async () => {
+  const bad = 'Enter a real date, like 17 05 1990, or leave it blank.';
+  render(<CreateAccountForm onBack={vi.fn()} />);
+  type('First name', 'Sam');
+  type('Last name', 'Lee');
+  type('Email address', 'sam@example.com');
+  type('Password', 'longenough1!');
+  for (const [day, month, year] of [
+    ['31', '02', '1990'],
+    ['17', '05', '1899'],
+    ['17', '05', String(new Date().getFullYear() + 1)],
+  ]) {
+    type('Day', day);
+    type('Month', month);
+    type('Year', year);
+    pause();
+    expect(shows(bad), `${day} ${month} ${year}`).toBe(true);
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+  expect(register).not.toHaveBeenCalled();
+  type('Day', '29');
+  type('Month', '2');
+  type('Year', '2000');
+  expect(shows(bad)).toBe(false);
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create account' })));
+  expect(register.mock.calls.at(-1)[4]).toBe('2000-02-29');
+});
+
 test('a 2FA code or recovery code that is too short says so once typing pauses', () => {
   function Code() {
     const [code, setCode] = useState('');

@@ -907,6 +907,57 @@ async fn a_routine_keeps_its_exercises_in_order_with_their_targets() {
     assert_eq!(status, StatusCode::NOT_FOUND, "already gone");
 }
 
+// A date of birth given at sign-up is in the health profile once they log in; one in the future
+// is refused, and the account isn't made
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_birth_date_given_at_sign_up_fills_the_health_profile() {
+    let api = api().await;
+    let ip = new_ip();
+    let email = format!("member-{}@test.invalid", unique());
+    let body = |d: &str| json!({ "firstName": "New", "lastName": "Member", "email": email, "password": PASSWORD, "birthDate": d });
+    let (status, _) = api
+        .call(
+            Method::POST,
+            "/auth/register",
+            None,
+            &ip,
+            Some(body("2999-01-01")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(api.user_id(&email).await, None, "no account made");
+    let (status, text) = api
+        .call(
+            Method::POST,
+            "/auth/register",
+            None,
+            &ip,
+            Some(body("1990-05-17")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let id = api.user_id(&email).await.unwrap();
+    let token = make_verify_token(id, &api.state.jwt_secret).unwrap();
+    api.call(
+        Method::POST,
+        "/auth/verify",
+        None,
+        &ip,
+        Some(json!({ "token": token })),
+    )
+    .await;
+    let res = api.login(&email, PASSWORD, &ip, false).await;
+    let token = res.json::<Value>().await.unwrap()["accessToken"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (_, health) = api
+        .call(Method::GET, "/me/health", Some(&token), &ip, None)
+        .await;
+    assert_eq!(health["birthDate"], "1990-05-17");
+}
+
 // A member's own macros come back as saved; one on its own is refused; an app from before own
 // macros, which sends none of them, can still save
 #[tokio::test]

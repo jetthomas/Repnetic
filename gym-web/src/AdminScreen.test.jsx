@@ -108,13 +108,13 @@ test('Members and Active show what changed since this admin last opened the page
   // Last time: 1 account, and 2 active (so since then one joined, and one deactivated)
   localStorage.setItem('admin-seen-1', JSON.stringify({ accounts: 1, active: 2 }));
   const { unmount } = render(<AdminScreen token={token} />);
-  await screen.findByText('Admin without 2FA');
+  await screen.findByText(/admin without 2FA|admin account has no 2FA/);
   expect(figure('Members')[0].textContent).toBe('2+1 (1 more since you last looked)');
   expect(figure('Active')[0].textContent).toBe('1−1 (1 fewer since you last looked)');
   unmount();
   // Opened again (or refreshed) with nothing new: no change shows
   render(<AdminScreen token={token} />);
-  await screen.findByText('Admin without 2FA');
+  await screen.findByText(/admin without 2FA|admin account has no 2FA/);
   expect(figure('Members')[0].textContent).toBe('2');
   expect(figure('Active')[0].textContent).toBe('1');
 });
@@ -151,9 +151,9 @@ test('Needs attention lists what to fix, each with its button, or says nothing d
     },
   ]);
   render(<AdminScreen token={token} />);
-  expect(await screen.findByText('6 failed logins in 7 days')).toBeTruthy();
+  expect(await screen.findByText(/had 6 failed logins this week$/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Send reset link to Cy Do' })).toBeTruthy();
-  expect(screen.getByText('You')).toBeTruthy(); // an admin without 2FA
+  expect(screen.getByText('Your admin account has no 2FA')).toBeTruthy();
   expect(screen.getByText('1 never signed in')).toBeTruthy(); // Di; Ed has signed in
 
   fireEvent.click(screen.getByRole('button', { name: 'See who never signed in' }));
@@ -344,4 +344,19 @@ test('cancelling a role change leaves the role as it was', async () => {
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
   expect(setRole).not.toHaveBeenCalled();
   expect(within(screen.getByText('cy@x.com').closest('tr')).getByText('Member')).toBeTruthy();
+});
+
+test("on a phone the Overview's parts fold, each saying the main thing on its title row", async () => {
+  window.matchMedia = () => ({
+    matches: true,
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  render(<AdminScreen token={token} />);
+  expect(await screen.findByText(/^\d+ to sort out$/)).toBeTruthy();
+  expect(screen.getByText('2 members')).toBeTruthy();
+  const titles = [...document.querySelectorAll('details summary h2')].map((h) => h.textContent);
+  expect(titles.slice(0, 2)).toEqual(['Needs attention', 'Figures']);
+  delete window.matchMedia;
+  localStorage.clear();
 });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { getMuscles } from './api';
 import { MUSCLES } from './muscles';
 import ErrorMsg from './ErrorMsg';
@@ -70,10 +70,15 @@ const halves = (shape) => [shape, shape.map(([x, y]) => [200 - x, y])].map((h) =
 // Sets in the period -> how strongly the muscle is filled in; 40 is about 10 sets a week
 const shade = (sets) => (sets >= 40 ? 1 : sets >= 20 ? 0.7 : sets > 0 ? 0.4 : 0);
 
-function Figure({ shapes, shades, dx, label, hovered, onHover }) {
+function Figure({ shapes, shades, sheen, dx, label, hovered, onHover }) {
   return (
-    // The card colour as the outline is what cuts the body into facets
-    <g transform={`translate(${dx})`} stroke="var(--card)" strokeWidth="1.5" strokeLinejoin="round">
+    // The colour behind it as the outline is what cuts the body into facets
+    <g
+      transform={`translate(${dx})`}
+      stroke="var(--figure-cut, var(--card))"
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+    >
       {BODY.flatMap(halves).map((points) => (
         <polygon key={points} points={points} fill="var(--border)" />
       ))}
@@ -89,10 +94,14 @@ function Figure({ shapes, shades, dx, label, hovered, onHover }) {
           >
             {list.flatMap(halves).map((points) => (
               <g key={points}>
-                <polygon points={points} fill="var(--muted)" />
-                {opacity > 0 && (
-                  <polygon points={points} fill="var(--primary)" fillOpacity={opacity} />
-                )}
+                {/* Plate red, mixed solid into the grey: the more sets, the redder */}
+                <polygon
+                  className="muscle-heat"
+                  points={points}
+                  style={{ '--heat': `${opacity * 100}%` }}
+                />
+                {/* Light from the top left, so each muscle reads as rounded, not flat */}
+                <polygon points={points} fill={`url(#${sheen})`} stroke="none" />
               </g>
             ))}
           </g>
@@ -108,11 +117,21 @@ function Figure({ shapes, shades, dx, label, hovered, onHover }) {
 // Front and back, each muscle filled in as strongly as `shades` says ({ chest: 0.7 }, 0 to 1).
 // Here and on the workout share card (WorkoutShareCard.jsx), which has no pointer to follow
 export function Body({ shades, hovered, onHover }) {
+  // Its own id: the Progress page and the share card can both be drawn at once
+  const sheen = useId();
   return (
     <svg viewBox="36 0 278 332">
+      <defs>
+        <linearGradient id={sheen} x1="0" y1="0" x2="0.35" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.16" />
+          <stop offset="0.45" stopColor="#fff" stopOpacity="0.03" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.22" />
+        </linearGradient>
+      </defs>
       <Figure
         shapes={FRONT}
         shades={shades}
+        sheen={sheen}
         dx={0}
         label="Front"
         hovered={hovered}
@@ -121,6 +140,7 @@ export function Body({ shades, hovered, onHover }) {
       <Figure
         shapes={BACK}
         shades={shades}
+        sheen={sheen}
         dx={150}
         label="Back"
         hovered={hovered}
@@ -160,7 +180,7 @@ export default function MuscleMap({ token, plus }) {
       <h2 id="muscles-title" className="card-title">
         Muscles trained
       </h2>
-      <p className="row-sub">Sets in the last {days} days. The bolder the shade, the more sets.</p>
+      <p className="row-sub">Sets in the last {days} days. The redder the muscle, the more sets.</p>
       {plus ? (
         <select
           className="role-select"

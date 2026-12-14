@@ -380,8 +380,8 @@ test('offline, the Calories tab logs food on the phone, and once signed in it up
   }
 });
 
-test("offline, a look at Calories mid-rest doesn't stop the rest timer", async () => {
-  localStorage.setItem('user-id', '7');
+// Member 7's workout, half done on this phone
+const saveDraft7 = () =>
   localStorage.setItem(
     'workout-draft-7',
     JSON.stringify({
@@ -404,6 +404,10 @@ test("offline, a look at Calories mid-rest doesn't stop the rest timer", async (
       ],
     }),
   );
+
+test("offline, a look at Calories mid-rest doesn't stop the rest timer", async () => {
+  localStorage.setItem('user-id', '7');
+  saveDraft7();
   refresh.mockRejectedValue(serverDown);
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Set 1 done' }));
@@ -413,6 +417,46 @@ test("offline, a look at Calories mid-rest doesn't stop the rest timer", async (
   tap('Workout');
   expect(screen.getByRole('timer', { name: 'Rest time left' }), 'still resting').toBeTruthy();
   localStorage.removeItem('workout-draft-7');
+});
+
+test('back online after an offline workout, logging out opens the login form', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    localStorage.setItem('user-id', '7');
+    saveDraft7();
+    refresh.mockRejectedValueOnce(serverDown).mockResolvedValue(signedIn);
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Set 1 done' }));
+    tap('Finish');
+    expect(screen.getByText(/saved on this phone/)).toBeTruthy();
+    await act(async () => vi.advanceTimersByTime(30_000));
+    fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
+    await heading('Account');
+    tap('Log out');
+    await heading('Log in');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("someone else's cookie on the way back closes the offline workout, so it isn't saved as theirs", async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    localStorage.setItem('user-id', '7');
+    saveDraft7();
+    refresh
+      .mockRejectedValueOnce(serverDown)
+      .mockResolvedValue({ ...signedIn, accessToken: tokenFor('8') });
+    render(<App />);
+    await screen.findByRole('button', { name: 'Set 1 done' });
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(screen.queryByRole('button', { name: 'Set 1 done' })).toBeNull();
+    expect(localStorage.getItem('workout-draft-8')).toBeNull();
+    expect(localStorage.getItem('workout-draft-7'), "7's workout waits for 7").not.toBeNull();
+  } finally {
+    vi.useRealTimers();
+    localStorage.removeItem('workout-draft-7');
+  }
 });
 
 test('signed in again while a food is half typed offline: it stays, and Add then opens Calories', async () => {

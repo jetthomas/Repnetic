@@ -22,8 +22,8 @@ export default function WeeklySets({ token, plus }) {
         Sets this week
       </h2>
       <p className="row-sub">
-        Working sets per muscle in the last 7 days. {WEEKLY_TARGET.low} to {WEEKLY_TARGET.high} a
-        week is where most lifters grow best.
+        Working sets per muscle in the last 7 days. Between the dashed lines, {WEEKLY_TARGET.low} to{' '}
+        {WEEKLY_TARGET.high} a week, is where most lifters grow best.
       </p>
       {!plus && <PlusLock token={token} feature="Weekly sets against a target" />}
       <ErrorMsg>{error && "Couldn't load your sets. Check your signal and try again."}</ErrorMsg>
@@ -34,10 +34,16 @@ export default function WeeklySets({ token, plus }) {
             <div key={r.muscle}>
               <dt>
                 {r.muscle}
-                <span className="bar-note">{r.note}</span>
+                {/* Green on target, red over it */}
+                <span
+                  className={`bar-note${r.sets > WEEKLY_TARGET.high ? ' over' : r.sets >= WEEKLY_TARGET.low ? ' on' : ''}`}
+                >
+                  {r.note}
+                </span>
               </dt>
-              <dd>
-                <Meter value={r.sets} max={WEEKLY_TARGET.high} />
+              {/* The bar runs to a quarter past the target, so between the dashed lines is 10 to 20 */}
+              <dd className="target-band">
+                <Meter value={r.sets} max={WEEKLY_TARGET.high * 1.25} />
               </dd>
               <dd>{r.sets}</dd>
             </div>

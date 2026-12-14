@@ -31,7 +31,7 @@ import {
   syncBilling,
   verifyEmail,
 } from './api';
-import { flush, rememberUser, userIdOf } from './outbox';
+import { endSession, flush, rememberUser, userIdOf } from './outbox';
 import { forgetLoads } from './useLoad';
 import WeeklySets from './WeeklySets';
 import WorkoutScreen from './WorkoutScreen';
@@ -87,6 +87,8 @@ export default function App() {
   const [offline, setOffline] = useState(false);
   const [offlineDone, setOfflineDone] = useState(false);
   const [offlineTab, setOfflineTab] = useState('workout'); // or 'calories', its other tab
+  // Whose workout offline mode holds: the cookie that signs in again may be someone else's
+  const offlineOwner = useRef(null);
   // Goes up on each log out, so a profile still loading for the last member can't land on the next
   const login = useRef(0);
 
@@ -137,7 +139,10 @@ export default function App() {
         .catch((err) => {
           // No status = no signal; 500 and up = the server (or the Mac's tunnel) is down. Either
           // way the cookie may still be good, and the workout can be saved on the phone
-          if ((!err.status || err.status >= 500) && userIdOf(null)) setOffline(true);
+          if ((!err.status || err.status >= 500) && userIdOf(null)) {
+            offlineOwner.current = userIdOf(null);
+            setOffline(true);
+          }
           // No cookie, or it expired: show the login form
           else if (err.status === 401) rememberUser(null);
         })
@@ -203,7 +208,12 @@ export default function App() {
     if (!offline || token) return;
     const retry = () =>
       refresh()
-        .then(signedInWithCookie)
+        .then((r) => {
+          // Another member's cookie (signed in on another tab meanwhile): close this one's offline
+          // screens in the same render, so their workout is never saved as the new member's
+          if (userIdOf(r.accessToken) !== offlineOwner.current) setOffline(false);
+          signedInWithCookie(r);
+        })
         .catch(() => {});
     window.addEventListener('online', retry);
     const timer = setInterval(retry, 30_000);
@@ -295,6 +305,11 @@ export default function App() {
     setSession(null);
     setProfile(null);
     setPage('login');
+    // Back online after a finished offline workout leaves offline mode set underneath
+    endSession();
+    setOffline(false);
+    setOfflineDone(false);
+    setOfflineTab('workout');
     // Or a refresh after logging out would open the next member on this one's page (Admin, say)
     window.history.replaceState(null, '');
   }

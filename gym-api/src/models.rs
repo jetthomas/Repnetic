@@ -71,6 +71,9 @@ pub struct NewUser {
     pub password: String,
     #[serde(default)]
     pub captcha: Option<String>,
+    // Optional, for the calorie target; saved to the member's health profile
+    #[serde(default)]
+    pub birth_date: Option<NaiveDate>,
 }
 
 #[derive(Serialize, Default)]

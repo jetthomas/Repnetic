@@ -170,6 +170,12 @@ export default function LoginForm({
         <Brand />
         {/* A visitor from a shared link learns what the app is before being asked to log in */}
         <p className="login-pitch">Log your workouts and calories, and see your progress.</p>
+        <div className="plate-dots" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
         <h1>Log in</h1>
         <EmailField value={email} onChange={(e) => setEmail(e.target.value)} />
 

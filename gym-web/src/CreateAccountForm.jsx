@@ -4,22 +4,51 @@ import Captcha from './Captcha';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
+import FieldError from './FieldError';
 import NewPasswordField from './NewPasswordField';
+import { digits } from './numberInput';
 import useCaptcha from './useCaptcha';
+import useFieldError from './useFieldError';
 import useSubmit from './useSubmit';
+
+// The three boxes as YYYY-MM-DD; '' when all are blank (it's optional), null when it isn't a real
+// day from 1900 to today
+const BAD_DATE = 'Enter a real date, like 17 05 1990, or leave it blank.';
+function birthDateOf(day, month, year) {
+  if (!day && !month && !year) return '';
+  const d = new Date(Date.UTC(+year, month - 1, +day));
+  const real =
+    year.length === 4 &&
+    +year >= 1900 &&
+    d.getUTCMonth() === month - 1 &&
+    d.getUTCDate() === +day &&
+    d <= new Date();
+  return real ? d.toISOString().slice(0, 10) : null;
+}
 
 export default function CreateAccountForm({ onBack, initialEmail = '' }) {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
+  const [day, setDay] = useState('');
+  const [month, setMonth] = useState('');
+  const [year, setYear] = useState('');
+  const birthDate = birthDateOf(day, month, year);
+  // On the year box, the last one typed in; shown under all three
+  const dob = useFieldError({
+    error: birthDate === null ? BAD_DATE : '',
+    errorId: 'dob-error',
+    describedBy: 'dob-hint',
+    onChange: digits(setYear),
+  });
   const captcha = useCaptcha();
   const { loading, message, run } = useSubmit();
 
   function handleSubmit(event) {
     event.preventDefault();
     run(async () => {
-      await register(firstName, lastName, email, password, captcha.take());
+      await register(firstName, lastName, email, password, birthDate || null, captcha.take());
       // The API answers the same for an email that's already registered, so don't claim a new account
       onBack(email, 'Thanks for signing up, please check your email to confirm your email');
     });
@@ -28,6 +57,12 @@ export default function CreateAccountForm({ onBack, initialEmail = '' }) {
   return (
     <main className="login-page">
       <form className="login-card" onSubmit={handleSubmit}>
+        <div className="plate-dots" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
         <h1>Create account</h1>
 
         <Field
@@ -53,6 +88,45 @@ export default function CreateAccountForm({ onBack, initialEmail = '' }) {
           onChange={(e) => setLastName(e.target.value)}
           required
         />
+
+        <fieldset className="field">
+          <legend>Date of birth</legend>
+          <div className="field-pair dob">
+            <input
+              aria-label="Day"
+              placeholder="DD"
+              inputMode="numeric"
+              autoComplete="bday-day"
+              maxLength={2}
+              value={day}
+              onChange={digits(setDay)}
+            />
+            <input
+              aria-label="Month"
+              placeholder="MM"
+              inputMode="numeric"
+              autoComplete="bday-month"
+              maxLength={2}
+              value={month}
+              onChange={digits(setMonth)}
+            />
+            <input
+              aria-label="Year"
+              placeholder="YYYY"
+              inputMode="numeric"
+              autoComplete="bday-year"
+              maxLength={4}
+              value={year}
+              {...dob.props}
+            />
+          </div>
+          <FieldError id="dob-error" shown={dob.shown}>
+            {BAD_DATE}
+          </FieldError>
+          <p className="hint" id="dob-hint">
+            We use it to work out your calorie target.
+          </p>
+        </fieldset>
 
         <EmailField value={email} maxLength={256} onChange={(e) => setEmail(e.target.value)} />
 

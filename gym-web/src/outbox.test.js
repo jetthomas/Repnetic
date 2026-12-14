@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fakeStorage from './fakeStorage.js';
 import {
   drop,
+  endSession,
   flush,
   forget,
   onOutboxChange,
@@ -80,6 +81,19 @@ test('no signal or a busy server tries again in 30 s; an expired login or a refu
     await nextTask();
     assert.equal(tries, 1, `status ${status}: no retry`);
   }
+});
+
+test('signing out stops the retry, so the old token is never sent again', async () => {
+  queue(token, workout('a'));
+  let tries = 0;
+  await flush(token, async () => {
+    tries += 1;
+    throw new Error('no signal');
+  });
+  endSession();
+  mock.timers.tick(60_000);
+  await nextTask();
+  assert.equal(tries, 1);
 });
 
 test('a refused workout is marked, and the ones behind it still send', async () => {

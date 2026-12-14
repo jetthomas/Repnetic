@@ -114,7 +114,8 @@ export default function RecipesScreen({ token, plus, onBack }) {
         <span className="row-text">
           {r.name}
           <span className="row-sub">
-            {one.kcal} kcal and {grams(one.proteinG)} protein a serving
+            {one.kcal} kcal and <span className="macro-protein">{grams(one.proteinG)} protein</span>{' '}
+            a serving
           </span>
         </span>
         <ChevronRight />

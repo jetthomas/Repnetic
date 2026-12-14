@@ -934,6 +934,38 @@ form > .hint:first-child {
 .login-card .check input {
   width: 20px;
   height: 20px;
+  accent-color: var(--plate-red);
+}
+
+/* Four plates, biggest first, over the form's title: the app's colours in one glance */
+.plate-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.plate-dots i {
+  width: 28px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--plate-red);
+}
+
+.plate-dots i:nth-child(2) {
+  width: 24px;
+  background: var(--protein);
+}
+
+.plate-dots i:nth-child(3) {
+  width: 20px;
+  background: var(--carbs);
+}
+
+.plate-dots i:nth-child(4) {
+  width: 16px;
+  background: var(--fat);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1576,6 +1608,127 @@ form > .hint:first-child {
 
 .admin-content > section + section {
   margin-top: 40px;
+}
+
+/* A card that folds from its title row (Fold.jsx): Admin's Overview on a phone */
+.fold {
+  padding: 0 20px;
+}
+
+.fold + .fold {
+  margin-top: 12px;
+}
+
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold > summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.fold > summary .card-title {
+  margin: 0;
+}
+
+/* What it says while closed, on the right before the arrow */
+.fold-note {
+  margin-left: auto;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+
+.fold-note.good {
+  font-weight: 700;
+  color: var(--positive);
+}
+
+.fold-note.bad,
+.fold-chip {
+  font-weight: 700;
+  color: var(--plate-red-text);
+}
+
+.fold-chip {
+  margin-left: auto;
+  padding: 4px 12px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  background: color-mix(in oklab, var(--plate-red) 16%, transparent);
+  border-radius: 999px;
+}
+
+.fold > summary > svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.fold[open] > summary > svg {
+  rotate: 90deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fold > summary > svg {
+    transition: rotate 200ms var(--ease-out);
+  }
+}
+
+.fold-body {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 20px;
+}
+
+/* Inside the fold, its tiles and chart sit on the card, not in cards of their own */
+.fold .stat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.fold .stat {
+  background: var(--surface);
+}
+
+.fold .chart {
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.fold-switch {
+  justify-self: start;
+}
+
+/* A small switch inside the card, not the size of the page's tabs */
+.fold-switch .seg-nav-btn {
+  min-height: 40px;
+  padding: 8px 20px;
+  font-size: 0.875rem;
+}
+
+/* When it was checked, with Check again beside it */
+.fold-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fold-foot .row-sub {
+  margin: 0;
 }
 
 /* ---------- Rows ---------- */
@@ -3661,6 +3814,13 @@ html:has(.rest-bar) {
   width: 100%;
   max-width: 400px;
   margin: 0 auto;
+  /* The Progress card's own colour cuts the body into its muscles */
+  --figure-cut: var(--hero);
+}
+
+/* A muscle on the body map: plate red mixed solid into the grey, --heat of it */
+.muscle-heat {
+  fill: color-mix(in oklab, var(--plate-red) var(--heat), var(--muted));
 }
 
 /* "Front" / "Back" under each figure; SVG text takes fill, not color */
@@ -4356,6 +4516,16 @@ html:has(.rest-bar) {
   min-width: 0;
 }
 
+/* DD MM YYYY: the year box a little wider */
+.field-pair.dob input {
+  flex: 2;
+  min-width: 0;
+}
+
+.field-pair.dob input:last-child {
+  flex: 3;
+}
+
 .field select {
   width: 100%;
 }
@@ -4740,11 +4910,13 @@ html:has(.rest-bar) {
   margin: 0;
 }
 
-.section-title + .bar-list {
+.section-title + .bar-list,
+.row-sub + .bar-list {
   margin-top: 16px;
 }
 
-.bar-list div {
+/* Each row, not the bar inside it, which is a div too */
+.bar-list > div {
   display: grid;
   grid-template-columns: 7.5rem minmax(0, 1fr) 2rem;
   align-items: center;
@@ -4771,7 +4943,30 @@ html:has(.rest-bar) {
   display: block;
   color: var(--muted-foreground);
   font-size: 0.75rem;
+  font-weight: 600;
   text-transform: none;
+}
+
+.bar-list .bar-note.on {
+  color: var(--positive);
+}
+
+.bar-list .bar-note.over {
+  color: var(--plate-red-text);
+}
+
+/* Sets this week: red bars, with dashed lines at 10 and 20 sets (40% and 80% of the bar) */
+.target-band {
+  position: relative;
+  --macro: var(--plate-red);
+}
+
+.target-band::after {
+  position: absolute;
+  inset: -4px 20% -4px 40%;
+  border-inline: 1px dashed var(--muted-foreground);
+  content: '';
+  pointer-events: none;
 }
 
 /* Barcode scanner: the camera feed, cropped to a wide box that suits a barcode */
