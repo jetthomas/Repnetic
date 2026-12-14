@@ -11,8 +11,8 @@ import { shortDate } from './week';
 
 // The top of the dashboard: the routine to do next (nextRoutine.js) on its own card, the muscles it
 // works, when it was last done, and for Plus the weight to try on its first exercise. Start lays it
-// out and hands it to `onStart`
-export default function NextUp({ token, plus, next, onStart }) {
+// out and hands it to `onStart`; `onPickOther` opens the Workout tab's routines, for a different one today
+export default function NextUp({ token, plus, next, onStart, onPickOther }) {
   const { routine, last } = next;
   const first = routine.exercises[0];
   const unit = weightUnit();
@@ -67,9 +67,9 @@ export default function NextUp({ token, plus, next, onStart }) {
     <section className="card hero next-up" aria-labelledby="next-title">
       <div className="next-text">
         <p className="row-sub">Up next</p>
-        <h1 id="next-title" className="next-title">
+        <h2 id="next-title" className="next-title">
           {routine.name}
-        </h1>
+        </h2>
         {muscles && <p className="row-sub">{muscles}</p>}
         {last && <p className="row-sub">Last done {shortDate(last)}</p>}
         {plus && !ready ? (
@@ -90,29 +90,38 @@ export default function NextUp({ token, plus, next, onStart }) {
           )
         )}
       </div>
-      <Plate />
-      <button
-        className="pill-btn filled red wide start"
-        type="button"
-        disabled={starting}
-        onClick={start}
-      >
-        <Play size={16} />
-        {starting ? 'Starting…' : `Start ${routine.name}`}
-      </button>
+      <Plate unit={unit} />
+      <div className="next-actions">
+        {/* Not the routine's name: a long one wouldn't fit. Screen readers hear it with the button */}
+        <button
+          className="pill-btn filled red wide start"
+          type="button"
+          aria-describedby="next-title"
+          disabled={starting}
+          onClick={start}
+        >
+          <Play size={16} />
+          {starting ? 'Starting…' : 'Start workout'}
+        </button>
+        {onPickOther && (
+          <button className="ghost-btn" type="button" onClick={onPickOther}>
+            Pick another routine
+          </button>
+        )}
+      </div>
     </section>
   );
 }
 
-// A red 25 kg plate, the card's picture
-function Plate() {
+// A red 25 kg plate (55 lb), the card's picture
+function Plate({ unit }) {
   return (
     <svg className="next-plate" viewBox="0 0 96 96" aria-hidden="true">
       <circle cx="48" cy="48" r="46" fill="var(--plate-red)" />
       <circle cx="48" cy="48" r="36" fill="none" stroke="#a92420" strokeWidth="2" />
       <circle cx="48" cy="48" r="13" fill="var(--hero)" stroke="#a92420" strokeWidth="4" />
       <text x="48" y="25" textAnchor="middle" fontWeight="800" fontSize="12" fill="#fff">
-        25 KG
+        {unit === 'lb' ? '55 LB' : '25 KG'}
       </text>
     </svg>
   );

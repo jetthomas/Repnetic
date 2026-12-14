@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import CaloriesCard from './CaloriesCard';
+import { mealNow } from './meals';
 
 // Own macros make the goal exact: 4 × 150 + 4 × 300 + 9 × 80 = 2,520 kcal
 const profile = { proteinTargetG: 150, carbsTargetG: 300, fatTargetG: 80 };
@@ -15,12 +16,12 @@ const entry = (id, meal, kcal, name = 'Oats') => ({
 });
 const text = (selector) => document.querySelector(selector).textContent;
 
-test("the dashboard's calories are what's left, a ring per macro, and eaten out of the goal", () => {
+test("the dashboard's calories are what's left, a ring per macro, and the day's target", () => {
   const lunch = { ...entry(1, 'lunch', 1020), proteinG: 75, carbsG: 0, fatG: 100 };
   render(<CaloriesCard profile={profile} entries={[lunch]} onOpen={vi.fn()} />);
   expect(screen.getByRole('heading', { name: 'Calories' })).toBeTruthy();
   expect(text('.kcal-left')).toBe('1,500 kcal left');
-  expect(text('.kcal-eaten')).toBe('1,020 of 2,520 kcal eaten');
+  expect(text('.kcal-eaten')).toBe('Target 2,520 kcal a day');
   expect(text('.macro-legend div')).toBe('Protein75 of 150 g');
   const fills = [...document.querySelectorAll('.macro-ring-fill')];
   expect(
@@ -32,4 +33,23 @@ test("the dashboard's calories are what's left, a ring per macro, and eaten out 
 test('past the goal it says how far over', () => {
   render(<CaloriesCard profile={profile} entries={[entry(1, 'dinner', 2700)]} onOpen={vi.fn()} />);
   expect(text('.kcal-left')).toBe('180 kcal over');
+});
+
+test('Add food logs to the meal it is time for, here on the dashboard', () => {
+  expect([7, 12, 18, 22].map(mealNow)).toEqual(['breakfast', 'lunch', 'dinner', 'snacks']);
+  const onLog = vi.fn();
+  render(<CaloriesCard profile={profile} entries={[]} onOpen={vi.fn()} onLog={onLog} />);
+  const meal = mealNow();
+  fireEvent.click(screen.getByRole('button', { name: /^Add food to / }));
+  expect(onLog).toHaveBeenCalledWith(meal);
+});
+
+test('while loading it holds its place, and a failure offers to try again', () => {
+  const { unmount } = render(<CaloriesCard profile={undefined} entries={undefined} />);
+  expect(screen.getByRole('status').textContent).toBe('Loading…');
+  unmount();
+  const onRetry = vi.fn();
+  render(<CaloriesCard error="No signal. Try again." onRetry={onRetry} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(onRetry).toHaveBeenCalled();
 });

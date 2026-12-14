@@ -20,6 +20,8 @@ export default function WorkoutCard({ token, last, quiet, onStart, onOpen, onPla
 
   // Ignores the exercises of a workout that's no longer the last one
   const exercises = id && detail?.id === id ? detail.exercises : null;
+  const resume = !!loadDraft(userIdOf(token));
+  const fresh = !last && !!onPlans && !resume;
 
   return (
     <section className="card" aria-labelledby="workout-title">
@@ -76,15 +78,20 @@ export default function WorkoutCard({ token, last, quiet, onStart, onOpen, onPla
             View workout
           </button>
         )}
-        {!last && onPlans && (
-          <button className="outline-btn" type="button" onClick={onPlans}>
+        {/* A new member: a plan to follow is the way in, ahead of an empty workout */}
+        {fresh && (
+          <button className="pill-btn filled red" type="button" onClick={onPlans}>
             Ready-made plans
           </button>
         )}
         {!quiet && (
-          <button className="pill-btn filled" type="button" onClick={onStart}>
+          <button
+            className={fresh ? 'outline-btn' : 'pill-btn filled red'}
+            type="button"
+            onClick={onStart}
+          >
             <Play size={16} />
-            {loadDraft(userIdOf(token)) ? 'Resume workout' : 'Start workout'}
+            {resume ? 'Resume workout' : fresh ? 'Start empty workout' : 'Start workout'}
           </button>
         )}
       </div>

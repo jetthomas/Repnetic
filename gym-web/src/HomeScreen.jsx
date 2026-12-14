@@ -4,6 +4,7 @@ import CaloriesCard from './CaloriesCard';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, saveDraft } from './Draft';
 import ErrorMsg from './ErrorMsg';
+import FoodSheet from './FoodSheet';
 import MuscleCard from './MuscleCard';
 import { nextRoutine } from './nextRoutine';
 import NextUp from './NextUp';
@@ -27,6 +28,7 @@ export default function HomeScreen({
   showCalories,
   showWorkout,
   onOpenCalories,
+  onOpenWorkout,
   plus,
   ptInvites = 0,
   onCoachChanged,
@@ -41,6 +43,8 @@ export default function HomeScreen({
   const [calendar, setCalendar] = useState(false); // History as a month calendar instead of a list
   const [picked, setPicked] = useState(null); // the day tapped on the calendar, YYYY-MM-DD
   const [planning, setPlanning] = useState(false); // the ready-made plans sheet is open
+  const [all, setAll] = useState(false); // History shows every workout loaded, not just the latest
+  const [logging, setLogging] = useState(null); // the meal the food sheet is open for
 
   // Loads again when the member comes back to this screen.
   // list: History, a page of 200 at a time; more: there may be older ones. days: when every
@@ -64,12 +68,16 @@ export default function HomeScreen({
   // Today's calories, for the Calories card. Loads again when the member comes back here. The dashboard works without them, so a
   // failure just leaves them out. profile: undefined = loading; null = nothing saved yet
   const calories = view === 'home' && showCalories;
-  const { data: profile } = useLoad(
-    () => (calories ? getHealth(token) : null),
-    [token, calories],
-    'health',
-  );
-  const { data: entries, reload: reloadFood } = useLoad(
+  const {
+    data: profile,
+    error: profileError,
+    reload: reloadProfile,
+  } = useLoad(() => (calories ? getHealth(token) : null), [token, calories], 'health');
+  const {
+    data: entries,
+    error: foodError,
+    reload: reloadFood,
+  } = useLoad(
     () => (calories ? getFood(token, dayKey(new Date())) : null),
     [token, calories],
     `food-${dayKey(new Date())}`,
@@ -85,11 +93,9 @@ export default function HomeScreen({
     'routines',
   );
   const routines = routineList.data ?? (routineList.error ? null : undefined);
-  // Not during a workout: the Workout card's Resume is the way back to it. The top waits for both
-  // lists, so it doesn't show Today and then swap to a routine
+  // Not during a workout: the Workout card's Resume is the way back to it. Waits for both lists
   const next =
     routines && workouts && !loadDraft(userIdOf(token)) ? nextRoutine(routines, workouts) : null;
-  const waitingTop = showWorkout && !history.error && (routines === undefined || !workouts);
   const today = new Date().toLocaleDateString(undefined, {
     weekday: 'long',
     day: 'numeric',
@@ -141,9 +147,16 @@ export default function HomeScreen({
     else setError("This one was saved by an older version of the app and can't be opened.");
   }
 
-  // History's rows: every workout loaded, or on the calendar only the day picked
-  const shown =
-    workouts && calendar ? workouts.filter((w) => dayKey(new Date(w.date)) === picked) : workouts;
+  // History's rows: on the calendar only the day picked. Otherwise the latest 5 until Show all, less
+  // the newest when the Last workout card above already shows it
+  const listed =
+    workouts &&
+    (calendar
+      ? workouts.filter((w) => dayKey(new Date(w.date)) === picked)
+      : showWorkout
+        ? workouts.slice(1)
+        : workouts);
+  const shown = calendar || all ? listed : listed?.slice(0, 5);
 
   if (editing) {
     return (
@@ -181,17 +194,14 @@ export default function HomeScreen({
 
   return (
     <main className="admin-content">
-      {!waitingTop &&
-        (next ? (
-          <p className="row-sub next-date">{today}</p>
-        ) : (
-          <div className="page-head">
-            <h1 className="page-title today-title">Today</h1>
-            <p className="row-sub">{today}</p>
-          </div>
-        ))}
-      {workouts && <WeekCard dates={days ?? workouts.map((w) => w.date)} />}
-      {!waitingTop && next && (
+      <h1 className="visually-hidden">Dashboard</h1>
+      <p className="row-sub next-date">{today}</p>
+      {/* A decision waiting on the member, so it comes first */}
+      {ptInvites > 0 && <PtInviteCard token={token} onChanged={onCoachChanged} />}
+      {workouts && (
+        <WeekCard dates={days ?? workouts.map((w) => w.date)} any={workouts.length > 0} />
+      )}
+      {next && (
         <NextUp
           token={token}
           plus={plus}
@@ -200,25 +210,34 @@ export default function HomeScreen({
             setRepeat(draft);
             show('active');
           }}
+          onPickOther={onOpenWorkout}
         />
       )}
-      {ptInvites > 0 && <PtInviteCard token={token} onChanged={onCoachChanged} />}
       {waiting > 0 && (
         <p className="hint" role="status">
           {waiting} {waiting === 1 ? 'workout is' : 'workouts are'} saved on this device and will
           upload when you're back online.
         </p>
       )}
-      <ErrorMsg>{refused && `A workout couldn't be saved: ${refused}`}</ErrorMsg>
       {refused && (
-        <>
-          <button className="link-btn" type="button" onClick={openRefused}>
-            Open it to fix
-          </button>
-          <button className="link-btn danger" type="button" onClick={() => setDiscarding(true)}>
-            Discard it
-          </button>
-        </>
+        <section className="card refused-card" aria-labelledby="refused-title">
+          <h2 id="refused-title" className="section-title">
+            A workout couldn't be saved
+          </h2>
+          <ErrorMsg>{refused}</ErrorMsg>
+          <div className="card-actions">
+            <button className="outline-btn" type="button" onClick={openRefused}>
+              Open it to fix
+            </button>
+            <button
+              className="outline-btn danger"
+              type="button"
+              onClick={() => setDiscarding(true)}
+            >
+              Discard it
+            </button>
+          </div>
+        </section>
       )}
       {discarding && (
         <ConfirmDialog
@@ -242,6 +261,19 @@ export default function HomeScreen({
           onClose={() => setPlanning(false)}
         />
       )}
+      {logging && (
+        <FoodSheet
+          token={token}
+          plus={plus}
+          date={dayKey(new Date())}
+          meal={logging}
+          onAdded={() => {
+            setLogging(null);
+            reloadFood();
+          }}
+          onClose={() => setLogging(null)}
+        />
+      )}
       <ErrorMsg>{error || history.error}</ErrorMsg>
       {workouts === undefined && !history.error && <Skeleton cards={3} />}
 
@@ -258,10 +290,21 @@ export default function HomeScreen({
             />
           )}
           {showCalories && (
-            <CaloriesCard profile={profile} entries={entries} onOpen={onOpenCalories} />
+            <CaloriesCard
+              profile={profile}
+              entries={entries}
+              error={profileError || foodError}
+              onRetry={() => {
+                reloadProfile();
+                reloadFood();
+              }}
+              onOpen={onOpenCalories}
+              onLog={setLogging}
+            />
           )}
-          <MuscleCard token={token} />
-          {workouts.length > 0 && (
+          {/* Nothing to show a new member yet: one empty card fewer on their first visit */}
+          {workouts.length > 0 && <MuscleCard token={token} />}
+          {(calendar || listed.length > 0) && (
             <section className="card dash-wide" aria-labelledby="history-title">
               <div className="section-head split-head">
                 <h2 id="history-title" className="section-title">
@@ -288,7 +331,7 @@ export default function HomeScreen({
                   That day is further back than History has loaded. Tap Show older workouts.
                 </p>
               )}
-              <div className="list">
+              <div className="list history">
                 {shown.map((w) => (
                   <button
                     className="row"
@@ -312,10 +355,19 @@ export default function HomeScreen({
                   </button>
                 ))}
               </div>
-              {history.data.more && (
-                <button className="link-btn" type="button" onClick={showOlder}>
-                  Show older workouts
-                </button>
+              {!calendar && !all && listed.length > shown.length && (
+                <div className="card-actions">
+                  <button className="outline-btn" type="button" onClick={() => setAll(true)}>
+                    Show all workouts
+                  </button>
+                </div>
+              )}
+              {(calendar || all) && history.data.more && (
+                <div className="card-actions">
+                  <button className="outline-btn" type="button" onClick={showOlder}>
+                    Show older workouts
+                  </button>
+                </div>
               )}
             </section>
           )}

@@ -15,7 +15,7 @@ import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { loadRecentFood, loadSavedMeals } from './foodCache';
 import MacroLine from './MacroLine';
-import { forGrams, total } from './meals';
+import { forGrams, MEALS, total } from './meals';
 import { decimal, digits, rangeCheck } from './numberInput';
 import { queueFood } from './outbox';
 import { readyMadeShown, RECIPES, serving } from './recipes';
@@ -173,7 +173,14 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
     <>
       <dialog ref={ref} className="sheet picker" aria-labelledby="food-title" onCancel={onClose}>
         <form onSubmit={handleSubmit}>
-          <h2 id="food-title">{food ? 'Edit food' : onPick ? 'Add ingredient' : 'Add food'}</h2>
+          {/* Which meal it goes to, as the dashboard opens it with no meal card in sight */}
+          <h2 id="food-title">
+            {food
+              ? 'Edit food'
+              : onPick
+                ? 'Add ingredient'
+                : `Add food to ${MEALS.find(([m]) => m === meal)?.[1] ?? 'today'}`}
+          </h2>
           <Field
             id="food-name"
             label="Food"

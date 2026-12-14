@@ -97,7 +97,7 @@ test("logging in keeps the API's answer: admin tab, last login, and no stay-logg
     failedSince: 2,
   });
   await logIn({ stay: false });
-  await heading('Today');
+  await heading('Dashboard');
   expect(login).toHaveBeenCalledWith('ana@x.com', 'secret', false, '');
   expect(localStorage.getItem('user-id'), 'not remembered for offline mode').toBeNull();
   tap('Admin');
@@ -131,7 +131,7 @@ test('the privacy policy comes first until this version is accepted, then the ap
   expect(screen.queryByRole('button', { name: /^Account/ })).toBeNull();
   // Found, not just got: it says "Scroll to the end to accept" until the render after the end is seen
   fireEvent.click(await screen.findByRole('button', { name: 'I accept' }));
-  await heading('Today');
+  await heading('Dashboard');
   expect(acceptPrivacy).toHaveBeenCalledWith(tokenFor('7'), POLICY_VERSION);
 });
 
@@ -149,7 +149,7 @@ test('logging in with a code: 2FA shows as on, and staying logged in remembers w
     target: { value: '123456' },
   });
   tap('Enter code');
-  await heading('Today');
+  await heading('Dashboard');
   expect(localStorage.getItem('user-id')).toBe('7');
   expect(screen.queryByRole('button', { name: 'Admin' })).toBeNull();
   fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
@@ -160,7 +160,7 @@ test('logging in with a code: 2FA shows as on, and staying logged in remembers w
 test("each of Account's pages opens, and its back button returns to Account", async () => {
   refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
   render(<App />);
-  await heading('Today');
+  await heading('Dashboard');
   for (const [row, title] of [
     [/^Progress/, 'Progress'],
     [/^My exercises/, 'My exercises'],
@@ -178,7 +178,7 @@ test("each of Account's pages opens, and its back button returns to Account", as
 test("Recipes' Back steps back to Calories, as the back gesture would, not adding it again", async () => {
   refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
   render(<App />);
-  await heading('Today');
+  await heading('Dashboard');
   tap('Calories');
   await heading('Calories');
   // The tab bar opens pages, so its open tab is the current page
@@ -209,20 +209,20 @@ test("a hidden tab's page shows the dashboard instead", async () => {
   localStorage.setItem('show-calories', '0');
   refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
   render(<App />);
-  await heading('Today');
+  await heading('Dashboard');
   // The phone's back button landing on the Calories page
   act(() => window.dispatchEvent(new PopStateEvent('popstate', { state: { page: 'calories' } })));
-  await heading('Today');
+  await heading('Dashboard');
   expect(screen.queryByRole('button', { name: 'Calories' })).toBeNull();
 });
 
 test("the back gesture can't open the Admin page left in history for a member who isn't an admin", async () => {
   refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
   render(<App />);
-  await heading('Today');
+  await heading('Dashboard');
   // An admin who logged out on this phone left the page in the tab's history
   act(() => window.dispatchEvent(new PopStateEvent('popstate', { state: { page: 'admin' } })));
-  await heading('Today');
+  await heading('Dashboard');
   expect(getUsers).not.toHaveBeenCalled();
 });
 
@@ -545,7 +545,7 @@ test('a PT gets a Clients tab and a member with a PT a PT tab', async () => {
 
 test('a member with no PT and no invite sees neither tab, and the dashboard asks for no invites', async () => {
   await signedInWith({ isCoach: false, hasPt: false, ptInvites: 0 });
-  await heading('Today');
+  await heading('Dashboard');
   for (const name of ['Clients', 'PT']) expect(screen.queryByRole('button', { name })).toBeNull();
   expect(getMyCoach).not.toHaveBeenCalled();
 });
@@ -574,7 +574,7 @@ test('ending it from the PT tab asks first, then the tab goes and the dashboard 
   tap('End coaching');
   expect(answerCoach).not.toHaveBeenCalled();
   await act(async () => tap('End'));
-  await heading('Today');
+  await heading('Dashboard');
   expect(answerCoach).toHaveBeenCalledWith(tokenFor('7'), 3, 'end');
   expect(screen.queryByRole('button', { name: 'PT' })).toBeNull();
 });
@@ -590,13 +590,13 @@ test('ending it shows the dashboard even when the profile then fails to load', a
   getProfile.mockRejectedValueOnce(new Error('No signal.'));
   tap('End coaching');
   await act(async () => tap('End'));
-  await heading('Today');
+  await heading('Dashboard');
   expect(screen.queryByRole('button', { name: 'PT' })).toBeNull();
 });
 
 test("back on the dashboard, a PT's invite sent meanwhile shows", async () => {
   await signedInWith({ ptInvites: 0 });
-  await heading('Today');
+  await heading('Dashboard');
   getMyCoach.mockResolvedValue({
     invites: [{ id: 5, name: 'Pat Lee', since: '2026-12-01T00:00:00Z' }],
     active: null,
@@ -639,7 +639,7 @@ test("the last member's profile, loading as they log out, never shows for the ne
     getProfile.mockReturnValueOnce(late);
     refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
     render(<App />);
-    await heading('Today');
+    await heading('Dashboard');
   });
 });
 
@@ -655,6 +655,6 @@ test('a profile reloaded after ending a PT, landing after log out, never shows f
     getProfile.mockReturnValueOnce(late);
     tap('End coaching');
     await act(async () => tap('End'));
-    await heading('Today');
+    await heading('Dashboard');
   });
 });

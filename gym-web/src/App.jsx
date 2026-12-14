@@ -430,6 +430,7 @@ export default function App() {
         showCalories={tabs.calories}
         showWorkout={tabs.workout}
         onOpenCalories={() => go('calories')}
+        onOpenWorkout={() => go('workout')}
         plus={plus}
         ptInvites={profile?.ptInvites ?? 0}
         onCoachChanged={reloadProfile}
