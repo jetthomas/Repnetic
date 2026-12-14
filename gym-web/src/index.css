@@ -821,6 +821,18 @@ form > .hint:first-child {
   min-width: 0;
 }
 
+/* iPhone Safari gives a date box a width of its own, wider than half the form on a phone, so Date
+   of birth ran under Sex beside it. Without the native look it takes its column's width, and its
+   date sits at the start like the other boxes' text, not centred */
+.field input[type='date'] {
+  min-width: 0;
+  appearance: none;
+}
+
+.field input[type='date']::-webkit-date-and-time-value {
+  text-align: start;
+}
+
 .span-2 {
   grid-column: 1 / -1;
 }
@@ -874,6 +886,9 @@ form > .hint:first-child {
 /* Cloudflare's captcha box, at the bottom of the form, once it wants a click (Captcha.jsx) */
 .captcha.asking {
   margin-top: 24px;
+  /* Cloudflare's box is never under 300px wide, more than the form's width on a 375px phone: there
+     it spreads into the card's side padding, centred */
+  margin-inline: min(0px, (100% - 300px) / 2);
 }
 
 /* Light or dark, in the bottom right corner of the signed-out pages */
@@ -4438,6 +4453,14 @@ html:has(.rest-bar) {
   margin-top: 12px;
 }
 
+/* Sharing the row, like the meal cards' buttons: at their natural width the three ran past the
+   card's edge on a 375px phone */
+.water-buttons .outline-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px;
+}
+
 /* The weight trend (WeightCard.jsx): a readout, then the line between its top and bottom weights */
 .weight-trend {
   margin: 16px 0 0;
@@ -4541,6 +4564,11 @@ html:has(.rest-bar) {
 
 .estimate .eyebrow {
   margin-bottom: 8px;
+}
+
+/* The not-medical-advice line under the estimate's own note */
+.estimate .row-sub + .row-sub {
+  margin-top: 8px;
 }
 
 .estimate .estimate-value {
