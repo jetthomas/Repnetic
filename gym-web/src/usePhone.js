@@ -1,0 +1,15 @@
+import { useSyncExternalStore } from 'react';
+
+const PHONE = '(max-width: 639px)';
+
+// True on a phone-width screen, and changes as the window is resized
+export default function usePhone() {
+  return useSyncExternalStore(
+    (changed) => {
+      const query = window.matchMedia?.(PHONE);
+      query?.addEventListener('change', changed);
+      return () => query?.removeEventListener('change', changed);
+    },
+    () => !!window.matchMedia?.(PHONE).matches,
+  );
+}

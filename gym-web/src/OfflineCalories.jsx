@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import FoodSheet from './FoodSheet';
 import MacroLine from './MacroLine';
 import { MEALS } from './meals';
@@ -7,9 +7,13 @@ import { dateText, dayKey } from './week';
 
 // The Calories tab in offline mode (no signal, no token): today's meals with only the foods logged
 // since, which wait on this phone and upload once signed in again. The day's other foods and the
-// target come from the server, so they show once back online
-export default function OfflineCalories() {
+// target come from the server, so they show once back online.
+// online: signed in again, so onOnline opens the whole page, but not over a food half typed
+export default function OfflineCalories({ online, onOnline }) {
   const [addingTo, setAddingTo] = useState(null); // the meal the food sheet is open for
+  useEffect(() => {
+    if (online && !addingTo) onOnline();
+  }, [online, addingTo, onOnline]);
   const date = dayKey(new Date());
   const foods = useWaitingFoods(null).filter((f) => f.date === date);
 

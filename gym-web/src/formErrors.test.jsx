@@ -50,6 +50,52 @@ test('sign-up: Create account stops on blank names and says so', () => {
   expect(register).not.toHaveBeenCalled();
 });
 
+test('sign-up: a date of birth is needed, a real one, and 16 or over; then it is sent', async () => {
+  const bad = 'Enter a real date, like 17 05 1990.';
+  const young = 'You need to be 16 or over to use BarMetric.';
+  render(<CreateAccountForm onBack={vi.fn()} />);
+  type('First name', 'Sam');
+  type('Last name', 'Lee');
+  type('Email address', 'sam@example.com');
+  type('Password', 'longenough1!');
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+  expect(shows('Enter your date of birth.'), 'blank').toBe(true);
+  expect(register).not.toHaveBeenCalled();
+  const year = new Date().getFullYear();
+  for (const [day, month, y] of [
+    ['31', '02', '1990'],
+    ['17', '05', '1899'],
+    ['17', '05', String(year + 1)],
+  ]) {
+    type('Day', day);
+    type('Month', month);
+    type('Year', y);
+    pause();
+    expect(shows(bad), `${day} ${month} ${y}`).toBe(true);
+  }
+  // 16 tomorrow: too young, and said at once, as more typing can't fix it
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  type('Day', String(tomorrow.getDate()));
+  type('Month', String(tomorrow.getMonth() + 1));
+  type('Year', String(tomorrow.getFullYear() - 16));
+  expect(shows(young)).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+  expect(register).not.toHaveBeenCalled();
+  // 16 today is old enough
+  const today = new Date();
+  type('Day', String(today.getDate()));
+  type('Month', String(today.getMonth() + 1));
+  type('Year', String(today.getFullYear() - 16));
+  expect(shows(young)).toBe(false);
+  type('Day', '29');
+  type('Month', '2');
+  type('Year', '2000');
+  expect(shows(bad)).toBe(false);
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create account' })));
+  expect(register.mock.calls.at(-1)[4]).toBe('2000-02-29');
+});
+
 test('a 2FA code or recovery code that is too short says so once typing pauses', () => {
   function Code() {
     const [code, setCode] = useState('');

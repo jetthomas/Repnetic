@@ -1,9 +1,8 @@
-import { MacroTiles, Meter } from './CaloriesScreen';
 import targets from './targets';
-import { MEALS, total } from './meals';
+import { MACROS, total } from './meals';
 
 // Today's calories at a glance; the Calories page has the detail. HomeScreen loads profile and
-// entries, which LastEntryCard shares. profile: undefined = loading; null = nothing saved yet
+// entries. profile: undefined = loading; null = nothing saved yet
 export default function CaloriesCard({ profile, entries, onOpen }) {
   if (profile === undefined || !entries) return null;
 
@@ -31,61 +30,60 @@ export default function CaloriesCard({ profile, entries, onOpen }) {
       <h2 id="calories-title" className="section-title">
         Calories
       </h2>
-      {/* One bar here; the Calories page has the ring */}
-      <div className="kcal-bar">
-        <p>
-          <strong>{Math.abs(target.kcal - eaten).toLocaleString()}</strong>{' '}
-          {eaten > target.kcal ? 'kcal over' : 'kcal left'}
-        </p>
-        <Meter value={eaten} max={target.kcal} />
-        <p className="row-sub">
-          {eaten.toLocaleString()} of {target.kcal.toLocaleString()} kcal eaten
-        </p>
+      <div className="kcal-rings">
+        <MacroRings entries={entries} target={target} />
+        <div>
+          <p className="kcal-left">
+            <strong>{Math.abs(target.kcal - eaten).toLocaleString()}</strong>{' '}
+            {eaten > target.kcal ? 'kcal over' : 'kcal left'}
+          </p>
+          <dl className="macro-legend">
+            {MACROS.map(([label, field]) => (
+              <div key={field}>
+                <dt>{label}</dt>
+                <dd>
+                  {Math.round(total(entries, field))} <span>of {target[field]} g</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </div>
-      <ul className="list card-rows">
-        {MEALS.map(([meal, label]) => {
-          const kcal = total(
-            entries.filter((e) => e.meal === meal),
-            'kcal',
-          );
-          return (
-            <li key={meal}>
-              {label}
-              <span className="row-sub">{kcal.toLocaleString()} kcal</span>
-            </li>
-          );
-        })}
-      </ul>
-      <MacroTiles entries={entries} target={target} />
+      <p className="row-sub kcal-eaten">
+        {eaten.toLocaleString()} of {target.kcal.toLocaleString()} kcal eaten
+      </p>
       <button className="outline-btn wide" type="button" onClick={onOpen}>
-        + Log a meal
+        Log a meal
       </button>
     </section>
   );
 }
 
-// The last food logged today, under every other card on the dashboard; only with a calorie goal,
-// like the Calories card's figures
-export function LastEntryCard({ profile, entries, onOpen }) {
-  if (!profile || !entries || !targets(profile)) return null;
-  // The newest entry has the highest id
-  const last = entries.reduce((a, e) => (!a || e.id > a.id ? e : a), null);
-  if (!last) return null;
-
+// Protein outside, carbs, fat inside: each ring fills clockwise from the top with the share of its
+// goal eaten, stopping full
+function MacroRings({ entries, target }) {
   return (
-    <section className="card last-entry" aria-labelledby="last-entry-title">
-      <div>
-        <h2 id="last-entry-title" className="card-title">
-          Last entry
-        </h2>
-        <p>{last.name}</p>
-        <p className="row-sub">
-          {last.kcal} kcal in {Object.fromEntries(MEALS)[last.meal]}
-        </p>
-      </div>
-      <button className="link-btn" type="button" onClick={onOpen}>
-        View daily log
-      </button>
-    </section>
+    <svg className="macro-rings" viewBox="0 0 124 124" aria-hidden="true">
+      {MACROS.map(([, field], i) => {
+        const r = 56.5 - i * 12;
+        const v = Math.min(1, total(entries, field) / target[field]);
+        return (
+          <g key={field}>
+            <circle className="macro-ring-track" cx="62" cy="62" r={r} />
+            {/* Left out at 0, where its round end would still draw a dot */}
+            {v > 0 && (
+              <circle
+                className="macro-ring-fill"
+                cx="62"
+                cy="62"
+                r={r}
+                pathLength="100"
+                strokeDasharray={`${v * 100} 100`}
+              />
+            )}
+          </g>
+        );
+      })}
+    </svg>
   );
 }

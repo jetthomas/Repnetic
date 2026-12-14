@@ -4,6 +4,8 @@ import AdminActivity from './AdminActivity';
 import AdminHealth from './AdminHealth';
 import BarChart from './BarChart';
 import ExerciseLibrary from './ExerciseLibrary';
+import Fold from './Fold';
+import usePhone from './usePhone';
 import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
 import MoreMenu from './MoreMenu';
@@ -94,6 +96,8 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   const [announce, setAnnounce] = useState('');
   const [confirming, setConfirming] = useState(null); // { user, kind: 'role' | 'reactivate' | 'reset', role? } awaiting a yes
   const [view, setView] = useState('overview'); // one of TABS
+  const phone = usePhone(); // the Overview's parts fold away on a phone
+  const [chartKind, setChartKind] = useState('login'); // the phone's one chart: logins or workouts
   // undefined = still loading; setUsers updates a row after a change, without loading them all again
   const {
     data: users,
@@ -216,15 +220,19 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
         ...users.filter(failing).map((u) => ({
           key: `failing-${u.id}`,
           user: u,
-          title: `${u.failedLast7d} failed logins in 7 days`,
-          who: displayName(u),
+          title: `${displayName(u)} had ${u.failedLast7d} failed logins this week`,
+          who: u.isAdmin
+            ? 'An admin account: check it was them.'
+            : 'They may be locked out. Send a reset link if so.',
           action: fix(u),
         })),
         ...users.filter(unguarded).map((u) => ({
           key: `unguarded-${u.id}`,
           user: u,
-          title: 'Admin without 2FA',
-          who: u.isYou ? 'You' : displayName(u),
+          title: u.isYou
+            ? 'Your admin account has no 2FA'
+            : `${displayName(u)} is an admin without 2FA`,
+          who: 'Anyone with the password can get in to Admin.',
           action: ['See member', () => seeMembers(u), `See ${displayName(u)}`],
         })),
         ...(idleOnes.length > 0
@@ -273,6 +281,82 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   const chartMax =
     2 * Math.ceil(Math.max(1, ...charts.flatMap((c) => c.data.map((d) => d.value))) / 2);
 
+  // The Overview's parts: side by side on a wide screen, each in its own fold on a phone
+  const attentionBody = (
+    <>
+      <ErrorMsg>{error}</ErrorMsg>
+      {users === undefined && !error && <Skeleton lines={3} />}
+      {users && attention.length === 0 && <p className="row-sub">Nothing needs you right now.</p>}
+      {attention.length > 0 && (
+        <ul className="list">
+          {attention.map(({ key, user, title, who, action: [label, run, aria] }) => (
+            <li className="row" key={key}>
+              <span className="row-text">
+                {title}
+                <span className="row-sub">{who}</span>
+                {user && sentTo === user.id && (
+                  <span className="row-sub" role="status">
+                    Reset link emailed to {user.email}. It works once, for 15 minutes.
+                  </span>
+                )}
+                {user && rowError?.userId === user.id && (
+                  <span className="msg error row-error" role="alert">
+                    {rowError.message}
+                  </span>
+                )}
+              </span>
+              <button
+                className="outline-btn"
+                type="button"
+                aria-label={aria}
+                disabled={user != null && sendingTo === user.id}
+                onClick={run}
+              >
+                {user != null && sendingTo === user.id ? 'Sending…' : label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+  const figureList = (
+    <dl className="stat-grid admin-figures">
+      {figures.map(([label, value, change, note]) => (
+        <div key={label} className="stat">
+          <dt>{label}</dt>
+          <dd>
+            {value ?? '–'}
+            {change && (
+              <span className={`stat-change ${change.up ? 'up' : 'down'}`} title={change.says}>
+                {change.text}
+                <span className="visually-hidden"> ({change.says})</span>
+              </span>
+            )}
+          </dd>
+          {note && <dd className="stat-note">{note}</dd>}
+        </div>
+      ))}
+    </dl>
+  );
+  const kindAt = chartKind === 'login' ? 0 : 1;
+  const chart = ({ title, data }) => {
+    const peak = data.reduce((a, b) => (b.value > a.value ? b : a));
+    return (
+      <BarChart
+        key={title}
+        title={title}
+        data={data}
+        max={chartMax}
+        total={total(data)}
+        totalLabel="in 14 days"
+        summary={
+          peak.value ? `Busiest day: ${peak.label}, with ${peak.value}.` : 'None in these days.'
+        }
+      />
+    );
+  };
+
   const q = query.trim().toLowerCase();
   const picks = FILTERS.find(([value]) => value === filter)[2];
   const shown = users?.filter(
@@ -312,102 +396,80 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
         onChange={setView}
       />
 
-      {view === 'overview' && (
+      {view === 'overview' && phone && (
         <>
-          <section className="card attention" aria-labelledby="attention-title">
+          <Fold
+            name="admin-attention"
+            title="Needs attention"
+            hero
+            open
+            note={
+              users && (
+                <span className={attention.length ? 'fold-chip' : 'fold-note'}>
+                  {attention.length ? `${attention.length} to sort out` : 'All clear'}
+                </span>
+              )
+            }
+          >
+            {attentionBody}
+          </Fold>
+          <Fold
+            name="admin-figures"
+            title="Figures"
+            open
+            note={accounts != null && <span className="fold-note">{accounts} members</span>}
+          >
+            {figureList}
+          </Fold>
+          {charts.length > 0 && (
+            <Fold
+              name="admin-activity"
+              title="Activity"
+              note={
+                <span className="fold-note">
+                  {total(charts[kindAt].data)} {chartKind === 'login' ? 'logins' : 'workouts'}
+                </span>
+              }
+            >
+              <SegmentedNav
+                label="Chart"
+                sections
+                className="fold-switch"
+                items={[
+                  { value: 'login', label: 'Logins' },
+                  { value: 'workout', label: 'Workouts' },
+                ]}
+                value={chartKind}
+                onChange={setChartKind}
+              />
+              {chart(charts[kindAt])}
+            </Fold>
+          )}
+          <AdminHealth token={token} phone />
+        </>
+      )}
+
+      {view === 'overview' && !phone && (
+        <>
+          <section className="card hero attention" aria-labelledby="attention-title">
             <h2 id="attention-title" className="card-title">
               Needs attention
             </h2>
-            <ErrorMsg>{error}</ErrorMsg>
-            {users === undefined && !error && <Skeleton lines={3} />}
-            {users && attention.length === 0 && (
-              <p className="row-sub">Nothing needs you right now.</p>
-            )}
-            {attention.length > 0 && (
-              <ul className="list">
-                {attention.map(({ key, user, title, who, action: [label, run, aria] }) => (
-                  <li className="row" key={key}>
-                    <span className="row-text">
-                      {title}
-                      <span className="row-sub">{who}</span>
-                      {user && sentTo === user.id && (
-                        <span className="row-sub" role="status">
-                          Reset link emailed to {user.email}. It works once, for 15 minutes.
-                        </span>
-                      )}
-                      {user && rowError?.userId === user.id && (
-                        <span className="msg error row-error" role="alert">
-                          {rowError.message}
-                        </span>
-                      )}
-                    </span>
-                    <button
-                      className="outline-btn"
-                      type="button"
-                      aria-label={aria}
-                      disabled={user != null && sendingTo === user.id}
-                      onClick={run}
-                    >
-                      {user != null && sendingTo === user.id ? 'Sending…' : label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {attentionBody}
           </section>
 
-          <dl className="stat-grid stat-row admin-figures">
-            {figures.map(([label, value, change, note]) => (
-              <div key={label} className="stat">
-                <dt>{label}</dt>
-                <dd>
-                  {value ?? '–'}
-                  {change && (
-                    <span
-                      className={`stat-change ${change.up ? 'up' : 'down'}`}
-                      title={change.says}
-                    >
-                      {change.text}
-                      <span className="visually-hidden"> ({change.says})</span>
-                    </span>
-                  )}
-                </dd>
-                {note && <dd className="stat-note">{note}</dd>}
-              </div>
-            ))}
-          </dl>
+          {figureList}
 
-          <div className="chart-grid">
-            {charts.map(({ title, data }) => {
-              const peak = data.reduce((a, b) => (b.value > a.value ? b : a));
-              return (
-                <BarChart
-                  key={title}
-                  title={title}
-                  data={data}
-                  max={chartMax}
-                  total={total(data)}
-                  totalLabel="in 14 days"
-                  summary={
-                    peak.value
-                      ? `Busiest day: ${peak.label}, with ${peak.value}.`
-                      : 'None in these days.'
-                  }
-                />
-              );
-            })}
-          </div>
+          <div className="chart-grid">{charts.map(chart)}</div>
 
           <AdminHealth token={token} />
         </>
       )}
 
       {view === 'members' && (
-        <section aria-labelledby="members-title">
+        // No heading: the open Members tab just above already says it
+        <section className="admin-members" aria-label="Members">
           <div className="section-head">
-            <h2 id="members-title" className="section-title">
-              Members
-            </h2>
             <input
               className="admin-search"
               type="search"

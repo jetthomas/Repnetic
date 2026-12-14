@@ -78,7 +78,7 @@ export default function ImportCard({ token }) {
 
   return (
     // Its own page's heading names it (App.jsx), so the card starts with what it does
-    <section className={file ? 'card' : 'card split'} aria-label="Import workouts">
+    <section className={file ? 'card hero' : 'card hero split'} aria-label="Import workouts">
       <div>
         <p className="row-sub">
           {file

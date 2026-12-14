@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getFood, getHealth, getRoutines, getWorkout, getWorkoutDays, getWorkouts } from './api';
-import CaloriesCard, { LastEntryCard } from './CaloriesCard';
+import CaloriesCard from './CaloriesCard';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, saveDraft } from './Draft';
 import ErrorMsg from './ErrorMsg';
@@ -61,8 +61,7 @@ export default function HomeScreen({
   useEffect(() => onOutboxChange(reload), [reload]);
   const workouts = history.data?.list;
   const days = history.data?.days ?? null;
-  // Today's calories, for the Calories card and the last food logged, which sits after every other
-  // card. Loads again when the member comes back here. The dashboard works without them, so a
+  // Today's calories, for the Calories card. Loads again when the member comes back here. The dashboard works without them, so a
   // failure just leaves them out. profile: undefined = loading; null = nothing saved yet
   const calories = view === 'home' && showCalories;
   const { data: profile } = useLoad(
@@ -70,11 +69,13 @@ export default function HomeScreen({
     [token, calories],
     'health',
   );
-  const { data: entries } = useLoad(
+  const { data: entries, reload: reloadFood } = useLoad(
     () => (calories ? getFood(token, dayKey(new Date())) : null),
     [token, calories],
     `food-${dayKey(new Date())}`,
   );
+  // A food logged with no signal uploaded: the Calories card's total changed
+  useEffect(() => onOutboxChange(reloadFood), [reloadFood]);
   // The routines, for the one to do next at the top (null if they fail to load and none are kept
   // from before: the top is then Today)
   const training = view === 'home' && showWorkout;
@@ -182,23 +183,25 @@ export default function HomeScreen({
     <main className="admin-content">
       {!waitingTop &&
         (next ? (
-          <NextUp
-            token={token}
-            plus={plus}
-            date={today}
-            next={next}
-            older={history.data.more}
-            onStart={(draft) => {
-              setRepeat(draft);
-              show('active');
-            }}
-          />
+          <p className="row-sub next-date">{today}</p>
         ) : (
           <div className="page-head">
             <h1 className="page-title today-title">Today</h1>
             <p className="row-sub">{today}</p>
           </div>
         ))}
+      {workouts && <WeekCard dates={days ?? workouts.map((w) => w.date)} />}
+      {!waitingTop && next && (
+        <NextUp
+          token={token}
+          plus={plus}
+          next={next}
+          onStart={(draft) => {
+            setRepeat(draft);
+            show('active');
+          }}
+        />
+      )}
       {ptInvites > 0 && <PtInviteCard token={token} onChanged={onCoachChanged} />}
       {waiting > 0 && (
         <p className="hint" role="status">
@@ -243,86 +246,80 @@ export default function HomeScreen({
       {workouts === undefined && !history.error && <Skeleton cards={3} />}
 
       {workouts && (
-        <>
-          <WeekCard dates={days ?? workouts.map((w) => w.date)} />
-          <div className="dash">
-            {showWorkout && (
-              <WorkoutCard
-                token={token}
-                last={workouts[0]}
-                quiet={!!next}
-                onStart={() => show('active')}
-                onOpen={show}
-                onPlans={routines?.length === 0 ? () => setPlanning(true) : undefined}
-              />
-            )}
-            {showCalories && (
-              <CaloriesCard profile={profile} entries={entries} onOpen={onOpenCalories} />
-            )}
-            <MuscleCard token={token} />
-            {workouts.length > 0 && (
-              <section className="card" aria-labelledby="history-title">
-                <div className="section-head split-head">
-                  <h2 id="history-title" className="section-title">
-                    History
-                  </h2>
+        <div className="dash">
+          {showWorkout && (
+            <WorkoutCard
+              token={token}
+              last={workouts[0]}
+              quiet={!!next}
+              onStart={() => show('active')}
+              onOpen={show}
+              onPlans={routines?.length === 0 ? () => setPlanning(true) : undefined}
+            />
+          )}
+          {showCalories && (
+            <CaloriesCard profile={profile} entries={entries} onOpen={onOpenCalories} />
+          )}
+          <MuscleCard token={token} />
+          {workouts.length > 0 && (
+            <section className="card dash-wide" aria-labelledby="history-title">
+              <div className="section-head split-head">
+                <h2 id="history-title" className="section-title">
+                  History
+                </h2>
+                <button
+                  className={calendar ? 'pill-btn filled' : 'pill-btn'}
+                  type="button"
+                  aria-pressed={calendar}
+                  onClick={() => setCalendar(!calendar)}
+                >
+                  Calendar
+                </button>
+              </div>
+              {calendar && (
+                <WorkoutCalendar
+                  dates={days ?? workouts.map((w) => w.date)}
+                  picked={picked}
+                  onPick={setPicked}
+                />
+              )}
+              {calendar && picked && shown.length === 0 && (
+                <p className="hint">
+                  That day is further back than History has loaded. Tap Show older workouts.
+                </p>
+              )}
+              <div className="list">
+                {shown.map((w) => (
                   <button
-                    className={calendar ? 'pill-btn filled' : 'pill-btn'}
+                    className="row"
                     type="button"
-                    aria-pressed={calendar}
-                    onClick={() => setCalendar(!calendar)}
+                    key={w.id}
+                    onClick={() => show(w.id)}
+                    // A mouse resting on it: the workout loads before the click
+                    onPointerEnter={(e) =>
+                      e.pointerType === 'mouse' &&
+                      prefetch(`workout-${w.id}`, () => getWorkout(token, w.id))
+                    }
                   >
-                    Calendar
+                    <span className="row-text">
+                      {w.name}
+                      <span className="row-sub">{shortDate(w.date)}</span>
+                    </span>
+                    <span className="row-end">
+                      {w.sets} {w.sets === 1 ? 'set' : 'sets'}
+                      {w.durationSec ? ` in ${duration(w.durationSec)}` : ''}
+                    </span>
                   </button>
-                </div>
-                {calendar && (
-                  <WorkoutCalendar
-                    dates={days ?? workouts.map((w) => w.date)}
-                    picked={picked}
-                    onPick={setPicked}
-                  />
-                )}
-                {calendar && picked && shown.length === 0 && (
-                  <p className="hint">
-                    That day is further back than History has loaded. Tap Show older workouts.
-                  </p>
-                )}
-                <div className="list">
-                  {shown.map((w) => (
-                    <button
-                      className="row"
-                      type="button"
-                      key={w.id}
-                      onClick={() => show(w.id)}
-                      // A mouse resting on it: the workout loads before the click
-                      onPointerEnter={(e) =>
-                        e.pointerType === 'mouse' &&
-                        prefetch(`workout-${w.id}`, () => getWorkout(token, w.id))
-                      }
-                    >
-                      <span className="row-text">
-                        {w.name}
-                        <span className="row-sub">{shortDate(w.date)}</span>
-                      </span>
-                      <span className="row-end">
-                        {w.sets} {w.sets === 1 ? 'set' : 'sets'}
-                        {w.durationSec ? ` in ${duration(w.durationSec)}` : ''}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                {history.data.more && (
-                  <button className="link-btn" type="button" onClick={showOlder}>
-                    Show older workouts
-                  </button>
-                )}
-              </section>
-            )}
-            {showCalories && (
-              <LastEntryCard profile={profile} entries={entries} onOpen={onOpenCalories} />
-            )}
-          </div>
-        </>
+                ))}
+              </div>
+              {history.data.more && (
+                <button className="link-btn" type="button" onClick={showOlder}>
+                  Show older workouts
+                </button>
+              )}
+            </section>
+          )}
+        </div>
       )}
     </main>
   );

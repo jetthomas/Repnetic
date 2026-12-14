@@ -291,3 +291,30 @@ test("turning Unilateral on or adding warm-ups drops a pending Undo: its set's r
   fireEvent.click(screen.getByRole('button', { name: 'Warm-up sets for Bench press' }));
   expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
 });
+
+test("a barbell shows the plates for each side at the next set's weight, in their colours", () => {
+  // 80 kg on a 20 kg bar: 30 a side
+  renderCard({
+    exercise: bench({ sets: [set({ weight: '60', done: true }), set({ weight: '80' })] }),
+  });
+  const row = document.querySelector('.plate-row');
+  expect(row.textContent).toBe('Each side255kg');
+  expect([...row.querySelectorAll('.plate-chip')].map((c) => c.className)).toEqual([
+    'plate-chip red',
+    'plate-chip ',
+  ]);
+  cleanup();
+  renderCard({ exercise: bench({ equipment: 'dumbbell' }) });
+  expect(document.querySelector('.plate-row'), 'not for dumbbells').toBeNull();
+});
+
+test('the hero card picks out the set to do now; a PR ticked shows as New best', () => {
+  renderCard({
+    current: true,
+    exercise: bench({ sets: [set({ weight: '100', reps: '5', done: true, pr: true }), set()] }),
+  });
+  const rows = document.querySelectorAll('.set-table tbody tr');
+  expect(rows[0].className).toBe('done pr');
+  expect(rows[1].className).toBe('now');
+  expect(screen.getByText('New best: 100 kg for 5')).toBeTruthy();
+});

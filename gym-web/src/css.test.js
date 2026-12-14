@@ -135,3 +135,15 @@ test('a hover never moves the hovered element itself, which would flicker under 
     [],
   );
 });
+
+const rule = (selector) => rules.find((r) => r.selector === selector)?.body ?? '';
+
+test("a tab's focus ring sits inside it, so it never draws a second ring round the open tab's pill", () => {
+  assert.match(rule('.seg-nav-btn:focus-visible'), /outline-offset:\s*-\d+px/);
+});
+
+test("Admin's filters wrap onto another line rather than scroll sideways", () => {
+  const filters = rules.filter((r) => /admin-filters/.test(r.selector)).map((r) => r.body);
+  assert.ok(filters.length > 0);
+  assert.doesNotMatch(filters.join(';'), /flex-wrap:\s*nowrap|overflow-x/);
+});

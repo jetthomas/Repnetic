@@ -30,3 +30,17 @@ test("forgetting one member's foods leaves the others", async () => {
   rememberUser(tokenFor('8'));
   assert.equal((await loadSavedMeals(null)).length, 1);
 });
+
+test("a download still on its way when the member's foods are forgotten doesn't keep them", async () => {
+  let answer;
+  globalThis.fetch = () => new Promise((r) => (answer = r));
+  const loading = loadSavedMeals(tokenFor('9'));
+  forgetFoods('9');
+  answer(json('[{"id":1,"name":"Shake","foods":[]}]'));
+  assert.equal((await loading).length, 1, 'the sheet still gets its list');
+  rememberUser(tokenFor('9'));
+  assert.deepEqual(await loadSavedMeals(null), [], 'but none is kept on the phone');
+  globalThis.fetch = async () => json('[{"id":2,"name":"Oats","foods":[]}]');
+  await loadSavedMeals(tokenFor('9'));
+  assert.equal((await loadSavedMeals(null)).length, 1, 'a download started after is kept as usual');
+});

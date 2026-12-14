@@ -51,12 +51,21 @@ test('the body fills in the muscles worked: full where aimed at, dimmer where on
     const { container } = render(
       <WorkoutShareCard workout={workout} unit="kg" volume={0} library={library} />,
     );
-    return [...container.querySelectorAll('[fill-opacity]')].map((p) =>
-      p.getAttribute('fill-opacity'),
-    );
+    return [...container.querySelectorAll('.muscle-heat')]
+      .map((p) => p.style.getPropertyValue('--heat'))
+      .filter((heat) => heat !== '0%');
   };
   // Chest (front), triceps (back) full; shoulders (front and back) dimmer; each drawn twice, mirrored
-  expect(opacities(library).sort()).toEqual(['0.4', '0.4', '0.4', '0.4', '1', '1', '1', '1']);
+  expect(opacities(library).sort()).toEqual([
+    '100%',
+    '100%',
+    '100%',
+    '100%',
+    '40%',
+    '40%',
+    '40%',
+    '40%',
+  ]);
   // No library, no body
   expect(opacities(null)).toEqual([]);
 });

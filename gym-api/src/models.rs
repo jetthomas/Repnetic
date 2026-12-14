@@ -71,6 +71,9 @@ pub struct NewUser {
     pub password: String,
     #[serde(default)]
     pub captcha: Option<String>,
+    // Optional, for the calorie target; saved to the member's health profile
+    #[serde(default)]
+    pub birth_date: Option<NaiveDate>,
 }
 
 #[derive(Serialize, Default)]
@@ -414,6 +417,9 @@ pub struct Claims {
     // Login tokens only: must match Users.SessionVersion, so bumping it signs every session out
     #[serde(default)]
     pub ver: i32,
+    // Sign-up's confirm link only: the date of birth given, saved once the link proves the inbox
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub birth_date: Option<NaiveDate>,
 }
 
 #[derive(Deserialize)]

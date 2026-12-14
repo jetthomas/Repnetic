@@ -7,7 +7,7 @@ import { Check, ChevronDown } from './icons';
 import MoreMenu from './MoreMenu';
 import { decimal, digits, rangeCheck } from './numberInput';
 import { isOneSided } from './oneSided';
-import { KIT } from './plates';
+import plates, { KIT } from './plates';
 import { validSet } from './setLimits';
 import { nextType, setLabel, typeName } from './setTypes';
 import { bodyWeightCheck, fromKg, maxWeight, toKg } from './units';
@@ -25,6 +25,12 @@ import {
   withUnilateral,
   withWarmups,
 } from './workout';
+
+// A plate's colour on its chip, as on a competition bar; the rest are plain
+const PLATE_COLOURS = {
+  kg: { 25: 'red', 20: 'blue', 15: 'yellow', 10: 'green' },
+  lb: { 45: 'blue', 35: 'yellow', 25: 'green' },
+};
 
 // The rests an exercise's card offers, in seconds; short ones for curls and raises
 const REST_CHOICES = [30, 45, 60, 90, 120, 180, 240, 300];
@@ -48,6 +54,7 @@ export default function ExerciseCard({
   onPlates,
   onRemove,
   onRemoveLastSet,
+  current, // the exercise being done now: the page's hero card
 }) {
   // The rest picked is kept in localStorage (Draft.jsx), so this draws the card again after a pick
   const [, restPicked] = useReducer((n) => n + 1, 0);
@@ -74,6 +81,22 @@ export default function ExerciseCard({
       ? warmups(Number(filled(e, first, opts).weight), KIT[unit].bars[0], KIT[unit].plates)
       : [];
 
+  // The set to do next: the hero card's row is picked out, and a barbell's plates are for its weight
+  const next = e.sets.findIndex((s) => !s.done);
+  const kit = KIT[unit];
+  // On the usual bar, up to the biggest plate the Plates sheet was last told to load
+  const top = Number(localStorage.getItem(kit.key)) || kit.plates[0];
+  const side =
+    e.equipment === 'barbell' && next !== -1
+      ? plates(
+          Number(filled(e, next, opts).weight) || 0,
+          kit.bars[0],
+          kit.plates.filter((p) => p <= top),
+        ).side
+      : [];
+  // The last PR ticked in this exercise
+  const best = e.sets.findLast((s) => s.done && s.pr);
+
   function remove(j) {
     setRemoved({
       at: j,
@@ -90,7 +113,7 @@ export default function ExerciseCard({
   }
 
   return (
-    <section className="card" aria-label={e.name}>
+    <section className={current ? 'card hero' : 'card'} aria-label={e.name}>
       <div className="exercise-head">
         <h2 className="card-title">{e.name}</h2>
         <div className="head-tools">
@@ -148,6 +171,17 @@ export default function ExerciseCard({
           </label>
         )}
       </div>
+      {side.length > 0 && (
+        <p className="plate-row">
+          Each side
+          {side.map((p, k) => (
+            <span key={k} className={`plate-chip ${PLATE_COLOURS[unit][p] ?? ''}`}>
+              {p}
+            </span>
+          ))}
+          <span className="visually-hidden">{unit}</span>
+        </p>
+      )}
       {bodyweight &&
         (bodyKg != null ? (
           <p className="body-weight">
@@ -200,6 +234,7 @@ export default function ExerciseCard({
               goal={target(e, s, suggestion)}
               ready={filled(e, j, opts)}
               targetReps={e.targetReps}
+              now={current && j === next}
               onChange={(patch) => onChange((x) => withSet(x, j, patch))}
               onTick={() => onTick(j)}
               onRemove={e.sets.length > 1 ? () => remove(j) : onRemoveLastSet}
@@ -210,6 +245,14 @@ export default function ExerciseCard({
           )}
         </tbody>
       </table>
+      {best && (
+        <p className="best-chip">
+          New best:{' '}
+          {Number(best.weight) === 0
+            ? `${best.reps} reps`
+            : `${bodyweight ? '+' : ''}${best.weight} ${unit} for ${best.reps}`}
+        </p>
+      )}
       <div className="set-actions">
         <button className="add-btn" type="button" onClick={() => onChange(withNewSet)}>
           + Add set
@@ -321,6 +364,7 @@ function SetRow({
   goal,
   ready,
   targetReps,
+  now,
   onChange,
   onTick,
   onRemove,
@@ -350,7 +394,7 @@ function SetRow({
   });
   return (
     <>
-      <tr className={[s.done && 'done', s.pr && 'pr'].filter(Boolean).join(' ')}>
+      <tr className={[s.done && 'done', s.pr && 'pr', now && 'now'].filter(Boolean).join(' ')}>
         <th scope="row">
           {/* One tap steps the set through normal, warm-up, drop and failure */}
           <button

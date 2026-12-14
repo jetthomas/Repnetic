@@ -1,19 +1,33 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getBest } from './api';
 import { plannedDraft, routinePlan } from './Draft';
+import { keptExercises } from './exerciseCache';
 import { Play } from './icons';
 import { stepKg, suggest } from './progression';
+import { userIdOf } from './outbox';
 import { fromKg, weightUnit } from './units';
 import useLoad from './useLoad';
 import { shortDate } from './week';
 
-// The top of the dashboard: the routine to do next (nextRoutine.js), when it was last done, and for
-// Plus the weight to try on its first exercise. Start lays it out and hands it to `onStart`.
-// `older`: History has workouts older than those loaded, so one not found may have been done before
-export default function NextUp({ token, plus, date, next, older, onStart }) {
+// The top of the dashboard: the routine to do next (nextRoutine.js) on its own card, the muscles it
+// works, when it was last done, and for Plus the weight to try on its first exercise. Start lays it
+// out and hands it to `onStart`
+export default function NextUp({ token, plus, next, onStart }) {
   const { routine, last } = next;
   const first = routine.exercises[0];
   const unit = weightUnit();
+  // Each exercise's main muscle, from the library kept on this phone: no download for one line.
+  // Left out until the library has been downloaded once (adding an exercise does it)
+  const muscles = useMemo(() => {
+    const library = keptExercises(userIdOf(token)) ?? [];
+    const names = routine.exercises.map(
+      (e) => library.find((x) => x.id === e.exerciseId)?.primaryMuscles[0],
+    );
+    return [...new Set(names.filter(Boolean))]
+      .slice(0, 4)
+      .map((m) => m[0].toUpperCase() + m.slice(1))
+      .join(' · ');
+  }, [token, routine]);
   // Without Plus, or with nothing to go on, the line is left out. useLoad shows the last answer
   // while the next loads, so each says which exercise it's for. Kept by name, so the dashboard
   // opened again has it at once
@@ -50,17 +64,14 @@ export default function NextUp({ token, plus, date, next, older, onStart }) {
   }
 
   return (
-    <div className="page-head next-up">
-      <div>
-        <p className="row-sub">{date}</p>
-        <h1 className="page-title today-title">{routine.name}</h1>
-        <p className="row-sub">
-          {last
-            ? `Last done ${shortDate(last)}`
-            : older
-              ? 'Not in your last 200 workouts'
-              : 'Not done yet'}
-        </p>
+    <section className="card hero next-up" aria-labelledby="next-title">
+      <div className="next-text">
+        <p className="row-sub">Up next</p>
+        <h1 id="next-title" className="next-title">
+          {routine.name}
+        </h1>
+        {muscles && <p className="row-sub">{muscles}</p>}
+        {last && <p className="row-sub">Last done {shortDate(last)}</p>}
         {plus && !ready ? (
           // Its place held while the weight loads: the line itself, its words hidden on grey, so it
           // wraps, and moves Start, as the real one will. Keys, so the real one fades in afresh
@@ -79,10 +90,30 @@ export default function NextUp({ token, plus, date, next, older, onStart }) {
           )
         )}
       </div>
-      <button className="pill-btn filled" type="button" disabled={starting} onClick={start}>
+      <Plate />
+      <button
+        className="pill-btn filled red wide start"
+        type="button"
+        disabled={starting}
+        onClick={start}
+      >
         <Play size={16} />
         {starting ? 'Starting…' : `Start ${routine.name}`}
       </button>
-    </div>
+    </section>
+  );
+}
+
+// A red 25 kg plate, the card's picture
+function Plate() {
+  return (
+    <svg className="next-plate" viewBox="0 0 96 96" aria-hidden="true">
+      <circle cx="48" cy="48" r="46" fill="var(--plate-red)" />
+      <circle cx="48" cy="48" r="36" fill="none" stroke="#a92420" strokeWidth="2" />
+      <circle cx="48" cy="48" r="13" fill="var(--hero)" stroke="#a92420" strokeWidth="4" />
+      <text x="48" y="25" textAnchor="middle" fontWeight="800" fontSize="12" fill="#fff">
+        25 KG
+      </text>
+    </svg>
   );
 }

@@ -200,10 +200,10 @@ export const reactivateUser = (token, userId) =>
 // the app waits on it with a blank screen, and offline mode is there if it gives up
 export const refresh = () => request('/auth/refresh', { method: 'POST', timeout: 6000 });
 
-export const register = (firstName, lastName, email, password, captcha) =>
+export const register = (firstName, lastName, email, password, birthDate, captcha) =>
   request('/auth/register', {
     method: 'POST',
-    body: { firstName, lastName, email, password, captcha },
+    body: { firstName, lastName, email, password, birthDate, captcha },
   });
 
 export const resetPassword = (resetToken, password, code) =>

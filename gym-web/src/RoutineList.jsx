@@ -97,7 +97,7 @@ export default function RoutineList({ token, plus, onStart }) {
 
   const full = !plus && routines?.length >= FREE_ROUTINES;
   return (
-    <section className="card" aria-labelledby="routines-title">
+    <section className="card hero" aria-labelledby="routines-title">
       <div className="section-head split-head">
         <div>
           <h2 id="routines-title" className="section-title">
@@ -135,7 +135,7 @@ export default function RoutineList({ token, plus, onStart }) {
             Edit
           </button>
           <button
-            className="pill-btn filled"
+            className="pill-btn tint"
             type="button"
             disabled={starting !== null || r.exercises.length === 0}
             onClick={() => start(r)}

@@ -200,6 +200,15 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
   useEffect(() => onOutboxChange(reloadDay), [reloadDay]);
   // Why the server refused one; only a full day or one over a year old, which can't be fixed
   const refused = useRefused(token, 'food');
+  // On the target form too, or a member with no target would never see it
+  const refusedNote = refused && (
+    <>
+      <ErrorMsg>{`A food logged with no signal couldn't be saved: ${refused}`}</ErrorMsg>
+      <button className="link-btn danger" type="button" onClick={() => drop(token, 'food')}>
+        Discard it
+      </button>
+    </>
+  );
 
   const target = profile && targets(profile);
   // Another day's entries are not shown while this day's are loading
@@ -299,6 +308,7 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
         <div className="page-head">
           <h1 className="page-title">Calories</h1>
         </div>
+        {refusedNote}
         <ProfileForm
           token={token}
           profile={profile}
@@ -318,13 +328,17 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
 
   const isToday = date === today();
 
+  const dayName = dateText(`${date}T12:00:00`, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+
   return (
     <main className="admin-content calories">
       <div className="page-head">
         <div>
-          <p className="eyebrow">
-            {dateText(`${date}T12:00:00`, { weekday: 'short', day: 'numeric', month: 'short' })}
-          </p>
+          <p className="eyebrow">{dayName}</p>
           <h1 className="page-title">{isToday ? 'Today' : 'Calories'}</h1>
         </div>
         <div className="head-actions">
@@ -349,25 +363,18 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
             <Sliders size={18} />
             Edit target
           </button>
-          <button
-            className="outline-btn"
-            type="button"
-            disabled={!entries || exporting.loading}
-            onClick={exportImage}
-          >
-            {exporting.loading ? 'Preparing…' : 'Export image'}
-          </button>
+          {/* Used now and then, so in the ⋯ menu: on a phone it would wrap onto a row of its own */}
+          {exporting.loading ? (
+            <span className="hint">Preparing…</span>
+          ) : (
+            <MoreMenu name={dayName} actions={[['Export image', exportImage, false, !entries]]} />
+          )}
         </div>
       </div>
       <ErrorMsg>{shownError}</ErrorMsg>
-      <ErrorMsg>{refused && `A food logged with no signal couldn't be saved: ${refused}`}</ErrorMsg>
-      {refused && (
-        <button className="link-btn danger" type="button" onClick={() => drop(token, 'food')}>
-          Discard it
-        </button>
-      )}
+      {refusedNote}
 
-      <section className="card" aria-label="Summary">
+      <section className="card hero" aria-label="Summary">
         <RingSummary eaten={eaten} goal={target.kcal} />
         <dl className="macros">
           {MACROS.map(([label, field]) => (

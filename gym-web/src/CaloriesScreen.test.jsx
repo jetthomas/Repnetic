@@ -163,7 +163,13 @@ test('Export image saves the day as a PNG, then takes the hidden card away again
   HTMLImageElement.prototype.decode = () => Promise.resolve();
   render(<CaloriesScreen token="t" />);
   await screen.findByText('Toast');
-  fireEvent.click(screen.getByRole('button', { name: 'Export image' }));
+  // In the day's ⋯ menu, named after the day shown
+  const day = new Date().toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  fireEvent.click(fromMenu(day, 'Export image'));
   await waitFor(() =>
     expect(saveFile).toHaveBeenCalledWith(`calories-${today}.png`, 'image/png', png),
   );
@@ -196,4 +202,20 @@ test('before a calorie target is set, Recipes is still there under the form', as
   expect(recipes.textContent).toContain('Your own and high-protein ones');
   fireEvent.click(recipes);
   expect(onOpenRecipes).toHaveBeenCalled();
+});
+
+test('before a target is set, a food the server refused still shows, and can be discarded', async () => {
+  getHealth.mockResolvedValueOnce(null);
+  const token = `x.${btoa(JSON.stringify({ sub: '7' }))}.y`;
+  const refused = { clientId: 'c1', date: today, meal: 'lunch', name: 'Oats', kcal: 300 };
+  localStorage.setItem(
+    'outbox',
+    JSON.stringify([{ userId: '7', food: refused, error: 'That day is full.' }]),
+  );
+  render(<CaloriesScreen token={token} />);
+  expect(await screen.findByLabelText('Height (cm)'), 'the target form shows').toBeTruthy();
+  expect(screen.getByText(/couldn't be saved: That day is full\./)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Discard it' }));
+  expect(JSON.parse(localStorage.getItem('outbox'))).toEqual([]);
+  expect(screen.queryByRole('button', { name: 'Discard it' })).toBeNull();
 });

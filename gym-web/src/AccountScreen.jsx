@@ -239,7 +239,7 @@ export default function AccountScreen({
       <Notice>{notice}</Notice>
 
       <div className="account">
-        <aside className="card profile-card">
+        <aside className="card hero profile-card">
           {profile && (
             <>
               <div className="profile-avatar" aria-hidden="true">

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createWorkout, getLastSets, getWorkouts } from './api';
 import WorkoutScreen from './WorkoutScreen';
@@ -272,4 +272,28 @@ test('a draft saved before each exercise had its own id gets one, so its cards k
   render(<WorkoutScreen token={token} onDone={vi.fn()} />);
   const [bench] = JSON.parse(localStorage.getItem('workout-draft-7')).exercises;
   expect(bench.added).toEqual(expect.any(String));
+});
+
+test('the exercise being done now is the hero card, and it moves on as its sets are ticked', () => {
+  const twoExercises = (past) => {
+    const d = draft([set({ done: true }), set({ weight: '80', reps: '8' })]);
+    d.exercises.push({ ...d.exercises[0], added: 'squat-2', id: 2, name: 'Squat', sets: [set()] });
+    return { ...d, past };
+  };
+  localStorage.setItem('workout-draft-7', JSON.stringify(twoExercises(false)));
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  const isHero = (name) => screen.getByRole('region', { name }).classList.contains('hero');
+  expect(isHero('Bench press'), 'a set still to tick').toBe(true);
+  expect(isHero('Squat')).toBe(false);
+  tap('Set 2 done');
+  expect(isHero('Bench press'), 'all ticked').toBe(false);
+  expect(isHero('Squat')).toBe(true);
+  cleanup();
+
+  localStorage.setItem('workout-draft-7', JSON.stringify(twoExercises(true)));
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  expect(screen.queryByRole('region', { name: 'Bench press' }).classList.contains('hero')).toBe(
+    false,
+  );
+  expect(document.querySelector('.hero'), 'none in a workout typed in afterwards').toBeNull();
 });
