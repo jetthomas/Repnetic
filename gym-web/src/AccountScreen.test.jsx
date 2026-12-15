@@ -5,6 +5,7 @@ import { changeEmail, eraseAccount, putName } from './api';
 import { restSeconds, rirShown } from './Draft';
 import { keepExercises, keptExercises } from './exerciseCache';
 import { weightUnit } from './units';
+import { recipesShown } from './recipes';
 import { waterGoal } from './water';
 import { weighInEvery } from './weighIn';
 
@@ -122,6 +123,8 @@ test('preferences are saved where the workout and weight screens read them', () 
   expect(waterGoal()).toBe(3000);
   fireEvent.click(screen.getByRole('switch', { name: /^Show RIR on sets/ }));
   expect(rirShown()).toBe(true);
+  fireEvent.click(screen.getByRole('switch', { name: /^Recipes/ }));
+  expect(recipesShown(), 'on until switched off').toBe(false);
 });
 
 test('the tab switches tell App, which keeps them', () => {

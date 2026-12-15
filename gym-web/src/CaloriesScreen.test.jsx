@@ -204,6 +204,13 @@ test('before a calorie target is set, Recipes is still there under the form', as
   expect(onOpenRecipes).toHaveBeenCalled();
 });
 
+test("switched off in Account, Recipes isn't on the Calories page", async () => {
+  localStorage.setItem('show-recipes', '0');
+  render(<CaloriesScreen token="t" plus onOpenRecipes={vi.fn()} />);
+  await screen.findByText('Toast');
+  expect(screen.queryByRole('button', { name: /^Recipes/ })).toBeNull();
+});
+
 test('before a target is set, a food the server refused still shows, and can be discarded', async () => {
   getHealth.mockResolvedValueOnce(null);
   const token = `x.${btoa(JSON.stringify({ sub: '7' }))}.y`;

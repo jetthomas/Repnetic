@@ -106,7 +106,8 @@ test('a ready-made recipe is copied to change, and saved as your own', async () 
     ],
   });
   expect(addFood).not.toHaveBeenCalled();
-  expect(getRecipes, 'My recipes loads again').toHaveBeenCalledTimes(2);
+  // The reload starts in an effect after the render that shows the message, so it can lag behind it
+  await waitFor(() => expect(getRecipes, 'My recipes loads again').toHaveBeenCalledTimes(2));
 });
 
 test('your own recipe is changed in place, or deleted after asking', async () => {

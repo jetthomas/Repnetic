@@ -18,7 +18,7 @@ import MacroLine from './MacroLine';
 import { forGrams, MEALS, total } from './meals';
 import { decimal, digits, rangeCheck } from './numberInput';
 import { queueFood } from './outbox';
-import { readyMadeShown, RECIPES, serving } from './recipes';
+import { readyMadeShown, recipesShown, RECIPES, serving } from './recipes';
 import UpgradeDialog from './UpgradeDialog';
 import useModal from './useModal';
 import useSubmit from './useSubmit';
@@ -40,13 +40,17 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
     'saved-meals',
   );
   // Recipes (Plus), a serving at a time: the member's own, then the ready-made ones for this meal unless
-  // they're switched off. Only when logging, not when editing a food or picking a recipe's ingredients
-  const logging = !food && !onPick;
+  // they're switched off. Only when logging, not when editing a food or picking a recipe's ingredients,
+  // and not when the member switched recipes off in Account
+  const listRecipes = !food && !onPick && recipesShown();
   const mine =
-    useLoad(() => (plus && logging ? getRecipes(token) : null), [token, plus, logging], 'recipes')
-      .data ?? [];
+    useLoad(
+      () => (plus && listRecipes ? getRecipes(token) : null),
+      [token, plus, listRecipes],
+      'recipes',
+    ).data ?? [];
   const recipes =
-    plus && logging
+    plus && listRecipes
       ? [...mine, ...(readyMadeShown() ? RECIPES.filter((r) => r.meal === meal) : [])]
       : [];
   const [keep, setKeep] = useState(false); // "Save to My foods"
@@ -182,7 +186,8 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                 : `Add food to ${MEALS.find(([m]) => m === meal)?.[1] ?? 'today'}`}
           </h2>
           <Field
-            id="food-name"
+            // Not "food-name": iPhones see "name" and offer the member's own contact card
+            id="food-item"
             label="Food"
             error={name.trim() ? '' : 'Enter a name for the food.'}
             required

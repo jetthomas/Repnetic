@@ -12,6 +12,7 @@ import { ChevronLeft, ChevronRight, Sliders } from './icons';
 import Odometer from './Odometer';
 import { drop, onOutboxChange, useRefused } from './outbox';
 import ProfileForm from './ProfileForm';
+import { recipesShown } from './recipes';
 import Skeleton from './Skeleton';
 import targets from './targets';
 import { loadDay, MACROS, MEALS, mealName, total } from './meals';
@@ -270,8 +271,8 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
   }
 
   // Recipes lives here, not in the tab bar: a serving of one is logged like any food. Before a target
-  // is set too, so recipes don't wait on it
-  const recipes = (
+  // is set too, so recipes don't wait on it. None if the member switched recipes off in Account
+  const recipes = recipesShown() && (
     <div className="group">
       <button className="row" type="button" onClick={onOpenRecipes}>
         <span className="row-text">
