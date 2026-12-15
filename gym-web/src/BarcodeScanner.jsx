@@ -1,8 +1,11 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 // zxing-wasm comes with barcode-detector (it's the reader); ?url makes Vite copy the file into the build
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
+import { Capacitor } from '@capacitor/core';
+import { Haptics, NotificationType } from '@capacitor/haptics';
 import { lensButtons, scannerCameras } from './cameras';
 import ErrorMsg from './ErrorMsg';
+import useModal from './useModal';
 
 // The reader's WASM file from this site, not the library's default CDN, so scanning doesn't depend on
 // a server we don't run. At the top: every open passes the same function, so it isn't loaded again
@@ -16,12 +19,19 @@ const CAMERA_ERRORS = {
   NotReadableError: 'Camera is being used by another application.',
 };
 
-// Plus: shows the back camera and reports the first food barcode it reads.
+// Plus: the back camera over the whole screen, reporting the first food barcode it reads to `onCode`.
+// onCode may answer false (the food database has no match): then it says so, and offers to scan again.
 // Safari has no built-in BarcodeDetector, so this uses the barcode-detector ponyfill (zxing-wasm).
 // It's loaded only when the scanner opens, so it doesn't slow down the rest of the app
-export default function BarcodeScanner({ onCode }) {
+export default function BarcodeScanner({ onCode, onClose }) {
+  const ref = useModal();
   const video = useRef(null);
+  const track = useRef(null); // the camera, for the torch
   const [error, setError] = useState('');
+  const [read, setRead] = useState(false); // a barcode was read: a tick while it's looked up
+  const [missing, setMissing] = useState(''); // a barcode the food database doesn't have
+  const [attempt, setAttempt] = useState(0); // Scan again: one more, so the camera starts afresh
+  const [torch, setTorch] = useState(null); // null = this camera has none (iPhones, most laptops)
   const [cameras, setCameras] = useState([]); // what the picker offers (cameras.js)
   // The camera the member picked last time on this phone; '' = the browser's back camera
   const [picked, setPicked] = useState(() => localStorage.getItem(SAVED_CAMERA) ?? '');
@@ -46,14 +56,16 @@ export default function BarcodeScanner({ onCode }) {
       });
       // Closed before the camera opened: let it go straight away
       if (stopped) return stream.getTracks().forEach((t) => t.stop());
-      const track = stream.getVideoTracks()[0];
+      const cam = stream.getVideoTracks()[0];
+      track.current = cam;
+      setTorch(cam?.getCapabilities?.().torch ? false : null);
       // Keep refocusing as the packet moves, where the phone lets a page ask (Chrome on Android).
       // iPhones always do; their main lens just can't focus very close, which is what 0.5× is for
-      if (track?.getCapabilities?.().focusMode?.includes('continuous')) {
-        track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+      if (cam?.getCapabilities?.().focusMode?.includes('continuous')) {
+        cam.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
       }
       // Cameras only have labels once access is allowed, so they're listed after it opens
-      const id = track?.getSettings().deviceId ?? '';
+      const id = cam?.getSettings().deviceId ?? '';
       const devices = await navigator.mediaDevices.enumerateDevices();
       if (stopped) return;
       setShowing(id);
@@ -80,7 +92,13 @@ export default function BarcodeScanner({ onCode }) {
         if (!barcode?.rawValue || stopped) return;
         stopped = true;
         clearInterval(timer);
-        found(barcode.rawValue);
+        // A buzz in the iPhone app, so the member knows it read without looking at the screen
+        if (Capacitor.isNativePlatform()) {
+          Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+        }
+        setRead(true);
+        const code = barcode.rawValue;
+        if ((await found(code)) === false) setMissing(code);
       } catch {
         // The reader itself failed (e.g. its WASM file didn't download): stop rather than retry
         // 4 times a second, and let the camera go, since nothing is using it now
@@ -111,7 +129,20 @@ export default function BarcodeScanner({ onCode }) {
       clearInterval(timer);
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [picked]);
+  }, [picked, attempt]);
+
+  function scanAgain() {
+    setMissing('');
+    setRead(false);
+    setAttempt((n) => n + 1);
+  }
+
+  function switchTorch() {
+    track.current
+      .applyConstraints({ advanced: [{ torch: !torch }] })
+      .then(() => setTorch(!torch))
+      .catch(() => {});
+  }
 
   function pick(deviceId) {
     setError('');
@@ -122,7 +153,7 @@ export default function BarcodeScanner({ onCode }) {
   const current = picked || showing;
 
   return (
-    <div className="scanner">
+    <dialog ref={ref} className="scanner" aria-labelledby="scanner-title" onCancel={onClose}>
       {/* muted + playsInline: iPhones only play a camera feed inside the page with both */}
       <video
         ref={video}
@@ -132,25 +163,111 @@ export default function BarcodeScanner({ onCode }) {
         autoPlay
         aria-label="Barcode scanner camera"
       />
-      {/* Like a phone's camera app: 0.5×, 1×, Zoom (cameras.js) */}
-      {cameras.length > 1 && (
-        <div className="lens-picker" role="group" aria-label="Camera">
-          {lensButtons(cameras).map((c) => (
-            <button
-              key={c.deviceId}
-              className="lens-btn"
-              type="button"
-              aria-label={c.label}
-              aria-pressed={c.deviceId === current}
-              onClick={() => pick(c.deviceId)}
-            >
-              {c.text}
-            </button>
-          ))}
+      {/* The box to line the barcode up in: corners, a faint barcode and a moving line (CSS); a tick once read */}
+      <div className={read ? 'scanner-frame read' : 'scanner-frame'} aria-hidden="true">
+        {read && (
+          <span className="scanner-tick">
+            <svg viewBox="0 0 24 24" width="30" height="30">
+              <path
+                d="M5 12.5l4.5 4.5L19 7.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+        )}
+      </div>
+      <div className="scanner-top">
+        <button
+          className="scanner-btn"
+          type="button"
+          aria-label="Close the scanner"
+          onClick={onClose}
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path
+              d="M6 6l12 12M18 6L6 18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
+        <h2 id="scanner-title">Scan a barcode</h2>
+        {torch !== null && (
+          <button
+            className="scanner-btn"
+            type="button"
+            aria-label="Torch"
+            aria-pressed={torch}
+            onClick={switchTorch}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path
+                d="M8 3h8l-1 6H9L8 3zM9 9h6v4l-1.5 8h-3L9 13V9z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        )}
+      </div>
+      <div className="scanner-status">
+        {error ? (
+          <ErrorMsg>{error}</ErrorMsg>
+        ) : (
+          !missing && (
+            <p role="status">{read ? 'Looking it up…' : 'Line the barcode up inside the box'}</p>
+          )
+        )}
+      </div>
+      {!read && (
+        <div className="scanner-bottom">
+          {/* Like a phone's camera app: Auto, 0.5×, 1×, Zoom (cameras.js) */}
+          {cameras.length > 1 && (
+            <div className="lens-picker" role="group" aria-label="Camera">
+              {lensButtons(cameras).map((c) => (
+                <button
+                  key={c.deviceId}
+                  className="lens-btn"
+                  type="button"
+                  aria-label={c.label}
+                  aria-pressed={c.deviceId === current}
+                  onClick={() => pick(c.deviceId)}
+                >
+                  {c.text}
+                </button>
+              ))}
+            </div>
+          )}
+          <button className="pill-btn scanner-type" type="button" onClick={onClose}>
+            Type it in instead
+          </button>
         </div>
       )}
-      <p className="hint">Hold the barcode inside the frame.</p>
-      <ErrorMsg>{error}</ErrorMsg>
-    </div>
+      {missing && (
+        <div className="scanner-panel">
+          <h2>No match for this barcode</h2>
+          <p>
+            Barcode {missing} isn&apos;t in the food database yet. Type it in once and tick Save to
+            My foods, and it&apos;s there next time.
+          </p>
+          <div className="sheet-actions">
+            <button className="pill-btn" type="button" onClick={scanAgain}>
+              Scan again
+            </button>
+            <button className="pill-btn filled" type="button" onClick={onClose}>
+              Type it in
+            </button>
+          </div>
+        </div>
+      )}
+    </dialog>
   );
 }

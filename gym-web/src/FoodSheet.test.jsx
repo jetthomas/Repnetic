@@ -1,6 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { addFood, deleteSavedMeal, getRecentFood, getRecipes, getSavedMeals } from './api';
+import {
+  addFood,
+  deleteSavedMeal,
+  getRecentFood,
+  getRecipes,
+  getSavedMeals,
+  lookupBarcode,
+} from './api';
 import { RECIPES, serving, showReadyMade, showRecipes } from './recipes';
 import FoodSheet from './FoodSheet';
 
@@ -10,7 +17,33 @@ vi.mock('./api', () => ({
   getRecipes: vi.fn(() => Promise.resolve([])),
   addFood: vi.fn(() => Promise.resolve()),
   deleteSavedMeal: vi.fn(),
+  lookupBarcode: vi.fn(),
 }));
+
+// The camera is BarcodeScanner.test.jsx's: here a stand-in that "reads" a barcode when tapped and
+// shows what FoodSheet answered (false = no match)
+vi.mock('./BarcodeScanner', async () => {
+  const { useState } = await import('react');
+  return {
+    default: function Scanner({ onCode, onClose }) {
+      const [answer, setAnswer] = useState('');
+      return (
+        <div role="dialog" aria-label="Scan a barcode">
+          <button
+            type="button"
+            onClick={async () => setAnswer(String(await onCode('5000112637922')))}
+          >
+            Read
+          </button>
+          <button type="button" onClick={onClose}>
+            Close the scanner
+          </button>
+          <output>{answer}</output>
+        </div>
+      );
+    },
+  };
+});
 
 // A login token for member 7: its middle part is read for who they are (foodCache.js)
 const token = `x.${btoa(JSON.stringify({ sub: '7' }))}.y`;
@@ -75,7 +108,7 @@ test('offline (no token), a food waits on the phone, and what needs the server i
     ['7', { ...day, ...oats, clientId: expect.any(String) }],
     ['7', { ...day, ...milk, clientId: expect.any(String) }],
   ]);
-  expect(screen.queryByRole('button', { name: 'Scan barcode' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Scan a barcode' })).toBeNull();
   expect(screen.queryByLabelText('Save to My foods')).toBeNull();
   expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
 });
@@ -282,4 +315,50 @@ test('a meal removed from My foods goes at once, and comes back saying why if th
   await act(async () => fail(new Error("Couldn't connect.")));
   expect(screen.getByRole('button', { name: 'Add Oats' })).toBeTruthy();
   expect(screen.getByText("Couldn't connect.")).toBeTruthy();
+});
+
+test('the scan button beside Food opens the scanner; a packet it finds fills the form at 100 g', async () => {
+  lookupBarcode.mockResolvedValueOnce({
+    name: 'Oat granola',
+    kcal: 403,
+    proteinG: 9.6,
+    carbsG: 62,
+    fatG: 13,
+  });
+  render(<FoodSheet token={token} plus date="2026-11-30" meal="lunch" onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Scan a barcode' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Scan a barcode' })).toBeNull());
+  expect(lookupBarcode).toHaveBeenCalledWith(token, '5000112637922');
+  expect(value('Food')).toBe('Oat granola (100 g)');
+  expect(value('Grams eaten')).toBe('100');
+  expect(document.activeElement).toBe(screen.getByLabelText('Grams eaten'));
+  expect(value('Calories')).toBe('403');
+});
+
+test('a barcode with no match keeps the scanner open to say so; any other failure closes it and says why', async () => {
+  const fail = (status, message) => Object.assign(new Error(message), { status });
+  lookupBarcode.mockRejectedValueOnce(fail(404, "We couldn't find that food. Type it in instead."));
+  render(<FoodSheet token={token} plus date="2026-11-30" meal="lunch" onClose={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Scan a barcode' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read' }));
+  expect((await screen.findByRole('status')).textContent).toBe('false');
+  expect(screen.queryByRole('alert')).toBeNull();
+
+  lookupBarcode.mockRejectedValueOnce(fail(429, 'Too many scans. Wait a minute and try again.'));
+  fireEvent.click(screen.getByRole('button', { name: 'Read' }));
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Too many scans. Wait a minute and try again.',
+  );
+  expect(screen.queryByRole('dialog', { name: 'Scan a barcode' })).toBeNull();
+});
+
+test('free members: the scan button is locked and says how to get it', () => {
+  render(<FoodSheet token={token} date="2026-11-30" meal="lunch" onClose={vi.fn()} />);
+  expect(
+    screen.getByRole('button', { name: 'Scan a barcode' }).getAttribute('aria-describedby'),
+  ).toBe('scan-tip');
+  expect(screen.getByRole('tooltip').textContent).toBe(
+    'Subscribe to BarMetric Plus to scan barcodes',
+  );
 });
