@@ -41,6 +41,15 @@ test("accepting waits for the policy's end, then saves this version", async () =
   expect(onAccepted).toHaveBeenCalledWith(POLICY_VERSION);
 });
 
+test('accepting goes back to the top, as the policy was read to its end', async () => {
+  const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  acceptPrivacy.mockResolvedValue();
+  gate();
+  showEnd();
+  await act(async () => fireEvent.click(acceptButton()));
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+});
+
 test('a failed save says why and can be tried again', async () => {
   acceptPrivacy.mockRejectedValue(new Error("Couldn't connect."));
   gate();

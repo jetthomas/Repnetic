@@ -1,12 +1,12 @@
-import js from '@eslint/js'
-import globals from 'globals'
-import reactHooks from 'eslint-plugin-react-hooks'
-import reactRefresh from 'eslint-plugin-react-refresh'
-import { defineConfig, globalIgnores } from 'eslint/config'
+import js from '@eslint/js';
+import globals from 'globals';
+import reactHooks from 'eslint-plugin-react-hooks';
+import reactRefresh from 'eslint-plugin-react-refresh';
+import { defineConfig, globalIgnores } from 'eslint/config';
 
 export default defineConfig([
-  // ios/ holds Xcode's copy of the built site and its build output, not source
-  globalIgnores(['dist', 'ios']),
+  // ios/ and android/ hold Xcode's and Android Studio's copies of the built site and their build output, not source
+  globalIgnores(['dist', 'ios', 'android']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
@@ -23,4 +23,4 @@ export default defineConfig([
       'react-hooks/exhaustive-deps': ['warn', { additionalHooks: 'useLoad' }],
     },
   },
-])
+]);

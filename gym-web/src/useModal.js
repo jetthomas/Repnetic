@@ -14,6 +14,9 @@ export default function useModal() {
         '--recede-y',
         `${innerHeight / 2 - page.getBoundingClientRect().top}px`,
       );
+      // On a touch screen, showModal would focus the first box and throw the keyboard up over a sheet
+      // still rising; the dialog takes focus instead, and the keyboard waits for a tap on a box
+      dialog.autofocus = !!window.matchMedia?.('(pointer: coarse)').matches;
       dialog.showModal();
       // On a phone, swiping it down closes it
       const stopSwipe = swipeToClose(dialog);

@@ -71,6 +71,18 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+test("a past workout's When stays between 1970 and now, however it's typed", () => {
+  localStorage.setItem('workout-draft-7', JSON.stringify({ ...draft([set()]), past: true }));
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  const when = screen.getByLabelText('When');
+  const saved = () => JSON.parse(localStorage.getItem('workout-draft-7')).startedAt;
+  // A typo'd year: the API refuses workouts before 1970 (workouts.rs)
+  fireEvent.change(when, { target: { value: '0202-11-30T18:30' } });
+  expect(saved()).toBe(Date.UTC(1970, 0, 1));
+  fireEvent.change(when, { target: { value: '2099-01-01T00:00' } });
+  expect(saved(), 'the future becomes now').toBe(START + 10 * 60_000);
+});
+
 test('ticking a set starts the rest; +15s moves it and Skip ends it', () => {
   open();
   tap('Set 1 done');

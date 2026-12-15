@@ -241,7 +241,8 @@ export const getHealth = (token) => request('/me/health', { token });
 // Plus only: [{ day, est1rmKg }] for an exercise, oldest first
 export const getProgress = (token, exerciseId) =>
   request(`/exercises/${exerciseId}/progress`, { token });
-export const getRecentFood = (token) => request('/me/food/recent', { token });
+export const getRecentFood = (token, meal = '') =>
+  request(`/me/food/recent?meal=${meal}`, { token });
 // Plus only: { name, kcal, proteinG, carbsG, fatG } per 100 g
 export const lookupBarcode = (token, code) =>
   request(`/food/barcode/${encodeURIComponent(code)}`, { token });

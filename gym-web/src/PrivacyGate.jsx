@@ -27,6 +27,8 @@ export default function PrivacyGate({ token, changed, onAccepted, onLogOut }) {
     setSaving(true);
     try {
       await acceptPrivacy(token, POLICY_VERSION);
+      // The policy was scrolled to its end to accept it: the page that opens next starts at the top
+      window.scrollTo(0, 0);
       onAccepted(POLICY_VERSION);
     } catch (err) {
       setError(err.message);

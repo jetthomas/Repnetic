@@ -247,6 +247,37 @@ test('logging out tells the server and forgets who was signed in on this phone',
   expect(window.history.state, 'a refresh now opens the dashboard, not Account').toBeNull();
 });
 
+test("logging out takes the member's foods and exercise list off this phone, but not waiting uploads", async () => {
+  localStorage.setItem('user-id', '7');
+  // Kept for offline mode, which needs "Stay logged in": once logged out, nothing reads them
+  localStorage.setItem('recent-food-7', '[{"name":"Toast"}]');
+  localStorage.setItem('recent-food-breakfast-7', '[{"name":"Toast"}]');
+  localStorage.setItem('saved-meals-7', '[{"name":"Usual"}]');
+  localStorage.setItem('exercises-7', '[{"name":"My press"}]');
+  localStorage.setItem('outbox', '[{"userId":"7","food":{"name":"Toast"}}]');
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  tap('Log out');
+  await heading('Log in');
+  for (const key of ['recent-food-7', 'recent-food-breakfast-7', 'saved-meals-7', 'exercises-7'])
+    expect(localStorage.getItem(key), key).toBeNull();
+  expect(localStorage.getItem('outbox'), 'they upload at the next login').not.toBeNull();
+});
+
+test("a session that runs out takes the member's foods off this phone too, without Stay logged in", async () => {
+  refresh.mockRejectedValue(noCookie);
+  login.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  await logIn({ stay: false });
+  await heading('Dashboard');
+  localStorage.setItem('recent-food-7', '[{"name":"Toast"}]');
+  // The 1-hour token ran out and there's no cookie to renew it
+  await act(() => setOnSessionExpired.mock.calls.at(-1)[0]());
+  await heading('Log in');
+  expect(localStorage.getItem('recent-food-7')).toBeNull();
+});
+
 test('logging out with an hour-old token still signs out, here and on the server', async () => {
   localStorage.setItem('user-id', '7');
   refresh
