@@ -3,6 +3,23 @@ const ACTIVITY = [1.2, 1.375, 1.55, 1.725, 1.9];
 // Calories added to or taken off a day for each goal
 const ADJUST = { lose: -500, maintain: 0, lean_bulk: 250, bulk: 500 };
 
+// The goals ADJUST knows, as the forms name them
+export const GOALS = [
+  ['lose', 'Lose weight'],
+  ['maintain', 'Maintain'],
+  ['lean_bulk', 'Lean bulk'],
+  ['bulk', 'Bulk'],
+];
+
+// The activity levels, 1 to 5 as targets() takes them (the forms' choices)
+export const ACTIVITIES = [
+  'Sedentary: desk job, little exercise',
+  'Light: exercise 1 to 3 days a week',
+  'Moderate: exercise 3 to 5 days a week',
+  'Active: exercise 6 to 7 days a week',
+  'Very active: physical job plus training',
+];
+
 // Whole years between a YYYY-MM-DD birth date and today
 export function age(birthDate, today = new Date()) {
   const [y, m, d] = birthDate.split('-').map(Number);

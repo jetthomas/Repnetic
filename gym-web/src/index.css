@@ -4736,6 +4736,60 @@ html:has(.rest-bar) {
   color: var(--muted-foreground);
 }
 
+/* ---------- Free tools page (/tools, Tools.jsx) ---------- */
+
+.tools-intro {
+  margin: -8px 0 24px;
+}
+
+/* The kg/lb switch: two short buttons, not the width of the card */
+.tools-unit {
+  max-width: 160px;
+  margin: 0;
+}
+
+/* Under a result: a figure per row, its name on the left */
+.tools-list {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+}
+
+.tools-list div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.tools-list dt {
+  color: var(--muted-foreground);
+}
+
+.tools-list dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tools-card .plate-inputs,
+.tools-card .estimate {
+  margin-top: 20px;
+}
+
+.tools-cta {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.tools-cta .card-title,
+.tools-cta p {
+  margin: 0;
+}
+
 /* Deleting health data sits apart below a line, like the Account screen's danger zone */
 .form-danger {
   margin-top: 16px;

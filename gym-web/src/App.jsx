@@ -18,6 +18,7 @@ import NotFound from './NotFound';
 import PrivacyGate from './PrivacyGate';
 import PrivacyPolicy, { POLICY_VERSION } from './PrivacyPolicy';
 import Terms from './Terms';
+import Tools from './Tools';
 import RecipesScreen from './RecipesScreen';
 import ResetPasswordForm from './ResetPasswordForm';
 import SegmentedNav from './SegmentedNav';
@@ -94,10 +95,14 @@ export default function App() {
   useEffect(() => {
     if (!profile || !token) return;
     const { plus, isCoach, hasPt, firstName, lastName, email } = profile;
-    localStorage.setItem(
-      SAVED_PROFILE,
-      JSON.stringify({ user: userIdOf(token), plus, isCoach, hasPt, firstName, lastName, email }),
-    );
+    try {
+      localStorage.setItem(
+        SAVED_PROFILE,
+        JSON.stringify({ user: userIdOf(token), plus, isCoach, hasPt, firstName, lastName, email }),
+      );
+    } catch {
+      // Phone storage full: only next visit's quick start is lost, the live profile still shows
+    }
   }, [profile, token]);
   // BarMetric Plus: paid, or an admin. The server checks it again on every Plus request
   // undefined on a first visit until the profile loads: neither Plus nor not, so a page holds its
@@ -469,7 +474,7 @@ export default function App() {
     );
   }
 
-  // The addresses the app stores and Stripe link to: readable with no account, so they come before
+  // The addresses the app stores and Stripe link to, and the free tools: readable with no account, so they come before
   // signing in. A link, not go(): a full page load, as the visitor may have arrived from outside the app
   // Any other address but '/' (where the app, emails and Stripe all lead) is a mistyped or old link
   // An app-scheme address (capacitor://localhost) can have an empty path
@@ -478,6 +483,7 @@ export default function App() {
     {
       '/privacy': ['Privacy policy', <PrivacyPolicy key="privacy" />],
       '/terms': ['Terms', <Terms key="terms" />],
+      '/tools': ['Free gym calculators', <Tools key="tools" />],
     }[path] ??
     (path !== '/' && ['Page not found', <NotFound key="404" />]);
   if (policy) {

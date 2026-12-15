@@ -5,8 +5,31 @@ import useModal, { closeOnBackdrop } from './useModal';
 
 // Shows which plates go on each side of the bar for a weight, in the workout's unit
 export default function PlateSheet({ weight, unit, onClose }) {
-  const kit = KIT[unit];
   const ref = useModal();
+  return (
+    <dialog
+      ref={ref}
+      className="sheet"
+      aria-labelledby="plates-title"
+      // Tapping outside closes it
+      closedby="any"
+      onCancel={onClose}
+      onClick={closeOnBackdrop(onClose)}
+    >
+      <h2 id="plates-title">Plates</h2>
+      <PlateCalculator weight={weight} unit={unit} />
+      <div className="sheet-actions">
+        <button className="pill-btn filled" type="button" onClick={onClose}>
+          Done
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+// The weight and bar boxes, the plates picture and what it makes: the sheet's and the Tools page's
+export function PlateCalculator({ weight = '', unit }) {
+  const kit = KIT[unit];
   const [target, setTarget] = useState(weight);
   const [bar, setBar] = useState(kit.bars[0]);
   // The biggest plate to load, remembered on this device; smaller plates fill the gap
@@ -23,16 +46,7 @@ export default function PlateSheet({ weight, unit, onClose }) {
   }
 
   return (
-    <dialog
-      ref={ref}
-      className="sheet"
-      aria-labelledby="plates-title"
-      // Tapping outside closes it
-      closedby="any"
-      onCancel={onClose}
-      onClick={closeOnBackdrop(onClose)}
-    >
-      <h2 id="plates-title">Plates</h2>
+    <>
       <div className="plate-inputs">
         <div className="field">
           <label htmlFor="plate-target">Weight ({unit})</label>
@@ -87,11 +101,6 @@ export default function PlateSheet({ weight, unit, onClose }) {
         {side.length ? `Each side: ${side.join(', ')}` : 'Just the bar.'}
         {total !== Number(target) && ` That makes ${total} ${unit}, the closest these plates get.`}
       </p>
-      <div className="sheet-actions">
-        <button className="pill-btn filled" type="button" onClick={onClose}>
-          Done
-        </button>
-      </div>
-    </dialog>
+    </>
   );
 }
