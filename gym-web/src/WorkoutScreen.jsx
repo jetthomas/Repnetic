@@ -25,7 +25,7 @@ import Odometer from './Odometer';
 import { flush, queue, userIdOf } from './outbox';
 import { isPr } from './progression';
 import RestBar from './RestBar';
-import { cancelRestEnd, restBuzz, scheduleRestEnd } from './restAlert';
+import { cancelRestEnd, restBuzz, scheduleRestEnd, tickBuzz } from './restAlert';
 import RoutineList from './RoutineList';
 import SupersetLink from './SupersetLink';
 import { withoutExercise } from './supersets';
@@ -272,6 +272,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
       isPr(asNumbers(set, exercise), others, exercise.best, exercise.bestReps);
     // doneAt: the workout's length runs to its last ticked set, not to when Finish is tapped
     changeSet({ ...set, done: true, doneAt: at, pr });
+    tickBuzz(pr);
     if (pr) {
       // A pull-up's PR is its reps; "0 kg × 12" would read oddly. Added weight on one reads "+20 kg"
       const plus = isBodyweight(exercise.equipment) ? '+' : '';
@@ -330,6 +331,8 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     <>
       <main className="admin-content workout">
         <div className="page-head workout-head">
+          {/* The name is a box to type in, so the page's heading, the same name, is for screen readers */}
+          <h1 className="visually-hidden">{draft.name || 'Workout in progress'}</h1>
           <div>
             <input
               className="page-title workout-name"

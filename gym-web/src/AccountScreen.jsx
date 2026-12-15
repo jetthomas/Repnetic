@@ -349,6 +349,8 @@ export default function AccountScreen({
                     className="outline-btn"
                     type="button"
                     aria-expanded={open === 'name'}
+                    // "Change name", not one of three "Change"s in a screen reader's list of buttons
+                    aria-label={open === 'name' ? undefined : `${name ? 'Change' : 'Add'} name`}
                     onClick={() => toggle('name')}
                   >
                     {open === 'name' ? 'Cancel' : name ? 'Change' : 'Add'}
@@ -376,6 +378,7 @@ export default function AccountScreen({
                     className="outline-btn"
                     type="button"
                     aria-expanded={open === 'email'}
+                    aria-label={open === 'email' ? undefined : 'Change email'}
                     onClick={() => toggle('email')}
                   >
                     {open === 'email' ? 'Cancel' : 'Change'}
@@ -421,6 +424,7 @@ export default function AccountScreen({
                     className="outline-btn"
                     type="button"
                     aria-expanded={open === 'password'}
+                    aria-label={open === 'password' ? undefined : 'Change password'}
                     onClick={() => toggle('password')}
                   >
                     {open === 'password' ? 'Cancel' : 'Change'}

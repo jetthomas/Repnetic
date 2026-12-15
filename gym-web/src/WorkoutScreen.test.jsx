@@ -297,3 +297,8 @@ test('the exercise being done now is the hero card, and it moves on as its sets 
   );
   expect(document.querySelector('.hero'), 'none in a workout typed in afterwards').toBeNull();
 });
+
+test('a workout in progress is headed with its name, for screen readers', () => {
+  open();
+  expect(screen.getByRole('heading', { level: 1, name: 'Push day' })).toBeTruthy();
+});

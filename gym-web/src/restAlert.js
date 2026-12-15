@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { Haptics, NotificationType } from '@capacitor/haptics';
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { LocalNotifications } from '@capacitor/local-notifications';
 
 // The iPhone app tells the member when a rest is over, even with the phone locked in a pocket.
@@ -36,4 +36,13 @@ export function cancelRestEnd() {
 // A buzz when a rest ends with the app open, where the notification may not show
 export function restBuzz() {
   if (native) Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+}
+
+// A ticked set: a light tap the finger feels as the tick lands, and a success buzz for a PR
+export function tickBuzz(pr) {
+  if (!native) return;
+  (pr
+    ? Haptics.notification({ type: NotificationType.Success })
+    : Haptics.impact({ style: ImpactStyle.Light })
+  ).catch(() => {});
 }

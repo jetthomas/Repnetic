@@ -155,7 +155,7 @@ test('a member changes their name, and App gets the trimmed new one', async () =
   const onProfileChanged = vi.fn();
   renderAccount({ onProfileChanged });
   const row = screen.getByRole('region', { name: 'Name and email' });
-  fireEvent.click(within(row).getAllByRole('button', { name: 'Change' })[0]);
+  fireEvent.click(within(row).getByRole('button', { name: 'Change name' }));
   expect(screen.getByLabelText('Last name').value).toBe('Lima');
   fireEvent.change(screen.getByLabelText('First name'), { target: { value: ' Bo ' } });
   fireEvent.click(button('Save'));
@@ -171,13 +171,13 @@ test('a member changes their name, and App gets the trimmed new one', async () =
 test('a member with no name is offered Add', () => {
   renderAccount({ profile: profile({ firstName: null, lastName: null }) });
   expect(screen.getByText('Not added yet')).toBeTruthy();
-  expect(button('Add')).toBeTruthy();
+  expect(button('Add name')).toBeTruthy();
 });
 
 test('changing email only sends a link, and says why when it is refused', async () => {
   renderAccount();
   const row = screen.getByRole('region', { name: 'Name and email' });
-  fireEvent.click(within(row).getAllByRole('button', { name: 'Change' })[1]);
+  fireEvent.click(within(row).getByRole('button', { name: 'Change email' }));
   changeEmail.mockRejectedValueOnce(new Error('Another account already uses that email.'));
   fireEvent.change(screen.getByLabelText('New email address'), { target: { value: 'bo@x.com' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });

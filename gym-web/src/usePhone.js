@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-const PHONE = '(max-width: 639px)';
+export const PHONE = '(max-width: 639px)';
 
 // True on a phone-width screen, and changes as the window is resized
 export default function usePhone() {

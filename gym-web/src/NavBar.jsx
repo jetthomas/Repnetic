@@ -64,6 +64,20 @@ export default function NavBar({
 
   return (
     <header className="nav">
+      {/* First on Tab, so a keyboard needn't step through every tab to reach the page. Each screen
+          draws its own <main>, so it finds whichever is showing */}
+      <a
+        className="skip-link"
+        href="#"
+        onClick={(e) => {
+          e.preventDefault();
+          const main = document.querySelector('main');
+          main.tabIndex = -1;
+          main.focus();
+        }}
+      >
+        Skip to content
+      </a>
       <Brand />
       <SegmentedNav
         className="nav-links"
