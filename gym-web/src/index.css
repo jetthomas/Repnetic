@@ -3081,11 +3081,11 @@ html:has(dialog:modal) {
 
 .scan-lock {
   position: absolute;
-  right: -5px;
-  bottom: -5px;
+  right: -4px;
+  bottom: -4px;
   width: 16px;
   height: 16px;
-  padding: 2px;
+  border: 2px solid var(--card); /* a ring, not padding, so the 12px lock keeps the 4px grid */
   color: var(--muted-foreground);
   background: var(--card);
   border-radius: 999px;
@@ -5400,7 +5400,7 @@ html:has(.rest-bar) {
 /* Under the box: what to do, "Looking it up…", or why the camera didn't open */
 .scanner-status {
   position: absolute;
-  inset: calc(45% + 101px) 24px auto;
+  inset: calc(45% + 104px) 24px auto;
   font-size: 0.9375rem;
   font-weight: 600;
   text-align: center;
@@ -5570,7 +5570,7 @@ html:has(.rest-bar) {
 
 @media (prefers-reduced-motion: no-preference) {
   .scanner-frame::after {
-    animation: scan-line 1.8s ease-in-out infinite alternate;
+    animation: scan-line 1.8s var(--ease-in-out) infinite alternate;
   }
 }
 
