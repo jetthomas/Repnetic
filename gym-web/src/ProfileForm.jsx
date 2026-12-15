@@ -4,19 +4,12 @@ import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { decimal, digits, rangeCheck } from './numberInput';
-import targets from './targets';
+import targets, { ACTIVITIES, GOALS } from './targets';
 import { bodyWeightCheck, fromKg, toKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
 
 // '' -> null, '80' -> 80
 const number = (text) => (text === '' ? null : Number(text));
-
-const GOALS = [
-  ['lose', 'Lose weight'],
-  ['maintain', 'Maintain'],
-  ['lean_bulk', 'Lean bulk'],
-  ['bulk', 'Bulk'],
-];
 
 // The questions behind the calorie target. Every one can be left blank
 export default function ProfileForm({ token, profile, today, onSaved, onCancel }) {
@@ -141,11 +134,11 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
             onChange={(e) => setActivity(e.target.value)}
           >
             <option value="">Choose…</option>
-            <option value="1">Sedentary: desk job, little exercise</option>
-            <option value="2">Light: exercise 1 to 3 days a week</option>
-            <option value="3">Moderate: exercise 3 to 5 days a week</option>
-            <option value="4">Active: exercise 6 to 7 days a week</option>
-            <option value="5">Very active: physical job plus training</option>
+            {ACTIVITIES.map((label, i) => (
+              <option key={label} value={i + 1}>
+                {label}
+              </option>
+            ))}
           </select>
         </div>
         <Field

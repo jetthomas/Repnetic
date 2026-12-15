@@ -16,6 +16,7 @@ import {
   verify2fa,
 } from './api';
 import App from './App';
+import CrashScreen from './CrashScreen';
 import { POLICY_VERSION } from './PrivacyPolicy';
 
 vi.mock('./api', async () => {
@@ -521,6 +522,14 @@ test('the privacy policy opens at /privacy without logging in', async () => {
   expect(screen.getByRole('link', { name: /BarMetric/ }).getAttribute('href')).toBe('/');
 });
 
+test('the free tools open at /tools without logging in', async () => {
+  window.history.replaceState(null, '', '/tools');
+  onTestFinished(() => window.history.replaceState(null, '', '/'));
+  render(<App />);
+  await heading('Free gym calculators');
+  expect(screen.getByRole('button', { name: 'One-rep max' })).toBeTruthy();
+});
+
 test('an address the app doesn’t have says so, with a way home', async () => {
   window.history.replaceState(null, '', '/no-such-page');
   onTestFinished(() => window.history.replaceState(null, '', '/'));
@@ -576,6 +585,24 @@ test("a reload shows the plan and name saved last time, only ever the same membe
   render(<App />);
   await screen.findByText('Ana', { selector: '.nav-name' });
   screen.getByRole('button', { name: 'Clients' });
+});
+
+test('a phone too full to save the plan and name still opens the app', async () => {
+  const setItem = Storage.prototype.setItem;
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key, value) {
+    if (key === 'profile-saved') throw new DOMException('full', 'QuotaExceededError');
+    return setItem.call(this, key, value);
+  });
+  onTestFinished(() => vi.restoreAllMocks());
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  render(
+    <CrashScreen>
+      <App />
+    </CrashScreen>,
+  );
+  await screen.findByText('Ana', { selector: '.nav-name' });
+  await heading('Dashboard');
+  expect(screen.queryByRole('alert'), 'no crash screen').toBeNull();
 });
 
 test('a PT gets a Clients tab and a member with a PT a PT tab', async () => {
