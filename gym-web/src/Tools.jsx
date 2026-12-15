@@ -6,7 +6,7 @@ import { KIT } from './plates';
 import { e1rm } from './progression';
 import SegmentedNav from './SegmentedNav';
 import targets, { ACTIVITIES, GOALS } from './targets';
-import { bodyWeightCheck, saveWeightUnit, toKg, weightUnit } from './units';
+import { bodyWeightCheck, toKg, weightUnit } from './units';
 import warmups from './warmups';
 
 const TOOLS = [
@@ -19,6 +19,8 @@ const TOOLS = [
 // The free calculators at /tools: no account, nothing sent anywhere. The maths is the app's own
 export default function Tools() {
   const [tool, setTool] = useState('plates');
+  // Starts in the app's unit, but never changes it: a member's forms open in another tab would
+  // read what they typed in the old unit as the new one
   const [unit, setUnit] = useState(weightUnit);
   useEffect(() => {
     document.title = 'Free gym calculators: plates, one-rep max, warm-up, calories | BarMetric';
@@ -26,11 +28,6 @@ export default function Tools() {
       document.title = 'BarMetric';
     };
   }, []);
-
-  function pickUnit(u) {
-    setUnit(u);
-    saveWeightUnit(u); // the app opens in the same unit if they sign up on this device
-  }
 
   return (
     <>
@@ -57,18 +54,18 @@ export default function Tools() {
                   name="unit"
                   value={u}
                   checked={unit === u}
-                  onChange={() => pickUnit(u)}
+                  onChange={() => setUnit(u)}
                 />
                 {u}
               </label>
             ))}
           </div>
         </fieldset>
-        {/* key: a new unit starts the calculator afresh, as its bars and plates change */}
+        {/* key: a new unit starts the calculator afresh, so a weight typed in kg is never read as lb */}
         {tool === 'plates' && <PlateCalculator key={unit} unit={unit} />}
-        {tool === 'max' && <OneRepMax unit={unit} />}
+        {tool === 'max' && <OneRepMax key={unit} unit={unit} />}
         {tool === 'warmup' && <WarmUp key={unit} unit={unit} />}
-        {tool === 'calories' && <Calories unit={unit} />}
+        {tool === 'calories' && <Calories key={unit} unit={unit} />}
       </section>
       <section className="card tools-cta">
         <h2 className="card-title">Keep track of it all</h2>

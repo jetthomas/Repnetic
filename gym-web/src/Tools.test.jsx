@@ -15,7 +15,21 @@ test('the plate calculator loads each side, in kg or lb', () => {
   fireEvent.click(screen.getByLabelText('lb'));
   type('Weight (lb)', '225');
   expect(screen.getByText('Each side: 45, 45')).toBeTruthy();
-  expect(localStorage.getItem('weight-unit'), 'the app opens in it too').toBe('lb');
+  expect(localStorage.getItem('weight-unit'), "the app's own setting is left alone").toBeNull();
+});
+
+test('changing the unit starts each calculator afresh, never reading kg as lb', () => {
+  render(<Tools />);
+  open('One-rep max');
+  type('Weight lifted (kg)', '100');
+  type('Reps', '5');
+  fireEvent.click(screen.getByLabelText('lb'));
+  expect(screen.getByLabelText('Weight lifted (lb)').value).toBe('');
+  expect(screen.getByText(/Type a weight you lifted/)).toBeTruthy();
+  open('Calories');
+  type('Weight (lb)', '176');
+  fireEvent.click(screen.getByLabelText('kg'));
+  expect(screen.getByLabelText('Weight (kg)').value).toBe('');
 });
 
 test('one-rep max: the estimate, and the weight for other reps', () => {
