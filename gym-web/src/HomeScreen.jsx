@@ -204,9 +204,11 @@ export default function HomeScreen({
           any={workouts?.length > 0}
         />
       )}
-      {training && !history.error && (workouts === undefined || routines === undefined) && (
-        <NextUpWaiting />
-      )}
+      {/* Not with a workout in progress: Up next then doesn't show (Resume is on the Workout card) */}
+      {training &&
+        !history.error &&
+        !loadDraft(userIdOf(token)) &&
+        (workouts === undefined || routines === undefined) && <NextUpWaiting />}
       {next && (
         <NextUp
           token={token}

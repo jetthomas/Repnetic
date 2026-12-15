@@ -15,8 +15,12 @@ function sheet({ phone = true, scrolled = 0 } = {}) {
   const cancelled = vi.fn();
   dialog.addEventListener('cancel', cancelled);
   const stop = swipeToClose(dialog);
-  const touch = (type, x, y) => {
+  // Each touch `gap` ms after the last: the release speed comes from their times, so a test
+  // mustn't depend on how fast it runs
+  let clock = 0;
+  const touch = (type, x, y, gap = 250) => {
     const e = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'timeStamp', { value: (clock += gap) });
     Object.defineProperty(e, 'touches', {
       value: type === 'touchend' ? [] : [{ clientX: x, clientY: y }],
     });
@@ -43,7 +47,7 @@ test('pulled down past halfway, the pop-up closes the way Escape does', () => {
   expect(cancelled).toHaveBeenCalledTimes(1);
 });
 
-test('a short pull lets go back into place and stays open', () => {
+test('a short, slow pull lets go back into place and stays open', () => {
   const { dialog, cancelled, touch } = sheet();
   touch('touchstart', 100, 100);
   touch('touchmove', 100, 115);
@@ -52,6 +56,15 @@ test('a short pull lets go back into place and stays open', () => {
   touch('touchend');
   expect(dialog.style.translate).toBe('');
   expect(cancelled).not.toHaveBeenCalled();
+});
+
+test('a quick flick closes it, even from a short pull', () => {
+  const { cancelled, touch } = sheet();
+  touch('touchstart', 100, 100);
+  touch('touchmove', 100, 115, 16);
+  touch('touchmove', 100, 160, 16);
+  touch('touchend', 0, 0, 16);
+  expect(cancelled).toHaveBeenCalledTimes(1);
 });
 
 test('a taller pop-up scrolled down scrolls back up first, then can be pulled', () => {

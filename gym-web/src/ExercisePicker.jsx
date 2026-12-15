@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getRecentExercises } from './api';
 import ErrorMsg from './ErrorMsg';
+import { SkeletonRows } from './Skeleton';
 import { ExerciseRows, ExerciseSearch } from './ExerciseSearch';
 import useModal, { closeOnBackdrop } from './useModal';
 import useLoad from './useLoad';
@@ -45,7 +46,16 @@ export default function ExercisePicker({ token, title = 'Add exercise', onPick, 
         <ExerciseSearch q={q} muscle={muscle} onSearch={setQ} onMuscle={setMuscle} />
       </search>
       <ErrorMsg>{error}</ErrorMsg>
-      {library === undefined && !error && <p className="msg">Loading exercises…</p>}
+      {library === undefined && !error && (
+        <>
+          <span className="visually-hidden" role="status">
+            Loading…
+          </span>
+          <div className="group exercise-list">
+            <SkeletonRows rows={6} />
+          </div>
+        </>
+      )}
       {recent.length > 0 && (
         <>
           <h3 className="group-title">Recent</h3>

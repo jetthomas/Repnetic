@@ -3,6 +3,7 @@ import { createRoutine, deleteWorkout, getWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, plannedDraft } from './Draft';
 import ErrorMsg from './ErrorMsg';
+import Skeleton from './Skeleton';
 import Notice from './Notice';
 import { loadLibrary } from './exerciseCache';
 import { exportCardImage } from './ExportImage';
@@ -124,7 +125,32 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
         <ChevronLeft size={18} /> Back
       </button>
       <ErrorMsg>{removal.message || loadError}</ErrorMsg>
-      {!workout && !loadError && <p className="msg">Loading workout…</p>}
+      {!workout && !loadError && (
+        // Its shape held while the workout loads: the date, name and figures on grey, then its cards
+        <>
+          <div className="page-head" aria-hidden="true">
+            <div>
+              <p className="eyebrow">
+                <span className="skeleton-text">Tuesday 15 December</span>
+              </p>
+              <p className="page-title">
+                <span className="skeleton-text">Push day</span>
+              </p>
+            </div>
+          </div>
+          <dl className="stat-grid stat-row" aria-hidden="true">
+            {['Duration', 'Sets', 'Volume'].map((label) => (
+              <div key={label} className="stat">
+                <dt>{label}</dt>
+                <dd>
+                  <span className="skeleton-text">00 min</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <Skeleton cards={2} lines={4} />
+        </>
+      )}
       {workout && (
         <>
           <div className="page-head">
