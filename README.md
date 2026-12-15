@@ -370,6 +370,7 @@ Each button shows once its ids are in `gym-web/.env`, and the API accepts that s
 
 1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), go to Credentials and create an OAuth client ID of type **Web application**. Under **Authorized redirect URIs**, add each address the site is opened from, with no trailing slash: `http://localhost:5173`, `http://localhost:4173` (`npm run preview`) and `FRONTEND_URL`. The website's popup returns there. A Cloudflare quick tunnel gets a new address each run, which needs adding too.
 2. For the iPhone app, create a second client of type **iOS**, with bundle ID `com.barmetric.app`. In `gym-web/ios/App/App/Info.plist`, add its reversed id (`com.googleusercontent.apps.…`, shown on the client's page) as a URL scheme under `CFBundleURLTypes`.
+   For the Android app, create a third client of type **Android**, in the same project, with package name `com.barmetric.app` and the SHA-1 of the key the APK is signed with (`apksigner verify --print-certs <the .apk>`). Debug APKs are signed with this Mac's debug key; a Play Store build also needs the SHA-1 under Play Console → App integrity. Its id goes nowhere: the app sends the web id. Without it, picking an account drops back to Log in with no error.
 3. While the consent screen (Audience) is in **Testing**, only the Google accounts listed under **Test users** can sign in.
 4. Add the ids:
 

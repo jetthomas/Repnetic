@@ -97,3 +97,14 @@ test('a throw carries on as scrolling does, and the top gives less the further i
   expect(rubberband(-200, 400) - rubberband(-100, 400)).toBeGreaterThan(-100);
   expect(Math.abs(rubberband(-1000, 400))).toBeLessThan(Math.abs(rubberband(-100, 400)) * 10);
 });
+
+test('with the keyboard up, a pull scrolls the sheet instead of moving it', () => {
+  vi.stubGlobal('visualViewport', { height: innerHeight - 300 });
+  const { dialog, cancelled, touch } = sheet();
+  touch('touchstart', 100, 100);
+  const move = touch('touchmove', 100, 400);
+  expect(move.defaultPrevented).toBe(false);
+  touch('touchend');
+  expect(dialog.style.translate).toBe('');
+  expect(cancelled).not.toHaveBeenCalled();
+});

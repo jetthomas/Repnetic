@@ -182,7 +182,8 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                 : `Add food to ${MEALS.find(([m]) => m === meal)?.[1] ?? 'today'}`}
           </h2>
           <Field
-            id="food-name"
+            // Not "food-name": iPhones see "name" and offer the member's own contact card
+            id="food-item"
             label="Food"
             error={name.trim() ? '' : 'Enter a name for the food.'}
             required

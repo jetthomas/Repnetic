@@ -17,7 +17,25 @@ export default function useModal() {
       dialog.showModal();
       // On a phone, swiping it down closes it
       const stopSwipe = swipeToClose(dialog);
+      // An iPhone's keyboard covers the page instead of shrinking it, and pans the screen to the box
+      // being typed in: a sheet from the bottom edge would sit behind it. So while the keyboard is up
+      // the sheet stands on top of it, as tall as the space left (index.css)
+      const vv = window.visualViewport;
+      const fit = () => {
+        if (vv.height < innerHeight) {
+          const covered = Math.max(0, innerHeight - vv.height - vv.offsetTop);
+          dialog.style.setProperty('--keyboard', `${covered}px`);
+          dialog.style.setProperty('--visible', `${vv.height}px`);
+        } else {
+          dialog.style.removeProperty('--keyboard');
+          dialog.style.removeProperty('--visible');
+        }
+      };
+      vv?.addEventListener('resize', fit);
+      vv?.addEventListener('scroll', fit);
       return () => {
+        vv?.removeEventListener('resize', fit);
+        vv?.removeEventListener('scroll', fit);
         stopSwipe();
         dialog.close();
       };

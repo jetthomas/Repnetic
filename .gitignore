@@ -12,3 +12,4 @@ seed-exercises.sql
 graphify-out/
 # npm belongs in gym-web/; a lockfile up here makes Cloudflare run npm ci where there is no package.json
 /package-lock.json
+build-apk.sh

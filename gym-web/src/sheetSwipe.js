@@ -56,6 +56,8 @@ export default function swipeToClose(dialog) {
 
   function start(e) {
     if (e.touches.length > 1 || !matchMedia(PHONE).matches) return;
+    // Keyboard up (useModal.js): the sheet is short, so a drag scrolls what's in it instead
+    if (window.visualViewport?.height < innerHeight) return;
     // Grabbed mid-flight (still opening, or springing): it carries on from where it is on screen
     cancelAnimationFrame(frame);
     for (const a of dialog.getAnimations()) {
