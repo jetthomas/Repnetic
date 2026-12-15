@@ -54,11 +54,15 @@ test('a tap opens the new theme out from a line down the middle, unless motion i
   );
   expect(solidAtSnapshot, 'the bars are solid when the old page is snapshotted').toBe(true);
 
+  const mid = document.documentElement.dataset.theme;
   await tap();
+  expect(document.documentElement.dataset.theme, 'a tap mid-wipe is ignored').toBe(mid);
+  expect(ends, 'and starts no second wipe').toHaveLength(1);
   await act(async () => ends[0]());
-  expect(solid(), "the first wipe ending doesn't clear the second's").toBe(true);
-  await act(async () => ends[1]());
   expect(solid(), 'see-through again once the wipe is done').toBe(false);
+  await tap();
+  expect(document.documentElement.dataset.theme, 'the next tap after it switches').not.toBe(mid);
+  await act(async () => ends[1]());
 
   reduced = true;
   animate.mockClear();
