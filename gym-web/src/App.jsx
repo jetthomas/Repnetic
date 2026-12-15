@@ -445,7 +445,8 @@ export default function App() {
   // The addresses the app stores and Stripe link to: readable with no account, so they come before
   // signing in. A link, not go(): a full page load, as the visitor may have arrived from outside the app
   // Any other address but '/' (where the app, emails and Stripe all lead) is a mistyped or old link
-  const path = window.location.pathname;
+  // An app-scheme address (capacitor://localhost) can have an empty path
+  const path = window.location.pathname || '/';
   const policy =
     {
       '/privacy': ['Privacy policy', <PrivacyPolicy key="privacy" />],

@@ -81,7 +81,11 @@ async fn main() -> ExitCode {
         if live { "live" } else { "test" }
     );
     let stripe = Stripe {
-        http: reqwest::Client::new(),
+        // A stalled connection fails the step instead of hanging the check
+        http: reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .expect("an HTTP client"),
         key,
     };
 
@@ -108,7 +112,14 @@ async fn main() -> ExitCode {
         )
         .await;
     if !report("Make a coupon (Coupons: Write)", &coupon) {
-        println!("\nThe key can't make codes yet. Nothing was made.");
+        // No answer (timeout, dropped connection) means Stripe may have made it anyway
+        if matches!(&coupon, Err(e) if e.starts_with("Stripe answered")) {
+            println!("\nThe key can't make codes yet. Nothing was made.");
+        } else {
+            println!(
+                "\nNo answer from Stripe, so a coupon may have been made: delete any \"BarMetric key check\" coupon in the Dashboard (Product catalogue, Coupons)."
+            );
+        }
         return ExitCode::FAILURE;
     }
     let coupon_id = coupon.unwrap()["id"]

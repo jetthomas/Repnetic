@@ -81,21 +81,29 @@ pub async fn list_discounts(
     AdminUser(admin_id, mut db): AdminUser,
 ) -> ApiResult<Json<Vec<DiscountCode>>> {
     discount_limit(&mut db, admin_id).await?;
-    // shortcut: the newest 100 only; page with starting_after if there are ever more
-    let list = stripe::get(
-        &state,
-        "promotion_codes",
-        &[("limit", "100"), ("expand[]", "data.promotion.coupon")],
-    )
-    .await?;
-    Ok(Json(
-        list["data"]
+    let mut codes = Vec::new();
+    let mut after = String::new();
+    // shortcut: stops at 1,000 codes (10 pages); add a search box if there are ever more
+    for _ in 0..10 {
+        let mut query = vec![("limit", "100"), ("expand[]", "data.promotion.coupon")];
+        if !after.is_empty() {
+            query.push(("starting_after", &after));
+        }
+        let page = stripe::get(&state, "promotion_codes", &query).await?;
+        let data = page["data"]
             .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|p| discount_of(p, &p["promotion"]["coupon"]))
-            .collect(),
-    ))
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        codes.extend(
+            data.iter()
+                .filter_map(|p| discount_of(p, &p["promotion"]["coupon"])),
+        );
+        match data.last().and_then(|p| p["id"].as_str()) {
+            Some(id) if page["has_more"] == true => after = id.to_string(),
+            _ => break,
+        }
+    }
+    Ok(Json(codes))
 }
 
 pub async fn create_discount(

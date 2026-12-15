@@ -92,7 +92,8 @@ function CodesSheet({ token, codes, error, setCodes, onClose }) {
             </h2>
             <p className="row-sub">Members type one on the payment page when they join Plus.</p>
           </div>
-          {!making && (
+          {/* Only once the list is in, so a new code can't stand in for it */}
+          {!making && codes && (
             <button
               className="pill-btn filled"
               type="button"

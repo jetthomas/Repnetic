@@ -56,6 +56,14 @@ test('the card counts the codes members can use, and opens them in a pop-up', as
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
+test('codes still loading: no New code yet', async () => {
+  getDiscounts.mockReturnValueOnce(new Promise(() => {}));
+  render(<DiscountCodes token="t" />);
+  fireEvent.click(screen.getByRole('button', { name: /Discount codes/ }));
+  screen.getByRole('dialog', { name: 'Discount codes' });
+  expect(screen.queryByRole('button', { name: 'New code' })).toBeNull();
+});
+
 test('no codes yet', async () => {
   getDiscounts.mockResolvedValue([]);
   await open();

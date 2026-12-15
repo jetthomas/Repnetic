@@ -188,7 +188,8 @@ async fn fake_apple_and_google(calls: Calls) -> String {
                 ] } }] }))
             }),
         )
-        // Discount codes (discounts.rs). TAKEN is the one code already in use; the list holds SUMMER20
+        // Discount codes (discounts.rs). TAKEN is the one code already in use; the list holds SUMMER20,
+        // then on a second page the older WINTER10
         .route(
             "/stripe/promotion_codes",
             get(
@@ -200,7 +201,13 @@ async fn fake_apple_and_google(calls: Calls) -> String {
                     match q.get("code").map(String::as_str) {
                         Some("TAKEN") => Json(json!({ "data": [summer] })),
                         Some(_) => Json(json!({ "data": [] })),
-                        None => Json(json!({ "data": [summer] })),
+                        None if q.get("starting_after").is_some_and(|a| a == "promo_summer") => {
+                            Json(json!({ "data": [{ "id": "promo_winter", "code": "WINTER10",
+                                "active": false, "times_redeemed": 9, "max_redemptions": null,
+                                "expires_at": null, "promotion": { "type": "coupon", "coupon": {
+                                    "percent_off": 10.0, "duration": "once" } } }], "has_more": false }))
+                        }
+                        None => Json(json!({ "data": [summer], "has_more": true })),
                     }
                 },
             )
@@ -1786,7 +1793,9 @@ async fn admins_make_and_turn_off_discount_codes() {
     assert_eq!(
         list,
         json!([{ "id": "promo_summer", "code": "SUMMER20", "active": true, "percentOff": 20.0,
-            "duration": "repeating", "months": 3, "uses": 4, "maxUses": 50, "expiresAt": 1_900_000_000 }])
+            "duration": "repeating", "months": 3, "uses": 4, "maxUses": 50, "expiresAt": 1_900_000_000 },
+          { "id": "promo_winter", "code": "WINTER10", "active": false, "percentOff": 10.0,
+            "duration": "once", "months": null, "uses": 9, "maxUses": null, "expiresAt": null }])
     );
 
     let ends = chrono::Utc::now().timestamp() + 86_400;
