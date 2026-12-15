@@ -77,6 +77,14 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - Headless Chrome won't go narrower than 500px: for the phone shot, load the page inside a 375px-wide iframe.
 - Delete any preview page you made for the screenshots.
 
+## 7. Mock-up Before Committing
+
+**Every change people can see gets a mock-up before it's committed.**
+
+- Make it as a Design canvas artifact (claude.ai) and give the user the link.
+- Show every state the change adds or alters (e.g. before and after a button is tapped), and make the buttons and toggles work in it, so the user can try the flow.
+- The user looks at it before the change is handed over to be committed.
+
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.

@@ -22,13 +22,16 @@ const iPhone = [
 ].map((label) => ({ kind: 'videoinput', deviceId: label, label }));
 
 // A camera stream whose track says which camera it is, and can be checked for stop()
-const streamFor = (deviceId, focusModes) => {
+const streamFor = (deviceId, focusModes, torch) => {
   const track = {
     stop: vi.fn(),
     getSettings: () => ({ deviceId }),
     applyConstraints: vi.fn(async () => {}),
     // As Chrome on Android lists them; iPhones list none
-    getCapabilities: () => (focusModes ? { focusMode: focusModes } : {}),
+    getCapabilities: () => ({
+      ...(focusModes && { focusMode: focusModes }),
+      ...(torch && { torch }),
+    }),
   };
   return { track, getTracks: () => [track], getVideoTracks: () => [track] };
 };
@@ -162,4 +165,53 @@ test('asks for continuous autofocus where the camera offers it, and leaves it al
   render(<BarcodeScanner onCode={vi.fn()} />); // an iPhone: no focus modes to ask for
   await screen.findByRole('group', { name: 'Camera' });
   expect(streams[1].track.applyConstraints).not.toHaveBeenCalled();
+});
+
+test('a barcode the food database lacks: says so, Scan again starts the camera afresh, Type it in closes', async () => {
+  reader.detect = vi.fn(async () => [{ rawValue: '5000112637922' }]);
+  const onCode = vi.fn(async () => false);
+  const onClose = vi.fn();
+  render(<BarcodeScanner onCode={onCode} onClose={onClose} />);
+  expect(await screen.findByRole('heading', { name: 'No match for this barcode' })).toBeTruthy();
+  expect(screen.getByText(/Barcode 5000112637922 isn't in the food database/)).toBeTruthy();
+  expect(streams[0].track.stop).not.toHaveBeenCalled(); // the picture stays behind the panel
+
+  reader.detect = vi.fn(async () => []);
+  fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
+  expect(screen.queryByRole('heading', { name: 'No match for this barcode' })).toBeNull();
+  await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2));
+  expect(streams[0].track.stop).toHaveBeenCalled();
+  expect(await screen.findByText('Line the barcode up inside the box')).toBeTruthy();
+
+  reader.detect = vi.fn(async () => [{ rawValue: '5000112637922' }]); // read again: no match again
+  await waitFor(() => expect(onCode).toHaveBeenCalledTimes(2));
+  fireEvent.click(await screen.findByRole('button', { name: 'Type it in' }));
+  expect(onClose).toHaveBeenCalled();
+});
+
+test('× and Type it in instead close it', async () => {
+  const onClose = vi.fn();
+  render(<BarcodeScanner onCode={vi.fn()} onClose={onClose} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Close the scanner' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Type it in instead' }));
+  expect(onClose).toHaveBeenCalledTimes(2);
+});
+
+test('a torch button only where the camera has a torch, and it turns it on and off', async () => {
+  const first = render(<BarcodeScanner onCode={vi.fn()} />);
+  await screen.findByRole('group', { name: 'Camera' });
+  expect(screen.queryByRole('button', { name: 'Torch' })).toBeNull(); // an iPhone: none
+  first.unmount();
+
+  getUserMedia.mockImplementationOnce(async () => {
+    const s = streamFor('Back Camera', null, true);
+    streams.push(s);
+    return s;
+  });
+  render(<BarcodeScanner onCode={vi.fn()} />);
+  const torch = await screen.findByRole('button', { name: 'Torch' });
+  expect(torch.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(torch);
+  await waitFor(() => expect(torch.getAttribute('aria-pressed')).toBe('true'));
+  expect(streams[1].track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ torch: true }] });
 });

@@ -3024,8 +3024,6 @@ html:has(dialog:modal) {
 }
 
 .sheet-actions {
-  /* Its width, for the scan button below */
-  container: sheet-actions / inline-size;
   display: flex;
   /* Buttons too wide for one line wrap, rather than run off the pop-up's left edge */
   flex-wrap: wrap;
@@ -3034,34 +3032,75 @@ html:has(dialog:modal) {
   margin-top: 20px;
 }
 
-/* Pushes Cancel and Add to the right, leaving the scan button bottom left */
-.sheet-actions .scan-btn {
-  margin-right: auto;
+/* Food with the scan button beside it (FoodSheet.jsx): the button on the box's row, the label, the
+   box's error and the popular foods across the whole width */
+.field.with-scan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
 }
 
-/* When the three don't fit on one line (most phones), the scan button gets a row of its own above
-   Cancel and Add. The line needs about 322px, or 346px with the lock; a little spare covers fonts */
-@container sheet-actions (max-width: 20.625rem) {
-  .sheet-actions .scan-btn {
-    flex-basis: 100%;
+.field.with-scan > * {
+  grid-column: 1 / -1;
+}
+
+.field.with-scan > input {
+  grid-column: 1;
+}
+
+.field.with-scan > .scan-btn {
+  grid-row: 2;
+  grid-column: 2;
+}
+
+/* As tall as the box beside it, with the same border and corners */
+.scan-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--foreground);
+  background: transparent;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.scan-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .scan-btn:hover {
+    background: var(--accent);
   }
 }
 
-@container sheet-actions (max-width: 22.125rem) {
-  .sheet-actions .scan-btn.locked {
-    flex-basis: 100%;
-  }
+.scan-lock {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 16px;
+  height: 16px;
+  padding: 2px;
+  color: var(--muted-foreground);
+  background: var(--card);
+  border-radius: 999px;
 }
 
 /* Free members: the scan button is greyed out with a lock; hovering says how to get it, tapping opens the upgrade pop-up */
-.pill-btn.locked {
-  position: relative;
+.scan-btn.locked {
   color: var(--muted-foreground);
 }
-.pill-btn.locked .tip {
+.scan-btn.locked .tip {
   position: absolute;
   bottom: calc(100% + 8px);
-  left: 0;
+  right: 0;
+  width: max-content;
+  max-width: 240px;
   padding: 8px 12px;
   font-weight: 400;
   color: var(--foreground);
@@ -3071,12 +3110,12 @@ html:has(dialog:modal) {
   visibility: hidden;
   pointer-events: none;
 }
-.pill-btn.locked:focus-visible .tip {
+.scan-btn.locked:focus-visible .tip {
   visibility: visible;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .pill-btn.locked:hover .tip {
+  .scan-btn.locked:hover .tip {
     visibility: visible;
   }
 }
@@ -5285,17 +5324,143 @@ html:has(.rest-bar) {
   pointer-events: none;
 }
 
-/* Barcode scanner: the camera feed, cropped to a wide box that suits a barcode */
+/* Barcode scanner (BarcodeScanner.jsx): the camera over the whole screen, like a phone's own camera
+   app, with the box to aim at in the middle. Its words and buttons are white whatever the theme:
+   they sit on the camera picture */
 .scanner {
-  margin-block: 12px;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: #fff;
+  background: #000;
+  border: 0;
 }
-/* Lens buttons under the picture, like a phone's camera app: in the app's tab track, the open lens
-   a white pill like the open tab. Under it, not on it: the wide, short picture is all barcode */
+
+.scanner::backdrop {
+  background: #000;
+}
+
+.scanner-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* × on the left, the title in the middle, the torch (where the camera has one) on the right */
+.scanner-top {
+  position: absolute;
+  inset: calc(16px + env(safe-area-inset-top)) 16px auto;
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+}
+
+.scanner-top h2 {
+  grid-column: 2;
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  font-stretch: 75%;
+  text-align: center;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.6);
+}
+
+.scanner-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: #fff;
+  background: rgb(0 0 0 / 0.5);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.scanner-btn[aria-pressed='true'] {
+  color: #18191b;
+  background: #f4f4f1;
+}
+
+.scanner-btn:focus-visible,
+.scanner-type:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Under the box: what to do, "Looking it up…", or why the camera didn't open */
+.scanner-status {
+  position: absolute;
+  inset: calc(45% + 101px) 24px auto;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: center;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.7);
+}
+
+.scanner-status p {
+  margin: 0;
+}
+
+.scanner-bottom {
+  position: absolute;
+  inset: auto 0 calc(40px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.scanner-type {
+  color: #fff;
+  background: rgb(0 0 0 / 0.5);
+  border-color: rgb(255 255 255 / 0.15);
+}
+
+/* No match: a sheet from the bottom edge over the camera, like the app's other pop-ups on a phone */
+.scanner-panel {
+  position: absolute;
+  inset: auto 0 0;
+  width: min(100%, 560px);
+  margin-inline: auto;
+  box-sizing: border-box;
+  padding: 28px 24px calc(24px + env(safe-area-inset-bottom));
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.6);
+}
+
+.scanner-panel h2 {
+  margin: 0 0 8px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  font-stretch: 75%;
+}
+
+.scanner-panel p {
+  margin: 0;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+/* Lens buttons, like a phone's camera app: in the app's tab track, the open lens a white pill like
+   the open tab */
 .lens-picker {
   display: flex;
   gap: 4px;
   width: fit-content;
-  margin: 8px auto 0;
   padding: 4px;
   background: var(--track);
   border: 1px solid var(--track-border);
@@ -5339,14 +5504,98 @@ html:has(.rest-bar) {
   }
 }
 
-/* Wide and short, the shape of a barcode: no room wasted above and below it */
-.scanner-video {
-  display: block;
-  width: 100%;
-  aspect-ratio: 2 / 1;
-  object-fit: cover;
-  border-radius: 12px;
-  background: #000;
+/* The box to put the barcode in, a little above the middle. The huge shadow dims the picture around
+   it; the gradients draw its four corners */
+.scanner-frame {
+  --c: rgb(255 255 255 / 0.95);
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  width: 280px;
+  max-width: calc(100% - 64px);
+  height: 170px;
+  translate: -50% -50%;
+  border-radius: 8px;
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5);
+  background:
+    linear-gradient(var(--c), var(--c)) top left / 24px 3px,
+    linear-gradient(var(--c), var(--c)) top left / 3px 24px,
+    linear-gradient(var(--c), var(--c)) top right / 24px 3px,
+    linear-gradient(var(--c), var(--c)) top right / 3px 24px,
+    linear-gradient(var(--c), var(--c)) bottom left / 24px 3px,
+    linear-gradient(var(--c), var(--c)) bottom left / 3px 24px,
+    linear-gradient(var(--c), var(--c)) bottom right / 24px 3px,
+    linear-gradient(var(--c), var(--c)) bottom right / 3px 24px;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+/* A faint barcode in the middle: shows which way round to hold it (bars standing up) */
+.scanner-frame::before {
+  --b: rgb(255 255 255 / 0.3);
+  position: absolute;
+  inset: 30%;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--b) 0 3px,
+    transparent 0 5px,
+    var(--b) 0 6px,
+    transparent 0 9px,
+    var(--b) 0 12px,
+    transparent 0 13px,
+    var(--b) 0 14px,
+    transparent 0 17px,
+    var(--b) 0 19px,
+    transparent 0 23px
+  );
+  content: '';
+}
+
+/* The scan line: glides up and down to show it's looking; still for reduced motion */
+.scanner-frame::after {
+  position: absolute;
+  inset: 50% 8px auto;
+  height: 2px;
+  background: var(--c);
+  border-radius: 1px;
+  box-shadow: 0 0 8px 1px rgb(255 255 255 / 0.6);
+  content: '';
+}
+
+/* Read: the guide and the line give way to the tick */
+.scanner-frame.read::before,
+.scanner-frame.read::after {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scanner-frame::after {
+    animation: scan-line 1.8s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes scan-line {
+  from {
+    top: 12%;
+  }
+  to {
+    top: 88%;
+  }
+}
+
+.scanner-tick {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  translate: -50% -50%;
+  color: #18191b;
+  background: #f4f4f1;
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
 }
 
 /* Between two exercises (cards in a workout, rows in a routine): links them as a superset.

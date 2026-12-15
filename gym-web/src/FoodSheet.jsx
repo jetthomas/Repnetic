@@ -58,7 +58,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
   const kept = useRef(false); // already saved, so a retry after the add failed doesn't save it twice
   const [scanning, setScanning] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
-  const { loading, message, run } = useSubmit();
+  const { loading, message, setMessage, run } = useSubmit();
   const [name, setName] = useState(food?.name ?? '');
   const [kcal, setKcal] = useState(food ? String(food.kcal) : '');
   const [protein, setProtein] = useState(food ? String(food.proteinG) : '');
@@ -157,15 +157,26 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
     if (event.detail === 0) gramsRef.current.focus();
   }
 
-  // Fills the form from a scanned packet at 100 g; the member sets the grams they ate and taps Add
-  function scanned(code) {
-    setScanning(false);
-    run(async () => {
-      const food = await lookupBarcode(token, code);
-      setPer100(food);
+  // Fills the form from a scanned packet at 100 g; the member sets the grams they ate and taps Add.
+  // false tells the scanner the food database has no match, so it says so and offers to scan again
+  async function scanned(code) {
+    let found;
+    try {
+      found = await lookupBarcode(token, code);
+    } catch (err) {
+      if (err.status === 404) return false;
+      setScanning(false);
+      setMessage(err.message);
+      return;
+    }
+    // Drawn at once, so Grams eaten is there to focus: it's what the member changes next
+    flushSync(() => {
+      setScanning(false);
+      setPer100(found);
       setGrams('100');
-      fillGrams(food, 100);
+      fillGrams(found, 100);
     });
+    gramsRef.current.focus();
   }
 
   const macros = [
@@ -190,6 +201,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
             // Not "food-name": iPhones see "name" and offer the member's own contact card
             id="food-item"
             label="Food"
+            className={token ? 'field with-scan' : 'field'}
             error={name.trim() ? '' : 'Enter a name for the food.'}
             required
             maxLength={100}
@@ -198,6 +210,44 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
             value={name}
             onChange={(e) => setName(e.target.value)}
           >
+            {/* Beside Food, where a member looks to add a food; free members get the upgrade pop-up */}
+            {token && (
+              <button
+                className={plus ? 'scan-btn' : 'scan-btn locked'}
+                type="button"
+                aria-label="Scan a barcode"
+                aria-describedby={plus ? undefined : 'scan-tip'}
+                onClick={() => (plus ? setScanning(true) : setUpgrading(true))}
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <path
+                    d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M17 8v8"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                {/* Free members: greyed out with a small lock on the corner */}
+                {!plus && (
+                  <svg className="scan-lock" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" />
+                    <path
+                      d="M8 11V7a4 4 0 0 1 8 0v4"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                    />
+                  </svg>
+                )}
+                {!plus && (
+                  <span id="scan-tip" className="tip" role="tooltip">
+                    Subscribe to BarMetric Plus to scan barcodes
+                  </span>
+                )}
+              </button>
+            )}
             {suggestions.length > 0 && (
               <div className="group drop-in">
                 {suggestions.map((f) => (
@@ -264,40 +314,8 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
               Save to My foods
             </label>
           )}
-          {scanning && <BarcodeScanner onCode={scanned} />}
           <ErrorMsg>{message}</ErrorMsg>
           <div className="sheet-actions">
-            {!token ? null : plus ? (
-              <button
-                className="pill-btn scan-btn"
-                type="button"
-                aria-expanded={scanning}
-                onClick={() => setScanning(!scanning)}
-              >
-                {scanning ? 'Stop scanning' : 'Scan barcode'}
-              </button>
-            ) : (
-              <button
-                className="pill-btn scan-btn locked"
-                type="button"
-                aria-describedby="scan-tip"
-                onClick={() => setUpgrading(true)}
-              >
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" />
-                  <path
-                    d="M8 11V7a4 4 0 0 1 8 0v4"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  />
-                </svg>
-                Scan barcode
-                <span id="scan-tip" className="tip" role="tooltip">
-                  Subscribe to BarMetric Plus to scan barcodes
-                </span>
-              </button>
-            )}
             <button className="pill-btn" type="button" onClick={onClose}>
               Cancel
             </button>
@@ -399,6 +417,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
       </dialog>
       {/* Beside the sheet, not inside it, so closing the pop-up with Esc doesn't close the sheet too */}
       {upgrading && <UpgradeDialog token={token} onClose={() => setUpgrading(false)} />}
+      {scanning && <BarcodeScanner onCode={scanned} onClose={() => setScanning(false)} />}
     </>
   );
 }
