@@ -7,7 +7,9 @@ use crate::auth::member_row;
 use crate::extractors::{AuthUser, CoachUser};
 use crate::models::{ClientLink, CoachLink, Invite, MyCoach};
 use crate::passwords::{fits, valid_email};
-use crate::state::{ApiResult, all_rows, allow, bad_request, change_own, col, internal};
+use crate::state::{
+    ApiResult, all_rows, allow, bad_request, change_own, col, count_rows, internal,
+};
 
 // A duplicate key: one of the filtered unique indexes (schema.sql) caught a race or a second PT
 fn duplicate(e: &tiberius::error::Error) -> bool {
@@ -27,6 +29,9 @@ fn name_of(r: &tiberius::Row, email: &str) -> String {
         name
     }
 }
+
+const CANT_INVITE: &str =
+    "You can't invite them: they're already your client, or they ended coaching with you.";
 
 pub async fn invite_client(
     CoachUser(coach_id, mut db): CoachUser,
@@ -49,8 +54,9 @@ pub async fn invite_client(
     }
     // Nothing is made while an invite to this email is waiting, while its member is this PT's client,
     // or after they ended a link with this PT (the block). Those two go by the member's account, not
-    // the email the link began with: they may have changed it since. Every case answers the same, so
-    // the answer never says whether the email has an account
+    // the email the link began with: they may have changed it since. A waiting invite answers 200 like
+    // a new one, and a stranger's email can never be anything else, so the answer never says whether
+    // an email has an account
     let made = db
         .execute(
             "INSERT INTO dbo.Coaching (CoachId, Email)
@@ -64,12 +70,26 @@ pub async fn invite_client(
             &[&coach_id, &email],
         )
         .await;
-    match made {
-        Ok(_) => Ok(StatusCode::OK),
+    let made = match made {
+        Ok(r) => r.total(),
         // Two taps at once: the unique index kept one invite, which is all we wanted
-        Err(e) if duplicate(&e) => Ok(StatusCode::OK),
-        Err(e) => Err(internal(e)),
+        Err(e) if duplicate(&e) => return Ok(StatusCode::OK),
+        Err(e) => return Err(internal(e)),
+    };
+    // Nothing made and no invite waiting: the email is this PT's client, or one who ended it with
+    // them. Said out loud, as an invite that never showed up in their list would tell them anyway
+    if made == 0
+        && count_rows(
+            &mut db,
+            "SELECT COUNT(*) FROM dbo.Coaching WHERE CoachId = @P1 AND Status = 'invited' AND Email = @P2",
+            &[&coach_id, &email],
+        )
+        .await?
+            == 0
+    {
+        return Err((StatusCode::CONFLICT, CANT_INVITE.into()));
     }
+    Ok(StatusCode::OK)
 }
 
 // The PT's Clients tab: waiting invites (email only) and active clients

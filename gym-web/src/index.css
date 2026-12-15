@@ -2966,8 +2966,13 @@ html:has(dialog:modal) {
   }
 
   html:has(dialog:modal) .admin-content {
-    scale: 0.96;
+    scale: calc(0.96 + 0.04 * var(--sheet-pull, 0));
     transition-duration: 200ms;
+  }
+
+  /* While a sheet is pulled (sheetSwipe.js sets --sheet-pull on <html>) the page follows the finger */
+  html[style*='--sheet-pull'] .admin-content {
+    transition: none;
   }
 }
 
@@ -2975,6 +2980,8 @@ html:has(dialog:modal) {
 .sheet::backdrop,
 .card-sheet::backdrop {
   background: rgba(0, 0, 0, 0.6);
+  /* Lifts as a sheet is pulled away (sheetSwipe.js) */
+  opacity: calc(1 - var(--sheet-pull, 0));
   /* overflow makes it a scroll container, so overscroll-behavior applies (not Safari yet) */
   overflow: hidden;
   overscroll-behavior: contain;

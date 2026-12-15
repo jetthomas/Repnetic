@@ -17,8 +17,8 @@ use crate::models::{
 use crate::nutrition::to_food;
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, Db, GYM_TZ, all_rows, bad_request, batch, change_own, col, count_rows, insert_id,
-    internal, one_row, record, set_user,
+    ApiResult, Db, GYM_TZ, all_rows, allow, bad_request, batch, change_own, col, count_rows,
+    insert_id, internal, one_row, record, set_user,
 };
 
 // The user ID comes from the token (AuthUser), never from the request body
@@ -300,6 +300,14 @@ pub async fn create_workout(
         return Err(bad_request("workout limit reached"));
     }
     check_exercises(&mut db, user_id, w.exercises.iter().map(|e| e.exercise_id)).await?;
+    // 30 at once, then one more every 30 minutes: far more than anyone trains, but a script filling the
+    // 5000 cap (1.5 million sets) takes months, not minutes. The outbox tries a 429 again later
+    if !allow(&mut db, &format!("workouts:{user_id}"), 30 * 60, 30).await? {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            "That's a lot of workouts at once. Try again in half an hour.".into(),
+        ));
+    }
 
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
     batch(&mut db, "BEGIN TRANSACTION").await?;

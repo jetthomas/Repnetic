@@ -74,14 +74,14 @@ Logging, import, export, saved meals and the rest stay free. Routines or exercis
 
   ```sh
   docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=<your-password>" \
-    -p 1433:1433 -d mcr.microsoft.com/mssql/server:2022-latest
+    -p 127.0.0.1:1433:1433 -d mcr.microsoft.com/mssql/server:2022-latest
   ```
 
 - A way to run SQL scripts: `sqlcmd`, Azure Data Studio, or SSMS
 - For email in development, [Mailpit](https://mailpit.axllent.org/), which catches every email the app sends:
 
   ```sh
-  docker run -d -p 8025:8025 -p 1025:1025 axllent/mailpit
+  docker run -d -p 127.0.0.1:8025:8025 -p 127.0.0.1:1025:1025 axllent/mailpit
   ```
 
   Its inbox is at http://localhost:8025. Confirmation and reset links appear there.
