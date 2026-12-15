@@ -3,7 +3,7 @@
 // code: a new kind of data, or a new outside service the API or the app calls, belongs in here
 // The date it last changed, and so its version: members accept each one (PrivacyGate.jsx), so move
 // it on with any change to what the policy says
-export const POLICY_VERSION = '2026-12-15';
+export const POLICY_VERSION = '2026-12-16';
 const UPDATED = new Date(POLICY_VERSION).toLocaleDateString('en-AU', {
   day: 'numeric',
   month: 'long',
@@ -95,10 +95,11 @@ export default function PrivacyPolicy() {
       <h2>What stays on your phone</h2>
       <p>
         So it works with poor gym signal, the app keeps some things on your device: the workout in
-        progress, finished workouts waiting to upload, and settings such as kg or lb and rest times.
-        If you tick &quot;Stay logged in&quot;, a cookie keeps you signed in for 30 days. When you
-        scan a barcode, the camera picture is read on your phone and never sent to us; only the
-        barcode number is.
+        progress, finished workouts waiting to upload, settings such as kg or lb and rest times, and
+        your name, email and plan, so they show at once when the app opens. Logging out removes your
+        name, email and plan from the device. If you tick &quot;Stay logged in&quot;, a cookie keeps
+        you signed in for 30 days. When you scan a barcode, the camera picture is read on your phone
+        and never sent to us; only the barcode number is.
       </p>
 
       <h2>How we use it</h2>
