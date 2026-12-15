@@ -140,6 +140,8 @@ pub async fn create_checkout(
             // A tick box: "I agree to the Terms of Service", linked to the terms URL set in the Stripe
             // Dashboard (Settings, Public details). Stripe refuses the session until that URL is set
             ("consent_collection[terms_of_service]", "required"),
+            // An "Add promotion code" link, for the codes admins make (discounts.rs)
+            ("allow_promotion_codes", "true"),
         ],
         None,
     )

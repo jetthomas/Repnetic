@@ -27,6 +27,7 @@ describe('UpgradeDialog', () => {
     render(<UpgradeDialog token="t" onClose={() => {}} />);
     await screen.findByText('$9.99 a month');
     screen.getByText(/Renews each month until you cancel/);
+    screen.getByText('Have a discount code? Enter it on the next page.');
     expect(screen.getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe('/terms');
     expect(document.activeElement.textContent).toBe('Not now');
   });

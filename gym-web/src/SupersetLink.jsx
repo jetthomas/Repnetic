@@ -15,7 +15,8 @@ export default function SupersetLink({ on, first, second, onChange }) {
       className={`superset-link${on ? ' on' : ''}`}
       type="button"
       aria-pressed={on}
-      aria-label={`Superset ${first} with ${second}`}
+      // Starts with the words on it, so a voice command saying them finds it
+      aria-label={`${on ? 'Superset' : 'Make superset'}: ${first} with ${second}`}
       onClick={() => onChange(!on)}
     >
       <Link size={14} /> {on ? 'Superset' : 'Make superset'}

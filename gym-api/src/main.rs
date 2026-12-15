@@ -3,6 +3,7 @@ mod auth;
 mod billing;
 mod captcha;
 mod coaching;
+mod discounts;
 mod exercises;
 mod extractors;
 mod models;
@@ -48,6 +49,7 @@ use crate::billing::{create_checkout, create_portal, get_price, sync_billing, we
 use crate::coaching::{
     accept_coach, decline_coach, end_client, end_coach, invite_client, list_clients, my_coach,
 };
+use crate::discounts::{create_discount, list_discounts, turn_off_discount};
 use crate::exercises::{
     create_exercise, create_my_exercise, delete_exercise, delete_my_exercise, list_exercises,
     update_exercise, update_my_exercise,
@@ -327,6 +329,11 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/admin/users", get(list_users))
         .route("/admin/stats", get(admin_stats))
         .route("/admin/health", get(admin_health))
+        .route(
+            "/admin/discounts",
+            get(list_discounts).post(create_discount),
+        )
+        .route("/admin/discounts/{id}/off", post(turn_off_discount))
         // Old Admin screens only (before the role menu, KAN-31); remove in the release after
         .route("/admin/users/{id}/admin", put(set_admin))
         .route("/admin/users/{id}/role", put(set_role))

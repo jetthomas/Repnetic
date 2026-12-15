@@ -44,6 +44,8 @@ vi.mock('./api', () => ({
   // Overview's Status card
   timeApi: vi.fn(() => Promise.resolve(84.4)),
   getDbHealth: vi.fn(() => Promise.resolve({ queryMs: 0.4, usedMb: 41, maxMb: 2048 })),
+  // Overview's Discount codes card
+  getDiscounts: vi.fn(() => Promise.resolve([])),
 }));
 
 // Ana, admin 1, signed in

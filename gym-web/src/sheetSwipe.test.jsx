@@ -1,0 +1,86 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import swipeToClose, { project, rubberband } from './sheetSwipe';
+import { PHONE } from './usePhone';
+
+// A phone with reduced motion: no springs to wait for, the sheet lands at once
+function sheet({ phone = true, scrolled = 0 } = {}) {
+  vi.stubGlobal('matchMedia', (q) => ({ matches: q === PHONE ? phone : q.includes('reduce') }));
+  const dialog = document.createElement('dialog');
+  dialog.setAttribute('open', '');
+  dialog.innerHTML = '<p>Body</p>';
+  Object.defineProperty(dialog, 'offsetHeight', { value: 400 });
+  Object.defineProperty(dialog, 'scrollTop', { value: scrolled });
+  dialog.getAnimations = () => [];
+  document.body.append(dialog);
+  const cancelled = vi.fn();
+  dialog.addEventListener('cancel', cancelled);
+  const stop = swipeToClose(dialog);
+  const touch = (type, x, y) => {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'touches', {
+      value: type === 'touchend' ? [] : [{ clientX: x, clientY: y }],
+    });
+    dialog.querySelector('p').dispatchEvent(e);
+    return e;
+  };
+  return { dialog, cancelled, touch, stop };
+}
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+});
+
+test('pulled down past halfway, the pop-up closes the way Escape does', () => {
+  const { dialog, cancelled, touch } = sheet();
+  touch('touchstart', 100, 100);
+  touch('touchmove', 100, 115);
+  const move = touch('touchmove', 100, 400);
+  expect(move.defaultPrevented, 'the page doesn’t scroll under the finger').toBe(true);
+  // 1:1 from where the pull began, 15px in: no jump as it starts
+  expect(dialog.style.translate, 'it follows the finger').toBe('0px 285px');
+  touch('touchend');
+  expect(cancelled).toHaveBeenCalledTimes(1);
+});
+
+test('a short pull lets go back into place and stays open', () => {
+  const { dialog, cancelled, touch } = sheet();
+  touch('touchstart', 100, 100);
+  touch('touchmove', 100, 115);
+  touch('touchmove', 100, 160);
+  expect(dialog.style.translate).toBe('0px 45px');
+  touch('touchend');
+  expect(dialog.style.translate).toBe('');
+  expect(cancelled).not.toHaveBeenCalled();
+});
+
+test('a taller pop-up scrolled down scrolls back up first, then can be pulled', () => {
+  const { dialog, touch } = sheet({ scrolled: 50 });
+  touch('touchstart', 100, 100);
+  const move = touch('touchmove', 100, 300);
+  expect(move.defaultPrevented).toBe(false);
+  expect(dialog.style.translate).toBe('');
+});
+
+test('a sideways move (a slider, a picker) is left alone', () => {
+  const { dialog, touch } = sheet();
+  touch('touchstart', 100, 100);
+  touch('touchmove', 140, 112);
+  touch('touchmove', 200, 300);
+  expect(dialog.style.translate).toBe('');
+});
+
+test('on a wider screen a pop-up stays in the middle and can’t be pulled', () => {
+  const { dialog, touch } = sheet({ phone: false });
+  touch('touchstart', 100, 100);
+  touch('touchmove', 100, 400);
+  expect(dialog.style.translate).toBe('');
+});
+
+test('a throw carries on as scrolling does, and the top gives less the further it goes', () => {
+  expect(project(1000)).toBeCloseTo(499);
+  expect(project(0)).toBe(0);
+  expect(rubberband(-100, 400)).toBeGreaterThan(-100);
+  expect(rubberband(-200, 400) - rubberband(-100, 400)).toBeGreaterThan(-100);
+  expect(Math.abs(rubberband(-1000, 400))).toBeLessThan(Math.abs(rubberband(-100, 400)) * 10);
+});

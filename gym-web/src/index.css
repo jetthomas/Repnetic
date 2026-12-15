@@ -1137,19 +1137,47 @@ form > .hint:first-child {
   height: calc(80px + env(safe-area-inset-top));
   padding-top: env(safe-area-inset-top);
   padding-inline: max(var(--gutter), (100% - 1152px) / 2);
-  border-bottom: 1px solid var(--border);
 }
 
 /* The blur sits on a layer behind the bar, not on the bar itself: a filter there would trap the
-   phone's fixed bottom tabs inside the bar */
+   phone's fixed bottom tabs inside the bar. No hairline under it: the glass runs 16px past the bar
+   and fades out, so the edge only shows where the page scrolls under it */
 .nav::before {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: 0 0 -16px;
   z-index: -1;
+  pointer-events: none;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
   background: color-mix(in oklab, var(--background) 80%, transparent);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
+}
+
+/* Off the top of the screen until Tab reaches it (NavBar.jsx) */
+.skip-link {
+  position: absolute;
+  /* Over the wordmark: the bar's own left edge, centred in its height */
+  inset: env(safe-area-inset-top) auto 0 max(var(--gutter), (100% - 1152px) / 2);
+  z-index: 1;
+  height: fit-content;
+  margin-block: auto;
+  padding: 8px 16px;
+  font-weight: 600;
+  color: var(--primary-foreground);
+  text-decoration: none;
+  background: var(--primary);
+  border-radius: 999px;
+  translate: 0 -400%;
+}
+
+.skip-link:focus-visible {
+  translate: none;
+}
+
+/* The page itself takes focus from the skip link: no ring around the whole page */
+main:focus {
+  outline: none;
 }
 
 /* Mid theme wipe (theme.js): its snapshots drop the blur, so the page would show through */
@@ -1375,15 +1403,25 @@ form > .hint:first-child {
     grid-auto-columns: 1fr;
     grid-auto-flow: column;
     padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
-    background: color-mix(in oklab, var(--background) 80%, transparent);
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
+    background: none;
     border: none;
-    border-top: 1px solid var(--border);
     border-radius: 0;
   }
 
-  .theme-wipe .nav-links {
+  /* The top bar's glass, fading out 16px above the tabs in place of a hairline */
+  .nav-links::before {
+    content: '';
+    position: absolute;
+    inset: -16px 0 0;
+    z-index: -1;
+    pointer-events: none;
+    background: color-mix(in oklab, var(--background) 80%, transparent);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    mask-image: linear-gradient(to top, #000 calc(100% - 16px), transparent);
+  }
+
+  .theme-wipe .nav-links::before {
     background: var(--background);
   }
 
@@ -1864,6 +1902,11 @@ form > .hint:first-child {
   }
 }
 
+/* Lit the moment a finger lands, not on release: rows don't shrink like buttons (above) */
+button.row:active:not(:disabled) {
+  background: var(--accent);
+}
+
 /* Inside the row: a group card clips anything drawn outside its edge */
 button.row:focus-visible {
   outline: 2px solid var(--ring);
@@ -2184,6 +2227,71 @@ button.row:focus-visible {
 /* Overview's Status card (AdminHealth.jsx): as far from the charts as they are from the figures */
 .admin-status {
   margin-top: 40px;
+}
+
+/* Overview's Discount codes card (DiscountCodes.jsx): a closed fold's look, but it opens a pop-up.
+   Its sides are the card's own padding, so its title lines up with Status above */
+.card-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding-block: 0;
+  font: inherit;
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+}
+
+.card-link > svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.fold + .card-link {
+  margin-top: 12px;
+}
+
+.admin-status + .card-link {
+  margin-top: 16px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card-link:hover {
+    border-color: var(--muted-foreground);
+  }
+}
+
+/* The codes in its pop-up: each code in mono, so 0 and O differ, with its badge beside it */
+.discount-list,
+.discount-empty {
+  margin-top: 16px;
+}
+
+.code-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.code-name .badge {
+  font-family: var(--font-body);
+  letter-spacing: 0.02em;
+}
+
+.discount-list .off .code-name {
+  color: var(--muted-foreground);
+}
+
+/* Most uses and Last day sit right under Months, and what members would pay under them */
+.discount-form .form-grid,
+.discount-form .discount-saving {
+  margin-top: 0;
 }
 
 .stat dd.stat-note {
@@ -2542,7 +2650,8 @@ button.row:focus-visible {
 
 /* Admin exercises: the list and form sit under the search row */
 .exercise-list,
-.exercise-form {
+.exercise-form,
+.discount-form {
   margin-top: 16px;
 }
 
@@ -2878,6 +2987,11 @@ html:has(dialog:modal) {
 
 .sheet .upgrade-terms {
   font-size: 0.8125rem;
+}
+
+/* "Have a discount code?" over the renewal line */
+.sheet .upgrade-terms + .upgrade-terms {
+  margin-top: 8px;
 }
 
 .upgrade-terms a {
@@ -5471,6 +5585,78 @@ p.superset-link {
   margin: 0 0 8px;
   padding-left: 20px;
 }
+/* The card's own padding ends it, not a gap meant for the next paragraph */
+.policy > :last-child {
+  margin-bottom: 0;
+}
+
+/* The 404 page's lifter, drawn in lines like the app's icons */
+.not-found {
+  text-align: center;
+  text-wrap: balance;
+}
+.failed-rep {
+  display: block;
+  width: min(240px, 100%);
+  margin: 8px auto 20px;
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.failed-rep rect {
+  fill: var(--muted);
+  stroke-width: 2.5;
+}
+.failed-rep .floor {
+  stroke: var(--muted);
+}
+.failed-rep .strain {
+  stroke: var(--muted-foreground);
+  stroke-width: 2;
+}
+.failed-rep .face {
+  stroke-width: 1.75;
+}
+.failed-rep .drop {
+  fill: var(--muted-foreground);
+  stroke: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The bar shakes as the rep grinds, and sweat runs off */
+  .failed-rep .bar {
+    transform-box: view-box;
+    transform-origin: 100px 58px;
+    animation: grind 0.9s var(--ease-in-out) infinite alternate;
+  }
+  .failed-rep .drop {
+    animation: drip 1.6s var(--ease-in-out) infinite backwards;
+  }
+  .failed-rep .drop + .drop {
+    animation-delay: 0.8s;
+  }
+}
+@keyframes grind {
+  from {
+    rotate: -1.5deg;
+  }
+  to {
+    rotate: 1.5deg;
+  }
+}
+@keyframes drip {
+  from {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
 .policy strong,
 .policy a {
   font-weight: 600;
@@ -5716,5 +5902,98 @@ a.ghost-btn {
 @media (prefers-reduced-motion: no-preference) {
   .odo-digit::before {
     transition: translate 250ms var(--ease-in-out);
+  }
+}
+
+/* ---------- Phones: pop-ups are sheets from the bottom edge ---------- */
+
+/* Full width along the bottom, rounded only on top, clear of the home bar. A swipe down closes one
+   (sheetSwipe.js); the handle at the top says so */
+@media (max-width: 639px) {
+  .sheet,
+  .sheet.picker,
+  .card-sheet {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100svh - 48px - env(safe-area-inset-top));
+    margin: auto 0 0;
+    border-bottom: 0;
+    border-radius: 16px 16px 0 0;
+  }
+
+  .sheet {
+    padding: 28px 24px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .card-sheet > .card {
+    padding-top: 28px;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    border-bottom: 0;
+    border-radius: 16px 16px 0 0;
+  }
+
+  .sheet::before,
+  .card-sheet::before {
+    content: '';
+    position: absolute;
+    inset: 8px 0 auto;
+    z-index: 1;
+    width: 36px;
+    margin-inline: auto;
+    height: 5px;
+    background: var(--muted-foreground);
+    border-radius: 999px;
+    opacity: 0.5;
+  }
+}
+
+/* It rises from the edge it leaves by */
+@media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
+  .sheet[open],
+  .card-sheet[open] {
+    animation: sheet-up 250ms var(--ease-out);
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    translate: 0 100%;
+  }
+}
+
+/* ---------- The phone's own settings ---------- */
+
+/* Increase contrast: firmer lines and grey text */
+@media (prefers-contrast: more) {
+  :root {
+    --border: oklch(1 0 0 / 30%);
+    --muted-foreground: #c9c8c2;
+  }
+
+  :root[data-theme='light'] {
+    --border: oklch(0 0 0 / 30%);
+    --muted-foreground: #4a4945;
+  }
+}
+
+/* Reduce transparency (or more contrast): solid bars with a plain line, no glass */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .nav::before,
+  .nav-links::before {
+    inset: 0;
+    background: var(--background);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    mask-image: none;
+  }
+
+  .nav {
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 999px) and ((prefers-reduced-transparency: reduce) or (prefers-contrast: more)) {
+  .nav-links {
+    border-top: 1px solid var(--border);
   }
 }

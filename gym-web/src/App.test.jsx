@@ -50,6 +50,7 @@ vi.mock('./api', async () => {
     // Admin's Status card
     timeApi: answers(84),
     getDbHealth: answers({ queryMs: 1, usedMb: 41, maxMb: null }),
+    getDiscounts: answers([]),
     getRoutines: answers([]),
     getWeights: answers([]),
     getWater: vi.fn((_t, date) => Promise.resolve({ date, ml: 0 })),
@@ -511,6 +512,16 @@ test('the privacy policy opens at /privacy without logging in', async () => {
   render(<App />);
   await heading('Privacy policy');
   expect(screen.getByText(/support@barmetric\.app/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: /BarMetric/ }).getAttribute('href')).toBe('/');
+});
+
+test('an address the app doesn’t have says so, with a way home', async () => {
+  window.history.replaceState(null, '', '/no-such-page');
+  onTestFinished(() => window.history.replaceState(null, '', '/'));
+  render(<App />);
+  await heading('Page not found');
+  expect(screen.getByText(/nothing at this address/)).toBeTruthy();
+  expect(screen.queryByLabelText('Email address')).toBeNull();
   expect(screen.getByRole('link', { name: /BarMetric/ }).getAttribute('href')).toBe('/');
 });
 

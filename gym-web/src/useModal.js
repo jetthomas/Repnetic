@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import swipeToClose from './sheetSwipe';
 
 // Opens a <dialog> as a modal when it mounts and closes it when it unmounts; put the ref on the <dialog>
 export default function useModal() {
@@ -14,7 +15,12 @@ export default function useModal() {
         `${innerHeight / 2 - page.getBoundingClientRect().top}px`,
       );
       dialog.showModal();
-      return () => dialog.close();
+      // On a phone, swiping it down closes it
+      const stopSwipe = swipeToClose(dialog);
+      return () => {
+        stopSwipe();
+        dialog.close();
+      };
     }
   }, []);
   return ref;
