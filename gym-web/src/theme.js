@@ -14,11 +14,13 @@ const apply = () => {
   window.dispatchEvent(new Event('theme'));
 };
 
-let lastWipe;
+let wiping = false;
 
 // The new theme opens out from a line down the middle of the screen, over the old one. Straight
 // there with reduced motion, or in a browser without view transitions (iPhones before iOS 18)
 export const setTheme = (t) => {
+  // One switch at a time: taps during the wipe are ignored, so fast tapping can't flip it back and forth
+  if (wiping) return;
   localStorage.setItem('theme', t);
   if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     return apply();
@@ -26,9 +28,12 @@ export const setTheme = (t) => {
   // The wipe's snapshots leave out the bars' blur, so the page showed through them: solid until it ends
   const root = document.documentElement;
   root.classList.add('theme-wipe');
-  const wipe = (lastWipe = document.startViewTransition(apply));
-  // Not if a second tap started another wipe, which still needs them solid
-  wipe.finished.finally(() => wipe === lastWipe && root.classList.remove('theme-wipe'));
+  wiping = true;
+  const wipe = document.startViewTransition(apply);
+  wipe.finished.finally(() => {
+    wiping = false;
+    root.classList.remove('theme-wipe');
+  });
   wipe.ready
     .then(() =>
       document.documentElement.animate(
@@ -40,7 +45,7 @@ export const setTheme = (t) => {
         },
       ),
     )
-    // A second tap mid-wipe skips this one; the theme still changes
+    // The browser skipped the wipe (the tab was hidden, say); the theme still changes
     .catch(() => {});
 };
 
