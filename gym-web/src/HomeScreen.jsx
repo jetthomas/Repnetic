@@ -7,7 +7,7 @@ import ErrorMsg from './ErrorMsg';
 import FoodSheet from './FoodSheet';
 import MuscleCard from './MuscleCard';
 import { nextRoutine } from './nextRoutine';
-import NextUp from './NextUp';
+import NextUp, { NextUpWaiting } from './NextUp';
 import PtInviteCard from './PtInviteCard';
 import { drop, onOutboxChange, reopen, useRefused, userIdOf, useWaiting } from './outbox';
 import ReadySplits from './ReadySplits';
@@ -198,8 +198,14 @@ export default function HomeScreen({
       <p className="row-sub next-date">{today}</p>
       {/* A decision waiting on the member, so it comes first */}
       {ptInvites > 0 && <PtInviteCard token={token} onChanged={onCoachChanged} />}
-      {workouts && (
-        <WeekCard dates={days ?? workouts.map((w) => w.date)} any={workouts.length > 0} />
+      {(workouts || !history.error) && (
+        <WeekCard
+          dates={workouts && (days ?? workouts.map((w) => w.date))}
+          any={workouts?.length > 0}
+        />
+      )}
+      {training && !history.error && (workouts === undefined || routines === undefined) && (
+        <NextUpWaiting />
       )}
       {next && (
         <NextUp
@@ -275,7 +281,16 @@ export default function HomeScreen({
         />
       )}
       <ErrorMsg>{error || history.error}</ErrorMsg>
-      {workouts === undefined && !history.error && <Skeleton cards={3} />}
+      {/* The cards' places held while History loads, so they come in where they'll stay */}
+      {workouts === undefined && !history.error && (
+        <div className="dash">
+          {[1, 2, 3].map((n) => (
+            <section className="card" key={n}>
+              <Skeleton lines={6} />
+            </section>
+          ))}
+        </div>
+      )}
 
       {workouts && (
         <div className="dash">

@@ -277,7 +277,15 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
         <span className="row-text">
           Recipes
           <span className="row-sub">
-            {plus ? 'Your own and high-protein ones' : 'Part of BarMetric Plus'}
+            {plus === undefined ? (
+              <span className="skeleton-text" aria-hidden="true">
+                Your own and high-protein ones
+              </span>
+            ) : plus ? (
+              'Your own and high-protein ones'
+            ) : (
+              'Part of BarMetric Plus'
+            )}
           </span>
         </span>
         <ChevronRight />
@@ -374,7 +382,11 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
       <ErrorMsg>{shownError}</ErrorMsg>
       {refusedNote}
 
-      <section className="card hero" aria-label="Summary">
+      {/* waiting: the day's foods are on their way, so what they decide is on grey, not a made-up 0 */}
+      <section
+        className={entries === null ? 'card hero waiting' : 'card hero'}
+        aria-label="Summary"
+      >
         <RingSummary eaten={eaten} goal={target.kcal} />
         <dl className="macros">
           {MACROS.map(([label, field]) => (

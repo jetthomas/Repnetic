@@ -77,7 +77,9 @@ export default function App() {
   // Who is signed in: name, photo and membership, shared by the nav bar and the Account screen
   const [profile, setProfile] = useState(null);
   // BarMetric Plus: paid, or an admin. The server checks it again on every Plus request
-  const plus = profile?.plus ?? false;
+  // undefined until the profile loads: neither Plus nor not, so a page holds its place instead of
+  // flashing the Upgrade to Plus card at a member who has it
+  const plus = profile?.plus;
   const [email, setEmail] = useState('');
   const [notice, setNotice] = useState('');
   // True until the "Stay logged in" cookie has been tried, so the login form doesn't flash.
@@ -421,10 +423,11 @@ export default function App() {
       // From the profile, so a page left in history by another account, or a link that ended, shows
       // the dashboard
       case 'clients':
-        if (profile?.isCoach) return <ClientsScreen token={token} />;
+        // Shown while the profile loads too, or a reload would flash the dashboard first
+        if (!profile || profile.isCoach) return <ClientsScreen token={token} />;
         break;
       case 'coach':
-        if (profile?.hasPt) return <CoachScreen token={token} onEnded={endedPt} />;
+        if (!profile || profile.hasPt) return <CoachScreen token={token} onEnded={endedPt} />;
         break;
     }
     return (

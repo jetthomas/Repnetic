@@ -14,7 +14,7 @@ import { displayName, initials } from './names';
 import { userIdOf } from './outbox';
 import perDay, { lastDays, total } from './perDay';
 import SegmentedNav from './SegmentedNav';
-import Skeleton from './Skeleton';
+import Skeleton, { SkeletonRows } from './Skeleton';
 import useLoad from './useLoad';
 import { addDays } from './week';
 
@@ -110,7 +110,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   const span = lastDays(60);
   const month = lastDays(30);
   const fortnight = lastDays(14);
-  const { data: stats } = useLoad(
+  const { data: stats, error: statsError } = useLoad(
     () => getStats(token, span.from, span.to),
     [token, span.from, span.to],
     `stats-${span.from}-${span.to}`,
@@ -249,6 +249,12 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
       ]
     : [];
 
+  // A figure's second line held on grey while the members load, so the tiles don't grow
+  const waitNote = (
+    <span className="skeleton-text" aria-hidden="true">
+      0 new this week
+    </span>
+  );
   const count = (kind, from, to) => stats && total(perDay(stats, kind, from, to));
   const workouts = count('workout', month.from, month.to);
   const figures = [
@@ -256,13 +262,15 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
       'Members',
       accounts,
       since(accounts, seen?.accounts),
-      users && `${users.filter((u) => within(u.createdAt, 7)).length} new this week`,
+      users ? `${users.filter((u) => within(u.createdAt, 7)).length} new this week` : waitNote,
     ],
     [
       'Active',
       active,
       since(active, seen?.active),
-      users && `${users.filter((u) => within(u.lastLogin, 7)).length} signed in this week`,
+      users
+        ? `${users.filter((u) => within(u.lastLogin, 7)).length} signed in this week`
+        : waitNote,
     ],
     [
       'Workouts, last 30 days',
@@ -272,12 +280,20 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
     ],
     ['Failed logins, last 30 days', count('login_failed', month.from, month.to), null, null],
   ];
-  const charts = stats
-    ? [
-        { title: 'Logins per day', data: perDay(stats, 'login', fortnight.from, fortnight.to) },
-        { title: 'Workouts per day', data: perDay(stats, 'workout', fortnight.from, fortnight.to) },
-      ]
-    : [];
+  // While the stats load, empty charts with their totals on grey (.waiting) hold their place
+  const charts =
+    stats || !statsError
+      ? [
+          {
+            title: 'Logins per day',
+            data: perDay(stats ?? [], 'login', fortnight.from, fortnight.to),
+          },
+          {
+            title: 'Workouts per day',
+            data: perDay(stats ?? [], 'workout', fortnight.from, fortnight.to),
+          },
+        ]
+      : [];
   // Shared, so the two charts' bars compare; rounded up to even, so the middle gridline is whole
   const chartMax =
     2 * Math.ceil(Math.max(1, ...charts.flatMap((c) => c.data.map((d) => d.value))) / 2);
@@ -286,7 +302,14 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   const attentionBody = (
     <>
       <ErrorMsg>{error}</ErrorMsg>
-      {users === undefined && !error && <Skeleton lines={3} />}
+      {users === undefined && !error && (
+        <>
+          <span className="visually-hidden" role="status">
+            Loading…
+          </span>
+          <SkeletonRows rows={1} end={<span className="outline-btn">Send reset link</span>} />
+        </>
+      )}
       {users && attention.length === 0 && <p className="row-sub">Nothing needs you right now.</p>}
       {attention.length > 0 && (
         <ul className="list">
@@ -427,7 +450,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
               name="admin-activity"
               title="Activity"
               note={
-                <span className="fold-note">
+                <span className={stats ? 'fold-note' : 'fold-note waiting'}>
                   {total(charts[kindAt].data)} {chartKind === 'login' ? 'logins' : 'workouts'}
                 </span>
               }
@@ -443,7 +466,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
                 value={chartKind}
                 onChange={setChartKind}
               />
-              {chart(charts[kindAt])}
+              <div className={stats ? undefined : 'waiting'}>{chart(charts[kindAt])}</div>
             </Fold>
           )}
           <AdminHealth token={token} phone />
@@ -462,7 +485,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
 
           {figureList}
 
-          <div className="chart-grid">{charts.map(chart)}</div>
+          <div className={stats ? 'chart-grid' : 'chart-grid waiting'}>{charts.map(chart)}</div>
 
           <AdminHealth token={token} />
           <DiscountCodes token={token} />

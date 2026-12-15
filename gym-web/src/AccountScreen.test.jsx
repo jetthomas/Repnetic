@@ -50,6 +50,17 @@ function renderAccount(props = {}) {
 }
 const button = (name) => screen.queryByRole('button', { name });
 
+// A reload: until the profile comes, every card keeps its place and the Plus card stays quiet, so
+// nothing jumps or flashes white when it arrives
+test('while the profile loads, the page holds its shape', () => {
+  renderAccount({ profile: null });
+  const plusCard = screen.getByRole('heading', { name: 'BarMetric Plus' }).closest('section');
+  expect(plusCard.classList.contains('plus')).toBe(false);
+  screen.getByRole('heading', { name: 'Name and email' });
+  expect(button('Change name').disabled).toBe(true);
+  expect(button('Change email').disabled).toBe(true);
+});
+
 // The last column: the card is the white one, as there's something to do (join, or fix a payment)
 test.each([
   ['an admin', { isAdmin: true, plus: true }, 'Included free for admins.', [], false],
