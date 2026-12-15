@@ -25,9 +25,9 @@ export default function WeeklySets({ token, plus }) {
         Working sets per muscle in the last 7 days. Between the dashed lines, {WEEKLY_TARGET.low} to{' '}
         {WEEKLY_TARGET.high} a week, is where most lifters grow best.
       </p>
-      {!plus && <PlusLock token={token} feature="Weekly sets against a target" />}
+      {plus === false && <PlusLock token={token} feature="Weekly sets against a target" />}
       <ErrorMsg>{error && "Couldn't load your sets. Check your signal and try again."}</ErrorMsg>
-      {plus && !rows && !error && <Skeleton lines={4} />}
+      {plus !== false && !rows && !error && <Skeleton lines={4} />}
       {rows && (
         <dl className="bar-list">
           {rows.map((r) => (

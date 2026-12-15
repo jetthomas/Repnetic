@@ -3,6 +3,7 @@ import { getMuscles } from './api';
 import { MUSCLES } from './muscles';
 import ErrorMsg from './ErrorMsg';
 import PlusLock from './PlusLock';
+import Skeleton from './Skeleton';
 import useLoad from './useLoad';
 
 // One half of each figure (x <= 100), as polygons per muscle; Figure draws each one again mirrored at x = 200 - x
@@ -170,10 +171,11 @@ export default function MuscleMap({ token, plus }) {
 
   if (error)
     return <ErrorMsg>Couldn't load your progress. Check your signal and try again.</ErrorMsg>;
-  if (!sets) return <p className="msg">Loading…</p>;
-  const trained = MUSCLES.filter((m) => sets[m] > 0).sort((a, b) => sets[b] - sets[a]);
-  const untrained = MUSCLES.filter((m) => !sets[m]);
-  const hoveredSets = sets[hovered] ?? 0;
+  // Still loading: the bodies drawn unshaded and the list held by grey lines, so nothing moves
+  const shown = sets ?? {};
+  const trained = MUSCLES.filter((m) => shown[m] > 0).sort((a, b) => shown[b] - shown[a]);
+  const untrained = MUSCLES.filter((m) => !shown[m]);
+  const hoveredSets = shown[hovered] ?? 0;
 
   return (
     <section className="card hero" aria-labelledby="muscles-title">
@@ -181,10 +183,11 @@ export default function MuscleMap({ token, plus }) {
         Muscles trained
       </h2>
       <p className="row-sub">Sets in the last {days} days. The redder the muscle, the more sets.</p>
-      {plus ? (
+      {plus !== false ? (
         <select
           className="role-select"
           aria-label="Days to show"
+          disabled={!plus}
           value={days}
           onChange={(e) => setDays(Number(e.target.value))}
         >
@@ -201,7 +204,7 @@ export default function MuscleMap({ token, plus }) {
         {/* The figure is a picture; the list beside it carries the same numbers as text */}
         <div className="muscle-figure" aria-hidden="true">
           <Body
-            shades={Object.fromEntries(MUSCLES.map((m) => [m, shade(sets[m] ?? 0)]))}
+            shades={Object.fromEntries(MUSCLES.map((m) => [m, shade(shown[m] ?? 0)]))}
             hovered={hovered}
             onHover={setHovered}
           />
@@ -219,12 +222,15 @@ export default function MuscleMap({ token, plus }) {
           </p>
         </div>
         <div>
-          {trained.length === 0 && <p className="hint">Nothing logged in the last {days} days.</p>}
+          {!sets && <Skeleton lines={6} />}
+          {sets && trained.length === 0 && (
+            <p className="hint">Nothing logged in the last {days} days.</p>
+          )}
           <dl className="muscle-list">
             {trained.map((m) => (
               <div key={m}>
                 <dt>{m}</dt>
-                <dd>{sets[m]}</dd>
+                <dd>{shown[m]}</dd>
               </div>
             ))}
           </dl>

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import LoginForm from './LoginForm';
 import CreateAccountForm from './CreateAccountForm';
 import ReactivateAccountForm from './ReactivateAccountForm';
@@ -50,6 +50,17 @@ function confirmEmailOnce(token) {
   return emailConfirms.get(token);
 }
 
+// The plan and name kept on this phone between visits (App's `saved`), with whose they are
+const SAVED_PROFILE = 'profile-saved';
+function savedProfile(token) {
+  try {
+    const kept = JSON.parse(localStorage.getItem(SAVED_PROFILE));
+    return kept?.user === userIdOf(token) ? kept : null;
+  } catch {
+    return null; // not JSON: as if nothing was saved
+  }
+}
+
 export default function App() {
   // Who is signed in, as the API's login answer has it: { accessToken, isAdmin, twoFactor,
   // lastLogin, failedSince }. null = signed out
@@ -76,8 +87,22 @@ export default function App() {
   );
   // Who is signed in: name, photo and membership, shared by the nav bar and the Account screen
   const [profile, setProfile] = useState(null);
+  // Until it loads, the plan and name saved on this phone last visit, so a reload draws the right
+  // tabs, pages and name at once. Only this member's (another's is never shown); gone on log out
+  const saved = useMemo(() => token && savedProfile(token), [token]);
+  const known = profile ?? saved;
+  useEffect(() => {
+    if (!profile || !token) return;
+    const { plus, isCoach, hasPt, firstName, lastName, email } = profile;
+    localStorage.setItem(
+      SAVED_PROFILE,
+      JSON.stringify({ user: userIdOf(token), plus, isCoach, hasPt, firstName, lastName, email }),
+    );
+  }, [profile, token]);
   // BarMetric Plus: paid, or an admin. The server checks it again on every Plus request
-  const plus = profile?.plus ?? false;
+  // undefined on a first visit until the profile loads: neither Plus nor not, so a page holds its
+  // place instead of flashing the Upgrade to Plus card at a member who has it
+  const plus = known?.plus;
   const [email, setEmail] = useState('');
   const [notice, setNotice] = useState('');
   // True until the "Stay logged in" cookie has been tried, so the login form doesn't flash.
@@ -304,6 +329,7 @@ export default function App() {
     rememberUser(null);
     // The next member mustn't see this one's screens while theirs load
     forgetLoads();
+    localStorage.removeItem(SAVED_PROFILE);
     setSession(null);
     setProfile(null);
     setPage('login');
@@ -421,10 +447,11 @@ export default function App() {
       // From the profile, so a page left in history by another account, or a link that ended, shows
       // the dashboard
       case 'clients':
-        if (profile?.isCoach) return <ClientsScreen token={token} />;
+        // Shown while the profile loads too, or a reload would flash the dashboard first
+        if (!known || known.isCoach) return <ClientsScreen token={token} />;
         break;
       case 'coach':
-        if (profile?.hasPt) return <CoachScreen token={token} onEnded={endedPt} />;
+        if (!known || known.hasPt) return <CoachScreen token={token} onEnded={endedPt} />;
         break;
     }
     return (
@@ -576,7 +603,7 @@ export default function App() {
     <div className="admin-page">
       <NavBar
         token={token}
-        profile={profile}
+        profile={known}
         // Signed in, the login and reset pages show the dashboard
         page={page === 'login' || page === 'reset' ? 'home' : page}
         isAdmin={session.isAdmin}

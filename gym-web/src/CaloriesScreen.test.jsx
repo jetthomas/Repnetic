@@ -185,7 +185,7 @@ test('Export image saves the day as a PNG, then takes the hidden card away again
 
 test('Recipes opens from the Calories page, after the meals', async () => {
   const onOpenRecipes = vi.fn();
-  render(<CaloriesScreen token="t" onOpenRecipes={onOpenRecipes} />);
+  render(<CaloriesScreen token="t" plus={false} onOpenRecipes={onOpenRecipes} />);
   await screen.findByText('Toast');
   const recipes = screen.getByRole('button', { name: /^Recipes/ });
   expect(recipes.textContent).toContain('Part of BarMetric Plus');

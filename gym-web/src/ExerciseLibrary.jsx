@@ -13,6 +13,7 @@ import ErrorMsg from './ErrorMsg';
 import ExerciseForm from './ExerciseForm';
 import { ExerciseRows, ExerciseSearch } from './ExerciseSearch';
 import PlusLock from './PlusLock';
+import Skeleton from './Skeleton';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 
@@ -44,7 +45,7 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
     `exercises-${mine}`,
   );
   // Ones already made stay editable; only adding another needs Plus
-  const full = mine && !plus && exercises?.length >= FREE_OWN_EXERCISES;
+  const full = mine && plus === false && exercises?.length >= FREE_OWN_EXERCISES;
 
   function done() {
     setEditing(null);
@@ -142,7 +143,7 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
         <>
           <ErrorMsg>{removal.message || loadError}</ErrorMsg>
           <div id={`${id}-results`} className={mine ? undefined : 'drop-in'} hidden={!open}>
-            {exercises === undefined && !loadError && <p className="msg">Loading exercises…</p>}
+            {exercises === undefined && !loadError && <Skeleton lines={1} />}
             {mine && exercises?.length === 0 && (
               <p className="row-sub">You haven't added any yet.</p>
             )}

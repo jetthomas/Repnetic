@@ -38,6 +38,14 @@ test('without Plus, recipes are locked, and none are asked for', () => {
   expect(getRecipes).not.toHaveBeenCalled();
 });
 
+// A reload, before the profile says which: neither locked nor loaded, just held in place
+test('while the plan is unknown, no lock flashes and nothing is asked for', () => {
+  render(<RecipesScreen token={token} />);
+  expect(screen.queryByText('Upgrade to Plus')).toBeNull();
+  expect(screen.getByRole('button', { name: 'New recipe' }).disabled).toBe(true);
+  expect(getRecipes).not.toHaveBeenCalled();
+});
+
 test('a recipe shows its method, and logs the servings eaten to today as one food', async () => {
   render(<RecipesScreen token={token} plus />);
   fireEvent.click(screen.getByRole('button', { name: /^Chicken pasta/ }));

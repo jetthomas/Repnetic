@@ -72,7 +72,7 @@ export default function NextUp({ token, plus, next, onStart, onPickOther }) {
         </h2>
         {muscles && <p className="row-sub">{muscles}</p>}
         {last && <p className="row-sub">Last done {shortDate(last)}</p>}
-        {plus && !ready ? (
+        {plus !== false && !ready ? (
           // Its place held while the weight loads: the line itself, its words hidden on grey, so it
           // wraps, and moves Start, as the real one will. Keys, so the real one fades in afresh
           <p className="next-tip" key="wait" aria-hidden="true">
@@ -108,6 +108,34 @@ export default function NextUp({ token, plus, next, onStart, onPickOther }) {
             Pick another routine
           </button>
         )}
+      </div>
+    </section>
+  );
+}
+
+// The card's place held while the routines and History load: the same card, its words on grey and
+// its buttons not working yet, so the cards under it don't move when it comes
+export function NextUpWaiting() {
+  return (
+    <section className="card hero next-up" aria-hidden="true">
+      <div className="next-text">
+        <p className="row-sub">Up next</p>
+        <h2 className="next-title">
+          <span className="skeleton-text">Push day</span>
+        </h2>
+        <p className="row-sub">
+          <span className="skeleton-text">Last done Fri 11 Dec</span>
+        </p>
+      </div>
+      <Plate unit={weightUnit()} />
+      <div className="next-actions">
+        <button className="pill-btn filled red wide start" type="button" disabled>
+          <Play size={16} />
+          Start workout
+        </button>
+        <button className="ghost-btn" type="button" disabled>
+          Pick another routine
+        </button>
       </div>
     </section>
   );

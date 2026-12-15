@@ -644,6 +644,29 @@ form > .hint:first-child {
   width: 85%;
 }
 
+/* Numbers on their way, on grey: Calories' summary while the day's foods load (what's left, what's
+   eaten, each macro), and Admin's charts and their fold while the stats do */
+.waiting :is(.ring-value, .figures > div:last-child dd, .macros dd, .chart-total, .chart-summary),
+.fold-note.waiting {
+  color: transparent;
+  background: var(--muted);
+  border-radius: 8px;
+}
+
+/* As wide as their words, not the whole card; the number inside a chart's total hidden too */
+.waiting :is(.macros dd, .chart-total, .chart-summary) {
+  width: fit-content;
+}
+
+.waiting .chart-total > span {
+  color: transparent;
+}
+
+/* "Eaten" holds a single 0 while it waits: as wide as a few digits instead */
+.waiting .figures > div:last-child dd {
+  min-width: 3ch;
+}
+
 /* A slow shine across them, so the wait reads as working. It loops rather than answering a tap, so
    it's the one motion over 300ms (css.test.js) */
 @media (prefers-reduced-motion: no-preference) {

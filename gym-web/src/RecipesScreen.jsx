@@ -9,6 +9,7 @@ import MacroLine from './MacroLine';
 import { MEALS } from './meals';
 import { decimal, rangeCheck } from './numberInput';
 import PlusLock from './PlusLock';
+import Skeleton from './Skeleton';
 import RecipeEditor from './RecipeEditor';
 import { readyMadeShown, RECIPES, serving, showReadyMade } from './recipes';
 import useLoad from './useLoad';
@@ -133,7 +134,8 @@ export default function RecipesScreen({ token, plus, onBack }) {
       </div>
       <Notice>{notice}</Notice>
       <ErrorMsg>{removing.message}</ErrorMsg>
-      {plus && (
+      {/* plus undefined: the profile is on its way, so the cards hold their places */}
+      {plus !== false && (
         <section className="card hero" aria-labelledby="mine-title">
           <div className="section-head split-head">
             <div>
@@ -145,6 +147,7 @@ export default function RecipesScreen({ token, plus, onBack }) {
             <button
               className="outline-btn"
               type="button"
+              disabled={!plus}
               onClick={() => {
                 setNotice('');
                 setEditing({});
@@ -154,6 +157,13 @@ export default function RecipesScreen({ token, plus, onBack }) {
             </button>
           </div>
           <ErrorMsg>{error}</ErrorMsg>
+          {mine === undefined && !error && (
+            <p className="hint" aria-hidden="true">
+              <span className="skeleton-text">
+                None yet. Make one, or open a ready-made one below.
+              </span>
+            </p>
+          )}
           {mine?.length > 0 && <div className="group my-recipes">{mine.map(row)}</div>}
           {mine?.length === 0 && (
             <p className="hint">
@@ -167,7 +177,7 @@ export default function RecipesScreen({ token, plus, onBack }) {
           <h2 id="recipes-title" className="section-title">
             High-protein recipes
           </h2>
-          {plus && (
+          {plus !== false && (
             <label className="switch-label">
               Show
               <input
@@ -184,7 +194,8 @@ export default function RecipesScreen({ token, plus, onBack }) {
             </label>
           )}
         </div>
-        {!plus && <PlusLock token={token} feature="Recipes" />}
+        {plus === false && <PlusLock token={token} feature="Recipes" />}
+        {plus === undefined && <Skeleton lines={4} />}
         {plus && readyMade && (
           <>
             <p className="row-sub">

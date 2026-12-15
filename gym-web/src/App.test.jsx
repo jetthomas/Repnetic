@@ -75,6 +75,8 @@ const tap = (name) => fireEvent.click(screen.getByRole('button', { name }));
 beforeEach(() => {
   // mockReset, not just the clear after each test: it also drops a once-answer a test left unused
   refresh.mockReset().mockRejectedValue(noCookie);
+  // The plan and name one test saved on the phone would otherwise show in the next
+  localStorage.removeItem('profile-saved');
   // jsdom keeps history.state between tests, and the app reopens the page it names
   window.history.replaceState(null, '', '/');
 });
@@ -233,10 +235,14 @@ test('logging out tells the server and forgets who was signed in on this phone',
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
   await heading('Account');
+  expect(JSON.parse(localStorage.getItem('profile-saved')).firstName, 'kept for next time').toBe(
+    'Ana',
+  );
   tap('Log out');
   await heading('Log in');
   expect(logout).toHaveBeenCalled();
   expect(localStorage.getItem('user-id')).toBeNull();
+  expect(localStorage.getItem('profile-saved'), 'nor their name and plan').toBeNull();
   expect(window.history.state, 'a refresh now opens the dashboard, not Account').toBeNull();
 });
 
@@ -546,6 +552,31 @@ async function signedInWith(...pt) {
   render(<App />);
   await screen.findByText('Ana', { selector: '.nav-name' });
 }
+
+// A reload before /account answers: last visit's plan and name, so the tabs and name don't pop in
+test("a reload shows the plan and name saved last time, only ever the same member's", async () => {
+  const answer = getProfile.getMockImplementation();
+  getProfile.mockImplementation(() => new Promise(() => {}));
+  onTestFinished(() => getProfile.mockImplementation(answer));
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  const saved = {
+    plus: true,
+    isCoach: true,
+    firstName: 'Ana',
+    lastName: 'Lima',
+    email: 'ana@x.com',
+  };
+  localStorage.setItem('profile-saved', JSON.stringify({ ...saved, user: '8' }));
+  const { unmount } = render(<App />);
+  await screen.findByRole('button', { name: 'Account' });
+  expect(screen.queryByRole('button', { name: 'Clients' }), "not another member's").toBeNull();
+  unmount();
+
+  localStorage.setItem('profile-saved', JSON.stringify({ ...saved, user: '7' }));
+  render(<App />);
+  await screen.findByText('Ana', { selector: '.nav-name' });
+  screen.getByRole('button', { name: 'Clients' });
+});
 
 test('a PT gets a Clients tab and a member with a PT a PT tab', async () => {
   await signedInWith({ isCoach: true });

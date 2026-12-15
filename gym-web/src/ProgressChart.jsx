@@ -1,6 +1,7 @@
 import { getProgress } from './api';
 import BarChart from './BarChart';
 import ErrorMsg from './ErrorMsg';
+import Skeleton from './Skeleton';
 import { fromKg, weightUnit } from './units';
 import useLoad from './useLoad';
 import { dayKey } from './week';
@@ -15,7 +16,7 @@ export default function ProgressChart({ token, exerciseId }) {
   );
 
   if (error) return <ErrorMsg>{error}</ErrorMsg>;
-  if (!points) return <p className="msg">Loading…</p>;
+  if (!points) return <Skeleton lines={6} />;
   // BarChart labels its first, middle and last bar, which are only all different from 3 bars up
   if (points.length < 3) {
     return <p className="hint">Log this exercise in 3 workouts to see your trend.</p>;

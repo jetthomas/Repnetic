@@ -6,7 +6,7 @@ import ErrorMsg from './ErrorMsg';
 import PlusLock from './PlusLock';
 import ReadySplits from './ReadySplits';
 import RoutineEditor from './RoutineEditor';
-import Skeleton from './Skeleton';
+import { SkeletonRows } from './Skeleton';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 
@@ -95,7 +95,7 @@ export default function RoutineList({ token, plus, onStart }) {
     );
   }
 
-  const full = !plus && routines?.length >= FREE_ROUTINES;
+  const full = plus === false && routines?.length >= FREE_ROUTINES;
   return (
     <section className="card hero" aria-labelledby="routines-title">
       <div className="section-head split-head">
@@ -105,14 +105,26 @@ export default function RoutineList({ token, plus, onStart }) {
           </h2>
           <p className="row-sub">Your own workout plans, started in one tap.</p>
         </div>
-        {routines && !full && (
-          <button className="outline-btn" type="button" onClick={() => setEditing({})}>
+        {(routines || !loadError) && !full && (
+          <button
+            className="outline-btn"
+            type="button"
+            disabled={!routines}
+            onClick={() => setEditing({})}
+          >
             New routine
           </button>
         )}
       </div>
       <ErrorMsg>{removal.message || loadError}</ErrorMsg>
-      {routines === undefined && !loadError && <Skeleton />}
+      {routines === undefined && !loadError && (
+        <>
+          <span className="visually-hidden" role="status">
+            Loading…
+          </span>
+          <SkeletonRows end={<span className="pill-btn tint">Start</span>} />
+        </>
+      )}
       {routines?.length === 0 && (
         <p className="row-sub">
           None yet. Make one here, or open a past workout and save it as one.
@@ -145,8 +157,13 @@ export default function RoutineList({ token, plus, onStart }) {
         </div>
       ))}
       {full && <PlusLock token={token} feature="Keeping more than 3 routines" />}
-      {routines && (
-        <button className="add-btn" type="button" onClick={() => setPlanning(true)}>
+      {(routines || !loadError) && (
+        <button
+          className="add-btn"
+          type="button"
+          disabled={!routines}
+          onClick={() => setPlanning(true)}
+        >
           + Generate a routine
         </button>
       )}

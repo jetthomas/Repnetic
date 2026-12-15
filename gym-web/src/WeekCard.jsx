@@ -4,8 +4,9 @@ import { dayKey, streak, weekDays, workoutDays } from './week';
 // This week as a row of discs, red with a tick on each day trained, and how many weeks in a row had
 // a workout beside it. `dates` is when each workout started, every one the member has logged.
 // `any`: they've logged a workout at some point, so no streak means it ended, not that none began
+// dates undefined: History is still loading, so the days show unticked and the streak on grey
 export default function WeekCard({ dates, any }) {
-  const trained = workoutDays(dates);
+  const trained = workoutDays(dates ?? []);
   const week = weekDays();
   const today = dayKey(new Date());
   const inARow = streak(trained);
@@ -19,7 +20,17 @@ export default function WeekCard({ dates, any }) {
           Your week
         </h2>
         <p className={`streak${inARow ? ' on' : ''}`}>
-          {inARow ? `${inARow} week streak` : any ? 'Start a new streak' : 'No streak yet'}
+          {!dates ? (
+            <span className="skeleton-text" aria-hidden="true">
+              No streak yet
+            </span>
+          ) : inARow ? (
+            `${inARow} week streak`
+          ) : any ? (
+            'Start a new streak'
+          ) : (
+            'No streak yet'
+          )}
         </p>
       </div>
       {atRisk && <p className="row-sub week-hint">Train this week to keep your streak.</p>}

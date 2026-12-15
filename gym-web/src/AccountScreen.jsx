@@ -168,7 +168,15 @@ export default function AccountScreen({
 
   // Upgrade, or Manage membership (paid up, past_due, paused...); nothing for admins
   function plusButton() {
-    if (isAdmin || !profile) return null;
+    if (isAdmin) return null;
+    // Its place held while the profile loads: on a phone it sits under the text, making the card taller
+    if (!profile) {
+      return (
+        <span className="outline-btn" aria-hidden="true">
+          <span className="skeleton-text">Manage membership</span>
+        </span>
+      );
+    }
     if (purchased) return manageButton('outline-btn');
     if (canJoin) {
       return (
@@ -179,6 +187,13 @@ export default function AccountScreen({
     }
     return manageButton('outline-btn');
   }
+
+  // A row's text held while the profile loads, its words hidden on grey
+  const wait = (text) => (
+    <span className="skeleton-text" aria-hidden="true">
+      {text}
+    </span>
+  );
 
   // A row with an on/off switch, kept on this device
   const switchRow = (id, label, sub, checked, onChange) => (
@@ -240,7 +255,7 @@ export default function AccountScreen({
 
       <div className="account">
         <aside className="card hero profile-card">
-          {profile && (
+          {profile ? (
             <>
               <div className="profile-avatar" aria-hidden="true">
                 <ProfilePhoto profile={profile} />
@@ -297,20 +312,49 @@ export default function AccountScreen({
               )}
               <ErrorMsg>{photo.message}</ErrorMsg>
             </>
+          ) : (
+            // Its place held while the profile loads, so the card doesn't jump when it comes
+            <>
+              <div className="profile-avatar" aria-hidden="true" />
+              <div className="profile-who" aria-hidden="true">
+                <div className="profile-name">
+                  <span className="skeleton-text">Your name</span>
+                </div>
+                <div className="profile-email">
+                  <span className="skeleton-text">you@example.com</span>
+                </div>
+                <span className="status">
+                  <span className="skeleton-text">Plus</span>
+                </span>
+              </div>
+              <div className="profile-links" aria-hidden="true">
+                <span className="link-btn">
+                  <span className="skeleton-text">Change photo</span>
+                </span>
+              </div>
+            </>
           )}
         </aside>
 
         <div className="account-cards">
           {/* The one white panel only when there's something to do: join, or fix a payment */}
           <section
-            className={purchased || isAdmin ? 'card split' : 'card split plus'}
+            className={purchased || isAdmin || !profile ? 'card split' : 'card split plus'}
             aria-labelledby="plus-title"
           >
             <div>
               <h2 id="plus-title" className="section-title">
                 BarMetric Plus
               </h2>
-              <p className="row-sub">{plusLine()}</p>
+              <p className="row-sub">
+                {profile || isAdmin ? (
+                  plusLine()
+                ) : (
+                  <span className="skeleton-text" aria-hidden="true">
+                    Paid until 12 Jan
+                  </span>
+                )}
+              </p>
               <ErrorMsg>{billing.message}</ErrorMsg>
             </div>
             {plusButton()}
@@ -334,74 +378,80 @@ export default function AccountScreen({
             <MeasureSheet which={measuring} token={token} onClose={() => setMeasuring(null)} />
           )}
 
-          {profile && (
-            <section aria-labelledby="details-title">
-              <h2 id="details-title" className="group-title">
-                Name and email
-              </h2>
-              <div className="group">
-                <div className="row static">
-                  <span className="row-text">
-                    Name
-                    <span className="row-sub">{name || 'Not added yet'}</span>
+          <section aria-labelledby="details-title">
+            <h2 id="details-title" className="group-title">
+              Name and email
+            </h2>
+            <div className="group">
+              <div className="row static">
+                <span className="row-text">
+                  Name
+                  <span className="row-sub">
+                    {profile ? name || 'Not added yet' : wait('Your name')}
                   </span>
-                  <button
-                    className="outline-btn"
-                    type="button"
-                    aria-expanded={open === 'name'}
-                    // "Change name", not one of three "Change"s in a screen reader's list of buttons
-                    aria-label={open === 'name' ? undefined : `${name ? 'Change' : 'Add'} name`}
-                    onClick={() => toggle('name')}
-                  >
-                    {open === 'name' ? 'Cancel' : name ? 'Change' : 'Add'}
-                  </button>
-                </div>
-                {open === 'name' && (
-                  <div className="row-panel">
-                    <ChangeNameForm
-                      token={token}
-                      profile={profile}
-                      onChanged={(firstName, lastName) => {
-                        onProfileChanged((p) => ({ ...p, firstName, lastName }));
-                        setOpen(null);
-                        setNotice('Name saved.');
-                      }}
-                    />
-                  </div>
-                )}
-                <div className="row static">
-                  <span className="row-text">
-                    Email
-                    <span className="row-sub">{profile.email}</span>
-                  </span>
-                  <button
-                    className="outline-btn"
-                    type="button"
-                    aria-expanded={open === 'email'}
-                    aria-label={open === 'email' ? undefined : 'Change email'}
-                    onClick={() => toggle('email')}
-                  >
-                    {open === 'email' ? 'Cancel' : 'Change'}
-                  </button>
-                </div>
-                {open === 'email' && (
-                  <div className="row-panel">
-                    <ChangeEmailForm
-                      token={token}
-                      hasPassword={hasPassword}
-                      confirmWith={confirmWith}
-                      onSent={(email) => {
-                        setOpen(null);
-                        setNotice(
-                          `We've sent a link to ${email}. Open it within an hour to finish the change.`,
-                        );
-                      }}
-                    />
-                  </div>
-                )}
+                </span>
+                <button
+                  className="outline-btn"
+                  type="button"
+                  aria-expanded={open === 'name'}
+                  disabled={!profile}
+                  // "Change name", not one of three "Change"s in a screen reader's list of buttons
+                  aria-label={
+                    open === 'name' ? undefined : `${name || !profile ? 'Change' : 'Add'} name`
+                  }
+                  onClick={() => toggle('name')}
+                >
+                  {open === 'name' ? 'Cancel' : name || !profile ? 'Change' : 'Add'}
+                </button>
               </div>
-            </section>
-          )}
+              {open === 'name' && (
+                <div className="row-panel">
+                  <ChangeNameForm
+                    token={token}
+                    profile={profile}
+                    onChanged={(firstName, lastName) => {
+                      onProfileChanged((p) => ({ ...p, firstName, lastName }));
+                      setOpen(null);
+                      setNotice('Name saved.');
+                    }}
+                  />
+                </div>
+              )}
+              <div className="row static">
+                <span className="row-text">
+                  Email
+                  <span className="row-sub">
+                    {profile ? profile.email : wait('you@example.com')}
+                  </span>
+                </span>
+                <button
+                  className="outline-btn"
+                  type="button"
+                  aria-expanded={open === 'email'}
+                  disabled={!profile}
+                  aria-label={open === 'email' ? undefined : 'Change email'}
+                  onClick={() => toggle('email')}
+                >
+                  {open === 'email' ? 'Cancel' : 'Change'}
+                </button>
+              </div>
+              {open === 'email' && (
+                <div className="row-panel">
+                  <ChangeEmailForm
+                    token={token}
+                    hasPassword={hasPassword}
+                    confirmWith={confirmWith}
+                    onSent={(email) => {
+                      setOpen(null);
+                      setNotice(
+                        `We've sent a link to ${email}. Open it within an hour to finish the change.`,
+                      );
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          </section>
 
           <section aria-labelledby="security-title">
             <h2 id="security-title" className="group-title">
