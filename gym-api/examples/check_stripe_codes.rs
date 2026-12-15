@@ -112,12 +112,13 @@ async fn main() -> ExitCode {
         )
         .await;
     if !report("Make a coupon (Coupons: Write)", &coupon) {
-        // No answer (timeout, dropped connection) means Stripe may have made it anyway
-        if matches!(&coupon, Err(e) if e.starts_with("Stripe answered")) {
+        // Only a 4xx is a sure refusal. No answer (timeout, dropped connection) or a 5xx means
+        // Stripe may have made it anyway
+        if matches!(&coupon, Err(e) if e.starts_with("Stripe answered 4")) {
             println!("\nThe key can't make codes yet. Nothing was made.");
         } else {
             println!(
-                "\nNo answer from Stripe, so a coupon may have been made: delete any \"BarMetric key check\" coupon in the Dashboard (Product catalogue, Coupons)."
+                "\nStripe didn't confirm either way, so a coupon may have been made: delete any \"BarMetric key check\" coupon in the Dashboard (Product catalogue, Coupons)."
             );
         }
         return ExitCode::FAILURE;
