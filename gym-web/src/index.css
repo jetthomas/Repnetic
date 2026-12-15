@@ -2186,6 +2186,71 @@ button.row:focus-visible {
   margin-top: 40px;
 }
 
+/* Overview's Discount codes card (DiscountCodes.jsx): a closed fold's look, but it opens a pop-up.
+   Its sides are the card's own padding, so its title lines up with Status above */
+.card-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding-block: 0;
+  font: inherit;
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+}
+
+.card-link > svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.fold + .card-link {
+  margin-top: 12px;
+}
+
+.admin-status + .card-link {
+  margin-top: 16px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card-link:hover {
+    border-color: var(--muted-foreground);
+  }
+}
+
+/* The codes in its pop-up: each code in mono, so 0 and O differ, with its badge beside it */
+.discount-list,
+.discount-empty {
+  margin-top: 16px;
+}
+
+.code-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.code-name .badge {
+  font-family: var(--font-body);
+  letter-spacing: 0.02em;
+}
+
+.discount-list .off .code-name {
+  color: var(--muted-foreground);
+}
+
+/* Most uses and Last day sit right under Months, and what members would pay under them */
+.discount-form .form-grid,
+.discount-form .discount-saving {
+  margin-top: 0;
+}
+
 .stat dd.stat-note {
   margin-top: 4px;
   font-size: 0.8125rem;
@@ -2542,7 +2607,8 @@ button.row:focus-visible {
 
 /* Admin exercises: the list and form sit under the search row */
 .exercise-list,
-.exercise-form {
+.exercise-form,
+.discount-form {
   margin-top: 16px;
 }
 
@@ -2878,6 +2944,11 @@ html:has(dialog:modal) {
 
 .sheet .upgrade-terms {
   font-size: 0.8125rem;
+}
+
+/* "Have a discount code?" over the renewal line */
+.sheet .upgrade-terms + .upgrade-terms {
+  margin-top: 8px;
 }
 
 .upgrade-terms a {

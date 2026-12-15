@@ -44,6 +44,35 @@ pub struct RangeQuery {
     pub to: NaiveDate,
 }
 
+// A discount code an admin makes (discounts.rs). code: empty or missing = Stripe makes one up;
+// months only with "repeating"; expires_at: the end of the last day, as Unix seconds
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewDiscount {
+    #[serde(default)]
+    pub code: String,
+    pub percent_off: u32,
+    pub duration: String,
+    pub months: Option<u32>,
+    pub max_uses: Option<u32>,
+    pub expires_at: Option<i64>,
+}
+
+// A discount code as Stripe has it. percent_off is None for one made in the Dashboard for an amount
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscountCode {
+    pub id: String,
+    pub code: String,
+    pub active: bool,
+    pub percent_off: Option<f64>,
+    pub duration: String,
+    pub months: Option<i64>,
+    pub uses: i64,
+    pub max_uses: Option<i64>,
+    pub expires_at: Option<i64>,
+}
+
 #[derive(Serialize)]
 pub struct RedirectUrl {
     pub url: String,

@@ -50,6 +50,7 @@ vi.mock('./api', async () => {
     // Admin's Status card
     timeApi: answers(84),
     getDbHealth: answers({ queryMs: 1, usedMb: 41, maxMb: null }),
+    getDiscounts: answers([]),
     getRoutines: answers([]),
     getWeights: answers([]),
     getWater: vi.fn((_t, date) => Promise.resolve({ date, ml: 0 })),

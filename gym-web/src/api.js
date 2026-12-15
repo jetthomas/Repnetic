@@ -141,6 +141,14 @@ export const getUsers = (token) => request('/admin/users', { token });
 // The Admin Status card's database figures: { queryMs, usedMb, maxMb }, maxMb null off Azure SQL
 export const getDbHealth = (token) => request('/admin/health', { token });
 
+// Discount codes for Plus, kept by Stripe (discounts.rs). A new one: { code, percentOff, duration,
+// months, maxUses, expiresAt }; the list and the answer are the codes' shape in discounts.js
+export const getDiscounts = (token) => request('/admin/discounts', { token });
+export const createDiscount = (token, discount) =>
+  request('/admin/discounts', { method: 'POST', token, body: discount });
+export const turnOffDiscount = (token, id) =>
+  request(`/admin/discounts/${id}/off`, { method: 'POST', token });
+
 // How long the API takes to answer this device, in ms. /health touches no database
 export async function timeApi() {
   const started = performance.now();

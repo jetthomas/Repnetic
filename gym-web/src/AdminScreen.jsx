@@ -3,6 +3,7 @@ import { getUsers, getStats, sendResetLink, reactivateUser, setRole } from './ap
 import AdminActivity from './AdminActivity';
 import AdminHealth from './AdminHealth';
 import BarChart from './BarChart';
+import DiscountCodes from './DiscountCodes';
 import ExerciseLibrary from './ExerciseLibrary';
 import Fold from './Fold';
 import usePhone from './usePhone';
@@ -446,6 +447,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
             </Fold>
           )}
           <AdminHealth token={token} phone />
+          <DiscountCodes token={token} />
         </>
       )}
 
@@ -463,6 +465,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
           <div className="chart-grid">{charts.map(chart)}</div>
 
           <AdminHealth token={token} />
+          <DiscountCodes token={token} />
         </>
       )}
 

@@ -188,6 +188,58 @@ async fn fake_apple_and_google(calls: Calls) -> String {
                 ] } }] }))
             }),
         )
+        // Discount codes (discounts.rs). TAKEN is the one code already in use; the list holds SUMMER20
+        .route(
+            "/stripe/promotion_codes",
+            get(
+                |axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>| async move {
+                    let summer = json!({ "id": "promo_summer", "code": "SUMMER20", "active": true,
+                        "times_redeemed": 4, "max_redemptions": 50, "expires_at": 1_900_000_000,
+                        "promotion": { "type": "coupon", "coupon": { "percent_off": 20.0,
+                            "duration": "repeating", "duration_in_months": 3 } } });
+                    match q.get("code").map(String::as_str) {
+                        Some("TAKEN") => Json(json!({ "data": [summer] })),
+                        Some(_) => Json(json!({ "data": [] })),
+                        None => Json(json!({ "data": [summer] })),
+                    }
+                },
+            )
+            .post({
+                let calls = calls.clone();
+                move |Form(f): Sent| async move {
+                    let made = json!({ "id": "promo_new", "code": f.get("code").map_or("AUTO1234", String::as_str),
+                        "active": true, "times_redeemed": 0,
+                        "max_redemptions": f.get("max_redemptions").map(|n| n.parse::<i64>().unwrap()),
+                        "expires_at": f.get("expires_at").map(|t| t.parse::<i64>().unwrap()) });
+                    calls.lock().unwrap().push(("stripe-promo", f));
+                    Json(made)
+                }
+            }),
+        )
+        .route(
+            "/stripe/promotion_codes/{id}",
+            post({
+                let calls = calls.clone();
+                move |Path(id): Path<String>, Form(mut f): Sent| async move {
+                    f.insert("id".into(), id);
+                    calls.lock().unwrap().push(("stripe-promo-update", f));
+                    Json(json!({}))
+                }
+            }),
+        )
+        .route(
+            "/stripe/coupons",
+            post({
+                let calls = calls.clone();
+                move |Form(f): Sent| async move {
+                    let made = json!({ "id": "coupon_new", "percent_off": f["percent_off"].parse::<f64>().unwrap(),
+                        "duration": f["duration"],
+                        "duration_in_months": f.get("duration_in_months").map(|m| m.parse::<i64>().unwrap()) });
+                    calls.lock().unwrap().push(("stripe-coupon", f));
+                    Json(made)
+                }
+            }),
+        )
         // Stripe's customer update, as confirm_email sends it
         .route(
             "/stripe/customers/{id}",
@@ -1702,6 +1754,137 @@ async fn the_plus_price_comes_from_stripe() {
         .await
         .unwrap();
     assert_eq!(anyone.status(), StatusCode::UNAUTHORIZED);
+}
+
+// Admins list, make and turn off discount codes; Stripe keeps them. Members can't, a code in use is
+// refused before anything is made, and only a promotion code's id reaches Stripe's address
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn admins_make_and_turn_off_discount_codes() {
+    let api = api().await;
+    let (admin, member) = (api.member().await, api.member().await);
+    api.grant(&admin, "IsAdmin").await;
+    let stripe_calls = |kind: &str| {
+        let calls = api.apple_calls.lock().unwrap();
+        calls
+            .iter()
+            .filter(|(k, _)| *k == kind)
+            .map(|(_, f)| f.clone())
+            .collect::<Vec<_>>()
+    };
+
+    for (method, path) in [
+        (Method::GET, "/admin/discounts"),
+        (Method::POST, "/admin/discounts/promo_summer/off"),
+    ] {
+        let (status, _) = api.by(&member, method, path, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+    }
+
+    let (status, list) = api.by(&admin, Method::GET, "/admin/discounts", None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(
+        list,
+        json!([{ "id": "promo_summer", "code": "SUMMER20", "active": true, "percentOff": 20.0,
+            "duration": "repeating", "months": 3, "uses": 4, "maxUses": 50, "expiresAt": 1_900_000_000 }])
+    );
+
+    let ends = chrono::Utc::now().timestamp() + 86_400;
+    let new = json!({ "code": " spring15 ", "percentOff": 15, "duration": "repeating", "months": 2,
+        "maxUses": 10, "expiresAt": ends });
+    let (status, made) = api
+        .by(&admin, Method::POST, "/admin/discounts", Some(new))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(
+        (
+            &made["code"],
+            &made["percentOff"],
+            &made["months"],
+            &made["maxUses"]
+        ),
+        (&json!("SPRING15"), &json!(15.0), &json!(2), &json!(10))
+    );
+    let coupon = &stripe_calls("stripe-coupon")[0];
+    assert_eq!(
+        (
+            &coupon["percent_off"][..],
+            &coupon["duration"][..],
+            &coupon["duration_in_months"][..]
+        ),
+        ("15", "repeating", "2")
+    );
+    let promo = &stripe_calls("stripe-promo")[0];
+    assert_eq!(promo["promotion[coupon]"], "coupon_new");
+    assert_eq!(promo["code"], "SPRING15");
+    assert_eq!(promo["max_redemptions"], "10");
+    assert_eq!(promo["expires_at"], ends.to_string());
+
+    // Left empty, Stripe makes one up; "once" sends no months
+    let (status, made) = api
+        .by(
+            &admin,
+            Method::POST,
+            "/admin/discounts",
+            Some(json!({ "percentOff": 100, "duration": "once" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["code"], "AUTO1234");
+    assert!(!stripe_calls("stripe-coupon")[1].contains_key("duration_in_months"));
+    assert!(!stripe_calls("stripe-promo")[1].contains_key("code"));
+
+    let (status, text) = api
+        .by(
+            &admin,
+            Method::POST,
+            "/admin/discounts",
+            Some(json!({ "code": "taken", "percentOff": 10, "duration": "once" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(text, "TAKEN is already a code. Pick another.");
+    let (status, _) = api
+        .by(
+            &admin,
+            Method::POST,
+            "/admin/discounts",
+            Some(json!({ "percentOff": 0, "duration": "once" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        stripe_calls("stripe-coupon").len(),
+        2,
+        "no coupon for a refused code"
+    );
+
+    let (status, _) = api
+        .by(
+            &admin,
+            Method::POST,
+            "/admin/discounts/promo_summer/off",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let update = &stripe_calls("stripe-promo-update")[0];
+    assert_eq!(
+        (&update["id"][..], &update["active"][..]),
+        ("promo_summer", "false")
+    );
+    for id in ["cus_123", "promo_", "promo_a%3Fb"] {
+        let (status, _) = api
+            .by(
+                &admin,
+                Method::POST,
+                &format!("/admin/discounts/{id}/off"),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{id}");
+    }
+    assert_eq!(stripe_calls("stripe-promo-update").len(), 1);
 }
 
 // The Plus extras the app shows come from the server, so a changed app can't show them to a free

@@ -31,6 +31,7 @@ export default function UpgradeDialog({ token, onClose }) {
         <li>Suggested weights for every set</li>
         <li>More than 3 routines and 5 exercises of your own</li>
       </ul>
+      <p className="upgrade-terms">Have a discount code? Enter it on the next page.</p>
       <p className="upgrade-terms">
         Renews {every} until you cancel. Cancel any time in Account, Manage membership, and Plus
         lasts to the end of what you&apos;ve paid for. By continuing, you agree to our{' '}
