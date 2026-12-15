@@ -29,6 +29,7 @@ import MeasurementsCard from './MeasurementsCard';
 import { forget, userIdOf, useWaiting } from './outbox';
 import saveFile from './saveFile';
 import SupportForm from './SupportForm';
+import { recipesShown, showRecipes } from './recipes';
 import { saveWeightUnit, weightUnit } from './units';
 import { everyText, saveWeighInEvery, weighInEvery } from './weighIn';
 import { saveWaterGoal, waterGoal, waterText, waterUnit } from './water';
@@ -73,6 +74,7 @@ export default function AccountScreen({
   const name = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ');
   const exporting = useSubmit();
   const [showRir, setShowRir] = useState(rirShown);
+  const [recipesOn, setRecipesOn] = useState(recipesShown);
   // The same reading and default the workout timer uses
   const [restSeconds, setRestSeconds] = useState(() => String(savedRestSeconds()));
   const [weighIn, setWeighIn] = useState(() => String(weighInEvery()));
@@ -620,6 +622,16 @@ export default function AccountScreen({
                 'Your entries are kept either way',
                 tabs.calories,
                 (on) => onTabChanged('calories', on),
+              )}
+              {switchRow(
+                'show-recipes',
+                'Recipes',
+                'On Calories and in Add food. Your recipes are kept either way',
+                recipesOn,
+                (on) => {
+                  setRecipesOn(on);
+                  showRecipes(on);
+                },
               )}
             </div>
           </section>

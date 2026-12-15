@@ -370,7 +370,7 @@ Each button shows once its ids are in `gym-web/.env`, and the API accepts that s
 
 1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), go to Credentials and create an OAuth client ID of type **Web application**. Under **Authorized redirect URIs**, add each address the site is opened from, with no trailing slash: `http://localhost:5173`, `http://localhost:4173` (`npm run preview`) and `FRONTEND_URL`. The website's popup returns there. A Cloudflare quick tunnel gets a new address each run, which needs adding too.
 2. For the iPhone app, create a second client of type **iOS**, with bundle ID `com.barmetric.app`. In `gym-web/ios/App/App/Info.plist`, add its reversed id (`com.googleusercontent.apps.…`, shown on the client's page) as a URL scheme under `CFBundleURLTypes`.
-   For the Android app, create a third client of type **Android**, in the same project, with package name `com.barmetric.app` and the SHA-1 of the key the APK is signed with (`apksigner verify --print-certs <the .apk>`). Debug APKs are signed with this Mac's debug key; a Play Store build also needs the SHA-1 under Play Console → App integrity. Its id goes nowhere: the app sends the web id. Without it, picking an account drops back to Log in with no error.
+   For the Android app, create a third client of type **Android**, in the same project, with package name `com.barmetric.app` and the SHA-1 of the key the APK is signed with (`apksigner verify --print-certs <the .apk>`). Debug APKs are signed with this Mac's debug key. Each Android client takes one SHA-1, so a Play Store build, signed with Google's key, needs another Android client for `com.barmetric.app` with the SHA-1 under Play Console → App integrity. Its id goes nowhere: the app sends the web id. Without it, picking an account drops back to Log in with no error.
 3. While the consent screen (Audience) is in **Testing**, only the Google accounts listed under **Test users** can sign in.
 4. Add the ids:
 
@@ -382,7 +382,7 @@ Each button shows once its ids are in `gym-web/.env`, and the API accepts that s
    GOOGLE_CLIENT_IDS=…-web.apps.googleusercontent.com,…-ios.apps.googleusercontent.com
    ```
 
-5. Restart `npm run dev` and the API. For the iPhone app, run `npm run build && npx cap sync ios`.
+5. Restart `npm run dev` and the API. For the iPhone app, run `npm run build && npx cap sync ios`. For the Android app, run `npx vite build --mode android && npx cap sync android`, then build the APK again and reinstall it.
 
 **Apple**: set `VITE_APPLE_WEB_ID` in `gym-web/.env` to the Services ID, and the `APPLE_*` settings above in `gym-api/.env`. The button isn't shown on Android.
 
@@ -643,6 +643,7 @@ Logging and finishing a workout work with no signal. Everything else needs a con
 | `top-plate`          | Largest plate to use in the calculator           |
 | `show-calories`      | Whether the Calories tab and card show           |
 | `show-workout`       | Whether the Workout tab and card show            |
+| `show-recipes`       | Whether Recipes shows on Calories and Add food   |
 
 ## API reference
 

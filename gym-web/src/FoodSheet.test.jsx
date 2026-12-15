@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { addFood, deleteSavedMeal, getRecipes, getSavedMeals } from './api';
-import { RECIPES, serving, showReadyMade } from './recipes';
+import { RECIPES, serving, showReadyMade, showRecipes } from './recipes';
 import FoodSheet from './FoodSheet';
 
 vi.mock('./api', () => ({
@@ -257,6 +257,13 @@ test('no recipes without Plus, while editing a food, or while picking ingredient
     expect(screen.queryByRole('heading', { name: 'Recipes' })).toBeNull();
     unmount();
   }
+  expect(getRecipes).not.toHaveBeenCalled();
+});
+
+test("no recipes in Add food when they're switched off in Account, not even fetched", () => {
+  showRecipes(false);
+  render(<FoodSheet token={token} plus date="2026-11-30" meal="lunch" onClose={vi.fn()} />);
+  expect(screen.queryByRole('heading', { name: 'Recipes' })).toBeNull();
   expect(getRecipes).not.toHaveBeenCalled();
 });
 

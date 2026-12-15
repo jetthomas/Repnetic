@@ -33,6 +33,8 @@ export default function useModal() {
       };
       vv?.addEventListener('resize', fit);
       vv?.addEventListener('scroll', fit);
+      // The keyboard may already be up when it opens
+      if (vv) fit();
       return () => {
         vv?.removeEventListener('resize', fit);
         vv?.removeEventListener('scroll', fit);
