@@ -5542,6 +5542,78 @@ p.superset-link {
   margin: 0 0 8px;
   padding-left: 20px;
 }
+/* The card's own padding ends it, not a gap meant for the next paragraph */
+.policy > :last-child {
+  margin-bottom: 0;
+}
+
+/* The 404 page's lifter, drawn in lines like the app's icons */
+.not-found {
+  text-align: center;
+  text-wrap: balance;
+}
+.failed-rep {
+  display: block;
+  width: min(240px, 100%);
+  margin: 8px auto 20px;
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.failed-rep rect {
+  fill: var(--muted);
+  stroke-width: 2.5;
+}
+.failed-rep .floor {
+  stroke: var(--muted);
+}
+.failed-rep .strain {
+  stroke: var(--muted-foreground);
+  stroke-width: 2;
+}
+.failed-rep .face {
+  stroke-width: 1.75;
+}
+.failed-rep .drop {
+  fill: var(--muted-foreground);
+  stroke: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The bar shakes as the rep grinds, and sweat runs off */
+  .failed-rep .bar {
+    transform-box: view-box;
+    transform-origin: 100px 58px;
+    animation: grind 0.9s var(--ease-in-out) infinite alternate;
+  }
+  .failed-rep .drop {
+    animation: drip 1.6s var(--ease-in-out) infinite backwards;
+  }
+  .failed-rep .drop + .drop {
+    animation-delay: 0.8s;
+  }
+}
+@keyframes grind {
+  from {
+    rotate: -1.5deg;
+  }
+  to {
+    rotate: 1.5deg;
+  }
+}
+@keyframes drip {
+  from {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
 .policy strong,
 .policy a {
   font-weight: 600;

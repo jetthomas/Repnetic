@@ -515,6 +515,16 @@ test('the privacy policy opens at /privacy without logging in', async () => {
   expect(screen.getByRole('link', { name: /BarMetric/ }).getAttribute('href')).toBe('/');
 });
 
+test('an address the app doesn’t have says so, with a way home', async () => {
+  window.history.replaceState(null, '', '/no-such-page');
+  onTestFinished(() => window.history.replaceState(null, '', '/'));
+  render(<App />);
+  await heading('Page not found');
+  expect(screen.getByText(/nothing at this address/)).toBeTruthy();
+  expect(screen.queryByLabelText('Email address')).toBeNull();
+  expect(screen.getByRole('link', { name: /BarMetric/ }).getAttribute('href')).toBe('/');
+});
+
 test('while the "Stay logged in" cookie is tried, the logo shows instead of a blank screen', async () => {
   refresh.mockReturnValue(new Promise(() => {}));
   render(<App />);

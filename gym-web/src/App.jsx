@@ -14,6 +14,7 @@ import ImportCard from './ImportCard';
 import MuscleMap from './musclemap';
 import NavBar from './NavBar';
 import OfflineCalories from './OfflineCalories';
+import NotFound from './NotFound';
 import PrivacyGate from './PrivacyGate';
 import PrivacyPolicy, { POLICY_VERSION } from './PrivacyPolicy';
 import Terms from './Terms';
@@ -443,10 +444,14 @@ export default function App() {
 
   // The addresses the app stores and Stripe link to: readable with no account, so they come before
   // signing in. A link, not go(): a full page load, as the visitor may have arrived from outside the app
-  const policy = {
-    '/privacy': ['Privacy policy', <PrivacyPolicy key="privacy" />],
-    '/terms': ['Terms', <Terms key="terms" />],
-  }[window.location.pathname];
+  // Any other address but '/' (where the app, emails and Stripe all lead) is a mistyped or old link
+  const path = window.location.pathname;
+  const policy =
+    {
+      '/privacy': ['Privacy policy', <PrivacyPolicy key="privacy" />],
+      '/terms': ['Terms', <Terms key="terms" />],
+    }[path] ??
+    (path !== '/' && ['Page not found', <NotFound key="404" />]);
   if (policy) {
     return (
       <div className="admin-page">
