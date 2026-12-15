@@ -34,6 +34,8 @@ import {
   syncBilling,
   verifyEmail,
 } from './api';
+import { forgetExercises } from './exerciseCache';
+import { forgetFoods } from './foodCache';
 import { endSession, flush, rememberUser, userIdOf } from './outbox';
 import { forgetLoads } from './useLoad';
 import WeeklySets from './WeeklySets';
@@ -123,6 +125,11 @@ export default function App() {
   const offlineOwner = useRef(null);
   // Goes up on each log out, so a profile still loading for the last member can't land on the next
   const login = useRef(0);
+  // Who is signed in, for logOut: a ref, as the session-expired handler keeps the first render's logOut
+  const member = useRef(null);
+  useEffect(() => {
+    if (token) member.current = userIdOf(token);
+  }, [token]);
 
   // The Workout and Calories tabs: each on unless the member turned it off in Account. The
   // nav, the dashboard's cards and the pages themselves all read them
@@ -331,6 +338,13 @@ export default function App() {
 
   function logOut() {
     login.current += 1;
+    // Their foods and exercise list, kept for offline mode, which needs "Stay logged in": logged
+    // out, nothing reads them. Workouts and foods waiting to upload stay, for their next login.
+    // Offline mode has no token: its member is the remembered one
+    const me = member.current ?? userIdOf(null);
+    member.current = null;
+    forgetFoods(me);
+    forgetExercises(me);
     rememberUser(null);
     // The next member mustn't see this one's screens while theirs load
     forgetLoads();

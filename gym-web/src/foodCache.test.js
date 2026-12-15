@@ -20,6 +20,21 @@ test('signed in, the download is kept; offline (no token), the copy of the membe
   assert.deepEqual(await loadSavedMeals(null), [], 'nothing kept yet');
 });
 
+test("a meal's recent foods are asked for and kept apart from the other meals", async () => {
+  let asked;
+  globalThis.fetch = async (url) => {
+    asked = String(url);
+    return json('[{"name":"Oats"}]');
+  };
+  await loadRecentFood(tokenFor('5'), 'breakfast');
+  assert.match(asked, /\/me\/food\/recent\?meal=breakfast$/);
+  rememberUser(tokenFor('5'));
+  assert.deepEqual(await loadRecentFood(null, 'breakfast'), [{ name: 'Oats' }]);
+  assert.deepEqual(await loadRecentFood(null, 'dinner'), [], "not breakfast's");
+  forgetFoods('5');
+  assert.deepEqual(await loadRecentFood(null, 'breakfast'), [], 'forgotten with the rest');
+});
+
 test("forgetting one member's foods leaves the others", async () => {
   globalThis.fetch = async () => json('[{"id":1,"name":"Shake","foods":[]}]');
   await loadSavedMeals(tokenFor('7'));

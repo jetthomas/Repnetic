@@ -2163,6 +2163,36 @@ async fn logged_foods_come_back_as_they_were_sent() {
     assert_eq!(status, StatusCode::NOT_FOUND, "already gone");
 }
 
+// Recent foods for one meal are only that meal's; with no meal, every meal's
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn recent_foods_can_be_one_meals() {
+    let api = api().await;
+    let a = api.member().await;
+    let today = chrono::Utc::now().date_naive().to_string();
+    for (name, meal) in [("Oats", "breakfast"), ("Rice", "dinner")] {
+        let food = json!({ "date": today, "meal": meal, "name": name, "kcal": 300 });
+        let (status, text) = api.by(&a, Method::POST, "/me/food", Some(food)).await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+    }
+    let names = |list: &Value| -> Vec<String> {
+        let list = list.as_array().unwrap();
+        list.iter()
+            .map(|f| f["name"].as_str().unwrap().into())
+            .collect()
+    };
+    let (_, list) = api
+        .by(&a, Method::GET, "/me/food/recent?meal=breakfast", None)
+        .await;
+    assert_eq!(names(&list), ["Oats"]);
+    let (_, list) = api.by(&a, Method::GET, "/me/food/recent", None).await;
+    assert_eq!(names(&list), ["Rice", "Oats"]);
+    let (status, _) = api
+        .by(&a, Method::GET, "/me/food/recent?meal=brunch", None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
 // A food logged with no signal is sent again until the phone hears back: it's stored once.
 // Another member's food with the same clientId is their own
 #[tokio::test]
@@ -2188,6 +2218,38 @@ async fn a_food_sent_twice_is_stored_once() {
         let (_, list) = api.by(who, Method::GET, &day, None).await;
         assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
     }
+}
+
+// The outbox and a tap can send one food in the same instant: one is stored, and neither copy is
+// answered with a 500 (the unique index on ClientId catches the second; it's already stored)
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_food_sent_twice_at_once_is_stored_once_without_an_error() {
+    let api = api().await;
+    let a = api.member().await;
+    let today = chrono::Utc::now().date_naive().to_string();
+    let food = json!({ "date": today, "meal": "lunch", "name": "Oats", "kcal": 300,
+        "clientId": client_id() });
+    let send = || api.by(&a, Method::POST, "/me/food", Some(food.clone()));
+    let answers = tokio::join!(send(), send(), send(), send(), send(), send());
+    let statuses = [
+        answers.0.0,
+        answers.1.0,
+        answers.2.0,
+        answers.3.0,
+        answers.4.0,
+        answers.5.0,
+    ];
+    assert!(
+        statuses
+            .iter()
+            .all(|s| *s == StatusCode::CREATED || *s == StatusCode::OK),
+        "{statuses:?}"
+    );
+    let (_, list) = api
+        .by(&a, Method::GET, &format!("/me/food?date={today}"), None)
+        .await;
+    assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
 }
 
 // A delete that cascades (ON DELETE CASCADE) finds the child rows through an index on their link

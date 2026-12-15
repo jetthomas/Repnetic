@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { addFood, deleteSavedMeal, getRecipes, getSavedMeals } from './api';
+import { addFood, deleteSavedMeal, getRecentFood, getRecipes, getSavedMeals } from './api';
 import { RECIPES, serving, showReadyMade, showRecipes } from './recipes';
 import FoodSheet from './FoodSheet';
 
@@ -35,6 +35,10 @@ test('macros take decimals, with a comma too, and fill in whole calories', async
   expect(value('Calories')).toBe('56', '51 + 9 × 0.5 = 55.5, rounded');
   fireEvent.click(screen.getByRole('button', { name: 'Add' }));
   await waitFor(() => expect(onAdded).toHaveBeenCalled());
+  expect(getRecentFood, 'Recent is only foods logged to lunch').toHaveBeenCalledWith(
+    token,
+    'lunch',
+  );
   expect(addFood).toHaveBeenCalledWith(token, {
     date: '2026-11-30',
     meal: 'lunch',
@@ -51,7 +55,7 @@ test('offline (no token), a food waits on the phone, and what needs the server i
   localStorage.setItem('user-id', '7');
   const oats = { name: 'Oats', kcal: 300, proteinG: 10, carbsG: 50, fatG: 5 };
   const milk = { name: 'Milk', kcal: 120, proteinG: 8, carbsG: 12, fatG: 4 };
-  localStorage.setItem('recent-food-7', JSON.stringify([oats]));
+  localStorage.setItem('recent-food-lunch-7', JSON.stringify([oats]));
   localStorage.setItem(
     'saved-meals-7',
     JSON.stringify([{ id: 1, name: 'Oats, Milk', foods: [oats, milk] }]),

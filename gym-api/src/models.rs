@@ -517,6 +517,13 @@ pub struct DayQuery {
     pub date: NaiveDate,
 }
 
+// GET /me/food/recent?meal=breakfast: only that meal's foods. Without it, every meal's
+#[derive(Deserialize)]
+pub struct RecentFoodQuery {
+    #[serde(default)]
+    pub meal: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProgressPoint {

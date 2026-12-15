@@ -8,6 +8,26 @@ function Sheet() {
   return <dialog ref={useModal()} />;
 }
 
+function Form() {
+  return (
+    <dialog ref={useModal()}>
+      <input aria-label="Food" />
+    </dialog>
+  );
+}
+
+test('on a touch screen the sheet takes focus, not its first box, so no keyboard jumps up', () => {
+  vi.stubGlobal('matchMedia', (q) => ({ matches: q === '(pointer: coarse)' }));
+  const { container } = render(<Form />);
+  expect(container.querySelector('dialog').autofocus).toBe(true);
+});
+
+test('with a mouse the first box still takes focus', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const { container } = render(<Form />);
+  expect(container.querySelector('dialog').autofocus).toBe(false);
+});
+
 test('with an iPhone keyboard up, a sheet stands on it, as tall as the space left', () => {
   const vv = new EventTarget();
   Object.assign(vv, { height: innerHeight, offsetTop: 0 });

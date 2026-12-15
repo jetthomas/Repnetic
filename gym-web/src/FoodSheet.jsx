@@ -31,8 +31,9 @@ import useLoad from './useLoad';
 export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, food, onPick }) {
   const ref = useModal();
   // Shortcuts: the form works without them, so a failure just leaves them out. Offline, the copies
-  // from the last download (foodCache.js)
-  const recent = useLoad(() => loadRecentFood(token), [token], 'recent-food').data ?? [];
+  // from the last download (foodCache.js). Recent: only foods logged to this meal before
+  const recent =
+    useLoad(() => loadRecentFood(token, meal), [token, meal], `recent-food-${meal}`).data ?? [];
   // My foods: saved meals, and single foods kept with the tick box
   const { data: saved = [], setData: setSaved } = useLoad(
     () => loadSavedMeals(token),

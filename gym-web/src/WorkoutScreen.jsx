@@ -40,6 +40,9 @@ import WorkoutDetail from './WorkoutDetail';
 // With no draft it waits for Start, or starts one from a routine. `start` begins at once: true for
 // an empty workout (the dashboard's Start), or a draft already laid out ("Do this again").
 // `saved` opens a finished workout for editing instead; saving replaces it on the server
+// The earliest a workout can be: the API refuses any before 1970 (check_workout in workouts.rs)
+const OLDEST = Date.UTC(1970, 0, 1);
+
 export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   const userId = userIdOf(token);
   const [draft, setDraft] = useState(() =>
@@ -356,12 +359,15 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
               <input
                 id="past-date"
                 type="datetime-local"
+                min={toLocalInput(OLDEST)}
                 max={toLocalInput(now)}
                 value={toLocalInput(draft.startedAt)}
                 onChange={(e) => {
                   if (!e.target.value) return;
-                  // max only limits the picker; a typed future date becomes now
-                  const startedAt = Math.min(new Date(e.target.value).getTime(), Date.now());
+                  // min and max only limit the picker: a typed future date becomes now, and a
+                  // typo'd year (0202) the first day of 1970
+                  const typed = new Date(e.target.value).getTime();
+                  const startedAt = Math.max(OLDEST, Math.min(typed, Date.now()));
                   // A name still the default follows the date: "Thursday workout" for a Thursday
                   const name =
                     draft.name === workoutName(draft.startedAt)

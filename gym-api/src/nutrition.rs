@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::extractors::{AuthUser, PlusUser};
 use crate::models::{
     BodyWeight, DayQuery, Food, FoodEntry, HealthProfile, Measurement, NewFood, NewFoods,
-    NewRecipe, NewSavedMeal, SavedMeal, Water,
+    NewRecipe, NewSavedMeal, RecentFoodQuery, SavedMeal, Water,
 };
 use crate::passwords::{fits, plain};
 use crate::state::{
@@ -496,16 +496,23 @@ pub async fn list_food(
     Ok(Json(out))
 }
 
-// The 20 foods the member logged most recently, each once, to add again in one tap
-pub async fn recent_food(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<Food>>> {
+// The 20 foods the member logged most recently, each once, to add again in one tap; with a meal,
+// only foods logged to that meal
+pub async fn recent_food(
+    AuthUser(user_id, mut db): AuthUser,
+    Query(q): Query<RecentFoodQuery>,
+) -> ApiResult<Json<Vec<Food>>> {
+    if !q.meal.is_empty() && !MEALS.contains(&q.meal.as_str()) {
+        return Err(bad_request(NO_MEAL));
+    }
     set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
         &mut db,
         "SELECT TOP 20 Name, Kcal, ProteinG, CarbsG, FatG FROM dbo.FoodEntries
-         WHERE UserId = @P1
+         WHERE UserId = @P1 AND Meal = COALESCE(NULLIF(@P2, ''), Meal)
          GROUP BY Name, Kcal, ProteinG, CarbsG, FatG
          ORDER BY MAX(Id) DESC",
-        &[&user_id],
+        &[&user_id, &q.meal.as_str()],
     )
     .await?;
     Ok(Json(rows.iter().map(to_food).collect::<ApiResult<_>>()?))
@@ -522,7 +529,7 @@ pub async fn add_food(
     }
     set_user(&mut db, user_id).await.map_err(internal)?;
     // A phone that never heard our answer sends the food again: it's stored already.
-    // Two copies arriving in the same instant: the unique index fails the second, which answers 500 and is retried
+    // Two copies arriving in the same instant: the unique index fails the second (insert_food)
     if let Some(c) = &f.client_id {
         let sql = "SELECT COUNT(*) FROM dbo.FoodEntries WHERE UserId = @P1 AND ClientId = @P2";
         if count_rows(&mut db, sql, &[&user_id, c]).await? > 0 {
@@ -534,14 +541,19 @@ pub async fn add_food(
     }
     let macros = [f.protein_g, f.carbs_g, f.fat_g];
     let client_id = f.client_id.as_deref();
-    insert_food(
+    let stored = insert_food(
         &mut db, user_id, f.date, &f.meal, name, f.kcal, macros, client_id,
     )
     .await?;
-    Ok(StatusCode::CREATED)
+    Ok(if stored {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    })
 }
 
-// One logged food, its name already checked; client_id as for add_food
+// One logged food, its name already checked; client_id as for add_food. false = a copy with this
+// client_id is stored already
 #[allow(clippy::too_many_arguments)]
 async fn insert_food(
     db: &mut Db,
@@ -552,17 +564,26 @@ async fn insert_food(
     kcal: i32,
     [protein_g, carbs_g, fat_g]: [f64; 3],
     client_id: Option<&str>,
-) -> ApiResult<()> {
-    db.execute(
+) -> ApiResult<bool> {
+    let added = db.execute(
         "INSERT INTO dbo.FoodEntries (UserId, [Date], Meal, Name, Kcal, ProteinG, CarbsG, FatG, ClientId)
          VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9)",
         &[
             &user_id, &day, &meal, &name, &kcal, &protein_g, &carbs_g, &fat_g, &client_id,
         ],
     )
-    .await
-    .map_err(internal)?;
-    Ok(())
+    .await;
+    match added {
+        Ok(_) => Ok(true),
+        // 2627 / 2601: UX_FoodEntries_User_Client, a copy with this clientId that came in the same
+        // instant is stored already. false = not added, nothing wrong
+        Err(tiberius::error::Error::Server(e))
+            if client_id.is_some() && (e.code() == 2627 || e.code() == 2601) =>
+        {
+            Ok(false)
+        }
+        Err(e) => Err(internal(e)),
+    }
 }
 
 // How many foods the member has logged on `day`, for the per-day cap

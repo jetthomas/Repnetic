@@ -81,9 +81,11 @@ pub fn check_workout(w: &NewWorkout) -> Result<&str, String> {
     if w.notes.as_deref().is_some_and(|n| !fits(n, 2000)) {
         return Err("notes must be 2000 characters or fewer".into());
     }
-    // Years outside 1..=9999 make the database driver panic
-    if !(1..=9999).contains(&w.date.year()) {
-        return Err("date is out of range".into());
+    // Years outside 1..=9999 make the database driver panic, and one before 1970 is a typo (0202 for
+    // 2026, or a CSV's "26" read as 1926) that would sink to the bottom of History. The website's
+    // When box has the same floor (OLDEST in WorkoutScreen.jsx)
+    if !(1970..=9999).contains(&w.date.year()) {
+        return Err("a workout can't be before 1970".into());
     }
     // A future workout would stay at the top of History. An hour's leeway for a phone clock running fast
     if w.date > Utc::now() + chrono::Duration::hours(1) {
@@ -845,6 +847,15 @@ mod tests {
         assert!(check_workout(&later).is_ok(), "a phone clock a little fast");
         later.date = chrono::Utc::now() + chrono::Duration::days(2);
         assert!(check_workout(&later).is_err(), "in the future");
+        let mut old = workout(40.0, 10, None);
+        old.date = "1970-01-01T00:00:00Z".parse().unwrap();
+        assert!(check_workout(&old).is_ok(), "the first day of 1970");
+        old.date = "1969-12-31T23:59:59Z".parse().unwrap();
+        assert_eq!(
+            check_workout(&old),
+            Err("a workout can't be before 1970".into()),
+            "a typo'd year"
+        );
     }
 
     fn logged(weight_kg: f64, reps: i32, rir: Option<i32>, set_type: Option<&str>) -> LoggedSet {
