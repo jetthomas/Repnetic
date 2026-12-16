@@ -38,6 +38,30 @@ export function forGrams(per100, grams, name = per100.name) {
   };
 }
 
+// A food's name for `n` servings of it, cut to fit the API's 100 characters: "Banana" -> "Banana × 2".
+// One already "× 2" becomes "× 4", as each of its servings was two
+export function servingsName(name, n) {
+  if (n === 1) return name;
+  const [, base, had] = name.match(/^(.*) × (\d+)$/) ?? [null, name, 1];
+  const suffix = ` × ${had * n}`;
+  return base.slice(0, 100 - suffix.length) + suffix;
+}
+
+// `n` servings of a food, as one entry with the totals: what Add food logs with Servings above 1.
+// Whole calories, as the API takes them
+export function servingsOf(food, n) {
+  if (n === 1) return food;
+  const g = (x) => Math.round(x * n * 100) / 100;
+  return {
+    ...food,
+    name: servingsName(food.name, n),
+    kcal: Math.round(food.kcal * n),
+    proteinG: g(food.proteinG),
+    carbsG: g(food.carbsG),
+    fatG: g(food.fatG),
+  };
+}
+
 // The three macros, as the API names them and as the screens label them
 export const MACROS = [
   ['Protein', 'proteinG'],

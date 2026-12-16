@@ -14,8 +14,9 @@ import { matchFoods } from './commonFoods';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { loadRecentFood, loadSavedMeals } from './foodCache';
+import { Minus, Plus } from './icons';
 import MacroLine from './MacroLine';
-import { forGrams, MEALS, total } from './meals';
+import { forGrams, MEALS, servingsName, servingsOf, total } from './meals';
 import { decimal, digits, rangeCheck } from './numberInput';
 import { queueFood } from './outbox';
 import { readyMadeShown, recipesShown, RECIPES, serving } from './recipes';
@@ -23,6 +24,9 @@ import UpgradeDialog from './UpgradeDialog';
 import useModal from './useModal';
 import useSubmit from './useSubmit';
 import useLoad from './useLoad';
+
+// Up to 20 of a food in one entry
+const MAX_SERVINGS = 20;
 
 // Adds one food to a meal (type it in, or tap a saved one or one logged before), or edits `food`,
 // one already logged. With `onPick(foods)` it picks a recipe's ingredients instead (RecipeEditor.jsx):
@@ -65,6 +69,13 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
   const [carbs, setCarbs] = useState(food ? String(food.carbsG) : '');
   const [fat, setFat] = useState(food ? String(food.fatG) : '');
   const [kcalTyped, setKcalTyped] = useState(Boolean(food));
+  // How many of the food: the boxes show the totals, and a tap on Recent, My foods or a recipe logs
+  // this many too. Not while editing a food, whose boxes are already what was logged
+  const [servings, setServings] = useState(1);
+  // One serving of what the boxes show, unrounded, so stepping Servings up and down never drifts.
+  // Anything typed or filled in is for all the servings, so one is it divided by them
+  const [one, setOne] = useState({});
+  const boxes = { kcal: setKcal, protein: setProtein, carbs: setCarbs, fat: setFat };
   // A scanned food as the API gives it, per 100 g, so its grams can be changed; null = not scanned
   const [per100, setPer100] = useState(null);
   const [grams, setGrams] = useState('100');
@@ -72,20 +83,41 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
   // Popular foods like the name typed. None once one fills the form: its name ends "(118 g)"
   const suggestions = matchFoods(name);
 
-  const setMacro = (set, field) =>
+  // A box's new value, for all the servings
+  function put(field, value) {
+    setOne((o) => ({ ...o, [field]: value === '' ? null : Number(value) / servings }));
+    boxes[field](value);
+  }
+
+  // Each box as `n` servings of `base` (one serving); boxes left blank stay blank
+  function show(n, base = one) {
+    for (const [field, set] of Object.entries(boxes)) {
+      const v = base[field];
+      if (v == null) continue;
+      set(String(field === 'kcal' ? Math.round(v * n) : Math.round(v * n * 100) / 100));
+    }
+  }
+
+  function step(n) {
+    show(n);
+    setServings(n);
+  }
+
+  const setMacro = (field) =>
     decimal((value) => {
-      set(value);
+      put(field, value);
       if (kcalTyped) return;
       const g = { protein, carbs, fat, [field]: value };
       const total = 4 * Number(g.protein) + 4 * Number(g.carbs) + 9 * Number(g.fat);
       // Whole calories: the API takes kcal as a whole number
-      setKcal(total ? String(Math.round(total)) : '');
+      put('kcal', total ? String(Math.round(total)) : '');
     });
 
-  function add(f, keepIt = false) {
+  // `f` is what's logged; `keepIt`, if given, is the food saved to My foods (one serving)
+  function add(f, keepIt = null) {
     run(async () => {
       if (keepIt && !kept.current) {
-        await saveMeal(token, { name: f.name, foods: [f] });
+        await saveMeal(token, { name: keepIt.name, foods: [keepIt] });
         kept.current = true;
       }
       if (onPick) return onPick([f]);
@@ -96,26 +128,37 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
     });
   }
 
+  // The boxes as they show, for all the servings; My foods keeps one serving of it
   function handleSubmit(event) {
     event.preventDefault();
-    add(
-      {
-        name,
-        kcal: Number(kcal),
-        proteinG: Number(protein),
-        carbsG: Number(carbs),
-        fatG: Number(fat),
-      },
-      keep,
-    );
+    const shown = {
+      name: servingsName(name, servings),
+      kcal: Number(kcal),
+      proteinG: Number(protein),
+      carbsG: Number(carbs),
+      fatG: Number(fat),
+    };
+    const g = (field) => Math.round((one[field] ?? 0) * 100) / 100;
+    const single =
+      servings === 1
+        ? { ...shown, name }
+        : {
+            name,
+            kcal: Math.round(one.kcal ?? 0),
+            proteinG: g('protein'),
+            carbsG: g('carbs'),
+            fatG: g('fat'),
+          };
+    add(shown, keep ? single : null);
   }
 
-  // Every food in a saved meal, into this meal in one go
+  // Every food in a saved meal, into this meal in one go, each times Servings
   function addSaved(m) {
-    if (onPick) return onPick(m.foods);
+    const foods = m.foods.map((f) => servingsOf(f, servings));
+    if (onPick) return onPick(foods);
     run(async () => {
-      if (token) await addFoods(token, { date, meal, foods: m.foods });
-      else for (const f of m.foods) queueFood(token, { date, meal, ...f });
+      if (token) await addFoods(token, { date, meal, foods });
+      else for (const f of foods) queueFood(token, { date, meal, ...f });
       onAdded();
     });
   }
@@ -136,13 +179,13 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
 
   // Fills the form with `g` grams of a scanned food (forGrams in meals.js); `current` is the name
   // in the box, which keeps anything the member typed
+  // That many grams is one serving: the boxes show it times Servings
   function fillGrams(food, g, current) {
     const f = forGrams(food, g, current);
     setName(f.name);
-    setKcal(String(f.kcal));
-    setProtein(String(f.proteinG));
-    setCarbs(String(f.carbsG));
-    setFat(String(f.fatG));
+    const base = { kcal: f.kcal, protein: f.proteinG, carbs: f.carbsG, fat: f.fatG };
+    setOne(base);
+    show(servings, base);
   }
 
   // Fills the form with a popular food (commonFoods.js) at its usual portion, the grams the member
@@ -179,10 +222,14 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
     gramsRef.current.focus();
   }
 
+  // A row's calories as a tap would log them: "300 kcal", or "600 kcal for 2"
+  const kcalFor = (k) =>
+    servings > 1 ? `${Math.round(k * servings)} kcal for ${servings}` : `${k} kcal`;
+
   const macros = [
-    ['food-protein', 'Protein (g)', protein, setProtein, 'protein'],
-    ['food-carbs', 'Carbs (g)', carbs, setCarbs, 'carbs'],
-    ['food-fat', 'Fat (g)', fat, setFat, 'fat'],
+    ['food-protein', 'Protein (g)', protein, 'protein'],
+    ['food-carbs', 'Carbs (g)', carbs, 'carbs'],
+    ['food-fat', 'Fat (g)', fat, 'fat'],
   ];
 
   return (
@@ -281,6 +328,40 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
               />
             </div>
           )}
+          {!food && (
+            <div className="field">
+              <div className="servings">
+                <span id="servings-label">Servings</span>
+                <div className="stepper" role="group" aria-labelledby="servings-label">
+                  <button
+                    className="step-btn"
+                    type="button"
+                    aria-label="One fewer serving"
+                    disabled={servings === 1}
+                    onClick={() => step(servings - 1)}
+                  >
+                    <Minus />
+                  </button>
+                  <output aria-live="polite">{servings}</output>
+                  <button
+                    className="step-btn"
+                    type="button"
+                    aria-label="One more serving"
+                    disabled={servings === MAX_SERVINGS}
+                    onClick={() => step(servings + 1)}
+                  >
+                    <Plus />
+                  </button>
+                </div>
+              </div>
+              {servings > 1 && (
+                <p className="servings-note">
+                  The numbers below are for {servings} servings. A food tapped further down counts
+                  as {servings} too.
+                </p>
+              )}
+            </div>
+          )}
           <Field
             id="food-kcal"
             label="Calories"
@@ -291,12 +372,12 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
             inputMode="numeric"
             value={kcal}
             onChange={digits((v) => {
-              setKcal(v);
+              put('kcal', v);
               setKcalTyped(v !== '');
             })}
           />
           <div className="field-pair">
-            {macros.map(([id, label, value, set, field]) => (
+            {macros.map(([id, label, value, field]) => (
               <Field
                 key={id}
                 id={id}
@@ -304,7 +385,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                 {...rangeCheck(value, 0, 2000, 'Must be 2,000 g or less.')}
                 inputMode="decimal"
                 value={value}
-                onChange={setMacro(set, field)}
+                onChange={setMacro(field)}
               />
             ))}
           </div>
@@ -320,7 +401,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
               Cancel
             </button>
             <button className="pill-btn filled" type="submit" disabled={loading}>
-              {loading ? 'Saving…' : food ? 'Save' : 'Add'}
+              {loading ? 'Saving…' : food ? 'Save' : servings > 1 ? `Add ${servings}` : 'Add'}
             </button>
           </div>
         </form>
@@ -329,13 +410,13 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
             <h3 className="group-title">Recipes</h3>
             <div className="group">
               {recipes.map((r) => {
-                const one = serving(r);
+                const portion = serving(r);
                 return (
                   <div className="row static" key={r.id ?? r.name}>
                     <span className="row-text">
                       {r.name}
                       <span className="row-sub">
-                        A serving: <MacroLine foods={[one]} className="" />
+                        A serving: <MacroLine foods={[portion]} className="" />
                       </span>
                     </span>
                     <button
@@ -343,7 +424,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                       type="button"
                       aria-label={`Add a serving of ${r.name}`}
                       disabled={loading}
-                      onClick={() => add(one)}
+                      onClick={() => add(servingsOf(portion, servings))}
                     >
                       Add
                     </button>
@@ -363,8 +444,9 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                   <span className="row-text">
                     {m.name}
                     <span className="row-sub">
-                      {total(m.foods, 'kcal')} kcal
-                      {m.foods.length > 1 && ` in ${m.foods.length} foods`}
+                      {kcalFor(total(m.foods, 'kcal'))}
+                      {m.foods.length > 1 &&
+                        `${servings > 1 ? ',' : ''} in ${m.foods.length} foods`}
                     </span>
                   </span>
                   <button
@@ -403,11 +485,11 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                   type="button"
                   key={`${f.name}${f.kcal}${f.proteinG}${f.carbsG}${f.fatG}`}
                   disabled={loading}
-                  onClick={() => add(f)}
+                  onClick={() => add(servingsOf(f, servings))}
                 >
                   <span className="row-text">
                     {f.name}
-                    <span className="row-sub">{f.kcal} kcal</span>
+                    <span className="row-sub">{kcalFor(f.kcal)}</span>
                   </span>
                 </button>
               ))}

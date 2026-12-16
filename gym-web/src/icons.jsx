@@ -161,3 +161,15 @@ export const More = (p) => (
     <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3" />
   </Icon>
 );
+
+export const Minus = (p) => (
+  <Icon {...p}>
+    <path d="M6 12h12" />
+  </Icon>
+);
+
+export const Plus = (p) => (
+  <Icon {...p}>
+    <path d="M6 12h12M12 6v12" />
+  </Icon>
+);
