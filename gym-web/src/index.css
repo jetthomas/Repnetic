@@ -3060,6 +3060,66 @@ html:has(dialog:modal) {
   grid-column: 2;
 }
 
+/* Servings on Add food (FoodSheet.jsx): its word where a box's label goes, the − 2 + on the right */
+.servings {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.servings > span {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stepper output {
+  min-width: 40px;
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Round, with the outline of the pill buttons */
+.step-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--foreground);
+  background: transparent;
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.step-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .step-btn:hover:not(:disabled) {
+    background: var(--accent);
+  }
+}
+
+/* "The numbers below are for 2 servings": .sheet p's grey, a size down */
+.sheet.picker p.servings-note {
+  margin-top: 8px;
+  font-size: 0.8125rem;
+}
+
 /* As tall as the box beside it, with the same border and corners */
 .scan-btn {
   position: relative;

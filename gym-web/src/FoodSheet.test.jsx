@@ -1,12 +1,14 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import {
   addFood,
+  addFoods,
   deleteSavedMeal,
   getRecentFood,
   getRecipes,
   getSavedMeals,
   lookupBarcode,
+  saveMeal,
 } from './api';
 import { RECIPES, serving, showReadyMade, showRecipes } from './recipes';
 import FoodSheet from './FoodSheet';
@@ -16,6 +18,8 @@ vi.mock('./api', () => ({
   getSavedMeals: vi.fn(() => Promise.resolve([])),
   getRecipes: vi.fn(() => Promise.resolve([])),
   addFood: vi.fn(() => Promise.resolve()),
+  addFoods: vi.fn(() => Promise.resolve()),
+  saveMeal: vi.fn(() => Promise.resolve({ id: 1 })),
   deleteSavedMeal: vi.fn(),
   lookupBarcode: vi.fn(),
 }));
@@ -342,7 +346,9 @@ test('a barcode with no match keeps the scanner open to say so; any other failur
   render(<FoodSheet token={token} plus date="2026-11-30" meal="lunch" onClose={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: 'Scan a barcode' }));
   fireEvent.click(screen.getByRole('button', { name: 'Read' }));
-  expect((await screen.findByRole('status')).textContent).toBe('false');
+  // The scanner's own answer, not the Servings count (also a status)
+  const scanner = screen.getByRole('dialog', { name: 'Scan a barcode' });
+  expect((await within(scanner).findByRole('status')).textContent).toBe('false');
   expect(screen.queryByRole('alert')).toBeNull();
 
   lookupBarcode.mockRejectedValueOnce(fail(429, 'Too many scans. Wait a minute and try again.'));
@@ -361,4 +367,118 @@ test('free members: the scan button is locked and says how to get it', () => {
   expect(screen.getByRole('tooltip').textContent).toBe(
     'Subscribe to BarMetric Plus to scan barcodes',
   );
+});
+
+// Servings: the boxes show the totals, and Add logs them as one entry named for how many
+test('servings multiply the boxes, and Add logs the totals as "× 2"; My foods keeps one', async () => {
+  const onAdded = vi.fn();
+  render(
+    <FoodSheet token={token} date="2026-11-30" meal="lunch" onAdded={onAdded} onClose={vi.fn()} />,
+  );
+  const fewer = screen.getByRole('button', { name: 'One fewer serving' });
+  const more = screen.getByRole('button', { name: 'One more serving' });
+  expect(fewer.disabled, 'no fewer than 1').toBe(true);
+  type('Food', 'Banana');
+  type('Calories', '105');
+  type('Protein (g)', '1.3');
+  type('Carbs (g)', '27');
+  type('Fat (g)', '0.4');
+  fireEvent.click(more);
+  expect([value('Calories'), value('Protein (g)'), value('Carbs (g)'), value('Fat (g)')]).toEqual([
+    '210',
+    '2.6',
+    '54',
+    '0.8',
+  ]);
+  expect(screen.getByText(/numbers below are for 2 servings/)).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('Save to My foods'));
+  fireEvent.click(screen.getByRole('button', { name: 'Add 2' }));
+  await waitFor(() => expect(onAdded).toHaveBeenCalled());
+  expect(addFood).toHaveBeenLastCalledWith(token, {
+    date: '2026-11-30',
+    meal: 'lunch',
+    name: 'Banana × 2',
+    kcal: 210,
+    proteinG: 2.6,
+    carbsG: 54,
+    fatG: 0.8,
+  });
+  expect(saveMeal).toHaveBeenLastCalledWith(token, {
+    name: 'Banana',
+    foods: [{ name: 'Banana', kcal: 105, proteinG: 1.3, carbsG: 27, fatG: 0.4 }],
+  });
+});
+
+test('a number typed at 2 servings is for both, and stepping never drifts', () => {
+  render(
+    <FoodSheet token={token} date="2026-11-30" meal="lunch" onAdded={vi.fn()} onClose={vi.fn()} />,
+  );
+  const more = screen.getByRole('button', { name: 'One more serving' });
+  const fewer = screen.getByRole('button', { name: 'One fewer serving' });
+  fireEvent.click(more);
+  type('Calories', '301');
+  type('Fat (g)', '0.25');
+  fireEvent.click(more);
+  expect([value('Calories'), value('Fat (g)')]).toEqual(['452', '0.38']);
+  fireEvent.click(fewer);
+  fireEvent.click(fewer);
+  expect([value('Calories'), value('Fat (g)')], 'back to one serving').toEqual(['151', '0.13']);
+  fireEvent.click(more);
+  expect([value('Calories'), value('Fat (g)')], 'and up again, as typed').toEqual(['301', '0.25']);
+  expect(value('Protein (g)'), 'a blank box stays blank').toBe('');
+});
+
+test('a popular food at 2 servings shows twice its portion, and its grams are one serving', () => {
+  render(
+    <FoodSheet token={token} date="2026-11-30" meal="lunch" onAdded={vi.fn()} onClose={vi.fn()} />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'One more serving' }));
+  type('Food', 'ban');
+  fireEvent.click(screen.getByRole('button', { name: /^Banana ?105 kcal in 118 g$/ }));
+  expect(value('Calories')).toBe('210');
+  type('Grams eaten', '236');
+  expect(value('Calories')).toBe('420');
+});
+
+test('at 2 servings a tap on Recent or My foods logs twice as much', async () => {
+  const oats = { name: 'Oats', kcal: 300, proteinG: 10, carbsG: 50, fatG: 5 };
+  const milk = { name: 'Milk', kcal: 120, proteinG: 8, carbsG: 12, fatG: 4 };
+  getRecentFood.mockResolvedValueOnce([oats]);
+  getSavedMeals.mockResolvedValueOnce([{ id: 3, name: 'Oats, Milk', foods: [oats, milk] }]);
+  const onAdded = vi.fn();
+  render(
+    <FoodSheet token={token} date="2026-12-16" meal="lunch" onAdded={onAdded} onClose={vi.fn()} />,
+  );
+  const recent = await screen.findByRole('button', { name: /^Oats/ });
+  fireEvent.click(screen.getByRole('button', { name: 'One more serving' }));
+  expect(screen.getByText('600 kcal for 2'), 'Recent says what a tap logs').toBeTruthy();
+  expect(screen.getByText('840 kcal for 2, in 2 foods'), 'and My foods').toBeTruthy();
+  fireEvent.click(recent);
+  await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
+  const day = { date: '2026-12-16', meal: 'lunch' };
+  expect(addFood).toHaveBeenLastCalledWith(token, {
+    ...day,
+    name: 'Oats × 2',
+    kcal: 600,
+    proteinG: 20,
+    carbsG: 100,
+    fatG: 10,
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Add Oats, Milk' }));
+  await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(2));
+  expect(addFoods).toHaveBeenLastCalledWith(token, {
+    ...day,
+    foods: [
+      { name: 'Oats × 2', kcal: 600, proteinG: 20, carbsG: 100, fatG: 10 },
+      { name: 'Milk × 2', kcal: 240, proteinG: 16, carbsG: 24, fatG: 8 },
+    ],
+  });
+});
+
+test('no Servings while editing a food: its boxes are what was logged', () => {
+  const food = { id: 9, name: 'Oats', kcal: 150, proteinG: 5, carbsG: 27, fatG: 3 };
+  render(
+    <FoodSheet token={token} date="2026-11-30" food={food} onAdded={vi.fn()} onClose={vi.fn()} />,
+  );
+  expect(screen.queryByRole('group', { name: 'Servings' })).toBeNull();
 });
