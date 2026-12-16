@@ -307,6 +307,12 @@ pub struct PageQuery {
     pub offset: Option<i32>,
 }
 
+// POST /workouts?import=true: a past workout from a CSV (ImportCard), which has its own allowance
+#[derive(Deserialize)]
+pub struct ImportQuery {
+    pub import: Option<bool>,
+}
+
 // GET /exercises/{id}/best: the member's best working set on it so far, for PR alerts
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { createWorkout, getExercises } from './api';
+import { getExercises, importWorkout } from './api';
 import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
 import ExercisePicker from './ExercisePicker';
@@ -52,7 +52,7 @@ export default function ImportCard({ token }) {
     setProgress({ done, total: todo.length });
     try {
       for (const [w, body] of todo) {
-        await createWorkout(token, { clientId: await importId(w), ...body });
+        await importWorkout(token, { clientId: await importId(w), ...body });
         done += 1;
         setProgress({ done, total: todo.length });
       }

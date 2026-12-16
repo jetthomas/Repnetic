@@ -327,7 +327,8 @@ BEGIN
     -- would be a LIKE wildcard
     DELETE FROM dbo.RateLimits
     WHERE Bucket LIKE CONCAT(N'login:', @UserId, N':%')
-       OR Bucket IN (CONCAT(N'totp:', @UserId), CONCAT(N'invite:', @UserId), N'mail:' + @Email, N'forgot:' + @Email)
+       OR Bucket IN (CONCAT(N'totp:', @UserId), CONCAT(N'invite:', @UserId), CONCAT(N'workouts:', @UserId),
+           CONCAT(N'imports:', @UserId), CONCAT(N'billing:', @UserId), N'mail:' + @Email, N'forgot:' + @Email)
        OR LEFT(Bucket, LEN(N'mail:' + @Email + N':')) = N'mail:' + @Email + N':'
        OR LEFT(Bucket, LEN(N'forgot:' + @Email + N':')) = N'forgot:' + @Email + N':';
     DELETE FROM dbo.Users WHERE Id = @UserId;

@@ -821,6 +821,16 @@ async fn new_workouts_are_rate_limited_but_a_resend_is_not() {
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{text}");
     let (status, _) = api.by(&a, Method::POST, "/workouts", Some(saved)).await;
     assert_eq!(status, StatusCode::OK, "the resend");
+    // A CSV import of years of training has its own allowance, so it isn't stopped at 30
+    let (status, text) = api
+        .by(
+            &a,
+            Method::POST,
+            "/workouts?import=true",
+            Some(workout(&client_id(), press)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "the import: {text}");
 }
 
 #[tokio::test]
@@ -2075,6 +2085,11 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
         json!({ "name": "Erase routine", "exercises": [{ "exerciseId": press, "sets": 3 }] });
     for (method, path, body) in [
         (Method::POST, "/workouts", workout(&client_id(), press)),
+        (
+            Method::POST,
+            "/workouts?import=true",
+            workout(&client_id(), press),
+        ),
         (Method::POST, "/me/food", food),
         (
             Method::PUT,
@@ -2109,6 +2124,13 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     .await
     .unwrap();
 
+    // Leaving with Plus spends the billing budget; this member never joined, so make their count here
+    db.execute(
+        "INSERT INTO dbo.RateLimits (Bucket, Tat) VALUES (@P1, SYSUTCDATETIME())",
+        &[&format!("billing:{}", a.id)],
+    )
+    .await
+    .unwrap();
     let (status, text) = api
         .by(
             &a,
@@ -2141,6 +2163,18 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     .await
     .unwrap();
     assert_eq!(named, 0, "nothing with their email is left");
+    let by_id = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.RateLimits WHERE Bucket IN (@P1, @P2, @P3)",
+        &[
+            &format!("workouts:{}", a.id),
+            &format!("imports:{}", a.id),
+            &format!("billing:{}", a.id),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(by_id, 0, "nor their workout, import or billing counts");
     assert_eq!(
         api.login(&a.email, PASSWORD, &new_ip(), false)
             .await

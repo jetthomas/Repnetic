@@ -194,15 +194,18 @@ pub async fn sync_billing(
 }
 
 // The member's Plus status as Stripe has it now, saved first. For leaving: a webhook that never
-// arrived would otherwise let someone still billed deactivate or delete, and lose the way to cancel
+// arrived would otherwise let someone still billed deactivate or delete, and lose the way to cancel.
+// It calls Stripe like the routes above, so it spends the same budget (billing_limit)
 pub async fn current_status(
     state: &AppState,
     db: &mut Db,
     user_id: i32,
 ) -> ApiResult<Option<String>> {
     if let Some(customer) = saved_customer(db, user_id).await? {
-        sync_customer(state, &customer).await?;
+        billing_limit(db, user_id).await?;
+        return sync_customer(state, &customer).await;
     }
+    // Never started a checkout: Stripe has nothing for them, so the saved status stands
     Ok(one_row(
         db,
         "SELECT MembershipStatus FROM dbo.Users WHERE Id = @P1",
@@ -280,8 +283,8 @@ pub async fn webhook(
 
 // Reads the customer's subscriptions from Stripe and saves the one that matters.
 // It reads Stripe's current state rather than trusting the event, so an event that
-// arrives twice or out of order still leaves the right answer in the database
-async fn sync_customer(state: &AppState, customer: &str) -> ApiResult<()> {
+// arrives twice or out of order still leaves the right answer in the database. Returns the status saved
+async fn sync_customer(state: &AppState, customer: &str) -> ApiResult<Option<String>> {
     let list = stripe::get(
         state,
         "subscriptions",
@@ -297,7 +300,7 @@ async fn sync_customer(state: &AppState, customer: &str) -> ApiResult<()> {
     )
     .await
     .map_err(internal)?;
-    Ok(())
+    Ok(status.map(str::to_string))
 }
 
 // The Plus price, as Stripe has it. Asked of Stripe once, then kept until a restart: STRIPE_PRICE_ID

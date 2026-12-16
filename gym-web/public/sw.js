@@ -82,7 +82,10 @@ async function keepPage(request) {
     fetch(request),
     fetch(MANIFEST, { cache: 'no-store' }),
   ]);
-  if (!page.ok || !manifest.ok) return page;
+  // Only the app's own page is kept as '/': a visit to /robots.txt or /sitemap.xml would otherwise
+  // make the next open show that file instead of the app
+  if (!page.ok || !manifest.ok || !page.headers.get('content-type')?.includes('text/html'))
+    return page;
   const cache = await caches.open(CACHE);
   await keepBuild(cache, manifest);
   await cache.put('/', page.clone());

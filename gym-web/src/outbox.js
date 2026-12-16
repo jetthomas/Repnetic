@@ -57,6 +57,9 @@ const RETRY_MS = 30_000;
 let session = null;
 // A flush was asked for while one was running, e.g. Finish while the app-open flush waits on bad signal
 let again = false;
+// When each kind may be sent again after a 429 ({ workout: ms }). The server counts workouts and foods
+// apart, so a throttled workout mustn't hold up the foods behind it
+let heldUntil = {};
 
 // Sends this member's waiting workouts, oldest first. Safe to call as often as you like:
 // the server stores each clientId once, however many times it arrives
@@ -83,20 +86,32 @@ export async function flush(token, send = createWorkout, sendFood = addFood) {
 export function endSession() {
   clearTimeout(retry);
   session = null;
+  heldUntil = {};
 }
 
 async function sendWaiting(token, send, sendFood) {
+  const later = () => {
+    clearTimeout(retry);
+    retry = setTimeout(() => flush(session, send, sendFood), RETRY_MS);
+  };
   for (const item of mine(token).filter((i) => !i.error)) {
     const clientId = idOf(item);
+    const kind = item.food ? 'food' : 'workout';
+    // Still waiting after a 429; skipped, not sent out of order, so later ones of that kind wait too
+    if (heldUntil[kind] > Date.now()) continue;
     try {
       await (item.food ? sendFood(token, item.food) : send(token, item.workout));
       write(read().filter((i) => idOf(i) !== clientId));
     } catch (err) {
-      // No signal, a server error, an expired login or too many tries: these can heal,
-      // so leave everything for the next try
-      if (!err.status || err.status >= 500 || err.status === 429) {
-        clearTimeout(retry);
-        retry = setTimeout(() => flush(session, send, sendFood), RETRY_MS);
+      // Too many tries: only this kind waits, and the others go on
+      if (err.status === 429) {
+        heldUntil[kind] = Date.now() + RETRY_MS;
+        later();
+        continue;
+      }
+      // No signal or a server error: these can heal, so leave everything for the next try
+      if (!err.status || err.status >= 500) {
+        later();
         return;
       }
       // An expired login: the new token's flush (App.jsx) sends them
