@@ -28,10 +28,15 @@ const token = tokenFor('7');
 const waiting = () => JSON.parse(localStorage.getItem('outbox'));
 const workout = (clientId) => ({ clientId, name: 'Push', exercises: [] });
 
-// Fake, so a retry a test leaves waiting never fires on its own (flush keeps one at most)
-mock.timers.enable({ apis: ['setTimeout'] });
+// Fake, so a retry a test leaves waiting never fires on its own (flush keeps one at most), and the
+// clock moves only with mock.timers.tick (a 429 holds a kind back for 30 s)
+mock.timers.enable({ apis: ['setTimeout', 'Date'] });
 
-beforeEach(() => store.clear());
+// endSession: no retry or 429 hold left from the test before
+beforeEach(() => {
+  store.clear();
+  endSession();
+});
 // The next turn of the event loop; setTimeout is fake here
 const nextTask = () => new Promise((r) => globalThis.setImmediate(r));
 
@@ -245,6 +250,94 @@ test('a food goes to addFood with its own clientId, and a refused one is kept ap
   assert.equal(waiting().length, 1, 'discarding workouts leaves a refused food');
   drop(token, 'food');
   assert.deepEqual(waiting(), []);
+});
+
+// The server counts workouts and foods apart: a workout it throttles mustn't hold up the foods
+test('a 429 holds back only that kind: foods still send, and the workout waits its 30 s', async () => {
+  localStorage.setItem('user-id', '7');
+  queue(token, workout('w1'));
+  queue(token, workout('w2'));
+  queueFood(null, { date: '2026-12-11', meal: 'lunch', name: 'Oats', kcal: 300 });
+  const tried = [];
+  let busy = true;
+  const send = async (_, w) => {
+    tried.push(w.clientId);
+    if (busy) throw Object.assign(new Error('Too many'), { status: 429 });
+  };
+  const sendFood = async (_, f) => tried.push(f.name);
+  await flush(token, send, sendFood);
+  assert.deepEqual(tried, ['w1', 'Oats'], 'w2 waits behind w1, the food goes');
+  assert.deepEqual(
+    waiting().map((i) => i.workout.clientId),
+    ['w1', 'w2'],
+  );
+
+  // A flush from something else (another food logged) doesn't try the workouts again early
+  mock.timers.tick(29_999);
+  await flush(token, send, sendFood);
+  assert.deepEqual(tried, ['w1', 'Oats']);
+
+  busy = false;
+  mock.timers.tick(1);
+  await nextTask();
+  assert.deepEqual(tried, ['w1', 'Oats', 'w1', 'w2'], 'the retry sends both, in order');
+  assert.deepEqual(waiting(), []);
+});
+
+// Time passes while a food sends; a hold that runs out partway must not let w2 go before w1
+test('a kind held at the start of a pass stays held to its end, so order is kept', async () => {
+  localStorage.setItem('user-id', '7');
+  queue(token, workout('w1'));
+  const tried = [];
+  let busy = true;
+  const send = async (_, w) => {
+    tried.push(w.clientId);
+    if (busy) throw Object.assign(new Error('Too many'), { status: 429 });
+  };
+  const sendFood = async (_, f) => {
+    tried.push(f.name);
+    busy = false;
+    mock.timers.tick(2); // the hold runs out (and the retry asks for another pass)
+  };
+  await flush(token, send, sendFood);
+  queueFood(null, { date: '2026-12-11', meal: 'lunch', name: 'Oats', kcal: 300 });
+  queue(token, workout('w2'));
+  mock.timers.tick(29_999);
+  await flush(token, send, sendFood);
+  assert.deepEqual(tried, ['w1', 'Oats', 'w1', 'w2']);
+  assert.deepEqual(waiting(), []);
+});
+
+test('signing out mid-pass sends nothing more with the old token', async () => {
+  localStorage.setItem('user-id', '7');
+  queue(token, workout('w1'));
+  queueFood(null, { date: '2026-12-11', meal: 'lunch', name: 'Oats', kcal: 300 });
+  const tried = [];
+  await flush(
+    token,
+    async (_, w) => {
+      tried.push(w.clientId);
+      endSession();
+      throw Object.assign(new Error('Too many'), { status: 429 });
+    },
+    async (_, f) => tried.push(f.name),
+  );
+  assert.deepEqual(tried, ['w1']);
+});
+
+test('a fresh login during a pass sends the rest with the new token', async () => {
+  const fresh = `x.${btoa(JSON.stringify({ sub: '7', fresh: true }))}.y`;
+  queue(token, workout('w1'));
+  queue(token, workout('w2'));
+  const sentWith = [];
+  await flush(token, async (t, w) => {
+    sentWith.push([w.clientId, t]);
+    if (w.clientId === 'w1') flush(fresh);
+  });
+  assert.deepEqual(sentWith, [
+    ['w1', token],
+    ['w2', fresh],
+  ]);
 });
 
 test('remembers who stayed logged in, for opening with no signal, and forgets them', () => {

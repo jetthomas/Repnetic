@@ -11,7 +11,7 @@ use axum::{
 };
 use jsonwebtoken::{DecodingKey, Validation, decode};
 
-use crate::billing::can_join;
+use crate::billing::{can_join, current_status};
 use crate::extractors::{Account, AuthUser, has_plus, verify_credentials};
 use crate::models::{
     Claims, Confirmation, Credentials, EmailChangeRequest, ForgotRequest, LoginResponse,
@@ -672,10 +672,16 @@ pub async fn send_support(
 }
 
 // The checks before deactivating or deleting, once confirm_member has checked it's them (`row` is
-// what it returned): no live Plus, since neither stops Stripe billing and afterwards the member can't
-// reach Manage membership to cancel it
-async fn check_can_leave(db: &mut Db, user_id: i32, row: &Row, verb: &str) -> ApiResult<()> {
-    if !can_join(row.get("MembershipStatus")) {
+// what it returned): no live Plus (`status`, from current_status), since neither stops Stripe billing
+// and afterwards the member can't reach Manage membership to cancel it
+async fn check_can_leave(
+    db: &mut Db,
+    user_id: i32,
+    row: &Row,
+    status: Option<&str>,
+    verb: &str,
+) -> ApiResult<()> {
+    if !can_join(status) {
         return Err((
             StatusCode::CONFLICT,
             format!("Cancel Plus in Manage membership first, then {verb}."),
@@ -705,7 +711,8 @@ pub async fn delete_account(
     Json(r): Json<Confirmation>,
 ) -> ApiResult<StatusCode> {
     let row = confirm_member(&state, &mut db, user_id, r).await?;
-    check_can_leave(&mut db, user_id, &row, "deactivate").await?;
+    let status = current_status(&state, &mut db, user_id).await?;
+    check_can_leave(&mut db, user_id, &row, status.as_deref(), "deactivate").await?;
     db.execute(
         "UPDATE dbo.Users SET Active = 0 WHERE Id = @P1",
         &[&user_id],
@@ -725,7 +732,8 @@ pub async fn erase_account(
     Json(r): Json<Confirmation>,
 ) -> ApiResult<StatusCode> {
     let row = confirm_member(&state, &mut db, user_id, r).await?;
-    check_can_leave(&mut db, user_id, &row, "delete").await?;
+    let status = current_status(&state, &mut db, user_id).await?;
+    check_can_leave(&mut db, user_id, &row, status.as_deref(), "delete").await?;
     // Read before the delete takes them; Apple is told after, so a failed delete changes nothing there
     let apple = all_rows(
         &mut db,
@@ -956,13 +964,15 @@ mod tests {
         let row = require_password(&mut db, id, password.into())
             .await
             .unwrap();
-        let err = check_can_leave(&mut db, id, &row, "delete")
+        let err = check_can_leave(&mut db, id, &row, None, "delete")
             .await
             .unwrap_err();
         assert_eq!(err.0, StatusCode::CONFLICT, "{}", err.1);
         add_admin(&mut db, &format!("second-admin-{pid}@test.invalid"), &hash).await;
         assert!(
-            check_can_leave(&mut db, id, &row, "delete").await.is_ok(),
+            check_can_leave(&mut db, id, &row, None, "delete")
+                .await
+                .is_ok(),
             "with another admin they may go"
         );
         crate::state::batch(&mut db, "ROLLBACK").await.unwrap();

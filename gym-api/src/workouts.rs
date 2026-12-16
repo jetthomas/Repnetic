@@ -10,15 +10,15 @@ use tiberius::Row;
 
 use crate::extractors::{AuthUser, Member, PlusUser};
 use crate::models::{
-    BestLift, BestQuery, BodyWeight, DatedFood, DaysQuery, Export, LoggedExercise, LoggedSet,
-    Measurement, MuscleSets, NewWorkout, NextLift, PageQuery, ProgressPoint, Water, Workout,
-    WorkoutDetail,
+    BestLift, BestQuery, BodyWeight, DatedFood, DaysQuery, Export, ImportQuery, LoggedExercise,
+    LoggedSet, Measurement, MuscleSets, NewWorkout, NextLift, PageQuery, ProgressPoint, Water,
+    Workout, WorkoutDetail,
 };
 use crate::nutrition::to_food;
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, Db, GYM_TZ, all_rows, bad_request, batch, change_own, col, count_rows, insert_id,
-    internal, one_row, record, set_user,
+    ApiResult, Db, GYM_TZ, all_rows, allow, bad_request, batch, change_own, col, count_rows,
+    insert_id, internal, one_row, record, set_user,
 };
 
 // The user ID comes from the token (AuthUser), never from the request body
@@ -279,7 +279,8 @@ async fn saved_as(db: &mut Db, user_id: i32, client_id: &str) -> ApiResult<Optio
 
 pub async fn create_workout(
     AuthUser(user_id, mut db): AuthUser,
-    Json(w): Json<NewWorkout>,
+    Query(q): Query<ImportQuery>,
+    Json(w): Json<NewWorkout>, // Json must be the last argument
 ) -> ApiResult<(StatusCode, Json<Workout>)> {
     let name = check_workout(&w).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
@@ -300,6 +301,21 @@ pub async fn create_workout(
         return Err(bad_request("workout limit reached"));
     }
     check_exercises(&mut db, user_id, w.exercises.iter().map(|e| e.exercise_id)).await?;
+    // 30 at once, then one more every 30 minutes: far more than anyone trains, but a script filling the
+    // 5000 cap (1.5 million sets) takes months, not minutes. The outbox tries a 429 again later.
+    // An import brings years of training at once, so it has its own 1000: a script calling it still
+    // gets no more than that, then the same slow refill
+    let (bucket, burst) = if q.import == Some(true) {
+        ("imports", 1000)
+    } else {
+        ("workouts", 30)
+    };
+    if !allow(&mut db, &format!("{bucket}:{user_id}"), 30 * 60, burst).await? {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            "That's a lot of workouts at once. Try again in half an hour.".into(),
+        ));
+    }
 
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
     batch(&mut db, "BEGIN TRANSACTION").await?;

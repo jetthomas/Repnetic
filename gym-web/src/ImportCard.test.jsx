@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest';
 import ImportCard from './ImportCard';
 import { EXAMPLE_CSV, LAYOUTS } from './importCsv';
 
-vi.mock('./api', () => ({ createWorkout: vi.fn(), getExercises: vi.fn() }));
+vi.mock('./api', () => ({ getExercises: vi.fn(), importWorkout: vi.fn() }));
 
 test('the help lists every column each file layout reads', () => {
   render(<ImportCard token="t" />);

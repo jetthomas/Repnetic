@@ -180,13 +180,22 @@ async fn fake_apple_and_google(calls: Calls) -> String {
                     "recurring": { "interval": "month", "interval_count": 1 } }))
             }),
         )
+        // Two pages: a newer ended one, then the active Plus one, which a sync that read only the
+        // first page would miss
         .route(
             "/stripe/subscriptions",
-            get(|| async {
-                Json(json!({ "data": [{ "status": "active", "items": { "data": [
-                    { "current_period_end": 1_900_000_000, "price": { "id": "price_none", "product": "prod_plus" } }
-                ] } }] }))
-            }),
+            get(
+                |axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>| async move {
+                    let sub = |id: &str, status: &str| json!({ "id": id, "status": status, "items": { "data": [
+                        { "current_period_end": 1_900_000_000, "price": { "id": "price_none", "product": "prod_plus" } }
+                    ] } });
+                    Json(match q.get("starting_after").map(String::as_str) {
+                        None => json!({ "data": [sub("sub_new", "canceled")], "has_more": true }),
+                        Some("sub_new") => json!({ "data": [sub("sub_old", "active")], "has_more": false }),
+                        Some(_) => json!({ "data": [], "has_more": false }),
+                    })
+                },
+            ),
         )
         // Discount codes (discounts.rs). TAKEN is the one code already in use; the list holds SUMMER20,
         // then on a second page the older WINTER10
@@ -787,6 +796,50 @@ async fn a_workout_sent_twice_is_saved_once() {
     assert_eq!(saved["id"], resaved["id"]);
     let (_, history) = api.by(&a, Method::GET, "/workouts", None).await;
     assert_eq!(history.as_array().unwrap().len(), 1);
+}
+
+// A script can't fill the 5000-workout cap in minutes. A workout already saved still answers 200
+// past the limit, or the outbox would keep sending it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn new_workouts_are_rate_limited_but_a_resend_is_not() {
+    let api = api().await;
+    let a = api.member().await;
+    let press = api.own_exercise(&a, "Limit press").await;
+    let saved = workout(&client_id(), press);
+    let (status, _) = api
+        .by(&a, Method::POST, "/workouts", Some(saved.clone()))
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    // Spend every try, as 30 workouts in a row would
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "UPDATE dbo.RateLimits SET Tat = DATEADD(DAY, 1, SYSUTCDATETIME()) WHERE Bucket = @P1",
+        &[&format!("workouts:{}", a.id)],
+    )
+    .await
+    .unwrap();
+    let (status, text) = api
+        .by(
+            &a,
+            Method::POST,
+            "/workouts",
+            Some(workout(&client_id(), press)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{text}");
+    let (status, _) = api.by(&a, Method::POST, "/workouts", Some(saved)).await;
+    assert_eq!(status, StatusCode::OK, "the resend");
+    // A CSV import of years of training has its own allowance, so it isn't stopped at 30
+    let (status, text) = api
+        .by(
+            &a,
+            Method::POST,
+            "/workouts?import=true",
+            Some(workout(&client_id(), press)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "the import: {text}");
 }
 
 #[tokio::test]
@@ -1742,6 +1795,34 @@ async fn a_signed_stripe_webhook_turns_plus_on_and_a_forged_one_is_refused() {
     );
 }
 
+// The webhook never came, so the database says no Plus, but Stripe still bills them: leaving asks
+// Stripe first, or they'd lose the way to cancel
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_member_still_billed_cant_leave_even_if_the_webhook_was_missed() {
+    let api = api().await;
+    let m = api.member().await;
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "UPDATE dbo.Users SET StripeCustomerId = @P1 WHERE Id = @P2",
+        &[&format!("cus_{}", unique()), &m.id],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        api.by(&m, Method::GET, "/account", None).await.1["plus"],
+        false
+    );
+    let password = Some(json!({ "password": PASSWORD }));
+    for path in ["/auth/delete", "/auth/erase"] {
+        let (status, text) = api.by(&m, Method::DELETE, path, password.clone()).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{path}: {text}");
+    }
+    let (status, profile) = api.by(&m, Method::GET, "/account", None).await;
+    assert_eq!(status, StatusCode::OK, "still here and signed in");
+    assert_eq!(profile["plus"], true, "and Stripe's answer was saved");
+}
+
 // The upgrade pop-up shows the price Stripe will charge, read from Stripe, to members only
 #[tokio::test]
 #[ignore = "needs SQL Server"]
@@ -2013,6 +2094,11 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
         json!({ "name": "Erase routine", "exercises": [{ "exerciseId": press, "sets": 3 }] });
     for (method, path, body) in [
         (Method::POST, "/workouts", workout(&client_id(), press)),
+        (
+            Method::POST,
+            "/workouts?import=true",
+            workout(&client_id(), press),
+        ),
         (Method::POST, "/me/food", food),
         (
             Method::PUT,
@@ -2047,6 +2133,13 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     .await
     .unwrap();
 
+    // Leaving with Plus spends the billing budget; this member never joined, so make their count here
+    db.execute(
+        "INSERT INTO dbo.RateLimits (Bucket, Tat) VALUES (@P1, SYSUTCDATETIME())",
+        &[&format!("billing:{}", a.id)],
+    )
+    .await
+    .unwrap();
     let (status, text) = api
         .by(
             &a,
@@ -2079,6 +2172,18 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     .await
     .unwrap();
     assert_eq!(named, 0, "nothing with their email is left");
+    let by_id = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.RateLimits WHERE Bucket IN (@P1, @P2, @P3)",
+        &[
+            &format!("workouts:{}", a.id),
+            &format!("imports:{}", a.id),
+            &format!("billing:{}", a.id),
+        ],
+    )
+    .await
+    .unwrap();
+    assert_eq!(by_id, 0, "nor their workout, import or billing counts");
     assert_eq!(
         api.login(&a.email, PASSWORD, &new_ip(), false)
             .await
@@ -3198,7 +3303,17 @@ async fn a_pt_invites_a_member_who_accepts_and_later_ends_it() {
         (json!("active"), json!("Test Member"))
     );
 
-    // The client ends it, and that blocks this PT: the next invite answers 200 but makes nothing
+    // While Sam is the PT's client, inviting them again says why it can't
+    let (status, text) = api
+        .by(&pt, Method::POST, "/coach/clients", invite(&sam.email))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{text}");
+    assert!(
+        text.as_str().unwrap().contains("already your client"),
+        "{text}"
+    );
+
+    // The client ends it, and that blocks this PT: the next invite makes nothing, and says so
     assert_eq!(
         api.by(&sam, Method::POST, &format!("/me/coach/{id}/end"), None)
             .await
@@ -3213,7 +3328,7 @@ async fn a_pt_invites_a_member_who_accepts_and_later_ends_it() {
         api.by(&pt, Method::POST, "/coach/clients", invite(&sam.email))
             .await
             .0,
-        StatusCode::OK
+        StatusCode::CONFLICT
     );
     assert_eq!(
         api.by(&pt, Method::GET, "/coach/clients", None).await.1,
@@ -3515,7 +3630,7 @@ async fn a_client_who_ended_it_stays_blocked_at_a_new_email() {
 
     let moved = format!("moved-{}@test.invalid", unique());
     api.set_email(sam.id, &moved).await;
-    assert_eq!(invite(&moved).await.0, StatusCode::OK);
+    assert_eq!(invite(&moved).await.0, StatusCode::CONFLICT);
     assert_eq!(
         clients().await.1,
         json!([]),

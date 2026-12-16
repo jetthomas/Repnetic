@@ -2,9 +2,11 @@ import { afterEach, expect, test, vi } from 'vitest';
 import swipeToClose, { project, rubberband } from './sheetSwipe';
 import { PHONE } from './usePhone';
 
-// A phone with reduced motion: no springs to wait for, the sheet lands at once
-function sheet({ phone = true, scrolled = 0 } = {}) {
-  vi.stubGlobal('matchMedia', (q) => ({ matches: q === PHONE ? phone : q.includes('reduce') }));
+// A phone with reduced motion: no springs to wait for, the sheet lands at once. motion: the springs run
+function sheet({ phone = true, scrolled = 0, motion = false } = {}) {
+  vi.stubGlobal('matchMedia', (q) => ({
+    matches: q === PHONE ? phone : !motion && q.includes('reduce'),
+  }));
   const dialog = document.createElement('dialog');
   dialog.setAttribute('open', '');
   dialog.innerHTML = '<p>Body</p>';
@@ -45,6 +47,44 @@ test('pulled down past halfway, the pop-up closes the way Escape does', () => {
   expect(dialog.style.translate, 'it follows the finger').toBe('0px 285px');
   touch('touchend');
   expect(cancelled).toHaveBeenCalledTimes(1);
+});
+
+// The page behind stays dimmed until the pop-up closes, so it closes the moment the sheet is out of
+// sight, not after the spring's slow last stretch below the screen (a third of a second, on an iPhone)
+test('swiped away, it closes as soon as the sheet is off the screen', () => {
+  const frames = [];
+  vi.stubGlobal('requestAnimationFrame', (step) => frames.push(step));
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  vi.spyOn(performance, 'now').mockReturnValue(0);
+  const { dialog, cancelled, touch } = sheet({ motion: true });
+  touch('touchstart', 100, 100);
+  touch('touchmove', 100, 115);
+  touch('touchmove', 100, 400);
+  touch('touchend');
+  const seen = [];
+  for (let now = 16; frames.length && !cancelled.mock.calls.length; now += 16) {
+    frames.shift()(now);
+    seen.push(parseFloat(dialog.style.translate.split(' ')[1]));
+  }
+  expect(cancelled).toHaveBeenCalledTimes(1);
+  // offsetHeight is 400: the frame before was still partly on screen, this one is past it
+  expect(seen.at(-2)).toBeLessThan(400);
+  expect(seen.at(-1)).toBeGreaterThanOrEqual(400);
+});
+
+// The dim lifts and the page comes forward with the finger, so nothing is left to catch up at the end
+test('the page behind comes back as the sheet is pulled, and is clear once it closes', () => {
+  vi.stubGlobal('requestAnimationFrame', (step) => step(0));
+  const root = document.documentElement.style;
+  const { dialog, touch } = sheet();
+  dialog.addEventListener('cancel', () => dialog.removeAttribute('open'));
+  touch('touchstart', 100, 100);
+  touch('touchmove', 100, 115);
+  touch('touchmove', 100, 315);
+  expect(root.getPropertyValue('--sheet-pull'), 'halfway down the 400px sheet').toBe('0.5');
+  touch('touchmove', 100, 400);
+  touch('touchend');
+  expect(root.getPropertyValue('--sheet-pull'), 'the next pop-up starts dimmed').toBe('');
 });
 
 test('a short, slow pull lets go back into place and stays open', () => {

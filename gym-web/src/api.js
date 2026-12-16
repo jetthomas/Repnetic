@@ -73,6 +73,10 @@ export const sendResetLink = (token, userId) =>
 export const createWorkout = (token, workout) =>
   request('/workouts', { method: 'POST', body: workout, token });
 
+// A past workout from another app's CSV (ImportCard): the API gives imports their own, larger allowance
+export const importWorkout = (token, workout) =>
+  request('/workouts?import=true', { method: 'POST', body: workout, token });
+
 // Only deactivates; eraseAccount deletes for good. confirmation: { password }, or for a member who
 // has none, { provider, idToken } from a fresh Apple or Google sign-in
 export const deleteAccount = (token, confirmation) =>

@@ -57,6 +57,9 @@ const RETRY_MS = 30_000;
 let session = null;
 // A flush was asked for while one was running, e.g. Finish while the app-open flush waits on bad signal
 let again = false;
+// When each kind may be sent again after a 429 ({ workout: ms }). The server counts workouts and foods
+// apart, so a throttled workout mustn't hold up the foods behind it
+let heldUntil = {};
 
 // Sends this member's waiting workouts, oldest first. Safe to call as often as you like:
 // the server stores each clientId once, however many times it arrives
@@ -70,10 +73,11 @@ export async function flush(token, send = createWorkout, sendFood = addFood) {
   }
   flushing = true;
   try {
+    // With the latest token each pass: one that came while sending (a fresh login) was left in `session`
     do {
       again = false;
-      await sendWaiting(token, send, sendFood);
-    } while (again);
+      await sendWaiting(session, send, sendFood);
+    } while (again && session);
   } finally {
     flushing = false;
   }
@@ -83,20 +87,38 @@ export async function flush(token, send = createWorkout, sendFood = addFood) {
 export function endSession() {
   clearTimeout(retry);
   session = null;
+  heldUntil = {};
 }
 
 async function sendWaiting(token, send, sendFood) {
+  const later = () => {
+    clearTimeout(retry);
+    retry = setTimeout(() => flush(session, send, sendFood), RETRY_MS);
+  };
+  // Kinds held after a 429 stay held to the end of this pass, even if the hold runs out partway:
+  // the first one skipped must go before the ones behind it, so the next pass starts it again
+  const now = Date.now();
+  const held = new Set(Object.keys(heldUntil).filter((k) => heldUntil[k] > now));
   for (const item of mine(token).filter((i) => !i.error)) {
+    // Signed out or a new login since this pass began: nothing more goes with this token
+    if (session !== token) return;
     const clientId = idOf(item);
+    const kind = item.food ? 'food' : 'workout';
+    if (held.has(kind)) continue;
     try {
       await (item.food ? sendFood(token, item.food) : send(token, item.workout));
       write(read().filter((i) => idOf(i) !== clientId));
     } catch (err) {
-      // No signal, a server error, an expired login or too many tries: these can heal,
-      // so leave everything for the next try
-      if (!err.status || err.status >= 500 || err.status === 429) {
-        clearTimeout(retry);
-        retry = setTimeout(() => flush(session, send, sendFood), RETRY_MS);
+      // Too many tries: only this kind waits, and the others go on
+      if (err.status === 429) {
+        heldUntil[kind] = Date.now() + RETRY_MS;
+        held.add(kind);
+        later();
+        continue;
+      }
+      // No signal or a server error: these can heal, so leave everything for the next try
+      if (!err.status || err.status >= 500) {
+        later();
         return;
       }
       // An expired login: the new token's flush (App.jsx) sends them

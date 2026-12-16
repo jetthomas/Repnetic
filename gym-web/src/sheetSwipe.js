@@ -22,11 +22,16 @@ export default function swipeToClose(dialog) {
   const move = (to) => {
     y = to;
     dialog.style.translate = y ? `0 ${y}px` : '';
+    // The page behind brightens and comes forward as the sheet goes (index.css), so it's already
+    // back when the sheet closes
+    const root = document.documentElement.style;
+    if (y > 0) root.setProperty('--sheet-pull', Math.min(y / dialog.offsetHeight, 1));
+    else root.removeProperty('--sheet-pull');
   };
 
   // A spring (Apple's sheet: damping 0.8, response 0.3 s) from where the sheet is, at `speed` px/s.
-  // `done` runs once it reaches `to`
-  function spring(to, speed, done, damping = 0.8, response = 0.3) {
+  // `done` runs once it reaches `to`, or going down, once it passes `until`
+  function spring(to, speed, done, damping = 0.8, response = 0.3, until = to) {
     const stiffness = ((2 * Math.PI) / response) ** 2;
     const friction = (4 * Math.PI * damping) / response;
     let last = performance.now();
@@ -36,7 +41,7 @@ export default function swipeToClose(dialog) {
       speed += (stiffness * (to - y) - friction * speed) * dt;
       move(y + speed * dt);
       const settled = Math.abs(to - y) < 0.5 && Math.abs(speed) < 5;
-      if (settled || (to > 0 && y >= to)) {
+      if (settled || (to > 0 && y >= until)) {
         frame = 0;
         move(to > 0 ? y : 0);
         done?.();
@@ -51,6 +56,7 @@ export default function swipeToClose(dialog) {
     // Kept open (a save still running, say): back up into place
     requestAnimationFrame(() => {
       if (dialog.isConnected && dialog.open) spring(0, 0);
+      else move(0);
     });
   }
 
@@ -104,8 +110,9 @@ export default function swipeToClose(dialog) {
     const height = dialog.offsetHeight;
     if (y + project(speed) > height / 2) {
       if (reduce) close();
-      // Off the bottom at the finger's speed, without a bounce
-      else spring(height + 24, Math.max(speed, 0), close, 1);
+      // Off the bottom at the finger's speed, without a bounce. It closes once out of sight: the
+      // spring's slow last stretch is below the screen, and the page waited dimmed through it
+      else spring(height + 24, Math.max(speed, 0), close, 1, 0.3, height);
     } else if (reduce) move(0);
     else spring(0, speed);
   }
@@ -117,6 +124,7 @@ export default function swipeToClose(dialog) {
   dialog.addEventListener('touchcancel', end);
   return () => {
     cancelAnimationFrame(frame);
+    document.documentElement.style.removeProperty('--sheet-pull');
     dialog.removeEventListener('touchstart', start);
     dialog.removeEventListener('touchmove', drag);
     dialog.removeEventListener('touchend', end);

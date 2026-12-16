@@ -3,11 +3,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // public/sw.js is a plain worker script, not a module, so it runs here with a stand-in `self`
-// (it only adds its event listeners at the top level) and hands back keepBuild
+// (it only adds its event listeners at the top level) and hands back keepBuild and keepPage,
+// with fetch and caches swapped for the stand-ins a test sets here
 const source = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
-const { keepBuild } = new Function('self', `${source}\nreturn { keepBuild };`)({
-  addEventListener() {},
-});
+const stubs = {};
+const { keepBuild, keepPage } = new Function(
+  'self',
+  'fetch',
+  'caches',
+  `${source}\nreturn { keepBuild, keepPage };`,
+)({ addEventListener() {} }, (...args) => stubs.fetch(...args), { open: async () => stubs.cache });
 
 // Just enough of the Cache API for keepBuild: entries by path, a fresh Response on each match
 function fakeCache() {
@@ -53,4 +58,25 @@ test('the service worker keeps this build and the one before it, and drops older
   assert.deepEqual(assets(), [...files('A'), ...files('B')].sort());
   await keepBuild(cache, manifest('C'));
   assert.deepEqual(assets(), [...files('B'), ...files('C')].sort());
+});
+
+// Opening barmetric.app/robots.txt in the browser is a page visit too: keeping that as '/' made
+// the next app open show robots.txt instead of the app
+test('a page visit that is not the app (robots.txt) does not replace the kept app', async () => {
+  const cache = fakeCache();
+  cache.kept.set('/', new Response('the app'));
+  stubs.cache = cache;
+  stubs.fetch = async (r) =>
+    r === '/asset-manifest.json'
+      ? manifest('A')
+      : new Response('User-agent: *', { headers: { 'content-type': 'text/plain' } });
+  await keepPage('/robots.txt');
+  assert.equal(await (await cache.match('/')).text(), 'the app');
+
+  stubs.fetch = async (r) =>
+    r === '/asset-manifest.json'
+      ? manifest('B')
+      : new Response('new app', { headers: { 'content-type': 'text/html; charset=utf-8' } });
+  await keepPage('/');
+  assert.equal(await (await cache.match('/')).text(), 'new app');
 });
