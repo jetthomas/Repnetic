@@ -58,3 +58,20 @@ test("a press let go off one tab doesn't swallow a screen reader's click on anot
   fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }), { detail: 1 });
   expect(onChange.mock.calls).toEqual([['calories'], ['home']]);
 });
+
+test("the pill knows which way it's going, so its front end can lead (index.css)", () => {
+  // jsdom lays nothing out: each tab sits 104px after the one before, 100px wide
+  vi.spyOn(window, 'getComputedStyle').mockReturnValue({ width: '100px' });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+    return { left: this.textContent === 'Calories' ? 104 : 0, width: 100 };
+  });
+  const props = { label: 'Main', items, onChange: () => {} };
+  const { container, rerender } = render(<SegmentedNav {...props} value="home" />);
+  const pill = container.querySelector('.seg-nav-pill');
+  rerender(<SegmentedNav {...props} value="calories" />);
+  expect(pill.dataset.dir).toBe('right');
+  expect(pill.style.left).toBe('104px');
+  rerender(<SegmentedNav {...props} value="home" />);
+  expect(pill.dataset.dir).toBe('left');
+  expect(pill.style.left).toBe('0px');
+});

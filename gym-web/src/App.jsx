@@ -30,6 +30,7 @@ import {
   getProfile,
   logout,
   refresh,
+  seeAnnouncement,
   setOnSessionExpired,
   syncBilling,
   verifyEmail,
@@ -39,6 +40,7 @@ import { forgetFoods } from './foodCache';
 import { endSession, flush, rememberUser, userIdOf } from './outbox';
 import { forgetLoads } from './useLoad';
 import WeeklySets from './WeeklySets';
+import WhatsNew from './WhatsNew';
 import WorkoutScreen from './WorkoutScreen';
 import { ChevronLeft, Dumbbell, Utensils } from './icons';
 
@@ -292,6 +294,11 @@ export default function App() {
   const endedPt = () => {
     setProfile((p) => ({ ...p, hasPt: false }));
     reloadProfile();
+  };
+  // What's new closed: seen. If saving that fails it shows again next time, which is all that's lost
+  const closeAnnouncement = () => {
+    seeAnnouncement(token, profile.announcement.id).catch(() => {});
+    setProfile((p) => ({ ...p, announcement: null }));
   };
 
   // Back on the dashboard (its tab, or the back gesture): a PT's invite sent meanwhile shows, and a
@@ -632,6 +639,9 @@ export default function App() {
         onNavigate={go}
       />
       {signedInPage()}
+      {profile?.announcement && (
+        <WhatsNew notice={profile.announcement} onClose={closeAnnouncement} />
+      )}
     </div>
   );
 }

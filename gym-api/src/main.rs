@@ -7,6 +7,7 @@ mod discounts;
 mod exercises;
 mod extractors;
 mod models;
+mod notices;
 mod nutrition;
 mod passwords;
 mod routines;
@@ -53,6 +54,10 @@ use crate::discounts::{create_discount, list_discounts, turn_off_discount};
 use crate::exercises::{
     create_exercise, create_my_exercise, delete_exercise, delete_my_exercise, list_exercises,
     update_exercise, update_my_exercise,
+};
+use crate::notices::{
+    add_upcoming, delete_upcoming, end_announcement, get_announcement, list_upcoming,
+    post_announcement, see_announcement,
 };
 use crate::nutrition::{
     add_food, add_foods, barcode_food, create_recipe, create_saved_meal, delete_food,
@@ -194,6 +199,13 @@ async fn init_db(state: &AppState) {
     batch(&mut db, "SELECT TOP 0 ClientId FROM dbo.FoodEntries")
         .await
         .expect("dbo.FoodEntries has no ClientId: run its part of sql/schema.sql");
+    // GET /account reads them each time the app opens
+    batch(
+        &mut db,
+        "SELECT TOP 0 SeenAnnouncement FROM dbo.Users; SELECT TOP 0 Id FROM dbo.Announcements",
+    )
+    .await
+    .expect("What's new isn't set up: run its parts of sql/schema.sql and sql/security.sql");
     // Every sign-up writes it
     batch(&mut db, "SELECT TOP 0 PendingBirthDate FROM dbo.Users")
         .await
@@ -334,6 +346,16 @@ fn routes(state: Arc<AppState>) -> Router {
             get(list_discounts).post(create_discount),
         )
         .route("/admin/discounts/{id}/off", post(turn_off_discount))
+        .route(
+            "/admin/announcement",
+            get(get_announcement)
+                .post(post_announcement)
+                .delete(end_announcement),
+        )
+        .route("/admin/upcoming", post(add_upcoming))
+        .route("/admin/upcoming/{id}", delete(delete_upcoming))
+        .route("/account/announcement", put(see_announcement))
+        .route("/upcoming", get(list_upcoming))
         // Old Admin screens only (before the role menu, KAN-31); remove in the release after
         .route("/admin/users/{id}/admin", put(set_admin))
         .route("/admin/users/{id}/role", put(set_role))

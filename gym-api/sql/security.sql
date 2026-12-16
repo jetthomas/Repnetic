@@ -162,3 +162,11 @@ GO
 GRANT SELECT, INSERT, UPDATE ON dbo.Coaching TO gym_app;
 GRANT EXECUTE ON dbo.ExpireInvites TO gym_app;
 GO
+
+-- What's new and What's coming up. Already set up? Run just this part, after schema.sql has made the
+-- tables. Not member data (every member reads the same rows), so no row-level security; only admins
+-- change them, which the API enforces (AdminUser), as for the exercise library. No DELETE on
+-- Announcements: taking one down sets EndedAt
+GRANT SELECT, INSERT, UPDATE ON dbo.Announcements TO gym_app;
+GRANT SELECT, INSERT, DELETE ON dbo.UpcomingFeatures TO gym_app;
+GO

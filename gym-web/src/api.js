@@ -153,6 +153,21 @@ export const createDiscount = (token, discount) =>
 export const turnOffDiscount = (token, id) =>
   request(`/admin/discounts/${id}/off`, { method: 'POST', token });
 
+// What's new and What's coming up (notices.rs): { id, title, body }. The member's unseen announcement
+// comes with getProfile; the admin's live one (or null) also has postedAt
+export const seeAnnouncement = (token, id) =>
+  request('/account/announcement', { method: 'PUT', token, body: { id } });
+export const getUpcoming = (token) => request('/upcoming', { token });
+export const getAnnouncement = (token) => request('/admin/announcement', { token });
+export const postAnnouncement = (token, notice) =>
+  request('/admin/announcement', { method: 'POST', token, body: notice });
+export const endAnnouncement = (token) =>
+  request('/admin/announcement', { method: 'DELETE', token });
+export const addUpcoming = (token, item) =>
+  request('/admin/upcoming', { method: 'POST', token, body: item });
+export const removeUpcoming = (token, id) =>
+  request(`/admin/upcoming/${id}`, { method: 'DELETE', token });
+
 // How long the API takes to answer this device, in ms. /health touches no database
 export async function timeApi() {
   const started = performance.now();

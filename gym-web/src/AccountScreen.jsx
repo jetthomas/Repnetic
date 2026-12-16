@@ -38,6 +38,7 @@ import { dayKey } from './week';
 import { setTheme, useTheme } from './theme';
 import useModal, { closeOnBackdrop } from './useModal';
 import WeightCard from './WeightCard';
+import { ComingUp } from './WhatsNew';
 
 // Settings behind the home screen: short labelled groups of rows, with the bigger parts (My exercises,
 // Import, Progress, Admin) on pages of their own. Its state resets whenever it closes, including on logout.
@@ -59,6 +60,7 @@ export default function AccountScreen({
   const [open, setOpen] = useState(null);
   const [notice, setNotice] = useState('');
   const [measuring, setMeasuring] = useState(null); // 'weight' or 'body': the card open in a pop-up
+  const [comingUp, setComingUp] = useState(false); // Help's What's coming up pop-up
   const deleting = useSubmit();
   const billing = useSubmit();
   const [upgrading, setUpgrading] = useState(false);
@@ -672,8 +674,12 @@ export default function AccountScreen({
             <h2 id="help-title" className="group-title">
               Help
             </h2>
+            <div className="group help-links">
+              {pageRow('What’s coming up', 'What we’re working on next', () => setComingUp(true))}
+            </div>
             <SupportForm token={token} email={profile?.email} />
           </section>
+          {comingUp && <ComingUp token={token} onClose={() => setComingUp(false)} />}
 
           {isAdmin && (
             <section aria-labelledby="admin-title">
