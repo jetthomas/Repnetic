@@ -54,14 +54,8 @@ async fn stripe_customer(
     if let Some(id) = row.get::<&str, _>("StripeCustomerId") {
         // MembershipStatus waits on the webhook; Stripe already knows about a payment made seconds ago,
         // so a member who taps Upgrade again before the webhook lands isn't charged twice
-        let subs = stripe::get(
-            state,
-            "subscriptions",
-            &[("customer", id), ("status", "all"), ("limit", "10")],
-        )
-        .await?;
-        let subs = subs["data"].as_array().map_or(&[][..], Vec::as_slice);
-        if !can_join(best_subscription(subs, plus_product(state).await?).0) {
+        let subs = subscriptions(state, id).await?;
+        if !can_join(best_subscription(&subs, plus_product(state).await?).0) {
             return Err(already_joined());
         }
         return Ok(id.to_string());
@@ -285,13 +279,7 @@ pub async fn webhook(
 // It reads Stripe's current state rather than trusting the event, so an event that
 // arrives twice or out of order still leaves the right answer in the database. Returns the status saved
 async fn sync_customer(state: &AppState, customer: &str) -> ApiResult<Option<String>> {
-    let list = stripe::get(
-        state,
-        "subscriptions",
-        &[("customer", customer), ("status", "all"), ("limit", "10")],
-    )
-    .await?;
-    let subs = list["data"].as_array().cloned().unwrap_or_default();
+    let subs = subscriptions(state, customer).await?;
     let (status, ends) = best_subscription(&subs, plus_product(state).await?);
     let mut db = connect(state).await.map_err(internal)?;
     db.execute(
@@ -301,6 +289,30 @@ async fn sync_customer(state: &AppState, customer: &str) -> ApiResult<Option<Str
     .await
     .map_err(internal)?;
     Ok(status.map(str::to_string))
+}
+
+// Every one of the customer's subscriptions, ended ones too, newest first. All pages: a live one
+// behind a run of abandoned or ended ones must still be found
+async fn subscriptions(state: &AppState, customer: &str) -> ApiResult<Vec<Value>> {
+    let mut subs: Vec<Value> = Vec::new();
+    loop {
+        let after = subs
+            .last()
+            .and_then(|s| s["id"].as_str())
+            .map(str::to_string);
+        let mut query = vec![("customer", customer), ("status", "all"), ("limit", "100")];
+        if let Some(id) = &after {
+            query.push(("starting_after", id));
+        }
+        let page = stripe::get(state, "subscriptions", &query).await?;
+        let data = page["data"].as_array().cloned().unwrap_or_default();
+        // An empty page ends it too, or a has_more with nothing in it would ask for page 1 forever
+        let done = page["has_more"] != true || data.is_empty();
+        subs.extend(data);
+        if done {
+            return Ok(subs);
+        }
+    }
 }
 
 // The Plus price, as Stripe has it. Asked of Stripe once, then kept until a restart: STRIPE_PRICE_ID
@@ -346,7 +358,9 @@ fn price_of(price: &Value) -> Option<PlusPrice> {
 }
 
 // The subscription that decides Plus, as its status and the end of its paid period. Only those to
-// `product` (plus_product) count. One that gives Plus wins; otherwise the newest (Stripe lists newest first)
+// `product` (plus_product) count. One that gives Plus wins; then one still open that can still bill
+// (unpaid, incomplete, paused: can_join refuses it), so joining again or leaving waits on it; otherwise
+// the newest (Stripe lists newest first)
 fn best_subscription<'a>(
     subs: &'a [Value],
     product: &str,
@@ -363,6 +377,7 @@ fn best_subscription<'a>(
                 .as_str()
                 .is_some_and(|st| PLUS_STATUSES.contains(&st))
         })
+        .or_else(|| plus.clone().find(|s| !can_join(s["status"].as_str())))
         .or_else(|| plus.next());
     let status = best.and_then(|s| s["status"].as_str());
     // On current API versions the billing period lives on each subscription item
@@ -394,6 +409,11 @@ mod tests {
         let (status, ends) = best_subscription(&subs, "prod_plus");
         assert_eq!(status, Some("past_due"));
         assert_eq!(ends.map(|t| t.and_utc().timestamp()), Some(1_790_000_000));
+        // Unpaid gives no Plus but can still bill, so joining again and leaving both wait on it
+        let unpaid = [sub("canceled", 1_800_000_000), sub("unpaid", 1_790_000_000)];
+        let status = best_subscription(&unpaid, "prod_plus").0;
+        assert_eq!(status, Some("unpaid"));
+        assert!(!can_join(status), "checkout and leaving are refused");
         assert_eq!(
             best_subscription(&[sub("canceled", 1)], "prod_plus").0,
             Some("canceled"),

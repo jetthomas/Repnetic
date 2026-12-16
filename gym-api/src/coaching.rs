@@ -76,16 +76,20 @@ pub async fn invite_client(
         Err(e) if duplicate(&e) => return Ok(StatusCode::OK),
         Err(e) => return Err(internal(e)),
     };
-    // Nothing made and no invite waiting: the email is this PT's client, or one who ended it with
-    // them. Said out loud, as an invite that never showed up in their list would tell them anyway
+    // Nothing made because the email is this PT's client, or one who ended it with them. Said out loud,
+    // as an invite that never showed up in their list would tell them anyway. Asked of the block itself,
+    // not "no invite waiting": one declined since the INSERT would otherwise read as a block
     if made == 0
         && count_rows(
             &mut db,
-            "SELECT COUNT(*) FROM dbo.Coaching WHERE CoachId = @P1 AND Status = 'invited' AND Email = @P2",
+            "SELECT COUNT(*) FROM dbo.Coaching c
+             WHERE c.CoachId = @P1
+               AND c.ClientId = (SELECT Id FROM dbo.Users WHERE Email = @P2)
+               AND (c.Status = 'active' OR (c.Status = 'ended' AND c.EndedBy = c.ClientId))",
             &[&coach_id, &email],
         )
         .await?
-            == 0
+            > 0
     {
         return Err((StatusCode::CONFLICT, CANT_INVITE.into()));
     }

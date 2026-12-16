@@ -180,13 +180,22 @@ async fn fake_apple_and_google(calls: Calls) -> String {
                     "recurring": { "interval": "month", "interval_count": 1 } }))
             }),
         )
+        // Two pages: a newer ended one, then the active Plus one, which a sync that read only the
+        // first page would miss
         .route(
             "/stripe/subscriptions",
-            get(|| async {
-                Json(json!({ "data": [{ "status": "active", "items": { "data": [
-                    { "current_period_end": 1_900_000_000, "price": { "id": "price_none", "product": "prod_plus" } }
-                ] } }] }))
-            }),
+            get(
+                |axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>| async move {
+                    let sub = |id: &str, status: &str| json!({ "id": id, "status": status, "items": { "data": [
+                        { "current_period_end": 1_900_000_000, "price": { "id": "price_none", "product": "prod_plus" } }
+                    ] } });
+                    Json(match q.get("starting_after").map(String::as_str) {
+                        None => json!({ "data": [sub("sub_new", "canceled")], "has_more": true }),
+                        Some("sub_new") => json!({ "data": [sub("sub_old", "active")], "has_more": false }),
+                        Some(_) => json!({ "data": [], "has_more": false }),
+                    })
+                },
+            ),
         )
         // Discount codes (discounts.rs). TAKEN is the one code already in use; the list holds SUMMER20,
         // then on a second page the older WINTER10

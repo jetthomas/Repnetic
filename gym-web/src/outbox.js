@@ -73,10 +73,11 @@ export async function flush(token, send = createWorkout, sendFood = addFood) {
   }
   flushing = true;
   try {
+    // With the latest token each pass: one that came while sending (a fresh login) was left in `session`
     do {
       again = false;
-      await sendWaiting(token, send, sendFood);
-    } while (again);
+      await sendWaiting(session, send, sendFood);
+    } while (again && session);
   } finally {
     flushing = false;
   }
@@ -94,11 +95,16 @@ async function sendWaiting(token, send, sendFood) {
     clearTimeout(retry);
     retry = setTimeout(() => flush(session, send, sendFood), RETRY_MS);
   };
+  // Kinds held after a 429 stay held to the end of this pass, even if the hold runs out partway:
+  // the first one skipped must go before the ones behind it, so the next pass starts it again
+  const now = Date.now();
+  const held = new Set(Object.keys(heldUntil).filter((k) => heldUntil[k] > now));
   for (const item of mine(token).filter((i) => !i.error)) {
+    // Signed out or a new login since this pass began: nothing more goes with this token
+    if (session !== token) return;
     const clientId = idOf(item);
     const kind = item.food ? 'food' : 'workout';
-    // Still waiting after a 429; skipped, not sent out of order, so later ones of that kind wait too
-    if (heldUntil[kind] > Date.now()) continue;
+    if (held.has(kind)) continue;
     try {
       await (item.food ? sendFood(token, item.food) : send(token, item.workout));
       write(read().filter((i) => idOf(i) !== clientId));
@@ -106,6 +112,7 @@ async function sendWaiting(token, send, sendFood) {
       // Too many tries: only this kind waits, and the others go on
       if (err.status === 429) {
         heldUntil[kind] = Date.now() + RETRY_MS;
+        held.add(kind);
         later();
         continue;
       }
