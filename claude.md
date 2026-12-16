@@ -72,6 +72,10 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 **Any change people can see: look at it rendered before handing it over. Passing tests are not looking.**
 
+- "People can see" includes behaviour: when the keyboard comes up, focus, scrolling, jumps, motion. "Nothing looks different" is not a reason to skip this or §7.
+- Urgency ("asap", "quick fix") is not a reason to skip this or §7 either.
+- Phone bugs (keyboard, sheets, jumps) get tried in the iOS Simulator, not only reasoned about.
+
 - Screenshot every state you added (opened, error, empty, signed in with Apple or Google) in dark mode, at desktop width and at 375px (a phone).
 - Match the sections beside it: the same gaps, button sizes and alignment. A small edit inside a row gets a normal-size button, not the full-width button of a page's main form.
 - Headless Chrome won't go narrower than 500px: for the phone shot, load the page inside a 375px-wide iframe.

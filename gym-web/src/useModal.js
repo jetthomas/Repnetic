@@ -49,6 +49,27 @@ export default function useModal() {
   return ref;
 }
 
+// Puts the cursor in `box` as a sheet opens, so the keyboard comes up with it (call it from the
+// sheet's mount effect: that runs inside the tap, which an iPhone needs to raise the keyboard). On
+// a phone the sheet is still rising from below the screen, and Safari scrolled it to find the box,
+// which hid it; so no scroll for the focus, and once the sheet has risen and the keyboard is up,
+// the sheet goes back to its top with the box in view. Returns the effect's cleanup
+export function focusOnOpen(dialog, box) {
+  if (!box) return;
+  box.focus({ preventScroll: true });
+  const show = () => {
+    dialog.scrollTop = 0;
+    box.scrollIntoView({ block: 'nearest' });
+  };
+  const vv = window.visualViewport;
+  dialog.addEventListener('animationend', show, { once: true });
+  vv?.addEventListener('resize', show, { once: true });
+  return () => {
+    dialog.removeEventListener('animationend', show);
+    vv?.removeEventListener('resize', show);
+  };
+}
+
 // Tapping outside the dialog closes it; closedby="any" does that natively, this onClick is for Safari, which lacks it
 export const closeOnBackdrop = (onClose) => (e) => {
   if ('closedBy' in HTMLDialogElement.prototype || e.target !== e.currentTarget) return;

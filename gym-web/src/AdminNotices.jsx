@@ -127,6 +127,7 @@ function AnnouncementSheet({ token, data: live, error, setData, onClose }) {
       {making ? (
         <NoticeForm
           idPrefix="announcement"
+          autoFocus
           bodyLabel="Message"
           bodyMax={500}
           lines
@@ -257,6 +258,7 @@ function UpcomingSheet({ token, data: items, error, setData, onClose }) {
 // Title and text, both needed; the API checks the same (check_notice)
 function NoticeForm({
   idPrefix,
+  autoFocus,
   bodyLabel,
   bodyMax,
   lines,
@@ -288,6 +290,8 @@ function NoticeForm({
       <Field
         id={`${idPrefix}-title`}
         label="Title"
+        // What's new: it shows after New is tapped, so the cursor goes in, ready to type
+        autoFocus={autoFocus}
         error={titleError}
         maxLength={80}
         value={title}

@@ -36,7 +36,7 @@ import { saveWaterGoal, waterGoal, waterText, waterUnit } from './water';
 import useSubmit from './useSubmit';
 import { dayKey } from './week';
 import { setTheme, useTheme } from './theme';
-import useModal, { closeOnBackdrop } from './useModal';
+import useModal, { closeOnBackdrop, focusOnOpen } from './useModal';
 import WeightCard from './WeightCard';
 import { ComingUp } from './WhatsNew';
 
@@ -788,6 +788,11 @@ export default function AccountScreen({
 // a page: inside a .sheet, the sheet's own text styles would change the card's
 function MeasureSheet({ which, token, onClose }) {
   const ref = useModal();
+  // Body measurements: the cursor in the box, as that's what it's opened for. Weight waits for a tap
+  useEffect(() => {
+    if (which === 'measurements')
+      return focusOnOpen(ref.current, ref.current.querySelector('#measurement'));
+  }, [ref, which]);
   const today = dayKey(new Date());
   const done = (
     <div className="sheet-actions">

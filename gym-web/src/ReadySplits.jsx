@@ -1,7 +1,8 @@
-import { Fragment, useId, useState } from 'react';
+import { Fragment, useEffect, useId, useState } from 'react';
 import { createRoutine } from './api';
+import { userIdOf } from './outbox';
 import ErrorMsg from './ErrorMsg';
-import { loadLibrary } from './exerciseCache';
+import { keptExercises, loadLibrary } from './exerciseCache';
 import { ChevronDown } from './icons';
 import { rangeCheck } from './numberInput';
 import PlusLock from './PlusLock';
@@ -11,7 +12,7 @@ import { DAYS, EQUIPMENT, GOALS, splitFor } from './splits';
 import { weightUnit } from './units';
 import useFieldError from './useFieldError';
 import useLoad from './useLoad';
-import useModal from './useModal';
+import useModal, { focusOnOpen } from './useModal';
 import useSubmit from './useSubmit';
 
 // The ready-made plans sheet (splits.js): the member picks a goal, how many days a week they train,
@@ -21,6 +22,10 @@ import useSubmit from './useSubmit';
 // fit asks for Plus instead
 export default function ReadySplits({ token, free, onAdded, onClose }) {
   const ref = useModal();
+  // The cursor in the plan's first sets box, keyboard up, the sheet scrolled to it.
+  // shortcut: the first time on a phone, with no copy kept and the library downloading, there's no
+  // box yet, so the cursor stays out (the keyboard can only come up during the tap)
+  useEffect(() => focusOnOpen(ref.current, ref.current.querySelector('.plan-num')), [ref]);
   const unit = weightUnit();
   const [goal, setGoal] = useState('muscle');
   const [days, setDays] = useState('2');
@@ -31,7 +36,11 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
   const splitId = splits.some(([id]) => id === split) ? split : splits[0][0];
   // The member's changes to the plan on show; another choice above starts that plan afresh
   const [edited, setEdited] = useState(null); // { key, plan }
-  const { data: library, error } = useLoad(() => loadLibrary(token), [token], 'library');
+  const { data: loaded, error } = useLoad(() => loadLibrary(token), [token], 'library');
+  // Till the download's in, the copy kept on this phone: the plan is drawn as the sheet opens, so
+  // its first box is there for the cursor (just below)
+  const [kept] = useState(() => keptExercises(userIdOf(token)));
+  const library = loaded ?? kept ?? undefined;
   const { loading, message, run } = useSubmit();
   const key = `${goal} ${splitId} ${equipment}`;
   const plan =
