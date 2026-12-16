@@ -1238,13 +1238,12 @@ main:focus {
   border-radius: 999px;
 }
 
-/* Behind the buttons: it comes first and they're positioned. Its translateX and width come
-   from the open button (SegmentedNav.jsx) */
+/* Behind the buttons: it comes first and they're positioned. Its left and right come from the
+   open button (SegmentedNav.jsx) */
 .seg-nav-pill {
   position: absolute;
   top: 4px;
   bottom: 4px;
-  left: 0;
   background: var(--pill);
   border-radius: 999px;
   /* Forced colours drop the background and shadow; this outline only shows up there */
@@ -1291,12 +1290,18 @@ main:focus {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* It glides often, so it's kept on its own layer and doesn't shake */
+  /* It glides with its front end first and the back end catching up 80ms later, so it reads as
+     pulled toward the tab. data-dir is the way it's going; 280ms in all, under the 300ms cap */
   .seg-nav-pill {
     transition:
-      transform 250ms var(--ease-in-out),
-      width 250ms var(--ease-in-out);
-    will-change: transform;
+      left 200ms var(--ease-in-out),
+      right 200ms var(--ease-in-out) 80ms;
+  }
+
+  .seg-nav-pill[data-dir='right'] {
+    transition:
+      right 200ms var(--ease-in-out),
+      left 200ms var(--ease-in-out) 80ms;
   }
 }
 
@@ -2309,6 +2314,42 @@ button.row:focus-visible {
 
 .discount-list .off .code-name {
   color: var(--muted-foreground);
+}
+
+/* What's new and What's coming up (WhatsNew.jsx, AdminNotices.jsx) */
+/* Their Overview cards, under Discount codes */
+.card-link + .card-link {
+  margin-top: 12px;
+}
+
+.notice-list,
+.notice-form {
+  margin-top: 16px;
+}
+
+.notice-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+/* Account > Help: What's coming up, then the email form */
+.help-links {
+  margin-bottom: 12px;
+}
+
+/* The admin's line breaks, kept */
+.notice-body {
+  white-space: pre-line;
+}
+
+/* The small "What's new" over the pop-up's title; .sheet p would make it body-sized */
+.sheet .eyebrow {
+  margin-bottom: 8px;
+  font-size: 0.8125rem;
+  font-weight: 500;
 }
 
 /* Most uses and Last day sit right under Months, and what members would pay under them */
@@ -5779,6 +5820,36 @@ p.superset-link {
 /* Import workouts: the kg / lb choice for a file that doesn't say, above its exercises */
 .import-unit {
   margin: 16px 0 0;
+}
+
+/* Import doubles as the progress bar while it saves (ImportCard.jsx): the button stays white up to
+   --done, and a grey copy with the same words covers the rest. Idle, --done is 100%: a plain button */
+.import-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.import-btn-left {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--foreground);
+  background: var(--muted);
+  clip-path: inset(0 0 0 var(--done));
+}
+
+/* The bar is the news, so it isn't dimmed like a disabled button */
+.import-btn:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .import-btn-left {
+    transition: clip-path 200ms var(--ease-out);
+  }
 }
 
 /* "What the file should look like": a boxed row like the Account screen's, its chevron turning

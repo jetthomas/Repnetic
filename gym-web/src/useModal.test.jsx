@@ -1,6 +1,6 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
-import useModal from './useModal';
+import useModal, { focusOnOpen } from './useModal';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -46,4 +46,26 @@ test('with an iPhone keyboard up, a sheet stands on it, as tall as the space lef
     vv.dispatchEvent(new Event('resize'));
   });
   expect(dialog.style.getPropertyValue('--keyboard')).toBe('');
+});
+
+test('focusOnOpen puts the cursor in the box without scrolling, then shows it once the sheet has risen', () => {
+  const dialog = document.createElement('dialog');
+  dialog.open = true;
+  const box = document.createElement('input');
+  dialog.append(box);
+  document.body.append(dialog);
+  const focus = vi.spyOn(box, 'focus');
+  box.scrollIntoView = vi.fn();
+  dialog.scrollTop = 200;
+
+  const stop = focusOnOpen(dialog, box);
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  expect(document.activeElement).toBe(box);
+  dialog.dispatchEvent(new Event('animationend'));
+  expect(dialog.scrollTop).toBe(0);
+  expect(box.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+
+  stop();
+  dialog.remove();
+  expect(focusOnOpen(dialog, null)).toBeUndefined();
 });

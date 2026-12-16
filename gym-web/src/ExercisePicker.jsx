@@ -3,7 +3,7 @@ import { getRecentExercises } from './api';
 import ErrorMsg from './ErrorMsg';
 import { SkeletonRows } from './Skeleton';
 import { ExerciseRows, ExerciseSearch } from './ExerciseSearch';
-import useModal, { closeOnBackdrop } from './useModal';
+import useModal, { closeOnBackdrop, focusOnOpen } from './useModal';
 import useLoad from './useLoad';
 import { loadLibrary } from './exerciseCache';
 
@@ -12,7 +12,10 @@ export default function ExercisePicker({ token, title = 'Add exercise', onPick, 
   const ref = useModal();
   // Opening the dialog (useModal, just above, so it runs first) focuses its first button, Close;
   // the search box is what the member came for
-  useEffect(() => ref.current.querySelector('input[type="search"]').focus(), [ref]);
+  useEffect(
+    () => focusOnOpen(ref.current, ref.current.querySelector('input[type="search"]')),
+    [ref],
+  );
   const [q, setQ] = useState('');
   const [muscle, setMuscle] = useState('');
   // The whole library once; searching then happens here, with no request per key.

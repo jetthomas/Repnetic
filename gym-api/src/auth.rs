@@ -15,8 +15,8 @@ use crate::billing::{can_join, current_status};
 use crate::extractors::{Account, AuthUser, has_plus, verify_credentials};
 use crate::models::{
     Claims, Confirmation, Credentials, EmailChangeRequest, ForgotRequest, LoginResponse,
-    NameChange, NewAvatar, NewUser, PasswordChange, PrivacyAcceptance, Profile, ResetRequest,
-    SupportMessage, TokenRequest,
+    NameChange, NewAvatar, NewUser, Notice, PasswordChange, PrivacyAcceptance, Profile,
+    ResetRequest, SupportMessage, TokenRequest,
 };
 use crate::nutrition::sane;
 use crate::passwords::{
@@ -395,8 +395,15 @@ pub async fn get_profile(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<
                 -- Only from someone who is still a PT, as GET /me/coach lists them
                 (SELECT COUNT(*) FROM dbo.Coaching c
                  JOIN dbo.Users pt ON pt.Id = c.CoachId AND pt.IsCoach = 1 AND pt.Active = 1
-                 WHERE c.Email = u.Email AND c.Status = 'invited') AS PtInvites
-         FROM dbo.Users u WHERE u.Id = @P1",
+                 WHERE c.Email = u.Email AND c.Status = 'invited') AS PtInvites,
+                -- What's new: the live one, unless they closed it or joined after it went up
+                IIF(a.Id > ISNULL(u.SeenAnnouncement, 0) AND a.PostedAt > u.CreatedAt, a.Id, NULL)
+                    AS AnnouncementId,
+                a.Title AS AnnouncementTitle, a.Body AS AnnouncementBody
+         FROM dbo.Users u
+         OUTER APPLY (SELECT TOP 1 Id, Title, Body, PostedAt FROM dbo.Announcements
+                      WHERE EndedAt IS NULL ORDER BY Id DESC) a
+         WHERE u.Id = @P1",
         &[&user_id],
     )
     .await?
@@ -419,6 +426,15 @@ pub async fn get_profile(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<
         is_coach: col(&row, "IsCoach")?,
         has_pt: col::<i32>(&row, "HasPt")? > 0,
         pt_invites: col(&row, "PtInvites")?,
+        announcement: match row.get::<i32, _>("AnnouncementId") {
+            Some(id) => Some(Notice {
+                id,
+                title: col::<&str>(&row, "AnnouncementTitle")?.to_string(),
+                body: col::<&str>(&row, "AnnouncementBody")?.to_string(),
+                posted_at: None,
+            }),
+            None => None,
+        },
     }))
 }
 

@@ -56,6 +56,8 @@ export default function ImportCard({ token }) {
         done += 1;
         setProgress({ done, total: todo.length });
       }
+      // Full again for a moment, so the bar is seen to finish before the card moves on
+      await new Promise((resolve) => setTimeout(resolve, 300));
       setNotice(`Done: ${todo.length} workouts from the file are in your history.`);
       setFile(null);
     } catch (err) {
@@ -75,6 +77,7 @@ export default function ImportCard({ token }) {
       )
     : [];
   const unmatched = names.filter((n) => !choices.get(n)).length;
+  const label = progress ? `Saving ${progress.done} of ${progress.total}…` : 'Import';
 
   return (
     // Its own page's heading names it (App.jsx), so the card starts with what it does
@@ -246,8 +249,20 @@ export default function ImportCard({ token }) {
             >
               Cancel
             </button>
-            <button className="login-btn" type="button" disabled={!!progress} onClick={save}>
-              {progress ? `Saving ${progress.done} of ${progress.total}…` : 'Import'}
+            {/* While saving, the button is the progress bar: grey covers the part still to go */}
+            <button
+              className="login-btn import-btn"
+              type="button"
+              disabled={!!progress}
+              onClick={save}
+              style={{
+                '--done': `${progress?.total ? (100 * progress.done) / progress.total : 100}%`,
+              }}
+            >
+              {label}
+              <span className="import-btn-left" aria-hidden="true">
+                {label}
+              </span>
             </button>
           </div>
         </>

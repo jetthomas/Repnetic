@@ -496,6 +496,33 @@ pub struct Profile {
     pub is_coach: bool,
     pub has_pt: bool,
     pub pt_invites: i32,
+    // What's new: the live announcement, only until this member closes it (notices.rs)
+    pub announcement: Option<Notice>,
+}
+
+// An announcement (What's new) or an item on What's coming up
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Notice {
+    pub id: i32,
+    pub title: String,
+    pub body: String,
+    // Admin > Overview's "Posted"; announcements only
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub posted_at: Option<DateTime<Utc>>,
+}
+
+// POST /admin/announcement and /admin/upcoming
+#[derive(Deserialize)]
+pub struct NewNotice {
+    pub title: String,
+    pub body: String,
+}
+
+// PUT /account/announcement: the one the member closed
+#[derive(Deserialize)]
+pub struct SeenNotice {
+    pub id: i32,
 }
 
 // What the member told the Calories screen. Every answer is optional; the same shape is sent back to them

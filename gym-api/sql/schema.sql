@@ -433,3 +433,27 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_FoodEntries_User_Clien
     CREATE UNIQUE INDEX UX_FoodEntries_User_Client
         ON dbo.FoodEntries (UserId, ClientId) WHERE ClientId IS NOT NULL;
 GO
+
+-- What's new and What's coming up (Admin > Overview), posted without a redeploy. The live
+-- announcement is the newest one not taken down (no EndedAt). Users.SeenAnnouncement is the last one a
+-- member closed, so each sees it once, on any device
+IF OBJECT_ID('dbo.Announcements', 'U') IS NULL
+    CREATE TABLE dbo.Announcements (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        Title NVARCHAR(80) NOT NULL,
+        Body NVARCHAR(500) NOT NULL,
+        PostedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+        EndedAt DATETIME2 NULL
+    );
+GO
+IF COL_LENGTH('dbo.Users', 'SeenAnnouncement') IS NULL
+    ALTER TABLE dbo.Users ADD SeenAnnouncement INT NULL;
+GO
+-- Account > Help > What's coming up, in the order they were added
+IF OBJECT_ID('dbo.UpcomingFeatures', 'U') IS NULL
+    CREATE TABLE dbo.UpcomingFeatures (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        Title NVARCHAR(80) NOT NULL,
+        Body NVARCHAR(200) NOT NULL
+    );
+GO

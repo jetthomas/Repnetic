@@ -13,8 +13,11 @@ function place(nav, pill, glide) {
   const box = open.getBoundingClientRect();
   const left =
     box.left + box.width / 2 - width / 2 - nav.getBoundingClientRect().left - nav.clientLeft;
-  pill.style.transform = `translateX(${left}px)`;
-  pill.style.width = `${width}px`;
+  // Its two ends move apart, the front one first (index.css), so it needs to know which way it's going
+  const from = parseFloat(pill.style.left);
+  if (left !== from) pill.dataset.dir = left > from ? 'right' : 'left';
+  pill.style.left = `${left}px`;
+  pill.style.right = `${nav.clientWidth - left - width}px`;
   if (!glide) {
     pill.getBoundingClientRect(); // applies the new spot before the transition comes back
     pill.classList.remove('instant');

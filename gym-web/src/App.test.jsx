@@ -12,6 +12,7 @@ import {
   login,
   logout,
   refresh,
+  seeAnnouncement,
   setOnSessionExpired,
   verify2fa,
 } from './api';
@@ -52,6 +53,10 @@ vi.mock('./api', async () => {
     timeApi: answers(84),
     getDbHealth: answers({ queryMs: 1, usedMb: 41, maxMb: null }),
     getDiscounts: answers([]),
+    // What's new
+    getAnnouncement: answers(null),
+    getUpcoming: answers([]),
+    seeAnnouncement: answers(),
     getRoutines: answers([]),
     getWeights: answers([]),
     getWater: vi.fn((_t, date) => Promise.resolve({ date, ml: 0 })),
@@ -757,4 +762,23 @@ test('a profile reloaded after ending a PT, landing after log out, never shows f
     await act(async () => tap('End'));
     await heading('Dashboard');
   });
+});
+
+test("What's new shows over the dashboard once, and closing it tells the API it was seen", async () => {
+  const notice = { id: 4, title: 'Log food in grams', body: 'Foods have a serving size.\nTry it.' };
+  getProfile.mockResolvedValueOnce({
+    email: 'ana@x.com',
+    plus: false,
+    privacyAccepted: POLICY_VERSION,
+    announcement: notice,
+  });
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  render(<App />);
+  await heading('Dashboard');
+  const popUp = await screen.findByRole('dialog', { name: 'Log food in grams' });
+  within(popUp).getByText(/Foods have a serving size/);
+
+  fireEvent.click(within(popUp).getByRole('button', { name: 'Got it' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(seeAnnouncement).toHaveBeenCalledWith(expect.any(String), 4);
 });

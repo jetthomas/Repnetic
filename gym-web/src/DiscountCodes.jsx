@@ -246,6 +246,8 @@ function DiscountForm({ token, onMade, onCancel }) {
       <Field
         id="discount-code"
         label="Code"
+        // It shows after New code is tapped: the cursor goes in, ready to type
+        autoFocus
         error={codeError}
         maxLength={20}
         autoCapitalize="characters"

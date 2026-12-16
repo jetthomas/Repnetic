@@ -76,3 +76,9 @@ test('3 days, body parts, bodyweight only: a calisthenics plan, added in order',
   const pushups = library.find((e) => e.name === 'Pushups');
   expect(createRoutine.mock.calls[0][1].exercises[0].exerciseId).toBe(pushups.id);
 });
+
+test('with the library kept on this phone, it opens with the cursor in the first sets box', () => {
+  localStorage.setItem('exercises-7', JSON.stringify(library));
+  render(<ReadySplits token={token} free={3} onAdded={vi.fn()} onClose={vi.fn()} />);
+  expect(document.activeElement).toBe(screen.getByLabelText('Barbell Squat sets'));
+});

@@ -4018,3 +4018,135 @@ async fn a_sign_in_links_only_the_account_it_checked() {
     .unwrap();
     assert_eq!(links, 0);
 }
+
+// What's new: an admin posts it, a member who joined before sees it on GET /account until they close
+// it, a member who joins after never does, and taking it down hides it. What's coming up: every member
+// reads the list, only admins change it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn admins_post_whats_new_and_whats_coming_up() {
+    let api = api().await;
+    let (admin, member) = (api.member().await, api.member().await);
+    api.grant(&admin, "IsAdmin").await;
+    let announcement =
+        async |m: &Member| api.by(m, Method::GET, "/account", None).await.1["announcement"].clone();
+
+    let post = json!({ "title": " Log food in grams ", "body": "Foods have a serving size now." });
+    for (method, path, body) in [
+        (Method::GET, "/admin/announcement", None),
+        (Method::POST, "/admin/announcement", Some(post.clone())),
+        (Method::DELETE, "/admin/announcement", None),
+        (Method::POST, "/admin/upcoming", Some(post.clone())),
+        (Method::DELETE, "/admin/upcoming/1", None),
+    ] {
+        let (status, _) = api.by(&member, method, path, body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+    }
+    let (status, _) = api
+        .by(
+            &admin,
+            Method::POST,
+            "/admin/announcement",
+            Some(json!({ "title": "x", "body": " " })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "empty text");
+
+    let (status, made) = api
+        .by(&admin, Method::POST, "/admin/announcement", Some(post))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["title"], "Log food in grams");
+    assert!(made["postedAt"].is_string(), "{made}");
+    let id = made["id"].as_i64().unwrap();
+    assert_eq!(
+        api.by(&admin, Method::GET, "/admin/announcement", None)
+            .await
+            .1["id"],
+        id
+    );
+    assert_eq!(
+        announcement(&member).await,
+        json!({ "id": id, "title": "Log food in grams", "body": "Foods have a serving size now." })
+    );
+    let joined_after = api.member().await;
+    assert_eq!(
+        announcement(&joined_after).await,
+        Value::Null,
+        "joined after it"
+    );
+
+    let (status, _) = api
+        .by(
+            &member,
+            Method::PUT,
+            "/account/announcement",
+            Some(json!({ "id": id })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(announcement(&member).await, Value::Null, "closed");
+    // An old phone sending an older one doesn't bring it back
+    api.by(
+        &member,
+        Method::PUT,
+        "/account/announcement",
+        Some(json!({ "id": id - 1 })),
+    )
+    .await;
+    assert_eq!(announcement(&member).await, Value::Null);
+
+    // A new one replaces it, and shows to the member who closed the old one; taking it down hides it
+    let (_, newer) = api
+        .by(
+            &admin,
+            Method::POST,
+            "/admin/announcement",
+            Some(json!({ "title": "Water", "body": "Track water." })),
+        )
+        .await;
+    assert_eq!(announcement(&member).await["id"], newer["id"]);
+    let (status, _) = api
+        .by(&admin, Method::DELETE, "/admin/announcement", None)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(announcement(&member).await, Value::Null, "taken down");
+    assert_eq!(
+        api.by(&admin, Method::GET, "/admin/announcement", None)
+            .await
+            .1,
+        Value::Null
+    );
+
+    let title = format!("Apple Health {}", unique());
+    let (status, item) = api
+        .by(
+            &admin,
+            Method::POST,
+            "/admin/upcoming",
+            Some(json!({ "title": title, "body": "Soon." })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{item}");
+    let listed = |list: &Value| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["id"] == item["id"])
+    };
+    let (status, list) = api.by(&member, Method::GET, "/upcoming", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(listed(&list), "{list}");
+    let path = format!("/admin/upcoming/{}", item["id"]);
+    assert_eq!(
+        api.by(&admin, Method::DELETE, &path, None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        api.by(&admin, Method::DELETE, &path, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert!(!listed(
+        &api.by(&member, Method::GET, "/upcoming", None).await.1
+    ));
+}
