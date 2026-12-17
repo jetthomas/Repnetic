@@ -359,7 +359,7 @@ test('StrictMode opening the email link twice sends it once: a link works only o
 });
 
 // The Mac (or its tunnel) is down: Cloudflare answers, but with an error, not a sign-in
-const serverDown = Object.assign(new Error("BarMetric's server isn't answering."), { status: 530 });
+const serverDown = Object.assign(new Error("Repnetic's server isn't answering."), { status: 530 });
 const signedIn = { accessToken: tokenFor('7'), isAdmin: false, twoFactor: false };
 
 test('with the server down, a member who stayed logged in can still log a workout', async () => {
@@ -554,8 +554,8 @@ test('the privacy policy opens at /privacy without logging in', async () => {
   onTestFinished(() => window.history.replaceState(null, '', '/'));
   render(<App />);
   await heading('Privacy policy');
-  expect(screen.getByText(/support@barmetric\.app/)).toBeTruthy();
-  expect(screen.getByRole('link', { name: /BarMetric/ }).getAttribute('href')).toBe('/');
+  expect(screen.getByText(/support@repnetic\.app/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: /Repnetic/ }).getAttribute('href')).toBe('/');
 });
 
 test('the free tools open at /tools without logging in', async () => {
@@ -573,13 +573,13 @@ test('an address the app doesn’t have says so, with a way home', async () => {
   await heading('Page not found');
   expect(screen.getByText(/nothing at this address/)).toBeTruthy();
   expect(screen.queryByLabelText('Email address')).toBeNull();
-  expect(screen.getByRole('link', { name: /BarMetric/ }).getAttribute('href')).toBe('/');
+  expect(screen.getByRole('link', { name: /Repnetic/ }).getAttribute('href')).toBe('/');
 });
 
 test('while the "Stay logged in" cookie is tried, the logo shows instead of a blank screen', async () => {
   refresh.mockReturnValue(new Promise(() => {}));
   render(<App />);
-  expect(screen.getByText('BarMetric')).toBeTruthy();
+  expect(screen.getByText('Repnetic')).toBeTruthy();
   expect(screen.queryByLabelText('Email address')).toBeNull();
 });
 

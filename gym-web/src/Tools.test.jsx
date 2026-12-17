@@ -77,5 +77,5 @@ test('calories: the same estimate as the app, with macros', () => {
 
 test('it asks the visitor to try the app', () => {
   render(<Tools />);
-  expect(screen.getByRole('link', { name: 'Try BarMetric free' }).getAttribute('href')).toBe('/');
+  expect(screen.getByRole('link', { name: 'Try Repnetic free' }).getAttribute('href')).toBe('/');
 });

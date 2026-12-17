@@ -90,7 +90,7 @@ pub async fn register(
                     state.clone(),
                     email.clone(),
                     "Someone tried to sign up with your email",
-                    "Someone tried to create a BarMetric account with this email. If that was you, log in or use Forgot password.".into(),
+                    "Someone tried to create a Repnetic account with this email. If that was you, log in or use Forgot password.".into(),
                 );
             }
             Ok(StatusCode::OK)
@@ -99,7 +99,7 @@ pub async fn register(
     }
 }
 
-// BarMetric is for people aged 16 and over (the privacy policy's Age section). A day's leeway on
+// Repnetic is for people aged 16 and over (the privacy policy's Age section). A day's leeway on
 // today, for members whose date is ahead of UTC's
 fn check_age(birth_date: chrono::NaiveDate) -> Result<(), &'static str> {
     let today = chrono::Utc::now().date_naive() + chrono::Duration::days(1);
@@ -107,7 +107,7 @@ fn check_age(birth_date: chrono::NaiveDate) -> Result<(), &'static str> {
         return Err("Enter your real date of birth.");
     }
     if birth_date + chrono::Months::new(16 * 12) > today {
-        return Err("You need to be 16 or over to use BarMetric.");
+        return Err("You need to be 16 or over to use Repnetic.");
     }
     Ok(())
 }
@@ -246,7 +246,7 @@ pub async fn forgot_password(
         send_mail(
             state.clone(),
             email,
-            "Reset your BarMetric password",
+            "Reset your Repnetic password",
             format!(
                 "Choose a new password:\n{}/#reset={token}\n\nThe link works for 15 minutes. If you didn't ask for this, you can ignore this email.",
                 state.frontend_url
@@ -500,9 +500,9 @@ pub async fn change_email(
     send_mail(
         state.clone(),
         to,
-        "Confirm your new BarMetric email",
+        "Confirm your new Repnetic email",
         format!(
-            "Open this link to use this address for BarMetric:\n{}/#email={token}\n\nThe link works for an hour. If you didn't ask for this, ignore this email.",
+            "Open this link to use this address for Repnetic:\n{}/#email={token}\n\nThe link works for an hour. If you didn't ask for this, ignore this email.",
             state.frontend_url
         ),
     );
@@ -540,7 +540,7 @@ pub async fn confirm_email(
     send_security_notice(
         &state,
         &change.from,
-        &format!("Your BarMetric email was changed to {}.", change.to),
+        &format!("Your Repnetic email was changed to {}.", change.to),
     );
     // Stripe mails receipts and failed-payment notices to the address it got at checkout. The email
     // has changed either way, so a failure here is only logged (internal() does that)
@@ -671,7 +671,7 @@ pub async fn send_support(
     );
     // Their name in the subject, so Gmail doesn't thread different members' messages together
     let subject = format!(
-        "BarMetric support: {}",
+        "Repnetic support: {}",
         if name.is_empty() { email } else { &name }
     );
     // Waited for, unlike other mail: if it doesn't go, the member is told and the app keeps their message

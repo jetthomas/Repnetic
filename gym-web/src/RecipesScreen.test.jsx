@@ -32,7 +32,7 @@ const shake = {
 
 test('without Plus, recipes are locked, and none are asked for', () => {
   render(<RecipesScreen token={token} plus={false} />);
-  expect(screen.getByText('Recipes is part of BarMetric Plus.')).toBeTruthy();
+  expect(screen.getByText('Recipes is part of Repnetic Plus.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /Chicken pasta/ })).toBeNull();
   expect(screen.queryByRole('button', { name: 'New recipe' })).toBeNull();
   expect(getRecipes).not.toHaveBeenCalled();

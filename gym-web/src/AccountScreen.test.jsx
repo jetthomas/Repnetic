@@ -55,7 +55,7 @@ const button = (name) => screen.queryByRole('button', { name });
 // nothing jumps or flashes white when it arrives
 test('while the profile loads, the page holds its shape', () => {
   renderAccount({ profile: null });
-  const plusCard = screen.getByRole('heading', { name: 'BarMetric Plus' }).closest('section');
+  const plusCard = screen.getByRole('heading', { name: 'Repnetic Plus' }).closest('section');
   expect(plusCard.classList.contains('plus')).toBe(false);
   screen.getByRole('heading', { name: 'Name and email' });
   expect(button('Change name').disabled).toBe(true);
@@ -104,7 +104,7 @@ test.each([
   for (const name of ['Purchased', 'Upgrade', 'Manage membership']) {
     expect(button(name) !== null, name).toBe(actions.includes(name));
   }
-  const card = screen.getByRole('region', { name: 'BarMetric Plus' });
+  const card = screen.getByRole('region', { name: 'Repnetic Plus' });
   expect(card.classList.contains('plus'), 'white').toBe(white);
 });
 

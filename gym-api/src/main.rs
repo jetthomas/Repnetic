@@ -472,7 +472,7 @@ async fn main() {
     let mailer = mailer.build();
     let mail_from: Mailbox = env_required("MAIL_FROM")
         .parse()
-        .expect("MAIL_FROM must look like BarMetric <no-reply@yourgym.com>");
+        .expect("MAIL_FROM must look like Repnetic <no-reply@yourgym.com>");
 
     let state = Arc::new(AppState {
         db_config: db_config(),
@@ -585,7 +585,7 @@ mod tests {
         assert_eq!(body(None).await, "ok");
         assert_eq!(body(Some("*/*")).await, "ok", "curl");
         let page = body(Some("text/html,application/xhtml+xml,*/*;q=0.8")).await;
-        assert!(page.contains("BarMetric API is running"), "{page}");
+        assert!(page.contains("Repnetic API is running"), "{page}");
     }
 
     // A rule added to security.sql without RLS_RULES would stop a live API from starting

@@ -23,9 +23,9 @@ export default function Tools() {
   // read what they typed in the old unit as the new one
   const [unit, setUnit] = useState(weightUnit);
   useEffect(() => {
-    document.title = 'Free gym calculators: plates, one-rep max, warm-up, calories | BarMetric';
+    document.title = 'Free gym calculators: plates, one-rep max, warm-up, calories | Repnetic';
     return () => {
-      document.title = 'BarMetric';
+      document.title = 'Repnetic';
     };
   }, []);
 
@@ -70,11 +70,11 @@ export default function Tools() {
       <section className="card tools-cta">
         <h2 className="card-title">Keep track of it all</h2>
         <p className="row-sub">
-          BarMetric logs every set, spots your PRs, and counts your calories in the same app. Free
+          Repnetic logs every set, spots your PRs, and counts your calories in the same app. Free
           to start.
         </p>
         <a className="pill-btn filled" href="/">
-          Try BarMetric free
+          Try Repnetic free
         </a>
       </section>
     </>

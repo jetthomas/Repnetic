@@ -24,7 +24,7 @@ export default function ClientsScreen({ token }) {
     inviting.run(async () => {
       await inviteClient(token, email);
       // The same words whoever it is: the API never says whether they have an account
-      setSent(`Invite sent to ${email}. They’ll see it next time they open BarMetric.`);
+      setSent(`Invite sent to ${email}. They’ll see it next time they open Repnetic.`);
       setEmail('');
       reload();
     });
@@ -65,7 +65,7 @@ export default function ClientsScreen({ token }) {
           </button>
         </form>
         <p className="hint">
-          If they’re new to BarMetric, it waits until they sign up with that email.
+          If they’re new to Repnetic, it waits until they sign up with that email.
         </p>
         <Notice>{sent}</Notice>
         <ErrorMsg>{inviting.message}</ErrorMsg>

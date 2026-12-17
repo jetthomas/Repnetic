@@ -188,7 +188,7 @@ test('Recipes opens from the Calories page, after the meals', async () => {
   render(<CaloriesScreen token="t" plus={false} onOpenRecipes={onOpenRecipes} />);
   await screen.findByText('Toast');
   const recipes = screen.getByRole('button', { name: /^Recipes/ });
-  expect(recipes.textContent).toContain('Part of BarMetric Plus');
+  expect(recipes.textContent).toContain('Part of Repnetic Plus');
   fireEvent.click(recipes);
   expect(onOpenRecipes).toHaveBeenCalled();
 });

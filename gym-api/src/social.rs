@@ -1,7 +1,7 @@
 // Sign in with Apple or Google. Apple's or Google's own sign-in sheet (on the phone, or a popup on the
 // website) gives the app an ID token: a JWT that Apple or Google signed, naming the person (`sub`) and
 // their email. This checks that signature and signs the member in, making the account the first time.
-// From then on the member uses BarMetric's own tokens, exactly as after a password login
+// From then on the member uses Repnetic's own tokens, exactly as after a password login
 use std::{
     net::{IpAddr, SocketAddr},
     sync::Arc,
@@ -38,7 +38,7 @@ const APPLE_ISSUERS: &[&str] = &["https://appleid.apple.com"];
 
 // One sign-in service, as set up in .env
 pub struct Provider {
-    // BarMetric's ids with that service; a token made for any other app is refused
+    // Repnetic's ids with that service; a token made for any other app is refused
     pub client_ids: Vec<String>,
     // Where it publishes the public keys its tokens are signed with
     pub keys_url: String,
@@ -55,7 +55,7 @@ impl Provider {
     }
 }
 
-// Apple also needs BarMetric's own Apple key: to swap the one-time code for a refresh token, and
+// Apple also needs Repnetic's own Apple key: to swap the one-time code for a refresh token, and
 // to revoke that token when the member deletes their account (Apple requires it)
 pub struct Apple {
     pub id: Provider,
@@ -338,7 +338,7 @@ async fn apple_refresh_token(
     })
 }
 
-// Tells Apple the member has left, so BarMetric drops off their "Sign in with Apple" list.
+// Tells Apple the member has left, so Repnetic drops off their "Sign in with Apple" list.
 // Only logs a failure: the account is already deleted, and that mustn't be undone over this
 pub async fn revoke_apple(state: &AppState, client_id: &str, refresh: &str) {
     let Some(a) = &state.apple else {
@@ -369,7 +369,7 @@ pub async fn revoke_apple(state: &AppState, client_id: &str, refresh: &str) {
 
 // The 409 the website reads as "ask for the password, then send the sign-in again with it"
 const LINK_NEEDS_PASSWORD: &str =
-    "This email already has a BarMetric password. Enter it to add this sign-in to your account.";
+    "This email already has a Repnetic password. Enter it to add this sign-in to your account.";
 
 // Linking Apple or Google to a confirmed account that has a password needs that password. Whoever
 // confirmed the email may not be whoever chose the password (someone signs up with your address and
@@ -478,7 +478,7 @@ pub async fn confirm_member(
     let claims = verify(state, provider(state, &name)?, &token).await?;
     if find_login(db, &name, &claims.sub).await? != Some(user_id) {
         return Err(bad_request(
-            "That Apple or Google account isn't the one linked to BarMetric.",
+            "That Apple or Google account isn't the one linked to Repnetic.",
         ));
     }
     member_row(db, user_id).await
@@ -491,7 +491,7 @@ pub mod tests {
     use serde_json::{Value, json};
 
     // Made for these tests only and used nowhere else: one RSA key stands in for Apple's and Google's
-    // signing keys, one P-256 key for BarMetric's Apple key (the .p8 file)
+    // signing keys, one P-256 key for Repnetic's Apple key (the .p8 file)
     pub const RSA_KEY: &str = include_str!("test_keys/rsa.pem");
     pub const RSA_N: &str = include_str!("test_keys/rsa-n.txt");
     pub const EC_KEY: &str = include_str!("test_keys/ec.pem");

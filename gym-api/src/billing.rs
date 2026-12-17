@@ -1,4 +1,4 @@
-// BarMetric Plus: joining (Checkout), managing (Customer Portal) and keeping the database in step
+// Repnetic Plus: joining (Checkout), managing (Customer Portal) and keeping the database in step
 // with Stripe (the webhook). Guide: https://docs.stripe.com/billing/subscriptions/build-subscriptions
 use std::sync::Arc;
 

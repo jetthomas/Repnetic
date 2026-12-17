@@ -145,7 +145,7 @@ export function readWorkouts(text) {
   const layout = LAYOUTS.find((l) => l.fits(has));
   if (!layout) {
     throw new Error(
-      "BarMetric can't read this file. It needs one row per set, with the date, exercise and reps: see What the file should look like.",
+      "Repnetic can't read this file. It needs one row per set, with the date, exercise and reps: see What the file should look like.",
     );
   }
   const byKey = new Map();
@@ -159,7 +159,7 @@ export function readWorkouts(text) {
     }
     if (Number.isNaN(r.start)) {
       // + 2: the header is row 1, and people count from 1
-      throw new Error(`BarMetric can't read the date on row ${i + 2} of this file.`);
+      throw new Error(`Repnetic can't read the date on row ${i + 2} of this file.`);
     }
     let w = byKey.get(r.key);
     if (!w) {

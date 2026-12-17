@@ -36,13 +36,13 @@ const refused = (status, message) => Object.assign(new Error(message), { status 
 
 test('Google on an email that has a password links once that password is given', async () => {
   socialLogin
-    .mockRejectedValueOnce(refused(409, 'This email already has a BarMetric password.'))
+    .mockRejectedValueOnce(refused(409, 'This email already has a Repnetic password.'))
     .mockRejectedValueOnce(refused(401, 'Wrong email or password.'))
     .mockResolvedValueOnce({ accessToken: 'the-token' });
   const onLoggedIn = vi.fn();
   render(<LoginForm onLoggedIn={onLoggedIn} />);
   await act(async () => fireEvent.click(screen.getByText('Continue with Google')));
-  expect(screen.getByText('This email already has a BarMetric password.')).toBeTruthy();
+  expect(screen.getByText('This email already has a Repnetic password.')).toBeTruthy();
   const add = () => screen.getByRole('button', { name: 'Add Google and log in' });
   expect(add().disabled).toBe(true); // nothing typed yet
 
@@ -81,7 +81,7 @@ test('the whole page is one main landmark, so screen readers can jump to it', as
 test('Log in shows the logo and name above its title', () => {
   render(<LoginForm onLoggedIn={vi.fn()} />);
   const card = document.querySelector('.login-card');
-  expect(card.firstElementChild.textContent).toBe('BarMetric');
+  expect(card.firstElementChild.textContent).toBe('Repnetic');
   expect(card.children[1].textContent).toMatch(/^Log your workouts/);
   expect(card.querySelector('h1').textContent).toBe('Log in');
 });

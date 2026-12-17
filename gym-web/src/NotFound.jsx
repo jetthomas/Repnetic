@@ -33,7 +33,7 @@ export default function NotFound() {
       </p>
       <p>
         There&apos;s nothing at this address. Check it for typos, or rack it and head back to
-        BarMetric.
+        Repnetic.
       </p>
     </article>
   );

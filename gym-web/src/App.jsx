@@ -108,7 +108,7 @@ export default function App() {
       // Phone storage full: only next visit's quick start is lost, the live profile still shows
     }
   }, [profile, token]);
-  // BarMetric Plus: paid, or an admin. The server checks it again on every Plus request
+  // Repnetic Plus: paid, or an admin. The server checks it again on every Plus request
   // undefined on a first visit until the profile loads: neither Plus nor not, so a page holds its
   // place instead of flashing the Upgrade to Plus card at a member who has it
   const plus = known?.plus;
@@ -150,7 +150,7 @@ export default function App() {
     rememberUser(r.accessToken);
   }
 
-  // An email link pasted into a tab already on BarMetric only changes the part after #, which
+  // An email link pasted into a tab already on Repnetic only changes the part after #, which
   // doesn't reload the page, so the link above is never read. Reload to read it
   useEffect(() => {
     const onHash = () =>
@@ -512,7 +512,7 @@ export default function App() {
       <div className="admin-page">
         <main className="admin-content">
           <a className="ghost-btn back-btn" href="/">
-            <ChevronLeft size={18} /> BarMetric
+            <ChevronLeft size={18} /> Repnetic
           </a>
           <div className="page-head">
             <h1 className="page-title">{policy[0]}</h1>
