@@ -70,8 +70,8 @@ export default function Tools() {
       <section className="card tools-cta">
         <h2 className="card-title">Keep track of it all</h2>
         <p className="row-sub">
-          Repnetic logs every set, spots your PRs, and counts your calories in the same app. Free
-          to start.
+          Repnetic logs every set, spots your PRs, and counts your calories in the same app. Free to
+          start.
         </p>
         <a className="pill-btn filled" href="/">
           Try Repnetic free

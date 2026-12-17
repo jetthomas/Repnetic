@@ -15,9 +15,9 @@ export default function Terms() {
     <article className="card policy">
       <p>Last updated {UPDATED}</p>
       <p>
-        Repnetic is a workout and nutrition tracker run by Jet Thomas in Australia
-        (&quot;we&quot;). By creating an account or using Repnetic you agree to these terms and to
-        our <a href="/privacy">privacy policy</a>. If you don&apos;t agree, please don&apos;t use
+        Repnetic is a workout and nutrition tracker run by Jet Thomas in Australia (&quot;we&quot;).
+        By creating an account or using Repnetic you agree to these terms and to our{' '}
+        <a href="/privacy">privacy policy</a>. If you don&apos;t agree, please don&apos;t use
         Repnetic.
       </p>
 
@@ -42,8 +42,8 @@ export default function Terms() {
         </li>
       </ul>
       <p>
-        <strong>Personal trainers</strong> on Repnetic are independent. They don&apos;t work for
-        us, and their advice is their own.
+        <strong>Personal trainers</strong> on Repnetic are independent. They don&apos;t work for us,
+        and their advice is their own.
       </p>
 
       <h2>Your account</h2>

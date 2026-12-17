@@ -18,10 +18,9 @@ export default function PrivacyPolicy() {
     <article className="card policy">
       <p>Last updated {UPDATED}</p>
       <p>
-        Repnetic is a workout and nutrition tracker run by Jet Thomas in Australia
-        (&quot;we&quot;). This policy explains what we collect, why, who else sees it, and how to
-        get a copy or delete it. We follow the Australian Privacy Principles in the Privacy Act
-        1988.
+        Repnetic is a workout and nutrition tracker run by Jet Thomas in Australia (&quot;we&quot;).
+        This policy explains what we collect, why, who else sees it, and how to get a copy or delete
+        it. We follow the Australian Privacy Principles in the Privacy Act 1988.
       </p>
 
       <h2>The short version</h2>
@@ -215,12 +214,11 @@ export default function PrivacyPolicy() {
 
       <h2>Age</h2>
       <p>
-        Repnetic is for people aged 16 and over. When you create an account with your email
-        address, we ask for your date of birth to check this, and won&apos;t make the account if
-        you&apos;re under 16. We keep it with your account until you confirm your email, then move
-        it to your health details, where it&apos;s used to work out your calorie target. You can
-        change it on the Calories page. Signing in with Apple or Google doesn&apos;t ask for your
-        date of birth.
+        Repnetic is for people aged 16 and over. When you create an account with your email address,
+        we ask for your date of birth to check this, and won&apos;t make the account if you&apos;re
+        under 16. We keep it with your account until you confirm your email, then move it to your
+        health details, where it&apos;s used to work out your calorie target. You can change it on
+        the Calories page. Signing in with Apple or Google doesn&apos;t ask for your date of birth.
       </p>
 
       <h2>Changes</h2>
