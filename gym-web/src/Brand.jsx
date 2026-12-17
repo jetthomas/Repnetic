@@ -5,7 +5,7 @@ export default function Brand() {
   return (
     <span className="nav-brand">
       <img className="logo-mark" src={logo} alt="" />
-      BarMetric
+      Repnetic
     </span>
   );
 }

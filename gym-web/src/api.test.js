@@ -33,7 +33,7 @@ test("a web page or an empty 500 from in between isn't shown as the message", as
   ]) {
     answer = reply(status, body, type);
     const err = await failure(login('a@b.com', 'x', false));
-    assert.equal(err.message, "BarMetric's server isn't answering. Try again in a minute.");
+    assert.equal(err.message, "Repnetic's server isn't answering. Try again in a minute.");
     assert.equal(err.status, status, 'the status stays, for the outbox and offline mode');
   }
 });

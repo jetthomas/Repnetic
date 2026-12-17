@@ -1,16 +1,16 @@
-// What BarMetric keeps, why, and who else sees it, written to the Australian Privacy Principles.
+// What Repnetic keeps, why, and who else sees it, written to the Australian Privacy Principles.
 // Shown at /privacy (the address the app stores ask for) and from Account. Keep it in step with the
 // code: a new kind of data, or a new outside service the API or the app calls, belongs in here
 // The date it last changed, and so its version: members accept each one (PrivacyGate.jsx), so move
 // it on with any change to what the policy says
-export const POLICY_VERSION = '2026-12-16';
+export const POLICY_VERSION = '2026-12-17';
 const UPDATED = new Date(POLICY_VERSION).toLocaleDateString('en-AU', {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
   timeZone: 'UTC',
 });
-const EMAIL = 'support@barmetric.app';
+const EMAIL = 'support@repnetic.app';
 
 export default function PrivacyPolicy() {
   const mail = <a href={`mailto:${EMAIL}`}>{EMAIL}</a>;
@@ -18,15 +18,14 @@ export default function PrivacyPolicy() {
     <article className="card policy">
       <p>Last updated {UPDATED}</p>
       <p>
-        BarMetric is a workout and nutrition tracker run by Jet Thomas in Australia
-        (&quot;we&quot;). This policy explains what we collect, why, who else sees it, and how to
-        get a copy or delete it. We follow the Australian Privacy Principles in the Privacy Act
-        1988.
+        Repnetic is a workout and nutrition tracker run by Jet Thomas in Australia (&quot;we&quot;).
+        This policy explains what we collect, why, who else sees it, and how to get a copy or delete
+        it. We follow the Australian Privacy Principles in the Privacy Act 1988.
       </p>
 
       <h2>The short version</h2>
       <ul>
-        <li>We keep what you put into BarMetric so the app works, and use it for nothing else.</li>
+        <li>We keep what you put into Repnetic so the app works, and use it for nothing else.</li>
         <li>
           No ads, no selling your data, and no tracking. The website&apos;s only analytics is
           Cloudflare&apos;s, which counts visits and measures page speed without cookies.
@@ -61,7 +60,7 @@ export default function PrivacyPolicy() {
         </li>
         <li>
           <strong>Sign-in records:</strong> when you log in, when a login fails, and when a workout
-          is saved. We use these to keep accounts secure and to count how many people use BarMetric.
+          is saved. We use these to keep accounts secure and to count how many people use Repnetic.
         </li>
         <li>
           <strong>Your acceptance of this policy:</strong> which version you accepted and when, so
@@ -81,7 +80,7 @@ export default function PrivacyPolicy() {
           email, with your name, email address and browser or phone type, so we can reply.
         </li>
         <li>
-          <strong>PT coaching:</strong> if a personal trainer on BarMetric invites you, the email
+          <strong>PT coaching:</strong> if a personal trainer on Repnetic invites you, the email
           address they typed and whether you accepted. If you have a PT, the link between your
           accounts and when it started and ended.
         </li>
@@ -154,14 +153,14 @@ export default function PrivacyPolicy() {
         </li>
       </ul>
       <p>
-        BarMetric admins can see members&apos; names, email addresses, account status and sign-in
+        Repnetic admins can see members&apos; names, email addresses, account status and sign-in
         times, to help with accounts. They can&apos;t see your workouts, food or health details in
         the app.
       </p>
       <p>
         <strong>Your PT</strong>, only if you accept their invite: they see your workouts, food log
         and weigh-ins, and can change your routines and calorie targets. They don&apos;t see your
-        water, body measurements, profile photo or anything else. PTs are trainers BarMetric has
+        water, body measurements, profile photo or anything else. PTs are trainers Repnetic has
         approved. Either of you can end it at any time, and they lose access straight away.
       </p>
       <p>We would also share information if Australian law required it.</p>
@@ -175,7 +174,7 @@ export default function PrivacyPolicy() {
 
       <h2>How we protect it</h2>
       <p>
-        Connections to BarMetric are encrypted, passwords are stored only as hashes, two-factor
+        Connections to Repnetic are encrypted, passwords are stored only as hashes, two-factor
         sign-in is available, and the database keeps each member&apos;s records apart from everyone
         else&apos;s. No system is perfectly secure: if a breach could cause you serious harm, we
         will tell you as soon as we can.
@@ -215,12 +214,11 @@ export default function PrivacyPolicy() {
 
       <h2>Age</h2>
       <p>
-        BarMetric is for people aged 16 and over. When you create an account with your email
-        address, we ask for your date of birth to check this, and won&apos;t make the account if
-        you&apos;re under 16. We keep it with your account until you confirm your email, then move
-        it to your health details, where it&apos;s used to work out your calorie target. You can
-        change it on the Calories page. Signing in with Apple or Google doesn&apos;t ask for your
-        date of birth.
+        Repnetic is for people aged 16 and over. When you create an account with your email address,
+        we ask for your date of birth to check this, and won&apos;t make the account if you&apos;re
+        under 16. We keep it with your account until you confirm your email, then move it to your
+        health details, where it&apos;s used to work out your calorie target. You can change it on
+        the Calories page. Signing in with Apple or Google doesn&apos;t ask for your date of birth.
       </p>
 
       <h2>Changes</h2>

@@ -6,7 +6,10 @@
   "compatibility_date": "2026-12-01",
   // A route, not a custom domain: barmetric.app's DNS stays on the API's tunnel, and a second route
   // in the dashboard (barmetric.app/api/*, Worker: None) sends the API's calls past this site to it
-  "routes": [{ "pattern": "barmetric.app/*", "zone_name": "barmetric.app" }],
+  "routes": [
+    { "pattern": "barmetric.app/*", "zone_name": "barmetric.app" },
+    { "pattern": "repnetic.app/*", "zone_name": "repnetic.app" },
+  ],
   // Pull requests get a preview copy of the site (npx wrangler preview, which needs this block)
   "previews": {},
   "assets": {

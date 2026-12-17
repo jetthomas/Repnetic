@@ -84,7 +84,7 @@ const WorkoutShareCard = forwardRef(function WorkoutShareCard(
 
       <footer className="share-foot">
         <Brand />
-        barmetric.app
+        repnetic.app
       </footer>
     </div>
   );

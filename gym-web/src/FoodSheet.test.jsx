@@ -365,7 +365,7 @@ test('free members: the scan button is locked and says how to get it', () => {
     screen.getByRole('button', { name: 'Scan a barcode' }).getAttribute('aria-describedby'),
   ).toBe('scan-tip');
   expect(screen.getByRole('tooltip').textContent).toBe(
-    'Subscribe to BarMetric Plus to scan barcodes',
+    'Subscribe to Repnetic Plus to scan barcodes',
   );
 });
 

@@ -127,7 +127,7 @@ pub async fn send_reset_link(
     send_mail(
         state.clone(),
         email.to_string(),
-        "Reset your BarMetric password",
+        "Reset your Repnetic password",
         format!(
             "An admin sent you this link to choose a new password. It also turns off two-factor, so you can set it up again on a new phone:\n{}/#reset={token}\n\nThe link works for 15 minutes. If you didn't ask for this, ignore this email and tell an admin.",
             state.frontend_url

@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "BarMetric",
-  "short_name": "BarMetric",
+  "name": "Repnetic",
+  "short_name": "Repnetic",
   "description": "Log your workouts and calories, and see your progress.",
   "start_url": "/",
   "display": "standalone",

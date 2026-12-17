@@ -19,7 +19,7 @@ export default function UpgradeDialog({ token, onClose }) {
   const every = price?.intervalCount === 1 ? `each ${price.interval}` : 'each period';
   return (
     <dialog ref={ref} className="sheet" aria-labelledby="upgrade-title" onCancel={onClose}>
-      <h2 id="upgrade-title">Upgrade to BarMetric Plus</h2>
+      <h2 id="upgrade-title">Upgrade to Repnetic Plus</h2>
       {/* Its height kept while the price loads, so the list doesn't jump down when it arrives */}
       <p className="upgrade-price">{price && priceText(price)}</p>
       <ul>

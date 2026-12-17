@@ -43,7 +43,7 @@ export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
           type="button"
           // A failed save needs no message: the codes are on screen to copy
           onClick={() =>
-            saveFile('barmetric-recovery-codes.txt', 'text/plain', codes.join('\n')).catch(() => {})
+            saveFile('repnetic-recovery-codes.txt', 'text/plain', codes.join('\n')).catch(() => {})
           }
         >
           Download

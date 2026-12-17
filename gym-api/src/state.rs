@@ -415,7 +415,7 @@ pub async fn client_error(
         let body = format!(
             "A member's app reported an error.\n\nKind: {kind}\nMessage: {message}\nPhone or browser: {ua}\n\nWhere in the code:\n{stack}\n\nThe same error isn't emailed again for a day; the API log has every report."
         );
-        send_mail(state.clone(), to.clone(), "BarMetric app error", body);
+        send_mail(state.clone(), to.clone(), "Repnetic app error", body);
     }
     StatusCode::NO_CONTENT
 }
@@ -484,7 +484,7 @@ pub async fn send_verify_mail(
     send_mail(
         state.clone(),
         email,
-        "Confirm your BarMetric email",
+        "Confirm your Repnetic email",
         format!(
             "Confirm your email to finish signing up:\n{}/#verify={token}\n\nThe link works for 24 hours.\n\nIf you didn't create this account, ignore this email.",
             state.frontend_url
@@ -499,7 +499,7 @@ pub fn send_security_notice(state: &Arc<AppState>, email: &str, what: &str) {
     send_mail(
         state.clone(),
         email.to_string(),
-        "Your BarMetric account was changed",
+        "Your Repnetic account was changed",
         format!(
             "{what}\n\nIf this wasn't you, reset your password from the login screen and tell an admin."
         ),

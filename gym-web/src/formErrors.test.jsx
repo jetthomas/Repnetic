@@ -52,7 +52,7 @@ test('sign-up: Create account stops on blank names and says so', () => {
 
 test('sign-up: a date of birth is needed, a real one, and 16 or over; then it is sent', async () => {
   const bad = 'Enter a real date, like 17 05 1990.';
-  const young = 'You need to be 16 or over to use BarMetric.';
+  const young = 'You need to be 16 or over to use Repnetic.';
   render(<CreateAccountForm onBack={vi.fn()} />);
   type('First name', 'Sam');
   type('Last name', 'Lee');

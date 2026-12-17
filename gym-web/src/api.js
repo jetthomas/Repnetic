@@ -41,7 +41,7 @@ async function request(path, { method = 'GET', body, token, timeout = 20_000 } =
       ours
         ? text
         : res.status >= 500
-          ? "BarMetric's server isn't answering. Try again in a minute."
+          ? "Repnetic's server isn't answering. Try again in a minute."
           : res.statusText || 'request failed',
     );
     error.status = res.status;

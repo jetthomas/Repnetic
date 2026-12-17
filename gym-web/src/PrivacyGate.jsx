@@ -43,7 +43,7 @@ export default function PrivacyGate({ token, changed, onAccepted, onLogOut }) {
           {changed ? 'Our privacy policy has changed' : 'Our privacy policy'}
         </h1>
       </div>
-      <p className="hint privacy-lead">Read it to the end, then accept it to use BarMetric.</p>
+      <p className="hint privacy-lead">Read it to the end, then accept it to use Repnetic.</p>
       <PrivacyPolicy />
       <div ref={end} className="privacy-end" />
       <div ref={bar} className="privacy-accept">

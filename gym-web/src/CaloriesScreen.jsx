@@ -163,7 +163,7 @@ const CaloriesShareCard = forwardRef(function CaloriesShareCard({ date, entries,
 
       <footer className="share-foot">
         <Brand />
-        barmetric.app
+        repnetic.app
       </footer>
     </div>
   );
@@ -285,7 +285,7 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
             ) : plus ? (
               'Your own and high-protein ones'
             ) : (
-              'Part of BarMetric Plus'
+              'Part of Repnetic Plus'
             )}
           </span>
         </span>

@@ -1,6 +1,6 @@
 {
   "appId": "com.barmetric.app",
-  "appName": "BarMetric",
+  "appName": "Repnetic",
   "webDir": "dist",
   "plugins": {
     "CapacitorHttp": {

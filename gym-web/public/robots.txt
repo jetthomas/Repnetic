@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://barmetric.app/sitemap.xml
+Sitemap: https://repnetic.app/sitemap.xml

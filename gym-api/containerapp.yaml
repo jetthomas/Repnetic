@@ -81,7 +81,7 @@ properties:
           - name: SUPPORT_MAIL_TO # optional
             value: '<SUPPORT_MAIL_TO>'
           - name: FRONTEND_URL
-            value: https://barmetric.app
+            value: https://repnetic.app
           - name: STRIPE_KEY
             secretRef: stripe-key
           - name: STRIPE_PRICE_ID

@@ -1,13 +1,13 @@
-// The terms of using BarMetric and buying Plus, written for Australian Consumer Law: nothing here
+// The terms of using Repnetic and buying Plus, written for Australian Consumer Law: nothing here
 // may take away a consumer guarantee. Shown at /terms (Stripe's payment page links to it) and from
 // Account. Move UPDATED on with any change, and tell Plus members about changes that affect them
-const UPDATED = new Date('2026-12-14').toLocaleDateString('en-AU', {
+const UPDATED = new Date('2026-12-17').toLocaleDateString('en-AU', {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
   timeZone: 'UTC',
 });
-const EMAIL = 'support@barmetric.app';
+const EMAIL = 'support@repnetic.app';
 
 export default function Terms() {
   const mail = <a href={`mailto:${EMAIL}`}>{EMAIL}</a>;
@@ -15,15 +15,15 @@ export default function Terms() {
     <article className="card policy">
       <p>Last updated {UPDATED}</p>
       <p>
-        BarMetric is a workout and nutrition tracker run by Jet Thomas in Australia
-        (&quot;we&quot;). By creating an account or using BarMetric you agree to these terms and to
-        our <a href="/privacy">privacy policy</a>. If you don&apos;t agree, please don&apos;t use
-        BarMetric.
+        Repnetic is a workout and nutrition tracker run by Jet Thomas in Australia (&quot;we&quot;).
+        By creating an account or using Repnetic you agree to these terms and to our{' '}
+        <a href="/privacy">privacy policy</a>. If you don&apos;t agree, please don&apos;t use
+        Repnetic.
       </p>
 
       <h2>Your health comes first</h2>
       <p>
-        BarMetric is a tracker, not a doctor, dietitian or coach. Suggested weights, calorie and
+        Repnetic is a tracker, not a doctor, dietitian or coach. Suggested weights, calorie and
         macro targets, ready-made plans, recipes and food details are general information and
         estimates. They don&apos;t know your health, and they aren&apos;t medical advice.
       </p>
@@ -42,8 +42,8 @@ export default function Terms() {
         </li>
       </ul>
       <p>
-        <strong>Personal trainers</strong> on BarMetric are independent. They don&apos;t work for
-        us, and their advice is their own.
+        <strong>Personal trainers</strong> on Repnetic are independent. They don&apos;t work for us,
+        and their advice is their own.
       </p>
 
       <h2>Your account</h2>
@@ -54,17 +54,17 @@ export default function Terms() {
           account.
         </li>
         <li>
-          What you put into BarMetric stays yours. You let us store and show it so the app works, as
+          What you put into Repnetic stays yours. You let us store and show it so the app works, as
           the privacy policy explains.
         </li>
         <li>
-          Don&apos;t misuse BarMetric: no breaking the law, getting into other people&apos;s
+          Don&apos;t misuse Repnetic: no breaking the law, getting into other people&apos;s
           accounts, attacking or overloading the service, or copying its data with scripts. We may
           suspend or close an account that does, and we&apos;ll tell you why.
         </li>
       </ul>
 
-      <h2>BarMetric Plus</h2>
+      <h2>Repnetic Plus</h2>
       <ul>
         <li>
           Plus is a subscription. The price and how often you pay are shown before you pay, and
@@ -99,9 +99,9 @@ export default function Terms() {
 
       <h2>The service</h2>
       <p>
-        We work to keep BarMetric running and your data safe, but it may sometimes be down, and
+        We work to keep Repnetic running and your data safe, but it may sometimes be down, and
         features may change. Export your data from Account from time to time if it matters to you.
-        If we ever close BarMetric, we&apos;ll tell you at least 30 days before, so you can export
+        If we ever close Repnetic, we&apos;ll tell you at least 30 days before, so you can export
         your data, and refund Plus for any time you&apos;ve paid for and won&apos;t get.
       </p>
 

@@ -1,4 +1,4 @@
-# BarMetric
+# Repnetic
 
 A full-stack workout tracker. Members log workouts set by set (even with no signal), see which muscles they've trained, and work out which plates to load. Admins manage members and the shared exercise library.
 
@@ -116,17 +116,17 @@ JWT_SECRET=<run: openssl rand -base64 48>
 TOTP_KEY=<run: openssl rand -base64 48, a different one>
 SMTP_HOST=localhost
 SMTP_PORT=1025
-MAIL_FROM=BarMetric <no-reply@localhost>
+MAIL_FROM=Repnetic <no-reply@localhost>
 FRONTEND_URL=http://localhost:5173
 STRIPE_KEY=<sk_test_... from the Stripe Dashboard>
 STRIPE_PRICE_ID=<price_... of the Plus price>
 STRIPE_WEBHOOK_SECRET=<whsec_... printed by stripe listen>
-FOOD_USER_AGENT=BarMetric/1.0 (<your contact email>)
+FOOD_USER_AGENT=Repnetic/1.0 (<your contact email>)
 ```
 
 Never commit `.env`; it's already in `.gitignore`. Every setting is listed under [Configuration](#configuration).
 
-**Stripe's terms URL.** Stripe's payment page makes members tick "I agree to the Terms of Service" (`consent_collection` in `billing.rs`), so the Stripe account needs a terms URL before anyone can pay. In the Stripe Dashboard, under [Settings, Public details](https://dashboard.stripe.com/settings/public), set Terms of service to the site's `/terms` page (`https://barmetric.app/terms`), and Privacy policy to `/privacy`, which Stripe then links too. When going live: put up the website with `/terms` first, then set the URL, then start the API. Keep `/terms` served from then on, including after rolling the website back: payment pages already opened, and the URL in Stripe, still point at it.
+**Stripe's terms URL.** Stripe's payment page makes members tick "I agree to the Terms of Service" (`consent_collection` in `billing.rs`), so the Stripe account needs a terms URL before anyone can pay. In the Stripe Dashboard, under [Settings, Public details](https://dashboard.stripe.com/settings/public), set Terms of service to the site's `/terms` page (`https://repnetic.app/terms`), and Privacy policy to `/privacy`, which Stripe then links too. When going live: put up the website with `/terms` first, then set the URL, then start the API. Keep `/terms` served from then on, including after rolling the website back: payment pages already opened, and the URL in Stripe, still point at it.
 
 ### 4. Run the API
 
@@ -349,8 +349,8 @@ All API settings live in `gym-api/.env`.
 | `SMTP_HOST`                  | Yes      |                  | Mail server                                                                                                                                                                                                                                     |
 | `SMTP_PORT`                  | No       | `587`            | `587` uses STARTTLS, `1025` means Mailpit (no encryption), anything else uses TLS                                                                                                                                                               |
 | `SMTP_USER`, `SMTP_PASSWORD` | No       |                  | For a real mail provider                                                                                                                                                                                                                        |
-| `MAIL_FROM`                  | Yes      |                  | The From address, e.g. `BarMetric <no-reply@yourgym.com>`                                                                                                                                                                                       |
-| `ERROR_MAIL_TO`              | No       |                  | Where crash reports from members' apps are emailed, e.g. `support@barmetric.app`. Each error once a day at most; unset, they're only logged                                                                                                     |
+| `MAIL_FROM`                  | Yes      |                  | The From address, e.g. `Repnetic <no-reply@yourgym.com>`                                                                                                                                                                                        |
+| `ERROR_MAIL_TO`              | No       |                  | Where crash reports from members' apps are emailed, e.g. `support@repnetic.app`. Each error once a day at most; unset, they're only logged                                                                                                      |
 | `FRONTEND_URL`               | Yes      |                  | Used to build links in emails and Stripe redirects (`http://localhost:5173` in development)                                                                                                                                                     |
 | `BIND_ADDR`                  | No       | `127.0.0.1:5080` | Where the API listens. Keep it on `127.0.0.1` behind a proxy                                                                                                                                                                                    |
 | `STRIPE_KEY`                 | Yes      |                  | Stripe secret key for Plus (`sk_test_...` in development). With a live key the API refuses to start unless it connects as `gym_app`. A restricted `rk_` key must also be allowed to read Prices (the Plus check)                                |
@@ -390,7 +390,7 @@ Each button shows once its ids are in `gym-web/.env`, and the API accepts that s
 
 Log in, Create account, Forgot password and Reactivate account run a Cloudflare Turnstile check, so bots can't guess passwords, make accounts or send reset emails by the thousand. It runs out of sight: its box only shows, across the bottom of the form, when Cloudflare wants a click.
 
-1. In the Cloudflare dashboard, go to **Turnstile** and select **Add widget**. Name it `BarMetric`, add the hostnames `barmetric.app` and `localhost` (the iPhone app's pages are served from `localhost`), and leave the mode on **Managed**.
+1. In the Cloudflare dashboard, go to **Turnstile** and select **Add widget**. Name it `Repnetic`, add the hostnames `repnetic.app` and `localhost` (the iPhone app's pages are served from `localhost`), and leave the mode on **Managed**.
 2. Add its keys, then restart the API and rebuild the site:
 
    ```sh
@@ -521,7 +521,7 @@ sequenceDiagram
 
 **Delete and reactivate.** `DELETE /auth/delete` (password) sets `Active = 0`; nothing is erased and every token stops working. Logging in then answers 403 and offers Reactivate (`POST /auth/reactivate`), which sets `Active = 1` without reviving old tokens. Admins can reactivate accounts too. A member with a live Plus subscription gets 409 until they cancel it in Manage membership, because deactivating doesn't stop Stripe billing. The only active admin gets 409 too, until they make someone else an admin, so there's always one. Deleting for good (`DELETE /auth/erase`) also clears the member's draft, waiting workouts and exercise list from the phone.
 
-**Apple or Google on an existing account.** The first Apple or Google sign-in with an email that already has a confirmed BarMetric password asks for that password before linking (409, then the form's "Add Google and log in"). Otherwise someone who signed up with your address, if you confirmed it by mistake, would keep their password beside your Google. An account that was never confirmed is linked straight away and its password stops working. ID tokens are only taken within 10 minutes of Apple or Google making them, so a copy left behind is soon useless; the website also deletes the copy the Google plugin keeps in `localStorage`.
+**Apple or Google on an existing account.** The first Apple or Google sign-in with an email that already has a confirmed Repnetic password asks for that password before linking (409, then the form's "Add Google and log in"). Otherwise someone who signed up with your address, if you confirmed it by mistake, would keep their password beside your Google. An account that was never confirmed is linked straight away and its password stops working. ID tokens are only taken within 10 minutes of Apple or Google making them, so a copy left behind is soon useless; the website also deletes the copy the Google plugin keeps in `localStorage`.
 
 Every security change (password, 2FA, reset, a new Apple or Google sign-in on an existing account) emails the member.
 
@@ -701,7 +701,7 @@ Routes are shown without the `/api` prefix every one of them has. Bodies are JSO
 
 **Calories and Plus**
 
-**Plus** means the member must have BarMetric Plus (admins always do); others get 403.
+**Plus** means the member must have Repnetic Plus (admins always do); others get 403.
 
 | Method | Route                  | Auth                      | Body / query                                                 | Returns                                                                    |
 | ------ | ---------------------- | ------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------- |

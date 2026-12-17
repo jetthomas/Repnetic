@@ -157,7 +157,7 @@ export default function AccountScreen({
       const data = await getExport(token);
       // The byte-order mark tells Excel the file is UTF-8, so names like "Crème brûlée" stay readable
       await saveFile(
-        `barmetric-export-${dayKey(new Date())}.csv`,
+        `repnetic-export-${dayKey(new Date())}.csv`,
         'text/csv;charset=utf-8',
         `\uFEFF${toCsv(data)}`,
       );
@@ -348,7 +348,7 @@ export default function AccountScreen({
           >
             <div>
               <h2 id="plus-title" className="section-title">
-                BarMetric Plus
+                Repnetic Plus
               </h2>
               <p className="row-sub">
                 {profile || isAdmin ? (
@@ -662,7 +662,7 @@ export default function AccountScreen({
                   {exporting.loading ? 'Exporting…' : 'Export'}
                 </button>
               </div>
-              {pageRow('Privacy policy', 'What BarMetric keeps and who sees it', () =>
+              {pageRow('Privacy policy', 'What Repnetic keeps and who sees it', () =>
                 onOpen('privacy'),
               )}
               {pageRow('Terms', 'Plus, refunds, and training safely', () => onOpen('terms'))}

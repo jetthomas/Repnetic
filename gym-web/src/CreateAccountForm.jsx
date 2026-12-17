@@ -12,7 +12,7 @@ import useCaptcha from './useCaptcha';
 import useFieldError from './useFieldError';
 import useSubmit from './useSubmit';
 
-// The three boxes as YYYY-MM-DD, and what's wrong with them ('' = nothing). BarMetric is for people
+// The three boxes as YYYY-MM-DD, and what's wrong with them ('' = nothing). Repnetic is for people
 // aged 16 and over (the privacy policy's Age section); the API checks it again
 function birthDateCheck(day, month, year) {
   if (!day || !month || !year) return { error: 'Enter your date of birth.' };
@@ -27,7 +27,7 @@ function birthDateCheck(day, month, year) {
     d <= today;
   if (!real) return { error: 'Enter a real date, like 17 05 1990.' };
   if (Date.UTC(+year + 16, month - 1, +day) > today) {
-    return { error: 'You need to be 16 or over to use BarMetric.', wait: false };
+    return { error: 'You need to be 16 or over to use Repnetic.', wait: false };
   }
   return { date: d.toISOString().slice(0, 10), error: '' };
 }

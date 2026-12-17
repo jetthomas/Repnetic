@@ -137,7 +137,7 @@ async fn fake_mail_server(mail: Mail) -> u16 {
     port
 }
 
-// BarMetric's ids with Google and Apple, in these tests
+// Repnetic's ids with Google and Apple, in these tests
 const GOOGLE_ID: &str = "test-google-web-id";
 const APPLE_APP: &str = "com.barmetric.app";
 const APPLE_WEB: &str = "com.barmetric.web";
@@ -298,7 +298,7 @@ async fn api() -> Api {
         mailer: AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("127.0.0.1")
             .port(mail_port)
             .build(),
-        mail_from: "BarMetric <tests@example.com>".parse().unwrap(),
+        mail_from: "Repnetic <tests@example.com>".parse().unwrap(),
         error_mail_to: Some("errors@test.invalid".into()),
         support_mail_to: "support@test.invalid".into(),
         http: reqwest::Client::new(),
@@ -306,7 +306,7 @@ async fn api() -> Api {
         stripe_url: format!("{fake}/stripe"),
         stripe_price_id: "price_none".into(),
         stripe_webhook_secret: "whsec_none".into(),
-        food_user_agent: "BarMetricTests/1.0".into(),
+        food_user_agent: "RepneticTests/1.0".into(),
         google: Some(Provider::google(
             vec![GOOGLE_ID.into()],
             format!("{fake}/keys"),
@@ -1662,7 +1662,7 @@ async fn only_plain_members_get_an_admins_reset_link() {
         api.by(&admin, Method::POST, &link(m.id), None).await.0,
         StatusCode::OK
     );
-    assert!(api.mailed(&m.email, "Reset your BarMetric password").await);
+    assert!(api.mailed(&m.email, "Reset your Repnetic password").await);
     assert_eq!(
         api.by(&admin, Method::POST, &link(a2.id), None).await.0,
         StatusCode::FORBIDDEN
@@ -2477,7 +2477,7 @@ async fn a_stranger_cant_use_up_a_members_reset_emails() {
     for _ in 0..4 {
         assert_eq!(forgot(&stranger).await, StatusCode::OK);
     }
-    let reset = "Reset your BarMetric password";
+    let reset = "Reset your Repnetic password";
     assert!(api.mailed_times(&email, reset, 3).await, "the stranger's 3");
     assert_eq!(forgot(&ip).await, StatusCode::OK);
     assert!(
@@ -3784,7 +3784,7 @@ async fn a_member_renames_and_changes_email_only_once_the_link_is_opened() {
         "wrong password"
     );
     assert_eq!(ask(&new.to_uppercase(), PASSWORD).await, StatusCode::OK);
-    assert!(api.mailed(&new, "Confirm your new BarMetric email").await);
+    assert!(api.mailed(&new, "Confirm your new Repnetic email").await);
     assert_eq!(
         api.user_id(&m.email).await,
         Some(m.id),
@@ -3803,7 +3803,7 @@ async fn a_member_renames_and_changes_email_only_once_the_link_is_opened() {
     assert_eq!(open(ver, &m.email, &new).await, StatusCode::OK);
     assert_eq!(api.user_id(&new).await, Some(m.id));
     assert!(
-        api.mailed(&m.email, "Your BarMetric account was changed")
+        api.mailed(&m.email, "Your Repnetic account was changed")
             .await,
         "old address told"
     );

@@ -290,7 +290,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                 )}
                 {!plus && (
                   <span id="scan-tip" className="tip" role="tooltip">
-                    Subscribe to BarMetric Plus to scan barcodes
+                    Subscribe to Repnetic Plus to scan barcodes
                   </span>
                 )}
               </button>
