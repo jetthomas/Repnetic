@@ -2,10 +2,9 @@
 // (commonFoods.js), so their numbers are the USDA's. Each has at least 30% of its calories from
 // protein, the line swaps.js draws for "low in protein". Seasoning the method mentions (soy sauce,
 // spices, lemon) isn't counted: a splash is a few calories
-import { COMMON_FOODS } from './commonFoods.js';
+import { popularFood } from './commonFoods.js';
 import { forGrams, total } from './meals.js';
-
-const popular = (name) => COMMON_FOODS.find((f) => f.name === name);
+import { roundToTenth } from './utils.js';
 
 // [name, the meal it's for, servings it makes, method (a step a line), [[popular food, grams]...]]
 const ROWS = [
@@ -215,7 +214,7 @@ export const RECIPES = ROWS.map(([name, meal, servings, method, parts]) => ({
   meal,
   servings,
   method,
-  foods: parts.map(([food, grams]) => forGrams(popular(food), grams)),
+  foods: parts.map(([food, grams]) => forGrams(popularFood(food), grams)),
 }));
 
 // Whether the ready-made recipes show, on the Recipes page and in Add food: on unless the member
@@ -233,8 +232,8 @@ export function serving(recipe, eaten = 1) {
   return {
     name: `${recipe.name} (${eaten} serving${eaten === 1 ? '' : 's'})`,
     kcal: Math.round(share('kcal')),
-    proteinG: Math.round(share('proteinG') * 10) / 10,
-    carbsG: Math.round(share('carbsG') * 10) / 10,
-    fatG: Math.round(share('fatG') * 10) / 10,
+    proteinG: roundToTenth(share('proteinG')),
+    carbsG: roundToTenth(share('carbsG')),
+    fatG: roundToTenth(share('fatG')),
   };
 }

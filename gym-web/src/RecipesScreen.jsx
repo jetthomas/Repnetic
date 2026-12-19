@@ -6,7 +6,7 @@ import Notice from './Notice';
 import Field from './Field';
 import { ChevronLeft, ChevronRight } from './icons';
 import MacroLine from './MacroLine';
-import { MEALS } from './meals';
+import { MEALS, mealLabel } from './meals';
 import { decimal, rangeCheck } from './numberInput';
 import PlusLock from './PlusLock';
 import Skeleton from './Skeleton';
@@ -17,7 +17,6 @@ import useModal, { closeOnBackdrop } from './useModal';
 import useSubmit from './useSubmit';
 import { dayKey } from './week';
 
-const mealLabel = (meal) => MEALS.find(([m]) => m === meal)[1];
 const grams = (n) => `${Math.round(n)} g`;
 
 // Recipes (Plus): the member's own and high-protein ready-made ones, each logged a serving at a time

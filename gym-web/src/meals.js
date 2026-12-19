@@ -9,6 +9,8 @@ export const MEALS = [
   ['snacks', 'Snacks'],
 ];
 
+export const mealLabel = (meal) => MEALS.find(([m]) => m === meal)[1];
+
 // The meal it's most likely time for: what the dashboard's "Add food" logs to
 export const mealNow = (hour = new Date().getHours()) =>
   hour < 11 ? 'breakfast' : hour < 16 ? 'lunch' : hour < 21 ? 'dinner' : 'snacks';

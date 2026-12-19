@@ -18,6 +18,7 @@ import SegmentedNav from './SegmentedNav';
 import Skeleton, { SkeletonRows } from './Skeleton';
 import useLoad from './useLoad';
 import { addDays } from './week';
+import { dayMonthText } from './utils';
 
 const TABS = [
   { value: 'overview', label: 'Overview' },
@@ -84,9 +85,6 @@ function TwoFactor({ user }) {
     );
   return <span className="tfa">2FA Off</span>;
 }
-
-const shortDate = (iso) =>
-  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
 export default function AdminScreen({ token, lastLogin, failedSince }) {
   const [rowError, setRowError] = useState(null); // { userId, message }
@@ -585,7 +583,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
                           {u.lastLogin ? (
                             <>
                               <span className="cell-unit">Last login </span>
-                              {shortDate(u.lastLogin)}
+                              {dayMonthText(u.lastLogin)}
                             </>
                           ) : (
                             'Never logged in'
