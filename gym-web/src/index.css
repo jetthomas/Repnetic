@@ -5104,7 +5104,7 @@ html:has(.rest-bar) {
 }
 
 .recap-stats dd {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   font-size: 1.5rem;
   font-weight: 700;
   line-height: 1.15;
