@@ -72,7 +72,10 @@ export default function TrainingRecap({ workouts }) {
                 <dd>{recap.durationSec ? duration(recap.durationSec) : '–'}</dd>
               </div>
             </dl>
-            <footer className="share-foot"><Brand />repnetic.app</footer>
+            <footer className="share-foot">
+              <Brand />
+              repnetic.app
+            </footer>
           </div>
         </div>
       )}

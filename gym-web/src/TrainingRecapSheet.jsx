@@ -6,12 +6,7 @@ export default function TrainingRecapSheet({ workouts, onClose }) {
   const ref = useModal();
 
   return (
-    <dialog
-      ref={ref}
-      className="card-sheet"
-      aria-label="Weekly training recap"
-      onCancel={onClose}
-    >
+    <dialog ref={ref} className="card-sheet" aria-label="Weekly training recap" onCancel={onClose}>
       <TrainingRecap workouts={workouts} />
       <div className="sheet-actions">
         <button className="pill-btn filled" type="button" onClick={onClose}>
