@@ -8,8 +8,8 @@ import { roundToTenth } from './utils';
 const summary = (foods) => (
   <span className="macro-line">
     <span className="macro-kcal">{total(foods, 'kcal')}&nbsp;kcal</span>
-    <span>{roundToTenth(total(foods, 'proteinG'))}\u00a0g protein</span>
-    <span>{roundToTenth(total(foods, 'fatG'))}\u00a0g fat</span>
+    <span>{roundToTenth(total(foods, 'proteinG'))}&nbsp;g protein</span>
+    <span>{roundToTenth(total(foods, 'fatG'))}&nbsp;g fat</span>
   </span>
 );
 
