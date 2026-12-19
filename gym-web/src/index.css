@@ -5077,6 +5077,40 @@ html:has(.rest-bar) {
   box-shadow: inset 0 0 0 1px var(--border);
 }
 
+/* Training recap: three compact totals from the rolling seven-day window */
+.training-recap-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.training-recap-head .row-sub {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.recap-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.recap-stats dt {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.recap-stats dd {
+  margin: 6px 0 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Two panels to a row, one on a phone; a panel's main button sits at its bottom */
 .dash {
   display: grid;

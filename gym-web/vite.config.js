@@ -34,7 +34,21 @@ const cloudflareHeaders = {
   name: 'cloudflare-headers',
   generateBundle() {
     const lines = Object.entries(securityHeaders).map(([name, value]) => `  ${name}: ${value}`);
-    this.emitFile({ type: 'asset', fileName: '_headers', source: `/*\n${lines.join('\n')}\n` });
+    this.emitFile({
+      type: 'asset',
+      fileName: '_headers',
+      source: [
+        `/*\n${lines.join('\n')}`,
+        // Vite fingerprints these files, so browsers can keep them until the hash changes.
+        '/assets/*\n  Cache-Control: public, max-age=31536000, immutable',
+        // Keep the app shell and worker fresh so a deploy can take effect on the next visit.
+        '/index.html\n  Cache-Control: no-cache',
+        '/asset-manifest.json\n  Cache-Control: no-cache',
+        '/sw.js\n  Cache-Control: no-cache',
+        '/manifest.webmanifest\n  Cache-Control: public, max-age=86400',
+        '',
+      ].join('\n'),
+    });
   },
 };
 

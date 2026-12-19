@@ -20,6 +20,7 @@ import WorkoutCard from './WorkoutCard';
 import WorkoutDetail from './WorkoutDetail';
 import useLoad, { prefetch } from './useLoad';
 import WorkoutScreen from './WorkoutScreen';
+import TrainingRecap from './TrainingRecap.jsx';
 
 // The member's home screen: this week, the last workout, and every workout before it.
 // ptInvites: PT invites waiting for an answer (the profile's); the card loads them only when there are some
@@ -321,6 +322,7 @@ export default function HomeScreen({
           )}
           {/* Nothing to show a new member yet: one empty card fewer on their first visit */}
           {workouts.length > 0 && <MuscleCard token={token} />}
+          <TrainingRecap workouts={workouts} />
           {(calendar || listed.length > 0) && (
             <section className="card dash-wide" aria-labelledby="history-title">
               <div className="section-head split-head">
