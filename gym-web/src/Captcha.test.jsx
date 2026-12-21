@@ -31,6 +31,8 @@ test('forgot password waits for the robot check, sends its token, then gets a ne
   const widgets = [];
   window.turnstile = { render: (_, opts) => widgets.push(opts), remove: vi.fn() };
   const onBack = vi.fn();
+  // jsdom 31.3+ answers matchMedia as a light-mode phone, so pick dark here
+  localStorage.setItem('theme', 'dark');
   render(<ForgotPasswordForm initialEmail="sam@example.com" onBack={onBack} />);
   // Cloudflare's script arrives
   await act(async () =>

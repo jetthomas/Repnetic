@@ -12,7 +12,7 @@ use crate::passwords::{
     decode_secret, hash_password, make_totp, recovery_code, seal_secret, totp_for, use_totp_code,
 };
 use crate::state::{
-    ApiResult, AppState, Db, all_rows, allow, bad_request, col, connect, internal, one_row,
+    ApiResult, AppState, Conn, Db, all_rows, allow, bad_request, col, internal, one_row,
     send_security_notice,
 };
 use crate::tokens::{challenge_key, make_token, read_token};
@@ -29,13 +29,11 @@ pub async fn totp_setup(
         return Err((StatusCode::CONFLICT, "Two-factor is already on.".into()));
     }
 
-    let bytes = Secret::generate_secret()
-        .to_bytes()
-        .map_err(|e| internal(format!("{e:?}")))?;
+    let bytes = Secret::generate().as_bytes().to_vec();
     let sealed = seal_secret(&state.totp_key, user_id, &bytes);
     let totp = make_totp(bytes, email).map_err(internal)?;
-    let secret = totp.get_secret_base32();
-    let qr = totp.get_qr_base64().map_err(internal)?;
+    let secret = totp.secret().to_base32();
+    let qr = totp.to_qr_base64().map_err(internal)?;
 
     // Saved but NOT enabled: totp_confirm switches it on once the user proves they scanned it
     db.execute(
@@ -63,7 +61,7 @@ pub async fn totp_confirm(
         .ok_or_else(|| bad_request("Start two-factor setup first."))?;
 
     let totp = totp_for(&state.totp_key, user_id, secret, email)?;
-    if !totp.check_current(&r.code).map_err(internal)? {
+    if totp.check_current(&r.code).is_none() {
         return Err(bad_request("That code didn't match. Try the newest one."));
     }
     // Codes first, so a failure here leaves 2FA off rather than on with no way back in.
@@ -105,6 +103,7 @@ pub async fn totp_confirm(
 
 pub async fn totp_verify(
     State(state): State<Arc<AppState>>,
+    Conn(mut db): Conn,
     Json(r): Json<VerifyRequest>,
 ) -> ApiResult<Response> {
     let expired = || {
@@ -115,7 +114,6 @@ pub async fn totp_verify(
     };
     let (id, _) =
         read_token(&r.challenge, &challenge_key(&state.jwt_secret)).ok_or_else(expired)?;
-    let mut db = connect(&state).await.map_err(internal)?;
     // Counted per user, not per IP, so an attacker with the password can't spread guesses out:
     // 5 tries, then one more each minute
     if !allow(&mut db, &format!("totp:{id}"), 60, 5).await? {

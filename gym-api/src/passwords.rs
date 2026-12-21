@@ -1,19 +1,14 @@
 use std::sync::LazyLock;
 
-use argon2::{
-    Argon2,
-    password_hash::{
-        PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
-        rand_core::{OsRng, RngCore},
-    },
-};
+use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::http::StatusCode;
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use chrono::Utc;
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
+use ring::rand::{SecureRandom, SystemRandom};
 use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
-use totp_rs::{Algorithm, Secret, TOTP};
+use totp_rs::{Algorithm, Builder, Secret, Totp};
 use zxcvbn::{Score, zxcvbn};
 
 use crate::state::{ApiResult, Db, all_rows, bad_request, col, internal};
@@ -21,7 +16,7 @@ use crate::state::{ApiResult, Db, all_rows, bad_request, col, internal};
 // A real Argon2 hash, so checking a password against it takes as long as a real login
 pub static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| {
     Argon2::default()
-        .hash_password(b"not-a-real-password", &SaltString::generate(&mut OsRng))
+        .hash_password(b"not-a-real-password")
         .expect("hashing a constant can't fail")
         .to_string()
 });
@@ -35,7 +30,7 @@ pub async fn hash_password(password: String) -> ApiResult<String> {
     let _slot = HASH_SLOTS.acquire().await.map_err(internal)?;
     tokio::task::spawn_blocking(move || {
         Argon2::default()
-            .hash_password(password.as_bytes(), &SaltString::generate(&mut OsRng))
+            .hash_password(password.as_bytes())
             .map(|h| h.to_string())
     })
     .await
@@ -108,45 +103,45 @@ pub fn check_password(password: &str, user_inputs: &[&str]) -> Result<(), String
 }
 
 // SHA1, 6 digits, 30-second steps: the settings every authenticator app expects
-pub fn make_totp(secret: Vec<u8>, email: &str) -> Result<TOTP, String> {
-    TOTP::new(
-        Algorithm::SHA1,
-        6,
-        1,
-        30,
-        secret,
-        Some("Repnetic".to_string()),
+pub fn make_totp(secret: Vec<u8>, email: &str) -> Result<Totp, String> {
+    Builder::new()
+        .with_algorithm(Algorithm::SHA1)
+        .with_digits(6)
+        .with_skew(1)
+        .with_step_duration(30)
+        .with_secret(secret)
+        .with_issuer(Some("Repnetic"))
         // ":" separates the app name from the account in the QR code's link, so the library rejects it
-        email.replace(':', ""),
-    )
-    .map_err(|e| format!("{e:?}"))
+        .with_account_name(email.replace(':', ""))
+        .build()
+        .map_err(|e| format!("{e:?}"))
 }
 
-// 32 symbols with no 0/O or 1/I to misread; 32 divides 2^32 evenly, so % 32 has no bias
+// 32 symbols with no 0/O or 1/I to misread; 32 divides 256 evenly, so % 32 has no bias
 pub const ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 pub fn recovery_code() -> String {
-    let mut code: String = (0..10)
-        .map(|_| ALPHABET[(OsRng.next_u32() % 32) as usize] as char)
+    let mut bytes = [0u8; 10];
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .expect("the system's random source works");
+    let mut code: String = bytes
+        .iter()
+        .map(|b| ALPHABET[(b % 32) as usize] as char)
         .collect();
     code.insert(5, '-'); // e.g. K7MQX-3RHPA
     code
 }
 
 // Which 30-second step the code belongs to (this one or one either side), if any
-pub fn matched_step(totp: &TOTP, code: &str, now: u64) -> Option<i64> {
-    let mut exact = totp.clone();
-    exact.skew = 0; // check one step at a time so we know which one matched
-    [now - 30, now, now + 30]
-        .into_iter()
-        .find(|&t| exact.check(code, t))
-        .map(|t| (t / 30) as i64)
+pub fn matched_step(totp: &Totp, code: &str, now: u64) -> Option<i64> {
+    totp.check(code, now).map(|step| step as i64)
 }
 
 // Turns the stored base32 text back into the secret's bytes
 pub fn decode_secret(base32: &str) -> Result<Vec<u8>, String> {
-    Secret::Encoded(base32.to_string())
-        .to_bytes()
+    Secret::try_from_base32(base32)
+        .map(|s| s.as_bytes().to_vec())
         .map_err(|e| format!("{e:?}"))
 }
 
@@ -162,7 +157,9 @@ pub fn totp_key(setting: &str) -> LessSafeKey {
 // which fits Users.TotpSecret (NVARCHAR(64))
 pub fn seal_secret(key: &LessSafeKey, user_id: i32, secret: &[u8]) -> String {
     let mut nonce = [0u8; NONCE_LEN];
-    OsRng.fill_bytes(&mut nonce);
+    SystemRandom::new()
+        .fill(&mut nonce)
+        .expect("the system's random source works");
     let mut sealed = secret.to_vec();
     key.seal_in_place_append_tag(
         Nonce::assume_unique_for_key(nonce),
@@ -185,7 +182,7 @@ pub fn open_secret(key: &LessSafeKey, user_id: i32, stored: &str) -> Result<Vec<
 }
 
 // The TOTP checker for a member's stored (sealed) secret
-pub fn totp_for(key: &LessSafeKey, user_id: i32, stored: &str, email: &str) -> ApiResult<TOTP> {
+pub fn totp_for(key: &LessSafeKey, user_id: i32, stored: &str, email: &str) -> ApiResult<Totp> {
     make_totp(open_secret(key, user_id, stored).map_err(internal)?, email).map_err(internal)
 }
 
@@ -227,7 +224,7 @@ async fn spend_recovery_code(db: &mut Db, id: i32, code: &str) -> ApiResult<bool
     Ok(false)
 }
 
-pub async fn use_totp_code(db: &mut Db, id: i32, totp: &TOTP, code: &str) -> ApiResult<()> {
+pub async fn use_totp_code(db: &mut Db, id: i32, totp: &Totp, code: &str) -> ApiResult<()> {
     // Spends one try before checking (a correct code gives them all back), so the cap
     // survives restarts and racing requests can't get past it
     let reserved = db
@@ -289,6 +286,20 @@ pub async fn use_totp_code(db: &mut Db, id: i32, totp: &TOTP, code: &str) -> Api
 mod tests {
     use super::*;
 
+    // Made by argon2 0.5 and totp-rs 5, before the upgrade: members' saved passwords and authenticator apps
+    #[tokio::test]
+    async fn passwords_and_codes_from_before_the_upgrade_still_work() {
+        let old = "$argon2id$v=19$m=19456,t=2,p=1$0hI0lt+Yg5fDWWmxeqPN6g$a7VHGZ7lJs8s55u9x8MCI+sDtIXRGADglsFAIJ/Iy4w";
+        assert!(
+            password_matches("correct horse battery staple".into(), old.into())
+                .await
+                .unwrap()
+        );
+        assert!(!password_matches("wrong".into(), old.into()).await.unwrap());
+        let totp = make_totp(b"12345678901234567890".to_vec(), "a@b.com").unwrap();
+        assert_eq!(totp.generate(1_700_000_000).to_string(), "921300");
+    }
+
     #[test]
     fn recovery_codes_look_right_and_differ() {
         let a = recovery_code();
@@ -347,10 +358,10 @@ mod tests {
     #[test]
     fn a_sealed_secret_opens_only_with_its_key_for_its_member() {
         let key = totp_key("a-test-totp-key-that-is-32-chars-long");
-        let secret = Secret::generate_secret().to_bytes().unwrap();
+        let secret = Secret::generate().as_bytes().to_vec();
         let sealed = seal_secret(&key, 7, &secret);
         assert_eq!(sealed.len(), 64, "fits Users.TotpSecret");
-        assert!(!sealed.contains(&Secret::Raw(secret.clone()).to_encoded().to_string()));
+        assert!(!sealed.contains(&Secret::from(secret.clone()).to_base32()));
         assert_eq!(open_secret(&key, 7, &sealed).unwrap(), secret);
         assert_ne!(
             seal_secret(&key, 7, &secret),
@@ -368,23 +379,26 @@ mod tests {
         let tampered = String::from_utf8(tampered).unwrap();
         assert!(open_secret(&key, 7, &tampered).is_err(), "altered");
         // an old plain base32 secret doesn't open either: start-up seals those first
-        let plain = Secret::Raw(secret).to_encoded().to_string();
+        let plain = Secret::from(secret).to_base32();
         assert_eq!(plain.len(), 32);
         assert!(open_secret(&key, 7, &plain).is_err());
     }
 
     #[test]
     fn matched_step_finds_the_codes_time_step() {
-        let totp = make_totp(Secret::generate_secret().to_bytes().unwrap(), "a@b.com").unwrap();
+        let totp = make_totp(Secret::generate().as_bytes().to_vec(), "a@b.com").unwrap();
         let now = 1_700_000_000;
         assert_eq!(
-            matched_step(&totp, &totp.generate(now), now),
+            matched_step(&totp, &totp.generate(now).to_string(), now),
             Some((now / 30) as i64)
         );
         assert_eq!(
-            matched_step(&totp, &totp.generate(now - 30), now),
+            matched_step(&totp, &totp.generate(now - 30).to_string(), now),
             Some((now / 30 - 1) as i64)
         );
-        assert_eq!(matched_step(&totp, &totp.generate(now - 90), now), None);
+        assert_eq!(
+            matched_step(&totp, &totp.generate(now - 90).to_string(), now),
+            None
+        );
     }
 }

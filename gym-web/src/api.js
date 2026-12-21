@@ -73,9 +73,11 @@ export const sendResetLink = (token, userId) =>
 export const createWorkout = (token, workout) =>
   request('/workouts', { method: 'POST', body: workout, token });
 
-// A past workout from another app's CSV (ImportCard): the API gives imports their own, larger allowance
-export const importWorkout = (token, workout) =>
-  request('/workouts?import=true', { method: 'POST', body: workout, token });
+// Past workouts from another app's CSV (ImportCard), up to IMPORT_BATCH at once (the API's limit):
+// the API gives imports their own, larger allowance
+export const IMPORT_BATCH = 25;
+export const importWorkouts = (token, workouts) =>
+  request('/workouts/import', { method: 'POST', body: { workouts }, token });
 
 // Only deactivates; eraseAccount deletes for good. confirmation: { password }, or for a member who
 // has none, { provider, idToken } from a fresh Apple or Google sign-in
@@ -134,7 +136,9 @@ export const deleteRoutine = (token, id) => request(`/routines/${id}`, { method:
 // [{ muscle, sets }] for the muscles trained in the last `days` days
 export const getMuscles = (token, days = 30) => request(`/me/muscles?days=${days}`, { token });
 
-export const getProfile = (token) => request('/account', { token });
+// photo false: all but the photo (avatar null), for a check while the one shown stays
+export const getProfile = (token, photo = true) =>
+  request(photo ? '/account' : '/account?photo=false', { token });
 
 // Login counts per day from `from` to `to` (YYYY-MM-DD, both included)
 export const getStats = (token, from, to) =>

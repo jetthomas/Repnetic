@@ -21,7 +21,7 @@ use crate::social::{
     Apple, Provider, check_link_password, link_or_create, owner_of,
     tests::{EC_KEY, id_token, key_set},
 };
-use crate::state::{AppState, all_rows, connect, count_rows, one_row, set_user};
+use crate::state::{AppState, all_rows, batch, connect, count_rows, one_row, set_user};
 use crate::tokens::{
     CLEAR_REFRESH, make_email_token, make_reset_token, make_self_reset_token, make_verify_token,
 };
@@ -587,7 +587,7 @@ impl Api {
         let code = make_totp(secret, &m.email)
             .unwrap()
             .generate_current()
-            .unwrap();
+            .to_string();
         let (status, on) = self
             .by(
                 m,
@@ -780,6 +780,132 @@ async fn body_weight_counts_in_the_one_rep_max() {
     assert_eq!(best["bodyweightReps"], Value::Null, "the set had a load");
 }
 
+// A workout's exercises and sets go in with one statement each: they must come back in the order
+// sent, every field kept, and the same exercise done twice counts its second time as "last time"
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_whole_workout_saves_in_order_with_every_field() {
+    let api = api().await;
+    let a = api.member().await;
+    let press = api.own_exercise(&a, "Order press").await;
+    let curl = api.own_exercise(&a, "Order curl").await;
+    let mut body = workout(&client_id(), press);
+    body["exercises"] = json!([
+        { "exerciseId": press, "supersetWithNext": true, "notes": "Elbows in", "sets": [
+            { "weightKg": 40.0, "reps": 10, "type": "warmup" },
+            { "weightKg": 62.5, "reps": 8, "rir": 2 },
+            { "weightKg": 62.5, "reps": 6, "rir": 0, "type": "failure" }
+        ] },
+        { "exerciseId": curl, "sets": [
+            { "weightKg": 12.0, "reps": 12, "side": "L" },
+            { "weightKg": 12.0, "reps": 11, "side": "R", "bodyWeightKg": 81.5 }
+        ] },
+        { "exerciseId": press, "notes": "", "sets": [{ "weightKg": 50.0, "reps": 15, "type": "drop" }] }
+    ]);
+    let (status, saved) = api.by(&a, Method::POST, "/workouts", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    assert_eq!(saved["sets"], 6);
+    let (_, detail) = api
+        .by(&a, Method::GET, &format!("/workouts/{}", saved["id"]), None)
+        .await;
+    let ex = &detail["exercises"];
+    assert_eq!(ex[0]["exerciseId"], press, "{detail}");
+    assert_eq!(ex[0]["supersetWithNext"], true);
+    assert_eq!(ex[0]["notes"], "Elbows in");
+    let reps: Vec<_> = ex[0]["sets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["reps"].clone())
+        .collect();
+    assert_eq!(reps, [json!(10), json!(8), json!(6)]);
+    assert_eq!(ex[0]["sets"][0]["type"], "warmup");
+    assert_eq!(ex[0]["sets"][1]["weightKg"], 62.5);
+    assert_eq!(ex[0]["sets"][2]["rir"], 0);
+    assert_eq!(ex[1]["exerciseId"], curl);
+    assert_eq!(ex[1]["supersetWithNext"], false);
+    assert_eq!(ex[1]["notes"], Value::Null);
+    assert_eq!(ex[1]["sets"][0]["side"], "L");
+    assert_eq!(ex[1]["sets"][1]["side"], "R");
+    assert_eq!(ex[1]["sets"][1]["bodyWeightKg"], 81.5);
+    assert_eq!(ex[2]["notes"], Value::Null, "\"\" is none");
+    let (_, last) = api
+        .by(&a, Method::GET, &format!("/exercises/{press}/last"), None)
+        .await;
+    assert_eq!(
+        last,
+        json!([{ "weightKg": 50.0, "reps": 15, "rir": null, "side": null,
+                              "type": "drop", "bodyWeightKg": null }]),
+        "its second time"
+    );
+}
+
+// Members finishing workouts at the same moment: each save puts many rows in at once, which must
+// not make SQL Server scan dbo.Workouts and deadlock one save against another (500s)
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn workouts_saved_at_the_same_moment_all_go_in() {
+    let api = api().await;
+    let mut members = Vec::new();
+    for n in 0..4 {
+        let m = api.member().await;
+        let ids = [
+            api.own_exercise(&m, &format!("Same moment A{n}")).await,
+            api.own_exercise(&m, &format!("Same moment B{n}")).await,
+        ];
+        members.push((m, ids));
+    }
+    let big = |ids: [i32; 2]| {
+        let mut body = workout(&client_id(), ids[0]);
+        let sets: Vec<_> = (0..5)
+            .map(|r| json!({ "weightKg": 50.0, "reps": 5 + r }))
+            .collect();
+        body["exercises"] = json!([
+            { "exerciseId": ids[0], "sets": sets }, { "exerciseId": ids[1], "sets": sets },
+            { "exerciseId": ids[0], "sets": sets }, { "exerciseId": ids[1], "sets": sets }
+        ]);
+        body
+    };
+    let save = |n: usize| {
+        let (m, ids) = &members[n];
+        api.by(m, Method::POST, "/workouts", Some(big(*ids)))
+    };
+    for _ in 0..5 {
+        let answers = tokio::join!(save(0), save(1), save(2), save(3));
+        for (status, text) in [answers.0, answers.1, answers.2, answers.3] {
+            assert_eq!(status, StatusCode::CREATED, "{text}");
+        }
+    }
+}
+
+// /best carries last time's sets too, the same as /last, so adding an exercise is one request.
+// Free members get them as well; never done = none
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn best_brings_last_times_sets() {
+    let api = api().await;
+    let a = api.member().await;
+    let row = api.own_exercise(&a, "Best row").await;
+    let best = format!("/exercises/{row}/best");
+    let (_, before) = api.by(&a, Method::GET, &best, None).await;
+    assert_eq!(before["previous"], json!([]), "{before}");
+    let mut body = workout(&client_id(), row);
+    body["exercises"][0]["sets"] = json!([
+        { "weightKg": 50.0, "reps": 10, "type": "warmup" },
+        { "weightKg": 70.0, "reps": 8, "rir": 2 }
+    ]);
+    let (status, saved) = api.by(&a, Method::POST, "/workouts", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let (status, after) = api.by(&a, Method::GET, &best, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, last) = api
+        .by(&a, Method::GET, &format!("/exercises/{row}/last"), None)
+        .await;
+    assert_eq!(after["previous"], last, "the same as /last");
+    assert_eq!(after["previous"][1]["weightKg"], 70.0, "{after}");
+    assert_eq!(after["next"], Value::Null, "next stays Plus only");
+}
+
 // A phone that never heard the answer sends the workout again: it must be stored once
 #[tokio::test]
 #[ignore = "needs SQL Server"]
@@ -807,10 +933,10 @@ async fn new_workouts_are_rate_limited_but_a_resend_is_not() {
     let a = api.member().await;
     let press = api.own_exercise(&a, "Limit press").await;
     let saved = workout(&client_id(), press);
-    let (status, _) = api
+    let (status, text) = api
         .by(&a, Method::POST, "/workouts", Some(saved.clone()))
         .await;
-    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(status, StatusCode::CREATED, "{text}");
     // Spend every try, as 30 workouts in a row would
     let mut db = connect(&api.state).await.unwrap();
     db.execute(
@@ -840,6 +966,55 @@ async fn new_workouts_are_rate_limited_but_a_resend_is_not() {
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "the import: {text}");
+}
+
+// A CSV import sends its workouts in batches: each saved as POST /workouts saves it, one sent again
+// is stored once, a batch too big is refused whole, and a bad one stops the batch where it is
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn an_import_saves_a_batch_of_workouts() {
+    let api = api().await;
+    let a = api.member().await;
+    let press = api.own_exercise(&a, "Import press").await;
+    let first = workout(&client_id(), press);
+    let body = json!({ "workouts": [first.clone(), workout(&client_id(), press)] });
+    let (status, answer) = api
+        .by(&a, Method::POST, "/workouts/import", Some(body))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer, json!({ "saved": 2 }));
+    // The file imported again: the one saved already isn't saved twice
+    let again = json!({ "workouts": [first, workout(&client_id(), press)] });
+    let (status, _) = api
+        .by(&a, Method::POST, "/workouts/import", Some(again))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, history) = api.by(&a, Method::GET, "/workouts", None).await;
+    assert_eq!(history.as_array().unwrap().len(), 3);
+    let too_many: Vec<_> = (0..26).map(|_| workout(&client_id(), press)).collect();
+    let (status, _) = api
+        .by(
+            &a,
+            Method::POST,
+            "/workouts/import",
+            Some(json!({ "workouts": too_many })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let mut bad = workout(&client_id(), press);
+    bad["exercises"][0]["sets"][0]["reps"] = json!(0);
+    let stops =
+        json!({ "workouts": [workout(&client_id(), press), bad, workout(&client_id(), press)] });
+    let (status, text) = api
+        .by(&a, Method::POST, "/workouts/import", Some(stops))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
+    let (_, history) = api.by(&a, Method::GET, "/workouts", None).await;
+    assert_eq!(
+        history.as_array().unwrap().len(),
+        4,
+        "the one before the bad one"
+    );
 }
 
 #[tokio::test]
@@ -1617,7 +1792,7 @@ async fn turning_2fa_off_needs_the_password_and_a_code() {
     )
     .unwrap()
     .generate_current()
-    .unwrap();
+    .to_string();
     let off = |password: &str, code: &str| Some(json!({ "password": password, "code": code }));
     let (status, _) = api
         .by(
@@ -2559,6 +2734,89 @@ async fn row_level_security_hides_other_members_workouts() {
     assert_eq!(count_rows(&mut untagged, sql, &[&a.id]).await.unwrap(), 0);
 }
 
+// The hourly clean-up deletes sign-in records past 13 months, as gym_app may only through the
+// procedure; newer ones and workout records stay
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn sign_in_records_past_13_months_are_pruned() {
+    let api = api().await;
+    let m = api.member().await;
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute("DELETE FROM dbo.Events WHERE UserId = @P1", &[&m.id])
+        .await
+        .expect_err("gym_app can't delete them itself");
+    for (kind, months) in [
+        ("login", 14),
+        ("login_failed", 14),
+        ("login", 12),
+        ("workout", 14),
+    ] {
+        db.execute(
+            "INSERT INTO dbo.Events (UserId, Kind, At)
+             VALUES (@P1, @P2, DATEADD(MONTH, -@P3, SYSUTCDATETIME()))",
+            &[&m.id, &kind, &months],
+        )
+        .await
+        .unwrap();
+    }
+    batch(&mut db, "EXEC dbo.PruneEvents").await.unwrap();
+    let left = all_rows(
+        &mut db,
+        "SELECT Kind FROM dbo.Events
+         WHERE UserId = @P1 AND At < DATEADD(MONTH, -11, SYSUTCDATETIME()) ORDER BY Kind",
+        &[&m.id],
+    )
+    .await
+    .unwrap();
+    let kinds: Vec<&str> = left.iter().map(|r| r.get::<&str, _>(0).unwrap()).collect();
+    assert_eq!(
+        kinds,
+        ["login", "workout"],
+        "the 12-month login and the workout"
+    );
+}
+
+// The export reads every set in one query: each workout in it must be exactly what opening that
+// workout shows, with its own exercises and sets, and nobody else's
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn an_export_has_each_workout_as_opening_it_shows() {
+    let api = api().await;
+    let (m, other) = (api.member().await, api.member().await);
+    let press = api.own_exercise(&m, "Export press").await;
+    let row = api.own_exercise(&m, "Export row").await;
+    let theirs = api.own_exercise(&other, "Their press").await;
+    let (_, _) = api
+        .by(
+            &other,
+            Method::POST,
+            "/workouts",
+            Some(workout(&client_id(), theirs)),
+        )
+        .await;
+    let mut ids = Vec::new();
+    for (ex, n) in [(press, 1), (row, 3)] {
+        let mut body = workout(&client_id(), ex);
+        body["exercises"] = json!([
+            { "exerciseId": ex, "notes": "First", "sets": (0..n).map(|r| json!({ "weightKg": 40.0, "reps": 5 + r })).collect::<Vec<_>>() },
+            { "exerciseId": press, "sets": [{ "weightKg": 60.0, "reps": 3, "side": "L" }] }
+        ]);
+        let (status, saved) = api.by(&m, Method::POST, "/workouts", Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{saved}");
+        ids.push(saved["id"].clone());
+    }
+    let (status, export) = api.by(&m, Method::GET, "/me/export", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let exported = export["workouts"].as_array().unwrap();
+    assert_eq!(exported.len(), 2, "only theirs: {export}");
+    for (i, id) in ids.iter().enumerate() {
+        let (_, opened) = api
+            .by(&m, Method::GET, &format!("/workouts/{id}"), None)
+            .await;
+        assert_eq!(exported[i], opened, "workout {i}");
+    }
+}
+
 // Without a cap, a member who saved thousands of workouts in a month would make one export build
 // every set of every one in memory
 #[tokio::test]
@@ -2827,7 +3085,7 @@ async fn signing_in_with_google_still_asks_for_the_2fa_code_and_can_reactivate()
     )
     .unwrap()
     .generate_current()
-    .unwrap();
+    .to_string();
     let verify = json!({ "challenge": body["challenge"], "code": code });
     let (status, signed_in) = api
         .call(Method::POST, "/auth/2fa/verify", None, &m.ip, Some(verify))
@@ -3051,13 +3309,11 @@ async fn two_factor_secrets_are_sealed_in_the_database() {
         api.call(Method::POST, "/auth/2fa/verify", None, &a.ip, Some(verify))
             .await
     };
-    let (status, text) = log_in_with(totp.generate(now)).await;
+    let (status, text) = log_in_with(totp.generate(now).to_string()).await;
     assert_eq!(status, StatusCode::OK, "{text}");
 
     // As a row saved before sealing would hold it
-    let plain = totp_rs::Secret::Raw(secret.clone())
-        .to_encoded()
-        .to_string();
+    let plain = totp_rs::Secret::from(secret.clone()).to_base32();
     db.execute(
         "UPDATE dbo.Users SET TotpSecret = @P1 WHERE Id = @P2",
         &[&plain, &a.id],
@@ -3072,7 +3328,7 @@ async fn two_factor_secrets_are_sealed_in_the_database() {
         secret
     );
     // The next step's code: the one above can't be used twice
-    let (status, text) = log_in_with(totp.generate(now + 30)).await;
+    let (status, text) = log_in_with(totp.generate(now + 30).to_string()).await;
     assert_eq!(status, StatusCode::OK, "{text}");
 }
 
@@ -3164,6 +3420,72 @@ async fn a_crash_report_is_emailed_once() {
 // PT coaching (KAN-28) ---------------------------------------------------------------------------
 
 // The Admin screen's role menu: one role each, and only an admin may change one
+// The hourly profile check asks without the photo; the first load (no query) still has it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn the_profile_leaves_the_photo_out_when_asked() {
+    let api = api().await;
+    let a = api.member().await;
+    let photo = "/9j/4AAQSkZJRgABAQ==";
+    let (status, text) = api
+        .by(
+            &a,
+            Method::PUT,
+            "/account/avatar",
+            Some(json!({ "image": photo })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let (_, full) = api.by(&a, Method::GET, "/account", None).await;
+    assert_eq!(full["avatar"], photo);
+    let (status, light) = api.by(&a, Method::GET, "/account?photo=false", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(light["avatar"], Value::Null);
+    assert_eq!(light["email"], full["email"], "the rest is all there");
+}
+
+// Admin's member list counts a member's workouts: one they delete comes off it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn admin_counts_a_members_workouts_less_the_deleted() {
+    let api = api().await;
+    let (admin, sam) = (api.member().await, api.member().await);
+    api.grant(&admin, "IsAdmin").await;
+    let press = api.own_exercise(&sam, "Counted press").await;
+    let mut ids = Vec::new();
+    for _ in 0..2 {
+        let (_, saved) = api
+            .by(
+                &sam,
+                Method::POST,
+                "/workouts",
+                Some(workout(&client_id(), press)),
+            )
+            .await;
+        ids.push(saved["id"].clone());
+    }
+    let count = || async {
+        let (_, list) = api.by(&admin, Method::GET, "/admin/users", None).await;
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u["id"] == sam.id)
+            .unwrap()["workouts"]
+            .clone()
+    };
+    assert_eq!(count().await, 2);
+    let (status, _) = api
+        .by(&sam, Method::DELETE, &format!("/workouts/{}", ids[0]), None)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(count().await, 1);
+    let (status, _) = api
+        .by(&sam, Method::DELETE, &format!("/workouts/{}", ids[0]), None)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "gone already");
+    assert_eq!(count().await, 1, "a second delete takes nothing off");
+}
+
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn an_admin_sets_one_role_and_only_an_admin_can() {

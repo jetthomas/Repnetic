@@ -173,7 +173,9 @@ pub async fn list_users(
            COUNT(CASE WHEN e.Kind = 'login' THEN 1 END)    AS Logins,
            MAX(CASE WHEN e.Kind = 'login' THEN e.At END)   AS LastLogin,
            COUNT(CASE WHEN e.Kind = 'login_failed' AND e.At > DATEADD(day, -7, SYSUTCDATETIME()) THEN 1 END) AS FailedLast7d,
-           COUNT(CASE WHEN e.Kind = 'workout' THEN 1 END)  AS Workouts
+           -- Saved less deleted: row-level security keeps dbo.Workouts from this untagged connection
+           COUNT(CASE WHEN e.Kind = 'workout' THEN 1 END)
+             - COUNT(CASE WHEN e.Kind = 'workout_deleted' THEN 1 END) AS Workouts
          FROM dbo.Users u
          LEFT JOIN dbo.Events e ON e.UserId = u.Id
          GROUP BY u.Id, u.FirstName, u.LastName, u.Email, u.Active, u.IsAdmin, u.IsCoach, u.TotpEnabled, u.CreatedAt

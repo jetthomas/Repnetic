@@ -18,6 +18,10 @@ if (import.meta.env.PROD && !Capacitor.isNativePlatform() && 'serviceWorker' in 
 window.addEventListener('error', (e) => reportError('error', e.error ?? e.message));
 window.addEventListener('unhandledrejection', (e) => reportError('rejection', e.reason));
 
+// Back can bring a page out of the browser's cache as it was, still signed in, though the member
+// has logged out since in a later page: load it afresh, which asks the server who is signed in
+window.addEventListener('pageshow', (e) => e.persisted && window.location.reload());
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <CrashScreen>

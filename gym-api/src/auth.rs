@@ -2,21 +2,21 @@ use std::{net::SocketAddr, sync::Arc};
 
 use axum::{
     Json,
-    extract::{ConnectInfo, State},
+    extract::{ConnectInfo, Query, State},
     http::{
         HeaderMap, StatusCode,
         header::{SET_COOKIE, USER_AGENT},
     },
     response::{IntoResponse, Response},
 };
-use jsonwebtoken::{DecodingKey, Validation, decode};
+use jsonwebtoken::dangerous::insecure_decode_claims;
 
 use crate::billing::{can_join, current_status};
 use crate::extractors::{Account, AuthUser, has_plus, verify_credentials};
 use crate::models::{
     Claims, Confirmation, Credentials, EmailChangeRequest, ForgotRequest, LoginResponse,
     NameChange, NewAvatar, NewUser, Notice, PasswordChange, PrivacyAcceptance, Profile,
-    ResetRequest, SupportMessage, TokenRequest,
+    ProfileQuery, ResetRequest, SupportMessage, TokenRequest,
 };
 use crate::nutrition::sane;
 use crate::passwords::{
@@ -25,7 +25,7 @@ use crate::passwords::{
 };
 use crate::social::{confirm_member, revoke_apple};
 use crate::state::{
-    ApiResult, AppState, Db, all_rows, allow, bad_request, batch, client_ip, col, connect,
+    ApiResult, AppState, Conn, Db, all_rows, allow, bad_request, batch, client_ip, col, connect,
     count_rows, internal, last_visit, may_mail, one_row, record, send_mail, send_mail_reply_to,
     send_security_notice, send_verify_mail, set_user,
 };
@@ -38,6 +38,7 @@ use tiberius::Row;
 
 pub async fn register(
     State(state): State<Arc<AppState>>,
+    Conn(mut db): Conn,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(c): Json<NewUser>,
@@ -60,7 +61,6 @@ pub async fn register(
     check_password(&c.password, &[&c.email, first_name, last_name]).map_err(bad_request)?;
     let hash = hash_password(c.password.clone()).await?;
     let email = c.email.to_lowercase();
-    let mut db = connect(&state).await.map_err(internal)?;
     // The duplicate-email error can surface from either await, so both feed one match
     let inserted = match db
         .query(
@@ -130,6 +130,7 @@ fn check_names(first_name: &str, last_name: &str) -> ApiResult<()> {
 
 pub async fn login(
     State(state): State<Arc<AppState>>,
+    Conn(mut db): Conn,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(c): Json<Credentials>,
@@ -138,7 +139,6 @@ pub async fn login(
     if let Some(t) = &state.turnstile {
         t.check(&state.http, c.captcha.as_deref(), ip).await?;
     }
-    let mut db = connect(&state).await.map_err(internal)?;
     let account = verify_credentials(&mut db, &c, ip).await?;
     // Checked after the password so a stranger can't probe which emails are deactivated
     if !account.active {
@@ -211,6 +211,7 @@ pub async fn finish_login(
 // Always answers 200, so it can't be used to find out who has an account
 pub async fn forgot_password(
     State(state): State<Arc<AppState>>,
+    Conn(mut db): Conn,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(r): Json<ForgotRequest>,
@@ -220,7 +221,6 @@ pub async fn forgot_password(
         t.check(&state.http, r.captcha.as_deref(), ip).await?;
     }
     let email = r.email.to_lowercase();
-    let mut db = connect(&state).await.map_err(internal)?;
     let row = one_row(
         &mut db,
         "SELECT Id, Email, PasswordHash FROM dbo.Users WHERE Email = @P1 AND Active = 1",
@@ -270,15 +270,13 @@ fn reset_kind(token: &str, secret: &str, email: &str, password_hash: &str) -> Op
 
 pub async fn reset_password(
     State(state): State<Arc<AppState>>,
+    Conn(mut db): Conn,
     Json(r): Json<ResetRequest>,
 ) -> ApiResult<StatusCode> {
     let invalid = || bad_request("This reset link is invalid or has expired.");
-    let mut peek = Validation::default();
-    peek.insecure_disable_signature_validation();
-    let unverified =
-        decode::<Claims>(&r.token, &DecodingKey::from_secret(&[]), &peek).map_err(|_| invalid())?;
-    let id: i32 = unverified.claims.sub.parse().map_err(|_| invalid())?;
-    let mut db = connect(&state).await.map_err(internal)?;
+    // Unchecked read, only to find whose key to check with: reset_kind below checks it properly
+    let unverified: Claims = insecure_decode_claims(&r.token).map_err(|_| invalid())?;
+    let id: i32 = unverified.sub.parse().map_err(|_| invalid())?;
     let row = one_row(
         &mut db,
         "SELECT PasswordHash, Email, FirstName, LastName, TotpEnabled, TotpSecret FROM dbo.Users WHERE Id = @P1",
@@ -325,11 +323,11 @@ pub async fn reset_password(
 
 pub async fn verify_email(
     State(state): State<Arc<AppState>>,
+    Conn(mut db): Conn,
     Json(r): Json<TokenRequest>,
 ) -> ApiResult<StatusCode> {
     let invalid = || bad_request("This link is invalid or has expired.");
     let (id, _) = read_token(&r.token, &verify_key(&state.jwt_secret)).ok_or_else(invalid)?;
-    let mut db = connect(&state).await.map_err(internal)?;
     // One transaction: confirming takes the date of birth given at sign-up off the account and puts
     // it on the profile, or does neither, so a failed try can be tried again. The date is taken only
     // once: a second click finds none, and can't bring back one deleted since. Only on the first
@@ -362,6 +360,7 @@ pub async fn verify_email(
 
 pub async fn reactivate_account(
     State(state): State<Arc<AppState>>,
+    Conn(mut db): Conn,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(c): Json<Credentials>,
@@ -371,7 +370,6 @@ pub async fn reactivate_account(
     if let Some(t) = &state.turnstile {
         t.check(&state.http, c.captcha.as_deref(), ip).await?;
     }
-    let mut db = connect(&state).await.map_err(internal)?;
     let account = verify_credentials(&mut db, &c, ip).await?;
     // Bump SessionVersion so tokens from before the deactivation don't come back to life.
     // Active = 0 means an already-active account isn't touched, so this can't sign anyone out.
@@ -384,11 +382,17 @@ pub async fn reactivate_account(
     Ok(StatusCode::OK)
 }
 
-pub async fn get_profile(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Profile>> {
+// ?photo=false leaves the photo out (avatar null): the app asks again each hour as the token
+// renews, and keeps the photo it has rather than download up to 256 KB of it each time
+pub async fn get_profile(
+    AuthUser(user_id, mut db): AuthUser,
+    Query(q): Query<ProfileQuery>,
+) -> ApiResult<Json<Profile>> {
+    let photo = q.photo.unwrap_or(true);
     let row = one_row(
         &mut db,
         "SELECT u.FirstName, u.LastName, u.Email, u.IsAdmin, u.IsCoach, u.MembershipStatus,
-                u.MembershipEndsAt, u.Avatar, u.PrivacyAccepted,
+                u.MembershipEndsAt, IIF(@P2 = 1, u.Avatar, NULL) AS Avatar, u.PrivacyAccepted,
                 CAST(IIF(u.PasswordHash IS NULL, 0, 1) AS BIT) AS HasPassword,
                 (SELECT STRING_AGG(Provider, ',') FROM dbo.UserLogins WHERE UserId = @P1) AS Logins,
                 (SELECT COUNT(*) FROM dbo.Coaching WHERE ClientId = @P1 AND Status = 'active') AS HasPt,
@@ -404,7 +408,7 @@ pub async fn get_profile(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<
          OUTER APPLY (SELECT TOP 1 Id, Title, Body, PostedAt FROM dbo.Announcements
                       WHERE EndedAt IS NULL ORDER BY Id DESC) a
          WHERE u.Id = @P1",
-        &[&user_id],
+        &[&user_id, &photo],
     )
     .await?
     .ok_or_else(|| internal("user missing"))?;
@@ -514,11 +518,11 @@ pub async fn change_email(
 // logs in again with the new address. Active = 1: not for a deactivated account
 pub async fn confirm_email(
     State(state): State<Arc<AppState>>,
+    Conn(mut db): Conn,
     Json(r): Json<TokenRequest>,
 ) -> ApiResult<StatusCode> {
     let invalid = || bad_request("This link is invalid or has expired.");
     let change = read_email_token(&r.token, &state.jwt_secret).ok_or_else(invalid)?;
-    let mut db = connect(&state).await.map_err(internal)?;
     let changed = match db
         .execute(
             "UPDATE dbo.Users SET Email = @P1, EmailVerified = 1, SessionVersion = SessionVersion + 1

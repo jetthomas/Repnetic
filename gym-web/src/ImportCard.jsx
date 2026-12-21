@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { getExercises, importWorkout } from './api';
+import { useEffect, useRef, useState } from 'react';
+import { getExercises, IMPORT_BATCH, importWorkouts } from './api';
 import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
 import ExercisePicker from './ExercisePicker';
@@ -16,9 +16,25 @@ export default function ImportCard({ token }) {
   const [choices, setChoices] = useState(new Map()); // each name in the file -> its exercise, null = skip
   const [unit, setUnit] = useState(weightUnit);
   const [picking, setPicking] = useState(null); // the name whose exercise is being picked
-  const [progress, setProgress] = useState(null); // { done, total } while saving
+  const [progress, setProgress] = useState(null); // { done, sending, total, ms } while saving
+  const [shown, setShown] = useState(0); // the bar's percentage, which moves on while a batch is out
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+
+  // A batch takes a moment to save, so the bar moves on at a steady pace meanwhile, timed by how
+  // long the last batch took (ms), stopping just short of the batch's end until the server answers
+  useEffect(() => {
+    if (!progress) return;
+    const { done, sending, total, ms } = progress;
+    const saved = total ? (100 * done) / total : 100;
+    const aim = total ? (100 * (done + 0.95 * sending)) / total : 100;
+    const step = ((aim - saved) * 100) / ms;
+    const creep = setInterval(
+      () => setShown((s) => Math.max(s, saved, Math.min(aim, s + step))),
+      100,
+    );
+    return () => clearInterval(creep);
+  }, [progress]);
 
   async function read(event) {
     const chosen = event.target.files[0];
@@ -49,13 +65,24 @@ export default function ImportCard({ token }) {
       .filter(([, body]) => body && Date.parse(body.date) <= Date.now());
     setError('');
     let done = 0;
-    setProgress({ done, total: todo.length });
+    let ms = 1500; // a guess for the first batch; each later one is timed by the one before
+    setShown(0);
     try {
-      for (const [w, body] of todo) {
-        await importWorkout(token, { clientId: await importId(w), ...body });
-        done += 1;
-        setProgress({ done, total: todo.length });
+      // A batch a request, not one request per workout (a file can hold years of them)
+      for (let i = 0; i < todo.length; i += IMPORT_BATCH) {
+        const batch = todo.slice(i, i + IMPORT_BATCH);
+        setProgress({ done, sending: batch.length, total: todo.length, ms });
+        const start = Date.now();
+        await importWorkouts(
+          token,
+          await Promise.all(
+            batch.map(async ([w, body]) => ({ clientId: await importId(w), ...body })),
+          ),
+        );
+        done += batch.length;
+        ms = Math.max(Date.now() - start, 200);
       }
+      setProgress({ done, sending: 0, total: todo.length, ms });
       // Full again for a moment, so the bar is seen to finish before the card moves on
       await new Promise((resolve) => setTimeout(resolve, 300));
       setNotice(`Done: ${todo.length} workouts from the file are in your history.`);
@@ -77,7 +104,7 @@ export default function ImportCard({ token }) {
       )
     : [];
   const unmatched = names.filter((n) => !choices.get(n)).length;
-  const label = progress ? `Saving ${progress.done} of ${progress.total}…` : 'Import';
+  const label = progress ? `Saving ${Math.floor(shown)}%…` : 'Import';
 
   return (
     // Its own page's heading names it (App.jsx), so the card starts with what it does
@@ -256,7 +283,7 @@ export default function ImportCard({ token }) {
               disabled={!!progress}
               onClick={save}
               style={{
-                '--done': `${progress?.total ? (100 * progress.done) / progress.total : 100}%`,
+                '--done': `${progress ? shown : 100}%`,
               }}
             >
               {label}

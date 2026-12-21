@@ -7,11 +7,12 @@ const lines = (data) => toCsv({ ...empty, ...data }).split('\r\n');
 
 test('a section each for workouts, calories, body weight, water and measurements, with their own headings', () => {
   const out = lines({
-    // Midday UTC, so the local date is the same in any timezone within ±11 h
+    // Midday on this machine (no Z), so the local date is the 20th whatever its time zone: at
+    // midday UTC, one 12 or more hours ahead (New Zealand in summer) reads the 21st
     workouts: [
       {
         name: 'Push day',
-        date: '2026-11-20T12:00:00Z',
+        date: '2026-11-20T12:00:00',
         exercises: [
           {
             name: 'Bench press',

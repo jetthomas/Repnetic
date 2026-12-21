@@ -266,6 +266,23 @@ pub struct NewWorkout {
     pub exercises: Vec<NewWorkoutExercise>,
 }
 
+// GET /account?photo=false: everything but the photo
+#[derive(Deserialize)]
+pub struct ProfileQuery {
+    pub photo: Option<bool>,
+}
+
+// POST /workouts/import: workouts from another app's CSV, saved together
+#[derive(Deserialize)]
+pub struct NewWorkouts {
+    pub workouts: Vec<NewWorkout>,
+}
+
+#[derive(Serialize)]
+pub struct Imported {
+    pub saved: usize,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Workout {
@@ -323,6 +340,8 @@ pub struct BestLift {
     pub bodyweight_reps: Option<i32>,
     // Plus only (always None for free members): what last time's sets say about today
     pub next: Option<NextLift>,
+    // Last time's sets, as GET /exercises/{id}/last gives them, so adding an exercise is one request
+    pub previous: Vec<LoggedSet>,
 }
 
 // Plus: last time's heaviest working set, and whether to go up from it. The app adds one step

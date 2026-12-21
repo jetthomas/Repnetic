@@ -14,8 +14,6 @@ import {
 } from './Draft';
 import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
-import { forgetExercises } from './exerciseCache';
-import { forgetFoods } from './foodCache';
 import toCsv from './exportCsv';
 import { ChevronRight, LogOut } from './icons';
 import UpgradeDialog from './UpgradeDialog';
@@ -136,13 +134,10 @@ export default function AccountScreen({
       }
       if (confirming === 'delete') {
         await eraseAccount(token, confirmation);
-        // None of it stays on this phone either: the workout in progress, workouts and foods waiting
-        // to upload, and the copies of their exercises and foods
-        const me = userIdOf(token);
-        clearDraft(me);
+        // None of it stays on this phone either: the workout in progress, and workouts and foods
+        // waiting to upload, which logging out keeps. Logging out (onSignedOut) clears the rest
+        clearDraft(userIdOf(token));
         forget(token);
-        forgetExercises(me);
-        forgetFoods(me);
         onSignedOut('Your account and all its data are deleted.');
       } else {
         await deleteAccount(token, confirmation);

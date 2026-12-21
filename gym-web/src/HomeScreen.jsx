@@ -19,11 +19,13 @@ import WeekCard from './WeekCard';
 import WorkoutCalendar from './WorkoutCalendar';
 import WorkoutCard from './WorkoutCard';
 import WorkoutDetail from './WorkoutDetail';
+import useBackView from './useBackView';
 import useLoad, { prefetch } from './useLoad';
 import WorkoutScreen from './WorkoutScreen';
 
 // The member's home screen: this week, the last workout, and every workout before it.
-// ptInvites: PT invites waiting for an answer (the profile's); the card loads them only when there are some
+// ptInvites: PT invites waiting for an answer (the profile's); the card loads them only when there are some.
+// invites: the invites themselves, when App has just asked (/me/coach), so the card needn't ask again
 export default function HomeScreen({
   token,
   showCalories,
@@ -32,10 +34,17 @@ export default function HomeScreen({
   onOpenWorkout,
   plus,
   ptInvites = 0,
+  invites,
   onCoachChanged,
 }) {
-  const [view, setView] = useState('home'); // 'home', 'active', or the id of a workout to show
-  const [editing, setEditing] = useState(null); // a saved workout open for editing
+  // 'home', 'active', or the id of a workout to show. In history, so Back returns to the dashboard;
+  // a workout finished or thrown away since can't be gone back to
+  const [view, openView, closeView] = useBackView(
+    'dash',
+    'home',
+    (v) => v !== 'active' || !!loadDraft(userIdOf(token)),
+  );
+  const [editing, setEditing, closeEditing] = useBackView('dashEdit', null); // a saved workout open for editing
   const [repeat, setRepeat] = useState(null); // a new workout laid out: "Do this again", or Start on the next routine
   const [error, setError] = useState(''); // from Show older, or reopening a refused workout
   const waiting = useWaiting(token, 'workout');
@@ -104,9 +113,10 @@ export default function HomeScreen({
   });
 
   // Another view, or back home; a message about the last one doesn't follow
-  function show(next) {
+  function show(next, options) {
     setError('');
-    setView(next);
+    if (next === 'home') closeView();
+    else openView(next, options);
   }
 
   async function showOlder() {
@@ -160,9 +170,7 @@ export default function HomeScreen({
   const shown = calendar || all ? listed : listed?.slice(0, 5);
 
   if (editing) {
-    return (
-      <WorkoutScreen token={token} plus={plus} saved={editing} onDone={() => setEditing(null)} />
-    );
+    return <WorkoutScreen token={token} plus={plus} saved={editing} onDone={closeEditing} />;
   }
   if (view === 'active') {
     return (
@@ -187,7 +195,8 @@ export default function HomeScreen({
         onEdit={setEditing}
         onRepeat={(draft) => {
           setRepeat(draft);
-          show('active');
+          // In the workout's place: Finish then goes back to the dashboard
+          show('active', { replace: true });
         }}
       />
     );
@@ -198,7 +207,9 @@ export default function HomeScreen({
       <h1 className="visually-hidden">Dashboard</h1>
       <p className="row-sub next-date">{today}</p>
       {/* A decision waiting on the member, so it comes first */}
-      {ptInvites > 0 && <PtInviteCard token={token} onChanged={onCoachChanged} />}
+      {(invites ? invites.length : ptInvites) > 0 && (
+        <PtInviteCard token={token} invites={invites} onChanged={onCoachChanged} />
+      )}
       {(workouts || !history.error) && (
         <WeekCard
           dates={workouts && (days ?? workouts.map((w) => w.date))}

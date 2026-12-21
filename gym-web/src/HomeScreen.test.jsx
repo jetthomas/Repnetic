@@ -315,3 +315,30 @@ test('after a plan fails partway, the plans sheet counts the routines already ad
   expect(await screen.findByText(/delete 1 of yours first/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: /^Add these/ })).toBeNull();
 });
+
+test('a workout opened from the dashboard: Back returns to the dashboard, and a reload keeps it open', async () => {
+  getWorkouts.mockResolvedValue([workout(1)]);
+  const { unmount } = renderHome();
+  fireEvent.click(await screen.findByRole('button', { name: 'View workout' }));
+  await screen.findByRole('button', { name: 'Do this again' });
+  unmount(); // a reload
+  renderHome();
+  await screen.findByRole('button', { name: 'Do this again' });
+  act(() => window.history.back());
+  await screen.findByRole('button', { name: 'View workout' });
+});
+
+test('a workout thrown away is gone from history: Forward shows the dashboard, not a new empty workout', async () => {
+  getWorkouts.mockResolvedValue([workout(1)]);
+  renderHome();
+  fireEvent.click(await screen.findByRole('button', { name: 'Start workout' }));
+  await screen.findByLabelText('Workout name');
+  fireEvent.click(screen.getByRole('button', { name: 'Discard workout' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }));
+  await screen.findByRole('button', { name: 'View workout' });
+  await waitFor(() => expect(window.history.state?.views?.dash).toBeUndefined());
+  act(() => window.history.forward());
+  await waitFor(() => expect(window.history.state?.views?.dash).toBe('active'));
+  expect(screen.queryByLabelText('Workout name')).toBeNull();
+  expect(screen.getByRole('button', { name: 'View workout' })).toBeTruthy();
+});

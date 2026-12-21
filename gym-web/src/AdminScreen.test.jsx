@@ -167,6 +167,8 @@ test('Needs attention lists what to fix, each with its button, or says nothing d
   expect(screen.queryByText('Ed Ng')).toBeNull();
 
   cleanup();
+  // Opened afresh from the nav bar: a new step in history, on Overview
+  window.history.pushState(null, '');
   getUsers.mockResolvedValueOnce([
     { id: 1, firstName: 'Ana', lastName: 'Lima', isAdmin: true, active: true, totpEnabled: true },
   ]);
@@ -363,4 +365,14 @@ test("on a phone the Overview's parts fold, each saying the main thing on its ti
   expect(titles.slice(0, 2)).toEqual(['Needs attention', 'Figures']);
   delete window.matchMedia;
   localStorage.clear();
+});
+
+test('Back from any tab returns to Overview, not tab by tab, then leaves Admin', async () => {
+  render(<AdminScreen token={token} />);
+  const pressed = (name) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+  await tab('Members');
+  await tab('Activity');
+  act(() => window.history.back());
+  await waitFor(() => expect(pressed('Overview')).toBe('true'));
+  expect(window.history.state?.views?.admin).toBeUndefined();
 });

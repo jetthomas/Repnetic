@@ -258,3 +258,14 @@ test("a failed delete doesn't put the routine back twice when the list has loade
   await act(async () => fail(new Error("Couldn't connect.")));
   expect(screen.getAllByRole('button', { name: 'Edit Push A' })).toHaveLength(1);
 });
+
+test('Back from the routine editor returns to the list, and the editor opens again on Forward', async () => {
+  render(<RoutineList token={token} plus onStart={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'New routine' }));
+  expect(screen.getByLabelText('Name')).toBeTruthy();
+  act(() => window.history.back());
+  await screen.findByRole('button', { name: 'New routine' });
+  expect(screen.queryByLabelText('Name')).toBeNull();
+  act(() => window.history.forward());
+  await screen.findByLabelText('Name');
+});

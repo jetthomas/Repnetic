@@ -30,6 +30,7 @@ import RoutineList from './RoutineList';
 import SupersetLink from './SupersetLink';
 import { withoutExercise } from './supersets';
 import { setKg, weightUnit } from './units';
+import useBackView from './useBackView';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 import { dayKey, duration, shortDate } from './week';
@@ -64,8 +65,10 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   // was tapped
   const [removing, setRemoving] = useState(null);
   const [prNote, setPrNote] = useState(null); // { text, at }: the last PR, shown for a few seconds
-  const [viewing, setViewing] = useState(null); // the id of a past workout opened from Recent workouts
-  const [editing, setEditing] = useState(null); // that workout, open for editing
+  // The id of a past workout opened from Recent workouts, and that workout open for editing. In
+  // history, so Back returns to the list
+  const [viewing, setViewing, closeViewing] = useBackView('recent', null);
+  const [editing, setEditing, closeEditing] = useBackView('recentEdit', null);
   // Recent workouts, with no workout in progress; loads again on coming back to the list.
   // Offline it fails and the section is left out, so starting a workout still works
   const listing = !draft && !viewing;
@@ -117,9 +120,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   if (!draft) {
     // As on the dashboard: Save or Cancel goes back to the workout it came from
     if (editing) {
-      return (
-        <WorkoutScreen token={token} plus={plus} saved={editing} onDone={() => setEditing(null)} />
-      );
+      return <WorkoutScreen token={token} plus={plus} saved={editing} onDone={closeEditing} />;
     }
     if (viewing) {
       return (
@@ -127,10 +128,11 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
           token={token}
           plus={plus}
           id={viewing}
-          onBack={() => setViewing(null)}
+          onBack={closeViewing}
           onEdit={setEditing}
           onRepeat={(next) => {
-            setViewing(null);
+            // The workout's step in history becomes the new one's: the list is behind it
+            setViewing(null, { replace: true });
             setDraft(next);
           }}
         />

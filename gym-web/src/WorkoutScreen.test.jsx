@@ -314,3 +314,13 @@ test('a workout in progress is headed with its name, for screen readers', () => 
   open();
   expect(screen.getByRole('heading', { level: 1, name: 'Push day' })).toBeTruthy();
 });
+
+test("a past workout opened from Recent workouts: the browser's Back returns to the list", async () => {
+  getWorkouts.mockResolvedValue([{ id: 2, name: 'Workout 2', date: '2026-11-29', sets: 3 }]);
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  const recent = await screen.findByRole('region', { name: 'Recent workouts' });
+  fireEvent.click(within(recent).getByRole('button', { name: /Workout 2/ }));
+  await screen.findByRole('button', { name: 'Back from 2' });
+  act(() => window.history.back());
+  await screen.findByRole('region', { name: 'Recent workouts' });
+});

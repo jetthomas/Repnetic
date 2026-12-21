@@ -75,7 +75,8 @@ use crate::state::{
 use crate::two_factor::{seal_old_secrets, totp_confirm, totp_disable, totp_setup, totp_verify};
 use crate::workouts::{
     best_lift, create_workout, delete_workout, exercise_progress, export_data, get_workout,
-    last_sets, list_workouts, muscle_sets, recent_exercises, update_workout, workout_days,
+    import_workouts, last_sets, list_workouts, muscle_sets, recent_exercises, update_workout,
+    workout_days,
 };
 
 fn env_or(key: &str, default: &str) -> String {
@@ -364,6 +365,8 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/exercises", get(list_exercises))
         .route("/admin/exercises", post(create_exercise))
         .route("/workouts", get(list_workouts).post(create_workout))
+        // A CSV import, IMPORT_BATCH workouts a request instead of one
+        .route("/workouts/import", post(import_workouts))
         .route("/me/muscles", get(muscle_sets))
         .route("/me/export", get(export_data))
         .route("/me/workout-days", get(workout_days))
@@ -513,7 +516,8 @@ async fn main() {
 
     // A rate-limit row past its Tat has every try back, the same as no row; drop those so the
     // table stays small. Also deletes PT invites unanswered or declined 30 days ago
-    // (dbo.ExpireInvites). Each process does it, which is harmless
+    // (dbo.ExpireInvites), and sign-in records older than 13 months (dbo.PruneEvents). Each process
+    // does it, which is harmless
     let cleanup_state = state.clone();
     tokio::spawn(async move {
         let mut every_hour = tokio::time::interval(Duration::from_secs(60 * 60));
@@ -527,6 +531,8 @@ async fn main() {
                      EXEC dbo.ExpireInvites;",
                 )
                 .await;
+                // Apart, so a database without it yet (sql/schema.sql not run) only logs the error
+                let _ = batch(&mut db, "EXEC dbo.PruneEvents").await;
             }
         }
     });

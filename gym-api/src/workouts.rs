@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use axum::{
     Json,
@@ -6,13 +6,14 @@ use axum::{
     http::StatusCode,
 };
 use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use serde_json::{Value, json};
 use tiberius::Row;
 
 use crate::extractors::{AuthUser, Member, PlusUser};
 use crate::models::{
-    BestLift, BestQuery, BodyWeight, DatedFood, DaysQuery, Export, ImportQuery, LoggedExercise,
-    LoggedSet, Measurement, MuscleSets, NewWorkout, NextLift, PageQuery, ProgressPoint, Water,
-    Workout, WorkoutDetail,
+    BestLift, BestQuery, BodyWeight, DatedFood, DaysQuery, Export, ImportQuery, Imported,
+    LoggedExercise, LoggedSet, Measurement, MuscleSets, NewWorkout, NewWorkouts, NextLift,
+    PageQuery, ProgressPoint, Water, Workout, WorkoutDetail,
 };
 use crate::nutrition::to_food;
 use crate::passwords::{fits, plain};
@@ -222,46 +223,63 @@ pub async fn check_exercises(
     Ok(())
 }
 
-// Writes a workout's exercises and sets, in order; returns how many sets. The caller has the transaction open
+// Writes a workout's exercises and sets, in order; returns how many sets. The caller has the transaction open.
+// Two statements however big the workout, not one INSERT per set (up to MAX_SETS round trips).
+// NVARCHAR(MAX) in the WITH clauses so a value too long errors in the INSERT instead of being cut short
 async fn insert_exercises(db: &mut Db, workout_id: i32, w: &NewWorkout) -> ApiResult<i32> {
-    let mut sets = 0;
-    // shortcut: one INSERT per set (about 30 for a normal workout); send them as one OPENJSON insert if saving gets slow
-    for (i, e) in w.exercises.iter().enumerate() {
-        let we_id = insert_id(
-            db,
-            "INSERT INTO dbo.WorkoutExercises (WorkoutId, ExerciseId, Position, SupersetWithNext, Notes)
-             OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3, @P4, NULLIF(@P5, N''))",
-            &[
-                &workout_id,
-                &e.exercise_id,
-                &(i as i32),
-                &e.superset_with_next,
-                &e.notes,
-            ],
-        )
-        .await?;
-        for (j, s) in e.sets.iter().enumerate() {
-            db.execute(
-                "INSERT INTO dbo.Sets
-                    (WorkoutExerciseId, Position, WeightKg, Reps, Rir, Side, Type, BodyWeightKg)
-                 VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8)",
-                &[
-                    &we_id,
-                    &(j as i32),
-                    &s.weight_kg,
-                    &s.reps,
-                    &s.rir,
-                    &s.side,
-                    &s.set_type,
-                    &s.body_weight_kg,
-                ],
-            )
-            .await
-            .map_err(internal)?;
-            sets += 1;
-        }
-    }
-    Ok(sets)
+    let exercises: Vec<Value> = w
+        .exercises
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            json!({ "position": i, "exerciseId": e.exercise_id,
+                    "withNext": e.superset_with_next, "notes": e.notes })
+        })
+        .collect();
+    let sets: Vec<Value> = w
+        .exercises
+        .iter()
+        .enumerate()
+        .flat_map(|(i, e)| {
+            e.sets.iter().enumerate().map(move |(j, s)| {
+                json!({ "exercise": i, "position": j, "weightKg": s.weight_kg, "reps": s.reps,
+                        "rir": s.rir, "side": s.side, "type": s.set_type,
+                        "bodyWeightKg": s.body_weight_kg })
+            })
+        })
+        .collect();
+    let count = sets.len() as i32;
+    // ORDER BY: the Ids follow the order, as one INSERT each did (last_sets takes the highest Id).
+    // LOOP JOIN: checking many rows' foreign keys at once, SQL Server otherwise scans all of
+    // dbo.Workouts, waits on another member's workout being saved, and the two deadlock
+    db.execute(
+        "DECLARE @we TABLE (Id INT, Position INT);
+         INSERT INTO dbo.WorkoutExercises (WorkoutId, ExerciseId, Position, SupersetWithNext, Notes)
+         OUTPUT INSERTED.Id, INSERTED.Position INTO @we
+         SELECT @P1, ExerciseId, Position, WithNext, NULLIF(Notes, N'')
+         FROM OPENJSON(@P2) WITH (Position INT '$.position', ExerciseId INT '$.exerciseId',
+                                  WithNext BIT '$.withNext', Notes NVARCHAR(MAX) '$.notes')
+         ORDER BY Position
+         OPTION (LOOP JOIN);
+         INSERT INTO dbo.Sets
+             (WorkoutExerciseId, Position, WeightKg, Reps, Rir, Side, Type, BodyWeightKg)
+         SELECT we.Id, s.Position, s.WeightKg, s.Reps, s.Rir, s.Side, s.Type, s.BodyWeightKg
+         FROM OPENJSON(@P3) WITH (Exercise INT '$.exercise', Position INT '$.position',
+                                  WeightKg FLOAT '$.weightKg', Reps INT '$.reps', Rir INT '$.rir',
+                                  Side NVARCHAR(MAX) '$.side', Type NVARCHAR(MAX) '$.type',
+                                  BodyWeightKg FLOAT '$.bodyWeightKg') s
+         JOIN @we we ON we.Position = s.Exercise
+         ORDER BY s.Exercise, s.Position
+         OPTION (LOOP JOIN);",
+        &[
+            &workout_id,
+            &Value::Array(exercises).to_string(),
+            &Value::Array(sets).to_string(),
+        ],
+    )
+    .await
+    .map_err(internal)?;
+    Ok(count)
 }
 
 // The workout this member already saved under a client ID, if any
@@ -282,17 +300,52 @@ pub async fn create_workout(
     Query(q): Query<ImportQuery>,
     Json(w): Json<NewWorkout>, // Json must be the last argument
 ) -> ApiResult<(StatusCode, Json<Workout>)> {
-    let name = check_workout(&w).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
+    let (status, saved) = save_workout(&mut db, user_id, w, q.import == Some(true)).await?;
+    Ok((status, Json(saved)))
+}
+
+// Up to IMPORT_BATCH workouts from another app's CSV in one request, each saved as POST /workouts
+// with ?import=true saves it. Stops at the first that fails, with that one's answer: the ones before
+// it are saved, and sending the file again skips them (their clientIds)
+pub async fn import_workouts(
+    AuthUser(user_id, mut db): AuthUser,
+    Json(batch_of): Json<NewWorkouts>,
+) -> ApiResult<Json<Imported>> {
+    if batch_of.workouts.len() > IMPORT_BATCH {
+        return Err(bad_request(format!(
+            "Up to {IMPORT_BATCH} workouts at a time."
+        )));
+    }
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    let mut saved = 0;
+    for w in batch_of.workouts {
+        save_workout(&mut db, user_id, w, true).await?;
+        saved += 1;
+    }
+    Ok(Json(Imported { saved }))
+}
+
+pub const IMPORT_BATCH: usize = 25;
+
+// Checks and saves one workout on a connection already tagged (set_user): 201 with it, or 200 with
+// the one saved before under its clientId
+async fn save_workout(
+    db: &mut Db,
+    user_id: i32,
+    w: NewWorkout,
+    import: bool,
+) -> ApiResult<(StatusCode, Workout)> {
+    let name = check_workout(&w).map_err(bad_request)?.to_string();
     // A phone that never heard our answer sends the workout again: give it the one already saved.
     // Two copies arriving in the same instant: the unique index fails the second, which answers 500 and is retried
     if let Some(c) = &w.client_id
-        && let Some(saved) = saved_as(&mut db, user_id, c).await?
+        && let Some(saved) = saved_as(db, user_id, c).await?
     {
-        return Ok((StatusCode::OK, Json(saved)));
+        return Ok((StatusCode::OK, saved));
     }
     let count = count_rows(
-        &mut db,
+        db,
         "SELECT COUNT(*) FROM dbo.Workouts WHERE UserId = @P1",
         &[&user_id],
     )
@@ -300,17 +353,17 @@ pub async fn create_workout(
     if count >= 5000 {
         return Err(bad_request("workout limit reached"));
     }
-    check_exercises(&mut db, user_id, w.exercises.iter().map(|e| e.exercise_id)).await?;
+    check_exercises(db, user_id, w.exercises.iter().map(|e| e.exercise_id)).await?;
     // 30 at once, then one more every 30 minutes: far more than anyone trains, but a script filling the
     // 5000 cap (1.5 million sets) takes months, not minutes. The outbox tries a 429 again later.
     // An import brings years of training at once, so it has its own 1000: a script calling it still
     // gets no more than that, then the same slow refill
-    let (bucket, burst) = if q.import == Some(true) {
+    let (bucket, burst) = if import {
         ("imports", 1000)
     } else {
         ("workouts", 30)
     };
-    if !allow(&mut db, &format!("{bucket}:{user_id}"), 30 * 60, burst).await? {
+    if !allow(db, &format!("{bucket}:{user_id}"), 30 * 60, burst).await? {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
             "That's a lot of workouts at once. Try again in half an hour.".into(),
@@ -318,35 +371,35 @@ pub async fn create_workout(
     }
 
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
-    batch(&mut db, "BEGIN TRANSACTION").await?;
+    batch(db, "BEGIN TRANSACTION").await?;
     let date = w.date.naive_utc();
     let id = insert_id(
-        &mut db,
+        db,
         "INSERT INTO dbo.Workouts (UserId, [Date], Name, Notes, DurationSec, ClientId)
          OUTPUT INSERTED.Id
          VALUES (@P1, @P2, @P3, NULLIF(@P4, N''), @P5, COALESCE(@P6, CONVERT(VARCHAR(36), NEWID())))",
         &[
             &user_id,
             &date,
-            &name,
+            &name.as_str(),
             &w.notes,
             &w.duration_sec,
             &w.client_id,
         ],
     )
     .await?;
-    let sets = insert_exercises(&mut db, id, &w).await?;
-    record(&mut db, user_id, "workout").await?;
-    batch(&mut db, "COMMIT").await?;
+    let sets = insert_exercises(db, id, &w).await?;
+    record(db, user_id, "workout").await?;
+    batch(db, "COMMIT").await?;
     let saved = Workout {
         id,
-        name: name.to_string(),
+        name,
         date: w.date,
         notes: w.notes,
         duration_sec: w.duration_sec,
         sets,
     };
-    Ok((StatusCode::CREATED, Json(saved)))
+    Ok((StatusCode::CREATED, saved))
 }
 
 // Replaces a saved workout's name, date, length, exercises and sets: fixing a typo, or a set
@@ -402,6 +455,8 @@ pub async fn delete_workout(
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
     set_user(&mut db, user_id).await.map_err(internal)?;
+    // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
+    batch(&mut db, "BEGIN TRANSACTION").await?;
     // Its exercises and sets cascade
     change_own(
         &mut db,
@@ -410,6 +465,10 @@ pub async fn delete_workout(
         NO_WORKOUT,
     )
     .await?;
+    // Admin's member list counts workouts from these records (it can't read dbo.Workouts:
+    // row-level security), so it takes this one off
+    record(&mut db, user_id, "workout_deleted").await?;
+    batch(&mut db, "COMMIT").await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -421,34 +480,19 @@ pub async fn get_workout(
     Ok(Json(workout_detail(&mut db, user_id, id).await?))
 }
 
-// One of the member's workouts with every set; get_workout and export_data both use it
-async fn workout_detail(db: &mut Db, user_id: i32, id: i32) -> ApiResult<WorkoutDetail> {
-    let workout = one_row(
-        db,
-        &format!("SELECT {WORKOUT_COLS} FROM dbo.Workouts w WHERE w.Id = @P1 AND w.UserId = @P2"),
-        &[&id, &user_id],
-    )
-    .await?
-    .as_ref()
-    .map(to_workout)
-    .ok_or((StatusCode::NOT_FOUND, NO_WORKOUT.to_string()))?;
-    // WorkoutExercises and Sets have no UserId of their own: the workout above was already checked as this member's
-    let rows = all_rows(
-        db,
-        "SELECT we.Id AS WeId, we.ExerciseId, we.SupersetWithNext, we.Notes, e.Name, e.Equipment,
-                s.WeightKg, s.Reps, s.Rir, s.Side, s.Type, s.BodyWeightKg
-         FROM dbo.WorkoutExercises we
-         JOIN dbo.Exercises e ON e.Id = we.ExerciseId
-         JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id
-         WHERE we.WorkoutId = @P1
-         ORDER BY we.Position, s.Position",
-        &[&id],
-    )
-    .await?;
-    // One row per set; rows for the same exercise arrive together
+// Every set of a workout's exercises, one row each, with its exercise; the caller adds WHERE and ORDER BY
+const SET_COLS: &str =
+    "we.WorkoutId, we.Id AS WeId, we.ExerciseId, we.SupersetWithNext, we.Notes, e.Name, e.Equipment,
+        s.WeightKg, s.Reps, s.Rir, s.Side, s.Type, s.BodyWeightKg
+     FROM dbo.WorkoutExercises we
+     JOIN dbo.Exercises e ON e.Id = we.ExerciseId
+     JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id";
+
+// SET_COLS rows, in order, as exercises each with its sets: rows for the same exercise arrive together
+fn to_exercises<'a>(rows: impl Iterator<Item = &'a Row>) -> ApiResult<Vec<LoggedExercise>> {
     let mut exercises: Vec<LoggedExercise> = Vec::new();
     let mut last_we = None;
-    for r in &rows {
+    for r in rows {
         let we_id: i32 = col(r, "WeId")?;
         if last_we != Some(we_id) {
             last_we = Some(we_id);
@@ -465,6 +509,28 @@ async fn workout_detail(db: &mut Db, user_id: i32, id: i32) -> ApiResult<Workout
             e.sets.push(to_set(r)?);
         }
     }
+    Ok(exercises)
+}
+
+// One of the member's workouts with every set (get_workout)
+async fn workout_detail(db: &mut Db, user_id: i32, id: i32) -> ApiResult<WorkoutDetail> {
+    let workout = one_row(
+        db,
+        &format!("SELECT {WORKOUT_COLS} FROM dbo.Workouts w WHERE w.Id = @P1 AND w.UserId = @P2"),
+        &[&id, &user_id],
+    )
+    .await?
+    .as_ref()
+    .map(to_workout)
+    .ok_or((StatusCode::NOT_FOUND, NO_WORKOUT.to_string()))?;
+    // WorkoutExercises and Sets have no UserId of their own: the workout above was already checked as this member's
+    let rows = all_rows(
+        db,
+        &format!("SELECT {SET_COLS} WHERE we.WorkoutId = @P1 ORDER BY we.Position, s.Position"),
+        &[&id],
+    )
+    .await?;
+    let exercises = to_exercises(rows.iter())?;
     Ok(WorkoutDetail { workout, exercises })
 }
 
@@ -472,21 +538,39 @@ async fn workout_detail(db: &mut Db, user_id: i32, id: i32) -> ApiResult<Workout
 // sets, every food logged, every weigh-in, each day's water and every body measurement
 pub async fn export_data(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Export>> {
     set_user(&mut db, user_id).await.map_err(internal)?;
-    // Capped: each one costs two queries and all its sets in memory (EXPORT_WORKOUTS)
-    let ids = all_rows(
-        &mut db,
-        "SELECT Id FROM (
-           SELECT TOP (@P2) Id, [Date] FROM dbo.Workouts
+    // Capped: all their sets are held in memory (EXPORT_WORKOUTS). Two queries however many there are:
+    // the workouts, then every set of them
+    let last_month = "SELECT TOP (@P2) Id FROM dbo.Workouts
            WHERE UserId = @P1 AND [Date] >= DATEADD(day, -30, SYSUTCDATETIME())
-           ORDER BY [Date] DESC, Id DESC
-         ) w ORDER BY [Date], Id",
+           ORDER BY [Date] DESC, Id DESC";
+    let found = all_rows(
+        &mut db,
+        &format!(
+            "SELECT {WORKOUT_COLS} FROM dbo.Workouts w WHERE w.Id IN ({last_month})
+             ORDER BY w.[Date], w.Id"
+        ),
         &[&user_id, &EXPORT_WORKOUTS],
     )
     .await?;
+    let sets = all_rows(
+        &mut db,
+        &format!(
+            "SELECT {SET_COLS} WHERE we.WorkoutId IN ({last_month})
+             ORDER BY we.WorkoutId, we.Position, s.Position"
+        ),
+        &[&user_id, &EXPORT_WORKOUTS],
+    )
+    .await?;
+    let mut by_workout: HashMap<i32, Vec<&Row>> = HashMap::new();
+    for r in &sets {
+        by_workout.entry(col(r, "WorkoutId")?).or_default().push(r);
+    }
     let mut workouts = Vec::new();
-    for r in &ids {
-        // shortcut: two queries per workout; fine for a month of training, join them if exports get slow
-        workouts.push(workout_detail(&mut db, user_id, col(r, "Id")?).await?);
+    for w in &found {
+        let workout = to_workout(w);
+        let rows = by_workout.remove(&workout.id).unwrap_or_default();
+        let exercises = to_exercises(rows.into_iter())?;
+        workouts.push(WorkoutDetail { workout, exercises });
     }
     let food = all_rows(
         &mut db,
@@ -632,7 +716,8 @@ pub fn next_lift(previous: &[LoggedSet], target_reps: Option<i32>) -> Option<Nex
 
 // The member's best estimated one-rep max on an exercise so far (EST_1RM), and the most reps in a
 // set with no weight at all (no added weight and no body weight saved), from working sets only. The workout screen calls a set that beats one a PR.
-// Plus members also get `next` (next_lift), so adding an exercise is still one call for its numbers
+// Plus members also get `next` (next_lift). Everyone gets last time's sets too, so adding an exercise
+// is one call for all its numbers
 pub async fn best_lift(
     Member(user_id, plus, mut db): Member,
     Path(exercise_id): Path<i32>,
@@ -652,8 +737,9 @@ pub async fn best_lift(
         &[&user_id, &exercise_id],
     )
     .await?;
+    let previous = previous_sets(&mut db, user_id, exercise_id).await?;
     let next = if plus {
-        next_lift(&previous_sets(&mut db, user_id, exercise_id).await?, q.reps)
+        next_lift(&previous, q.reps)
     } else {
         None
     };
@@ -661,6 +747,7 @@ pub async fn best_lift(
         e1rm_kg: row.as_ref().and_then(|r| r.get("Best")),
         bodyweight_reps: row.as_ref().and_then(|r| r.get("BodyweightReps")),
         next,
+        previous,
     }))
 }
 

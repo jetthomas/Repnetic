@@ -163,6 +163,11 @@ GRANT SELECT, INSERT, UPDATE ON dbo.Coaching TO gym_app;
 GRANT EXECUTE ON dbo.ExpireInvites TO gym_app;
 GO
 
+-- Old sign-in records. Already set up? Run just this part, after schema.sql has made dbo.PruneEvents.
+-- An EXECUTE right, not DELETE on Events, as for dbo.DeleteMember
+GRANT EXECUTE ON dbo.PruneEvents TO gym_app;
+GO
+
 -- What's new and What's coming up. Already set up? Run just this part, after schema.sql has made the
 -- tables. Not member data (every member reads the same rows), so no row-level security; only admins
 -- change them, which the API enforces (AdminUser), as for the exercise library. No DELETE on

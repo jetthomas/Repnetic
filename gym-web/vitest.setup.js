@@ -30,6 +30,8 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   sessionStorage.clear();
+  // Screens reopen the view history names (useBackView.js): one a test opened mustn't open the next
+  window.history.replaceState(null, '');
   forgetLoads();
   // A fake API's calls are counted per test; what it answers stays as the test file set it
   vi.clearAllMocks();

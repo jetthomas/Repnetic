@@ -1,4 +1,5 @@
-import { act, render } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import useModal, { focusOnOpen } from './useModal';
 
@@ -68,4 +69,47 @@ test('focusOnOpen puts the cursor in the box without scrolling, then shows it on
   stop();
   dialog.remove();
   expect(focusOnOpen(dialog, null)).toBeUndefined();
+});
+
+// A page behind the sheets, which changes page on Back as App does
+function Page({ onPage }) {
+  useEffect(() => {
+    const back = () => onPage();
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, [onPage]);
+  return null;
+}
+
+function Closable({ name, onClose, children }) {
+  return (
+    <dialog ref={useModal()} aria-label={name} onCancel={onClose}>
+      {children}
+    </dialog>
+  );
+}
+
+test('Back closes the sheet on top, as Escape does, and the page under it stays', async () => {
+  window.history.replaceState({ page: 'calories' }, '');
+  window.history.pushState({ page: 'calories' }, '');
+  const onPage = vi.fn();
+  const closeSheet = vi.fn();
+  const closeConfirm = vi.fn();
+  // The confirm opens over the sheet, later, as a tap on Delete opens it
+  const page = (confirming) => (
+    <>
+      <Page onPage={onPage} />
+      <Closable name="Add food" onClose={closeSheet} />
+      {confirming && <Closable name="Delete?" onClose={closeConfirm} />}
+    </>
+  );
+  const { rerender } = render(page(false));
+  rerender(page(true));
+  const entries = window.history.length;
+  act(() => window.history.back());
+  await waitFor(() => expect(closeConfirm, 'the newest sheet').toHaveBeenCalledOnce());
+  expect(closeSheet).not.toHaveBeenCalled();
+  expect(onPage, 'no change of page').not.toHaveBeenCalled();
+  expect(window.history.length, 'back in its place in history').toBe(entries);
+  expect(window.history.state).toEqual({ page: 'calories' });
 });

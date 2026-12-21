@@ -3,6 +3,7 @@ use axum::{
     extract::{Path, Query},
     http::StatusCode,
 };
+use serde_json::{Value, json};
 
 use crate::extractors::{AdminUser, AuthUser, Member};
 use crate::models::{Exercise, ExerciseQuery, NewExercise};
@@ -119,21 +120,29 @@ pub async fn list_exercises(
     Ok(Json(out))
 }
 
-// Writes an exercise's muscle rows; the caller has already cleared any old ones
+// Writes an exercise's muscle rows in one statement; the caller has already cleared any old ones.
+// LOOP JOIN as in workouts::insert_exercises: a scan for the foreign key would deadlock two saves
 async fn save_muscles(db: &mut Db, id: i32, e: &NewExercise) -> ApiResult<()> {
-    for (muscles, role) in [
+    let rows: Vec<Value> = [
         (&e.primary_muscles, "primary"),
         (&e.secondary_muscles, "secondary"),
-    ] {
-        for m in muscles {
-            db.execute(
-                "INSERT INTO dbo.ExerciseMuscles (ExerciseId, Muscle, Role) VALUES (@P1, @P2, @P3)",
-                &[&id, &m.as_str(), &role],
-            )
-            .await
-            .map_err(internal)?;
-        }
-    }
+    ]
+    .into_iter()
+    .flat_map(|(muscles, role)| {
+        muscles
+            .iter()
+            .map(move |m| json!({ "muscle": m, "role": role }))
+    })
+    .collect();
+    db.execute(
+        "INSERT INTO dbo.ExerciseMuscles (ExerciseId, Muscle, Role)
+         SELECT @P1, Muscle, Role
+         FROM OPENJSON(@P2) WITH (Muscle NVARCHAR(MAX) '$.muscle', Role NVARCHAR(MAX) '$.role')
+         OPTION (LOOP JOIN)",
+        &[&id, &Value::Array(rows).to_string()],
+    )
+    .await
+    .map_err(internal)?;
     Ok(())
 }
 

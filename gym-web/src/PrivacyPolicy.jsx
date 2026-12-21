@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 // What Repnetic keeps, why, and who else sees it, written to the Australian Privacy Principles.
 // Shown at /privacy (the address the app stores ask for) and from Account. Keep it in step with the
 // code: a new kind of data, or a new outside service the API or the app calls, belongs in here
@@ -13,6 +14,13 @@ const UPDATED = new Date(POLICY_VERSION).toLocaleDateString('en-AU', {
 const EMAIL = 'support@repnetic.app';
 
 export default function PrivacyPolicy() {
+  // The tab's name, as /tools has, for a visitor with several tabs open or a search result
+  useEffect(() => {
+    document.title = 'Privacy policy | Repnetic';
+    return () => {
+      document.title = 'Repnetic';
+    };
+  }, []);
   const mail = <a href={`mailto:${EMAIL}`}>{EMAIL}</a>;
   return (
     <article className="card policy">

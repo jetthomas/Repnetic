@@ -81,7 +81,11 @@ export default function App() {
   // Links from emails open the app as /#reset=<token>, /#verify=<token> or /#email=<token>.
   // The part after # is never sent to the server, so it stays out of access logs
   const [link] = useState(() => new URLSearchParams(window.location.hash.slice(1)));
-  const resetToken = link.get('reset');
+  // A reload of the new-password form keeps its link (this tab only, and only on that page), as the
+  // address bar has lost it (below)
+  const resetToken =
+    link.get('reset') ??
+    (window.history.state?.page === 'reset' ? sessionStorage.getItem('reset') : null);
   const verifyToken = link.get('verify');
   // A new email address's link. Like a reset link it skips the cookie (below): the login form is
   // where its notice shows, and logging in after it loads the new address
@@ -142,6 +146,12 @@ export default function App() {
   useEffect(() => {
     if (token) member.current = userIdOf(token);
   }, [token]);
+  // Whose photo the profile shows: a token renewed (each hour) checks the rest without downloading it
+  const photoOf = useRef(null);
+  // The last /me/coach answer (loadCoach): null until a dashboard visit asks
+  const [coach, setCoach] = useState(null);
+  // A profile checked without its photo keeps the one shown
+  const withPhotoKept = (p) => (old) => ({ ...p, avatar: old?.avatar ?? null });
 
   // The Workout and Calories tabs: each on unless the member turned it off in Account. The
   // nav, the dashboard's cards and the pages themselves all read them
@@ -171,8 +181,13 @@ export default function App() {
 
   useEffect(() => {
     // Drop #reset=... / #verify=... right away so the token doesn't stay in the address bar or history
+    if (resetToken) sessionStorage.setItem('reset', resetToken);
     if (resetToken || verifyToken || emailToken || membership)
-      window.history.replaceState(null, '', window.location.pathname);
+      window.history.replaceState(
+        resetToken ? { page: 'reset' } : null,
+        '',
+        window.location.pathname,
+      );
     if (verifyToken)
       verifyEmail(verifyToken)
         .then(() => setNotice('Email confirmed. Log in to continue.'))
@@ -225,11 +240,14 @@ export default function App() {
     // If that fails too, the profile still shows whatever the webhook saved
     const check = (sync) => {
       clearTimeout(timer);
+      const me = userIdOf(token);
+      const photo = photoOf.current !== me;
       (sync ? syncBilling(token).catch(() => {}) : Promise.resolve())
-        .then(() => getProfile(token))
+        .then(() => getProfile(token, photo))
         .then((p) => {
           if (stale) return;
-          setProfile(p);
+          if (photo) photoOf.current = me;
+          setProfile(photo ? p : withPhotoKept(p));
           plusNow = p.plus;
           tries -= 1;
           if (!p.plus && tries > 0) timer = setTimeout(() => check(sync), 2000);
@@ -296,8 +314,8 @@ export default function App() {
   // Not if they logged out meanwhile: it's the last member's
   const reloadProfile = () => {
     const mine = login.current;
-    getProfile(token)
-      .then((p) => mine === login.current && setProfile(p))
+    getProfile(token, false)
+      .then((p) => mine === login.current && setProfile(withPhotoKept(p)))
       .catch(() => {});
   };
   // The member ended their PT: the PT tab goes now, even if the profile then fails to load
@@ -312,23 +330,40 @@ export default function App() {
   };
 
   // Back on the dashboard (its tab, or the back gesture): a PT's invite sent meanwhile shows, and a
-  // link the PT ended goes. /me/coach, not the whole profile with its photo
-  useEffect(() => {
-    if (!visit || page !== 'home' || !token) return;
+  // link the PT ended goes. /me/coach, not the whole profile with its photo. The dashboard's invite
+  // card shows this answer rather than asking again
+  const loadCoach = () => {
     const mine = login.current;
     getMyCoach(token)
-      .then(
-        (c) =>
-          mine === login.current &&
-          setProfile((p) => p && { ...p, ptInvites: c.invites.length, hasPt: !!c.active }),
-      )
+      .then((c) => {
+        if (mine !== login.current) return;
+        setCoach(c);
+        setProfile((p) => p && { ...p, ptInvites: c.invites.length, hasPt: !!c.active });
+      })
       .catch(() => {});
+  };
+  useEffect(() => {
+    if (!visit || page !== 'home' || !token) return;
+    loadCoach();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once a visit, not again when the token renews
   }, [visit]);
+  // An invite answered on the dashboard: the card goes, and Accept brings the PT tab
+  const coachChanged = () => {
+    reloadProfile();
+    loadCoach();
+  };
 
-  // `from`: the page it was opened from, so a Back button can step back to it (Recipes)
+  // `from`: the page it was opened from, so a Back button can step back to it (Recipes, Account)
   function go(next) {
-    window.history.pushState({ page: next, from: page }, '');
+    const here = window.history.state;
+    // The tab already open, at its top: tapping it again adds no step for Back to undo
+    if (next === page && !here?.views) window.history.replaceState({ ...here, page }, '');
+    else {
+      // A page opened with nothing recorded (an email link's Log in) is written down, for Back
+      if (!here?.page) window.history.replaceState({ ...here, page }, '');
+      window.history.pushState({ page: next, from: page }, '');
+    }
+    window.scrollTo(0, 0);
     setPage(next);
     setVisit((v) => v + 1);
   }
@@ -344,16 +379,23 @@ export default function App() {
   function backToLogin(doneEmail, doneNotice = '') {
     if (doneEmail) setEmail(doneEmail);
     setNotice(doneNotice);
+    sessionStorage.removeItem('reset');
+    // Opened from Log in: step back to it, so Back afterwards doesn't reopen the form
+    if (window.history.state?.from === 'login') {
+      window.history.back();
+      return;
+    }
     setPage('login');
-    // Or a refresh reopens the form go() recorded (Welcome's Sign up), not Log in
-    if (window.history.state?.page)
-      window.history.replaceState({ ...window.history.state, page: 'login' }, '');
+    window.scrollTo(0, 0);
+    // Or a refresh reopens the form it was on (Welcome's Sign up, a reset link's), not Log in
+    window.history.replaceState({ ...window.history.state, page: 'login' }, '');
   }
 
+  // A form opened from Log in: a step in history, so Back returns to Log in
   function openPage(next, e) {
     setEmail(e);
     setNotice('');
-    setPage(next);
+    go(next);
   }
 
   function logOut() {
@@ -363,6 +405,8 @@ export default function App() {
     // Offline mode has no token: its member is the remembered one
     const me = member.current ?? userIdOf(null);
     member.current = null;
+    photoOf.current = null;
+    setCoach(null);
     forgetFoods(me);
     forgetExercises(me);
     rememberUser(null);
@@ -378,7 +422,8 @@ export default function App() {
     setOfflineDone(false);
     setOfflineTab('workout');
     // Or a refresh after logging out would open the next member on this one's page (Admin, say)
-    window.history.replaceState(null, '');
+    window.history.replaceState({ page: 'login' }, '');
+    window.scrollTo(0, 0);
   }
 
   function handleLogOut() {
@@ -395,7 +440,14 @@ export default function App() {
     // A page opened from the Account screen's rows, so the back gesture and its button return there
     const fromAccount = (title, children) => (
       <main className="admin-content">
-        <button className="ghost-btn back-btn" type="button" onClick={() => go('account')}>
+        <button
+          className="ghost-btn back-btn"
+          type="button"
+          // Back, when it came from there: a new step would bring this page back on the next Back
+          onClick={() =>
+            window.history.state?.from === 'account' ? window.history.back() : go('account')
+          }
+        >
           <ChevronLeft size={18} /> Account
         </button>
         <div className="page-head">
@@ -503,7 +555,8 @@ export default function App() {
         onOpenWorkout={() => go('workout')}
         plus={plus}
         ptInvites={profile?.ptInvites ?? 0}
-        onCoachChanged={reloadProfile}
+        invites={coach?.invites}
+        onCoachChanged={coachChanged}
       />
     );
   }
@@ -517,7 +570,10 @@ export default function App() {
     {
       '/privacy': ['Privacy policy', <PrivacyPolicy key="privacy" />],
       '/terms': ['Terms', <Terms key="terms" />],
-      '/tools': ['Free gym calculators', <Tools key="tools" />],
+      '/tools': [
+        'Free gym calculators',
+        <Tools key="tools" member={!!localStorage.getItem(SAVED_PROFILE)} />,
+      ],
     }[path] ??
     (path !== '/' && ['Page not found', <NotFound key="404" />]);
   if (policy) {
@@ -615,6 +671,8 @@ export default function App() {
     return signedOut(
       <LoginForm
         initialEmail={email}
+        // On the website the logo leads back to the Welcome page; the apps have none
+        onHome={native ? undefined : () => go('home')}
         notice={notice}
         onLoggedIn={({ remember, ...login }) => {
           // Not staying logged in also forgets whoever did before on this phone, as the API drops

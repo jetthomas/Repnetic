@@ -16,6 +16,7 @@ import { userIdOf } from './outbox';
 import perDay, { lastDays, total } from './perDay';
 import SegmentedNav from './SegmentedNav';
 import Skeleton, { SkeletonRows } from './Skeleton';
+import useBackView from './useBackView';
 import useLoad from './useLoad';
 import { addDays } from './week';
 import { dayMonthText } from './utils';
@@ -95,7 +96,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   const [filter, setFilter] = useState('all'); // one of FILTERS
   const [announce, setAnnounce] = useState('');
   const [confirming, setConfirming] = useState(null); // { user, kind: 'role' | 'reactivate' | 'reset', role? } awaiting a yes
-  const [view, setView] = useState('overview'); // one of TABS
+  const [view, openView, closeView] = useBackView('admin', 'overview'); // one of TABS
   const phone = usePhone(); // the Overview's parts fold away on a phone
   const [chartKind, setChartKind] = useState('login'); // the phone's one chart: logins or workouts
   // undefined = still loading; setUsers updates a row after a change, without loading them all again
@@ -202,7 +203,14 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   function seeMembers(member) {
     setQuery(member ? member.email : '');
     setFilter(member ? 'all' : 'attention');
-    setView('members');
+    showTab('members');
+  }
+
+  // Tabs in history: Back from any of the others returns to Overview, then leaves Admin
+  function showTab(next) {
+    if (next === view) return;
+    if (next === 'overview') closeView();
+    else openView(next, { replace: view !== 'overview' });
   }
 
   // Reset links don't go to admins (the API refuses: the link turns 2FA off), so they get See member
@@ -416,7 +424,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
         className="admin-tabs"
         items={TABS}
         value={view}
-        onChange={setView}
+        onChange={showTab}
       />
 
       {view === 'overview' && phone && (

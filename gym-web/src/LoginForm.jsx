@@ -47,6 +47,7 @@ export default function LoginForm({
   onForgotPassword,
   initialEmail = '',
   notice = '',
+  onHome,
 }) {
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
@@ -167,7 +168,13 @@ export default function LoginForm({
   return (
     <main className="login-page">
       <form key="password" className="login-card" onSubmit={handleLogin}>
-        <Brand />
+        {onHome ? (
+          <button className="home-link" type="button" onClick={onHome}>
+            <Brand />
+          </button>
+        ) : (
+          <Brand />
+        )}
         {/* A visitor from a shared link learns what the app is before being asked to log in */}
         <p className="login-pitch">Log your workouts and calories, and see your progress.</p>
         <div className="plate-dots" aria-hidden="true">

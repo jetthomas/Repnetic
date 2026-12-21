@@ -39,7 +39,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mssql:
-        image: mcr.microsoft.com/mssql/server:2022-latest
+        # The version the live database runs (gymdb)
+        image: mcr.microsoft.com/mssql/server:2025-latest
         env:
           ACCEPT_EULA: 'Y'
           MSSQL_SA_PASSWORD: 'Ci-Only-Passw0rd!'

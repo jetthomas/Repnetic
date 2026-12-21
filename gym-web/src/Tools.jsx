@@ -8,6 +8,7 @@ import SegmentedNav from './SegmentedNav';
 import targets, { ACTIVITIES, GOALS } from './targets';
 import { bodyWeightCheck, toKg, weightUnit } from './units';
 import warmups from './warmups';
+import { dayKey } from './week';
 
 const TOOLS = [
   { value: 'plates', label: 'Plates' },
@@ -16,8 +17,9 @@ const TOOLS = [
   { value: 'calories', label: 'Calories' },
 ];
 
-// The free calculators at /tools: no account, nothing sent anywhere. The maths is the app's own
-export default function Tools() {
+// The free calculators at /tools: no account, nothing sent anywhere. The maths is the app's own.
+// member: signed in on this device, so no invitation to try the app
+export default function Tools({ member = false }) {
   const [tool, setTool] = useState('plates');
   // Starts in the app's unit, but never changes it: a member's forms open in another tab would
   // read what they typed in the old unit as the new one
@@ -67,16 +69,18 @@ export default function Tools() {
         {tool === 'warmup' && <WarmUp key={unit} unit={unit} />}
         {tool === 'calories' && <Calories key={unit} unit={unit} />}
       </section>
-      <section className="card tools-cta">
-        <h2 className="card-title">Keep track of it all</h2>
-        <p className="row-sub">
-          Repnetic logs every set, spots your PRs, and counts your calories in the same app. Free to
-          start.
-        </p>
-        <a className="pill-btn filled" href="/">
-          Try Repnetic free
-        </a>
-      </section>
+      {!member && (
+        <section className="card tools-cta">
+          <h2 className="card-title">Keep track of it all</h2>
+          <p className="row-sub">
+            Repnetic logs every set, spots your PRs, and counts your calories in the same app. Free
+            to start.
+          </p>
+          <a className="pill-btn filled" href="/">
+            Try Repnetic free
+          </a>
+        </section>
+      )}
     </>
   );
 }
@@ -212,7 +216,7 @@ function Calories({ unit }) {
   const [activity, setActivity] = useState('');
   const weightCheck = bodyWeightCheck(weight, unit);
   const heightCheck = rangeCheck(height, 50, 272, 'Height must be 50 to 272 cm.');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayKey(new Date()); // the phone's own day, as everywhere else
   const target =
     !weightCheck.error &&
     !heightCheck.error &&

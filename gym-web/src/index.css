@@ -1079,6 +1079,24 @@ form > .hint:first-child {
   margin: 0 auto 8px;
 }
 
+/* On the website the logo over Log in leads back to the Welcome page */
+.home-link {
+  display: block;
+  width: fit-content;
+  margin: 0 auto 8px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.home-link .nav-brand {
+  margin: 0;
+}
+
 /* What BarMetric is, under the logo */
 .login-pitch {
   margin: 0 0 24px;
@@ -6077,6 +6095,8 @@ p.superset-link {
 .import-btn {
   position: relative;
   overflow: hidden;
+  /* The percentage counts up: same-width digits keep the words from shuffling sideways */
+  font-variant-numeric: tabular-nums;
 }
 
 .import-btn-left {
@@ -6097,8 +6117,9 @@ p.superset-link {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Linear over the 100ms between ImportCard's updates, so the steps join into one movement */
   .import-btn-left {
-    transition: clip-path 200ms var(--ease-out);
+    transition: clip-path 100ms linear;
   }
 }
 

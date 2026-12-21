@@ -7,8 +7,8 @@ use std::{
 
 use axum::{
     Json,
-    extract::{ConnectInfo, Request, State},
-    http::{HeaderMap, StatusCode, header::USER_AGENT},
+    extract::{ConnectInfo, FromRequestParts, Request, State},
+    http::{Extensions, HeaderMap, StatusCode, header::USER_AGENT, request::Parts},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -77,25 +77,53 @@ pub async fn allow(db: &mut Db, bucket: &str, every_secs: i32, burst: i32) -> Ap
 pub async fn ip_limit(
     State(state): State<Arc<AppState>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    req: Request,
+    mut req: Request,
     next: Next,
 ) -> ApiResult<Response> {
     let ip = client_ip(peer.ip(), req.headers());
-    // Its own connection, closed before the route opens one
-    let allowed = allow(
-        &mut connect(&state).await.map_err(internal)?,
-        &format!("ip:{ip}"),
-        2,
-        30,
-    )
-    .await?;
-    if !allowed {
+    let mut db = connect(&state).await.map_err(internal)?;
+    if !allow(&mut db, &format!("ip:{ip}"), 2, 30).await? {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
             "Too many tries. Wait a moment and try again.".into(),
         ));
     }
+    // Handed on to the route (Conn, authenticate), so it doesn't open a second one
+    req.extensions_mut()
+        .insert(Opened(Arc::new(Mutex::new(Some(db)))));
     Ok(next.run(req).await)
+}
+
+// A connection a middleware already opened, for the route to take (take_or_connect)
+#[derive(Clone)]
+pub struct Opened(Arc<Mutex<Option<Db>>>);
+
+// The connection ip_limit opened for this request, or a new one on routes without it
+pub async fn take_or_connect(state: &AppState, ext: &Extensions) -> ApiResult<Db> {
+    match take_opened(ext) {
+        Some(db) => Ok(db),
+        None => connect(state).await.map_err(internal),
+    }
+}
+
+// The connection a middleware opened, the first time it's asked for; None after that
+fn take_opened(ext: &Extensions) -> Option<Db> {
+    ext.get::<Opened>()
+        .and_then(|o| o.0.lock().unwrap_or_else(PoisonError::into_inner).take())
+}
+
+// A route's database connection, untagged: for routes that check no token (login, sign-up)
+pub struct Conn(pub Db);
+
+impl FromRequestParts<Arc<AppState>> for Conn {
+    type Rejection = (StatusCode, String);
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &Arc<AppState>,
+    ) -> Result<Self, Self::Rejection> {
+        Ok(Conn(take_or_connect(state, &parts.extensions).await?))
+    }
 }
 
 // Requests the API works on at once. Each holds a database connection and may wait for an Argon2 slot,
@@ -257,8 +285,8 @@ pub async fn set_user(db: &mut Db, user_id: i32) -> Result<(), tiberius::error::
     Ok(())
 }
 
-// One row per login, failed login, logged workout or admin action; kind is 'login', 'login_failed',
-// 'workout', or for admin actions 'admin_changed' / 'reset_link' / 'reactivated' (stored against the admin's id)
+// One row per login, failed login, logged or deleted workout or admin action; kind is 'login',
+// 'login_failed', 'workout', 'workout_deleted', or for admin actions 'admin_changed' / 'reset_link' / 'reactivated' (stored against the admin's id)
 // and 'admin_removed' (stored against the member who lost admin access); 'deactivated' when a member
 // deactivates their own account
 pub async fn record(db: &mut Db, user_id: i32, kind: &str) -> ApiResult<()> {
@@ -380,6 +408,7 @@ pub fn internal<E: std::fmt::Display>(e: E) -> (StatusCode, String) {
 // short and printed with {:?}, so a report can't flood the log or forge a line in it
 pub async fn client_error(
     State(state): State<Arc<AppState>>,
+    Conn(mut db): Conn,
     headers: HeaderMap,
     Json(e): Json<ClientError>,
 ) -> StatusCode {
@@ -399,7 +428,6 @@ pub async fn client_error(
     // members' password resets. Each error once a day, and 20 at once at most, then one an hour.
     // The log above still gets every report
     if let Some(to) = &state.error_mail_to
-        && let Ok(mut db) = connect(&state).await
         && allow(
             &mut db,
             &format!("error-mail:{}", cut(&message, 200)),
@@ -677,6 +705,28 @@ mod tests {
             "everyone's allowance spent"
         );
         batch(&mut db, "ROLLBACK").await.unwrap();
+    }
+
+    // The route gets the very connection ip_limit opened (a temp table made on it is still there),
+    // and only once
+    #[tokio::test]
+    #[ignore = "needs SQL Server"]
+    async fn the_route_takes_the_connection_the_limit_opened() {
+        let mut db = test_db().await;
+        batch(&mut db, "CREATE TABLE #opened (V INT)")
+            .await
+            .unwrap();
+        let mut ext = Extensions::new();
+        ext.insert(Opened(Arc::new(Mutex::new(Some(db)))));
+        let mut taken = take_opened(&ext).expect("the opened one");
+        let sql = "SELECT IIF(OBJECT_ID('tempdb..#opened') IS NULL, 0, 1)";
+        let row = one_row(&mut taken, sql, &[]).await.unwrap().unwrap();
+        assert_eq!(row.get::<i32, _>(0), Some(1), "the same session");
+        assert!(take_opened(&ext).is_none(), "taken once");
+        assert!(
+            take_opened(&Extensions::new()).is_none(),
+            "a route without the limit"
+        );
     }
 
     // insert_id gives back the new row's id; change_own is a 404 when its WHERE matches nothing.

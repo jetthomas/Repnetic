@@ -424,6 +424,18 @@ BEGIN
 END
 GO
 
+-- Sign-in records (logins and failed logins) older than 13 months: Admin's charts go back a year at
+-- most, and the members list would otherwise read every one ever made. Run by the API's hourly
+-- clean-up, 10000 at a time so a backlog never holds the table long. Workout records stay
+CREATE OR ALTER PROCEDURE dbo.PruneEvents
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DELETE TOP (10000) FROM dbo.Events
+    WHERE Kind IN ('login', 'login_failed') AND At < DATEADD(MONTH, -13, SYSUTCDATETIME());
+END
+GO
+
 -- A food logged with no signal is made on the phone with this id, so one sent twice is stored once.
 -- NULL for foods logged online; the index only covers the ones that have one
 IF COL_LENGTH('dbo.FoodEntries', 'ClientId') IS NULL
