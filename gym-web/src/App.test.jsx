@@ -388,6 +388,16 @@ test('Sign up on the Welcome page opens Create account, and Back returns to it',
   await heading('Log your lifts and your food in one app.');
 });
 
+test('leaving Create account (signed up, or Back to login) after Welcome: a refresh opens Log in', async () => {
+  render(<App />);
+  await heading('Log your lifts and your food in one app.');
+  tap('Sign up');
+  await heading('Create account');
+  tap('Back to login');
+  await heading('Log in');
+  expect(window.history.state.page).toBe('login');
+});
+
 test("an email link's notice shows on the login form, not the Welcome page", async () => {
   window.history.replaceState(null, '', '/#verify=abc');
   render(<App />);

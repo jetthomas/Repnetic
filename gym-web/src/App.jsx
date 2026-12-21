@@ -345,6 +345,9 @@ export default function App() {
     if (doneEmail) setEmail(doneEmail);
     setNotice(doneNotice);
     setPage('login');
+    // Or a refresh reopens the form go() recorded (Welcome's Sign up), not Log in
+    if (window.history.state?.page)
+      window.history.replaceState({ ...window.history.state, page: 'login' }, '');
   }
 
   function openPage(next, e) {
