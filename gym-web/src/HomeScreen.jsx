@@ -11,6 +11,7 @@ import NextUp, { NextUpWaiting } from './NextUp';
 import PtInviteCard from './PtInviteCard';
 import { drop, onOutboxChange, reopen, useRefused, userIdOf, useWaiting } from './outbox';
 import ReadySplits from './ReadySplits';
+import RecapCard from './RecapCard';
 import { FREE_ROUTINES } from './RoutineList';
 import Skeleton from './Skeleton';
 import { dayKey, duration, shortDate } from './week';
@@ -20,7 +21,6 @@ import WorkoutCard from './WorkoutCard';
 import WorkoutDetail from './WorkoutDetail';
 import useLoad, { prefetch } from './useLoad';
 import WorkoutScreen from './WorkoutScreen';
-import TrainingRecap from './TrainingRecap.jsx';
 
 // The member's home screen: this week, the last workout, and every workout before it.
 // ptInvites: PT invites waiting for an answer (the profile's); the card loads them only when there are some
@@ -322,7 +322,8 @@ export default function HomeScreen({
           )}
           {/* Nothing to show a new member yet: one empty card fewer on their first visit */}
           {workouts.length > 0 && <MuscleCard token={token} />}
-          <TrainingRecap workouts={workouts} />
+          {/* Recent training, so left out with the Workout tab, as the Workout card is */}
+          {showWorkout && workouts.length > 0 && <RecapCard workouts={workouts} />}
           {(calendar || listed.length > 0) && (
             <section className="card dash-wide" aria-labelledby="history-title">
               <div className="section-head split-head">

@@ -35,7 +35,6 @@ import useSubmit from './useSubmit';
 import { dayKey, duration, shortDate } from './week';
 import { filled, isBodyweight, newSet, suggestionFor, toWorkout, withSet } from './workout';
 import WorkoutDetail from './WorkoutDetail';
-import TrainingRecapSheet from './TrainingRecapSheet.jsx';
 
 // The workout in progress: one card per exercise, one row per set.
 // With no draft it waits for Start, or starts one from a routine. `start` begins at once: true for
@@ -60,7 +59,6 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   const [message, setMessage] = useState('');
   const [plateWeight, setPlateWeight] = useState(null);
   const [confirmingFinish, setConfirmingFinish] = useState(false);
-  const [showTrainingRecap, setShowTrainingRecap] = useState(false);
   const showRir = rirShown();
   // { index, lastSet }: the exercise waiting for a yes to remove it; lastSet when its only set's ×
   // was tapped
@@ -144,9 +142,6 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
         <div className="page-head">
           <h1 className="page-title">Workout</h1>
           <div className="head-actions">
-            <button className="ghost-btn" type="button" onClick={() => setShowTrainingRecap(true)}>
-              Weekly recap
-            </button>
             <button className="ghost-btn" type="button" onClick={() => setDraft(newPastDraft())}>
               Log a past workout
             </button>
@@ -160,9 +155,6 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
             </button>
           </div>
         </div>
-        {showTrainingRecap && (
-          <TrainingRecapSheet workouts={recent ?? []} onClose={() => setShowTrainingRecap(false)} />
-        )}
         {/* Offline mode has no token: routines can't load, so leave them out */}
         {token && <RoutineList token={token} plus={plus} onStart={setDraft} />}
         {!recentError && recent?.length > 0 && (

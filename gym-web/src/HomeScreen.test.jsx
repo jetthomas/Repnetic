@@ -135,6 +135,24 @@ test('with only one workout, History is left out: the Last workout card has it',
   expect(screen.queryByRole('region', { name: 'History' })).toBeNull();
 });
 
+test('the last 7 days card: left out for a new member and with the Workout tab off', async () => {
+  const recap = () => screen.queryByRole('region', { name: 'Training, last 7 days' });
+  getWorkouts.mockResolvedValue([workout(1), workout(2)]);
+  renderHome();
+  expect(await screen.findByRole('region', { name: 'Training, last 7 days' })).toBeTruthy();
+  cleanup();
+
+  render(<HomeScreen token={token} showCalories plus={false} />);
+  await screen.findByRole('region', { name: 'History' });
+  expect(recap()).toBeNull();
+  cleanup();
+
+  getWorkouts.mockResolvedValue([]);
+  renderHome();
+  await screen.findByRole('button', { name: /plan/i });
+  expect(recap()).toBeNull();
+});
+
 // Two routines, each done before: Pull's last time is the older one
 const bench = { exerciseId: 4, name: 'Bench Press', equipment: 'barbell', sets: 3, reps: 5 };
 const routines = [
