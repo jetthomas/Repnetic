@@ -37,7 +37,7 @@ export default function ForgotPasswordForm({ onBack, initialEmail = '' }) {
           Back to login
         </button>
 
-        <Captcha key={captcha.tries} onToken={captcha.setToken} />
+        <Captcha key={captcha.tries} onToken={captcha.setToken} message={message} />
       </form>
     </main>
   );

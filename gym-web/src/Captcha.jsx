@@ -1,12 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTheme } from './theme';
 import { captchaOn, loadTurnstile, siteKey } from './turnstile';
+import { tickTheBox } from './useCaptcha';
 
 // Cloudflare checks out of sight; its box only shows, across the form, when it wants a click.
 // onToken gets the token, or '' once it expires. A token works once: give the captcha a new key
-// after each send for a fresh one
-export default function Captcha({ onToken }) {
+// after each send for a fresh one. message is the form's error message
+export default function Captcha({ onToken, message }) {
   const box = useRef(null);
+  // The box sits at the end of the form, maybe out of sight. Scrolled to once the message is on
+  // the page, as the message pushes the box down
+  useLayoutEffect(() => {
+    if (message === tickTheBox) box.current.scrollIntoView({ block: 'nearest' });
+  }, [message]);
   const theme = useTheme();
   // Cloudflare's box can't be styled, but the room above it can: only while it shows
   const [asking, setAsking] = useState(false);

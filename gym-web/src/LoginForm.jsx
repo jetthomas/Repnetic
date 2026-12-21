@@ -282,7 +282,7 @@ export default function LoginForm({
           <a href="/privacy">Privacy policy</a>.
         </p>
 
-        <Captcha key={captcha.tries} onToken={captcha.setToken} />
+        <Captcha key={captcha.tries} onToken={captcha.setToken} message={message} />
       </form>
     </main>
   );
