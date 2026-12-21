@@ -89,6 +89,8 @@ beforeEach(() => {
 
 async function logIn({ stay = true } = {}) {
   render(<App />);
+  // On the website a signed-out visitor starts on the Welcome page
+  fireEvent.click(await screen.findByRole('button', { name: 'Log in' }));
   fireEvent.change(await screen.findByLabelText('Email address'), {
     target: { value: 'ana@x.com' },
   });
@@ -371,10 +373,26 @@ test('with the server down, a member who stayed logged in can still log a workou
   expect(screen.queryByRole('heading', { name: 'Routines' }), "routines can't load").toBeNull();
 });
 
-test("one who didn't stay logged in gets the login form, as with no signal", async () => {
+test("on the website one who didn't stay logged in gets the Welcome page, as with no signal", async () => {
   refresh.mockRejectedValue(serverDown);
   render(<App />);
+  await heading('Log your lifts and your food in one app.');
+});
+
+test('Sign up on the Welcome page opens Create account, and Back returns to it', async () => {
+  render(<App />);
+  await heading('Log your lifts and your food in one app.');
+  tap('Sign up');
+  await heading('Create account');
+  act(() => window.history.back());
+  await heading('Log your lifts and your food in one app.');
+});
+
+test("an email link's notice shows on the login form, not the Welcome page", async () => {
+  window.history.replaceState(null, '', '/#verify=abc');
+  render(<App />);
   await heading('Log in');
+  expect(await screen.findByText('Email confirmed. Log in to continue.')).toBeTruthy();
 });
 
 test('offline mode tries every 30 s to sign in again, and stops once it has', async () => {

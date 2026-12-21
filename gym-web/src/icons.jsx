@@ -48,6 +48,13 @@ export const Timer = (p) => (
   </Icon>
 );
 
+// Bringing workouts in from another app (Welcome.jsx)
+export const ArrowsSwap = (p) => (
+  <Icon {...p}>
+    <path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
+  </Icon>
+);
+
 export const Check = (p) => (
   <Icon {...p}>
     <path d="M5 12.5l4.5 4.5L19 7.5" />

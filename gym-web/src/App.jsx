@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import LoginForm from './LoginForm';
 import CreateAccountForm from './CreateAccountForm';
 import ReactivateAccountForm from './ReactivateAccountForm';
@@ -41,11 +42,14 @@ import { endSession, flush, rememberUser, userIdOf } from './outbox';
 import { forgetLoads } from './useLoad';
 import WeeklySets from './WeeklySets';
 import WhatsNew from './WhatsNew';
+import Welcome from './Welcome';
 import WorkoutScreen from './WorkoutScreen';
 import { ChevronLeft, Dumbbell, Utensils } from './icons';
 
 // Admins only, so members don't download it
 const AdminScreen = lazy(() => import('./AdminScreen'));
+// The iPhone or Android app, not the website: it opens on Log in, never the Welcome page
+const native = Capacitor.isNativePlatform();
 
 // A new email's link works once, and StrictMode runs effects twice in development: both runs share
 // the one answer, or the second would show "invalid" over the first one's "Email changed"
@@ -86,9 +90,15 @@ export default function App() {
   const [membership] = useState(() =>
     new URLSearchParams(window.location.search).get('membership'),
   );
-  // A refresh keeps history.state (set by go() below), so it reopens the page the member was on
+  // A refresh keeps history.state (set by go() below), so it reopens the page the member was on.
+  // Otherwise 'home': on the website a signed-out visitor gets the Welcome page there. The phone apps,
+  // and the email links whose notice shows on the login form, open on Log in
   const [page, setPage] = useState(
-    resetToken ? 'reset' : membership ? 'account' : (window.history.state?.page ?? 'login'),
+    resetToken
+      ? 'reset'
+      : membership
+        ? 'account'
+        : (window.history.state?.page ?? (native || verifyToken || emailToken ? 'login' : 'home')),
   );
   // Who is signed in: name, photo and membership, shared by the nav bar and the Account screen
   const [profile, setProfile] = useState(null);
@@ -593,6 +603,10 @@ export default function App() {
   }
   if (!token && page === 'reset') {
     return signedOut(<ResetPasswordForm token={resetToken} onBack={backToLogin} />);
+  }
+  // go(), so the browser's Back button returns here from Sign up or Log in
+  if (!token && page === 'home' && !native) {
+    return signedOut(<Welcome onCreateAccount={() => go('create')} onLogIn={() => go('login')} />);
   }
   if (!token) {
     return signedOut(

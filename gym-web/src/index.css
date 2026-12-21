@@ -4942,6 +4942,251 @@ html:has(.rest-bar) {
   margin: 0;
 }
 
+/* The Welcome page (Welcome.jsx): what a signed-out visitor to the website sees first */
+.welcome-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: calc(1152px + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: 16px var(--gutter) 0;
+}
+
+.welcome {
+  display: grid;
+  gap: 64px;
+}
+
+/* The grid's gap spaces its sections, not the margin other pages put between them */
+.welcome > section + section {
+  margin-top: 0;
+}
+
+.welcome-hero {
+  display: grid;
+  gap: 40px;
+  align-items: center;
+}
+
+.welcome-title {
+  margin: 0;
+  font-size: clamp(2.25rem, 6vw, 3.5rem);
+  font-weight: 700;
+  font-stretch: 75%;
+  line-height: 1.05;
+}
+
+.welcome-lead {
+  margin: 20px 0 0;
+  font-size: 1.125rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.welcome-actions > * {
+  min-height: 52px;
+  padding: 0 28px;
+}
+
+/* A picture of the app: its cards as they look, nothing in them to press */
+.welcome-preview {
+  display: grid;
+  gap: 16px;
+}
+
+.welcome-preview .share-stats {
+  margin: 16px 0;
+  padding: 12px 0;
+}
+
+.welcome-preview .share-stats div + div {
+  padding-left: 16px;
+}
+
+.welcome-preview .share-stats dd {
+  font-size: 1.5rem;
+}
+
+.welcome-preview .badge {
+  margin-left: 4px;
+}
+
+/* Smaller set chips, so each exercise's sets stay on one line on a phone */
+.welcome-preview .share-sets {
+  font-size: 0.875rem;
+}
+
+.welcome-preview .share-sets li {
+  padding: 4px 8px;
+}
+
+.welcome-preview .outline-btn {
+  display: none;
+}
+
+/* The features in brief, as the last card to swipe to on a phone; wider screens have the grid below */
+.welcome-more {
+  display: none;
+}
+
+.welcome-more ul {
+  display: grid;
+  gap: 16px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.welcome-more li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+
+.welcome-heading {
+  margin: 0 0 20px;
+  font-size: 2rem;
+  font-weight: 700;
+  font-stretch: 75%;
+  line-height: 1.15;
+}
+
+.welcome-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.welcome-grid h3 {
+  margin: 12px 0 4px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.welcome-grid.two h3 {
+  margin-top: 0;
+}
+
+.welcome-grid ol {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.welcome-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.welcome-end {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.welcome-end .welcome-heading,
+.welcome-end .row-sub {
+  margin: 0;
+}
+
+.welcome-end .pill-btn {
+  min-height: 52px;
+  margin-top: 4px;
+  padding: 0 28px;
+}
+
+.welcome-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  font-size: 0.875rem;
+}
+
+.welcome-foot a {
+  color: var(--muted-foreground);
+}
+
+@media (min-width: 768px) {
+  .welcome-hero,
+  .welcome-grid.two {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .welcome-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* A phone, folded or open: the pitch, the sign-up button and the app fit the first screen. The app's
+   cards and the features are one row to swipe, the next card peeking in at the edge; the features
+   grid and the closing sign-up (the button is still on screen above) are left out */
+@media (max-width: 767px) {
+  .welcome {
+    gap: 32px;
+  }
+
+  .welcome-hero {
+    gap: 24px;
+  }
+
+  .welcome-title {
+    font-size: 2.25rem;
+  }
+
+  .welcome-lead {
+    margin-top: 16px;
+    font-size: 1rem;
+  }
+
+  .welcome-actions > * {
+    flex: 1 1 100%;
+  }
+
+  .welcome-actions .outline-btn,
+  .welcome-features,
+  .welcome-end {
+    display: none;
+  }
+
+  .welcome-preview {
+    display: flex;
+    gap: 12px;
+    margin-inline: calc(-1 * var(--gutter));
+    padding-inline: var(--gutter);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--gutter);
+    scrollbar-width: none;
+  }
+
+  .welcome-preview > * {
+    flex: 0 0 min(85%, 360px);
+    scroll-snap-align: start;
+  }
+
+  .welcome-preview > div > .card {
+    height: 100%;
+  }
+
+  .welcome-more {
+    display: block;
+  }
+}
+
 /* Deleting health data sits apart below a line, like the Account screen's danger zone */
 .form-danger {
   margin-top: 16px;
@@ -6262,7 +6507,7 @@ a.ghost-btn {
 }
 
 /* A meal's total sits at the end of its heading */
-.share-sections h2 {
+.share-sections :is(h2, h3) {
   display: flex;
   justify-content: space-between;
   gap: 16px;
