@@ -6,9 +6,15 @@ import { newSet } from './workout';
 // One per member, so on a shared phone nobody else sees it or saves it as theirs
 const keyFor = (userId) => `workout-draft-${userId}`;
 
-export function loadDraft(userId) {
+// As stored, for another device or to compare (draftSync.js); null = no workout in progress
+export const draftText = (userId) => localStorage.getItem(keyFor(userId));
+
+export const loadDraft = (userId) => parseDraft(draftText(userId));
+
+// null when there's none, or it can't be read
+export function parseDraft(text) {
   try {
-    const draft = JSON.parse(localStorage.getItem(keyFor(userId)));
+    const draft = JSON.parse(text);
     // A draft saved before lb existed: kg, in a field called weightKg. Before notes: none. Before
     // each exercise had its own id (`added`): one now
     return (
@@ -33,6 +39,7 @@ export const saveDraft = (userId, draft) =>
 
 export function clearDraft(userId) {
   localStorage.removeItem(keyFor(userId));
+  localStorage.removeItem(`draft-synced-${userId}`); // draftSync.js
 }
 
 // "Tuesday workout" for a workout started on a Tuesday, so History isn't a list of identical

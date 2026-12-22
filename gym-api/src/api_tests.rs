@@ -2294,6 +2294,8 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
             json!({ "date": today, "part": "waist", "cm": 80.0 }),
         ),
         (Method::POST, "/routines", routine),
+        // As would this
+        (Method::PUT, "/me/draft", draft(&client_id(), 0, "{}")),
     ] {
         let (status, text) = api.by(&a, method, path, Some(body)).await;
         assert!(status.is_success(), "{path}: {status} {text}");
@@ -2406,6 +2408,14 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     .await
     .unwrap();
     assert_eq!(water, 0, "their water went too");
+    let drafts = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.WorkoutDrafts WHERE UserId = @P1",
+        &[&a.id],
+    )
+    .await
+    .unwrap();
+    assert_eq!(drafts, 0, "and the workout in progress");
 }
 
 // One food, then two at once: each comes back on its day, in its meal, with its own numbers
@@ -5634,4 +5644,88 @@ async fn a_browser_gets_only_the_notifications_of_who_is_logged_in_there() {
     assert_eq!(phones(&api, &a).await, 10);
     let res = api.http.get(format!("{}/me/push", api.base)).send();
     assert_eq!(res.await.unwrap().status(), StatusCode::UNAUTHORIZED);
+}
+
+fn draft(client_id: &str, version: i32, body: &str) -> Value {
+    json!({ "clientId": client_id, "version": version, "body": body })
+}
+
+// What GET /me/draft answers a device holding `have`
+async fn draft_of(api: &Api, m: &Member, have: &str) -> Value {
+    let (status, found) = api
+        .by(m, Method::GET, &format!("/me/draft?have={have}"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    found
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_workout_in_progress_is_carried_on_on_another_device() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let id = client_id();
+    let nothing = json!({ "draft": null, "finished": false, "discarded": false });
+    assert_eq!(draft_of(&api, &a, "").await, nothing);
+    let put = async |m: &Member, id: &str, version: i32, body: &str| {
+        api.by(m, Method::PUT, "/me/draft", Some(draft(id, version, body)))
+            .await
+    };
+
+    // Started on the phone, one set ticked on the iPad
+    let (status, saved) = put(&a, &id, 0, r#"{"sets":4}"#).await;
+    assert_eq!((status, &saved["version"]), (StatusCode::OK, &json!(1)));
+    let (_, saved) = put(&a, &id, 1, r#"{"sets":5}"#).await;
+    assert_eq!(saved["version"], 2);
+    // The phone hasn't seen that yet: refused, not saved over it. Nor is another workout
+    for (other, version) in [(id.clone(), 1), (id.clone(), 0), (client_id(), 0)] {
+        let (status, _) = put(&a, &other, version, r#"{"sets":0}"#).await;
+        assert_eq!(status, StatusCode::CONFLICT, "from version {version}");
+    }
+    let found = draft_of(&api, &a, &id).await;
+    assert_eq!(found["draft"], draft(&id, 2, r#"{"sets":5}"#));
+    // Nobody else sees it, saves over it or throws it away
+    assert_eq!(draft_of(&api, &b, &id).await, nothing);
+    let discard = async |m: &Member, id: &str| {
+        let path = format!("/me/draft/{id}");
+        api.by(m, Method::DELETE, &path, None).await
+    };
+    discard(&b, &id).await;
+    assert_eq!(put(&b, &id, 2, "{}").await.0, StatusCode::CONFLICT);
+    assert_eq!(draft_of(&api, &a, &id).await, found);
+
+    // Discarded: the other device is told, and can't bring it back
+    assert_eq!(discard(&a, &id).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(
+        draft_of(&api, &a, &id).await,
+        json!({ "draft": null, "finished": false, "discarded": true })
+    );
+    for version in [0, 2] {
+        assert_eq!(put(&a, &id, version, "{}").await.0, StatusCode::CONFLICT);
+    }
+    // One the server never had isn't "discarded": the device keeps it
+    assert_eq!(draft_of(&api, &a, &client_id()).await, nothing);
+
+    // The next one takes its place, and is gone once it's finished
+    let next = client_id();
+    assert_eq!(put(&a, &next, 0, "{}").await.0, StatusCode::OK);
+    let press = api.own_exercise(&a, "Draft press").await;
+    let (status, text) = api
+        .by(&a, Method::POST, "/workouts", Some(workout(&next, press)))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+    assert_eq!(
+        draft_of(&api, &a, &next).await,
+        json!({ "draft": null, "finished": true, "discarded": false })
+    );
+    // A save that was still on its way can't bring it back either
+    for version in [0, 1] {
+        assert_eq!(put(&a, &next, version, "{}").await.0, StatusCode::CONFLICT);
+    }
+    assert_eq!(put(&a, &client_id(), 0, "{}").await.0, StatusCode::OK);
+
+    let (status, _) = put(&a, "not-an-id", 0, "{}").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = put(&a, &client_id(), 0, &"x".repeat(100_001)).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
 }

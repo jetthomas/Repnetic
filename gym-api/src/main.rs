@@ -4,6 +4,7 @@ mod billing;
 mod captcha;
 mod coaching;
 mod discounts;
+mod drafts;
 mod exercises;
 mod extractors;
 mod messages;
@@ -55,6 +56,7 @@ use crate::coaching::{
     invite_client, list_clients, my_coach, remove_client_routine, set_client_targets,
 };
 use crate::discounts::{create_discount, list_discounts, turn_off_discount};
+use crate::drafts::{delete_draft, get_draft, put_draft};
 use crate::exercises::{
     create_exercise, create_my_exercise, delete_exercise, delete_my_exercise, exercise_routines,
     list_exercises, update_exercise, update_my_exercise,
@@ -172,7 +174,7 @@ fn db_config() -> Config {
 }
 
 // The row-level security rules sql/security.sql makes: every ADD ... PREDICATE in it
-const RLS_RULES: i32 = 24;
+const RLS_RULES: i32 = 27;
 
 // How many of those rules are switched on in the database. security.sql is run a part at a time, so
 // a skipped part would leave the API running with one less check and nothing to say so.
@@ -212,6 +214,10 @@ async fn init_db(state: &AppState) {
     batch(&mut db, "SELECT TOP 0 Id FROM dbo.PushDevices")
         .await
         .expect("dbo.PushDevices is missing or gym_app can't use it: run the phone notifications parts of sql/schema.sql and sql/security.sql");
+    // The apps ask for it each time they open, and carry on without it, so nobody would notice
+    batch(&mut db, "SELECT TOP 0 Version FROM dbo.WorkoutDrafts")
+        .await
+        .expect("dbo.WorkoutDrafts is missing or gym_app can't use it: run the workout in progress parts of sql/schema.sql and sql/security.sql");
     // Every list of routines reads it
     batch(&mut db, "SELECT TOP 0 SetByCoach FROM dbo.Routines")
         .await
@@ -480,6 +486,9 @@ fn routes(state: Arc<AppState>) -> Router {
         )
         .route("/chats/{id}/read", put(read_messages))
         .route("/chats/{id}/report", post(report_chat))
+        // The workout in progress, for the member's other devices
+        .route("/me/draft", get(get_draft).put(put_draft))
+        .route("/me/draft/{client_id}", delete(delete_draft))
         // The browser's notifications of new messages
         .route("/me/push", get(push_key).post(add_push).delete(remove_push))
         .merge(limited)

@@ -43,6 +43,7 @@ A full-stack workout tracker. Members log workouts set by set (even with no sign
 - PR alerts: on estimated one-rep max, or on reps for a set with no weight (pull-ups, dips)
 - A streak of weeks in a row with at least one workout
 - Works offline: a workout in progress survives a refresh, and a finished workout waits on the phone until there's signal
+- Carry on a workout on another device: the one in progress follows the member, and sets ticked on two devices are all kept
 - Workout history and a front/back muscle map of the last 30 days
 - Plate calculator: the fewest plates per side for any weight
 - Up to 3 routines and 5 exercises of their own
@@ -567,6 +568,7 @@ erDiagram
 | `ExerciseMuscles`  | The muscles an exercise works (17 names), each `primary` or `secondary`                                                                                                                                                                                                                       |
 | `Events`           | An activity log: `login`, `login_failed`, `workout`, `workout_deleted`, `deactivated`, admin actions, and `admin_removed` (against the member who lost admin access). Logins and failed logins older than 13 months are deleted hourly (`dbo.PruneEvents`), except each member's latest login |
 | `RecoveryCodes`    | Hashed 2FA recovery codes and when each was used                                                                                                                                                                                                                                              |
+| `WorkoutDrafts`    | The workout in progress, one per member, so another device can carry on with it. `Version` goes up with each save; `Body` is NULL once it's discarded                                                                                                                                         |
 
 - There's no route to delete a workout. If one is deleted in the database, its exercises and sets go with it (`ON DELETE CASCADE`).
 - An exercise used in a logged workout can't be deleted; the API answers 409.
@@ -578,6 +580,7 @@ erDiagram
 2. **Add an exercise.** The picker loads the whole library once (`GET /exercises`) and searches it on the phone as you type. Picking one fetches `GET /exercises/{id}/last`, the sets from last time, which fill the grey "previous" column.
 3. **Tick a set.** Blank fields take last time's numbers. The rest timer starts from the member's default (set in Account).
 4. **Finish** puts the workout in the outbox (see below), clears the draft, and starts an upload.
+   Until then the draft is also kept on the server (`draftSync.js`, `PUT /me/draft`): sent 2 s after a change and when the app is put away, fetched on opening the app or coming back to it. Sets ticked on two devices are merged by the time each was ticked. The app runs on its own copy, so none of this is needed offline.
 5. **`POST /workouts`** validates everything (name 1–200 characters, notes up to 2000, at most 50 exercises of 50 sets and 300 sets in all, weight 0–1000 kg, reps 1–1000, RIR 0–10, side `L` or `R`, type `warmup`, `drop` or `failure`), checks every exercise still exists and is one you can use (shared, or your own), then writes the workout, its exercises and sets, and a `workout` event in one transaction.
 
 Saving is **idempotent**: if a workout with the same `clientId` was already saved for this member, the API returns that one (200) instead of creating a duplicate (201). A phone that never heard the first answer can safely send again. The unique index on `(UserId, ClientId)` backs this up when two copies arrive at once.
@@ -611,6 +614,8 @@ Logging and finishing a workout work with no signal. Everything else needs a con
 | Key                  | Holds                                            |
 | -------------------- | ------------------------------------------------ |
 | `workout-draft-<id>` | The workout in progress, one per member          |
+| `draft-synced-<id>`  | What the server last had of it (`draftSync.js`)  |
+| `draft-gone-<id>`    | Discarded here, and the server not told yet      |
 | `user-id`            | The "Stay logged in" member, for opening offline |
 | `outbox`             | Finished workouts waiting to upload              |
 | `exercises`          | The exercise library, for offline search         |
@@ -669,6 +674,9 @@ Routes are shown without the `/api` prefix every one of them has. Bodies are JSO
 | POST   | `/me/exercises`            | Auth | `name`, `equipment`, `primaryMuscles`, `secondaryMuscles`                                                                      | 201; an exercise only you see, or 403 past 5 without Plus (200 with it)                                                                                                                  |
 | PUT    | `/me/exercises/{id}`       | Auth | Same as POST                                                                                                                   | 200, for one of your own                                                                                                                                                                 |
 | DELETE | `/me/exercises/{id}`       | Auth |                                                                                                                                | 204, or 409 if it's in a logged workout                                                                                                                                                  |
+| GET    | `/me/draft`                | Auth | `?have=` the `clientId` this device has                                                                                        | `{ draft: { clientId, version, body } or null, finished, discarded }`; the last two are about `have`                                                                                     |
+| PUT    | `/me/draft`                | Auth | `clientId`, `version` it was made from (0 = new), `body`                                                                       | `{ version }`; 409 if another device changed or ended it since                                                                                                                           |
+| DELETE | `/me/draft/{clientId}`     | Auth |                                                                                                                                | 204; discarded on every device                                                                                                                                                           |
 | GET    | `/me/export`               | Auth | `?page=` (0 = the newest)                                                                                                      | `{ workouts, food, bodyWeights, water, measurements, more }`; ask for the next page while `more` is true                                                                                 |
 | GET    | `/exercises/{id}/last`     | Auth |                                                                                                                                | Your sets from the last time you did it                                                                                                                                                  |
 | GET    | `/me/muscles`              | Auth | `?days=` (1–365 with Plus, default 30; free members always get 30)                                                             | `[{ muscle, sets }]`                                                                                                                                                                     |
@@ -737,6 +745,7 @@ gymapp/
 │       ├── auth.rs            Sign-up, login, refresh, logout, password reset and change, delete
 │       ├── two_factor.rs      2FA setup, confirm, verify, disable
 │       ├── workouts.rs        Workouts, last sets, muscle totals
+│       ├── drafts.rs          The workout in progress, for the member's other devices
 │       ├── exercises.rs       Exercise library
 │       ├── admin.rs           Users, stats, admin actions
 │       ├── nutrition.rs       Calories: health profile, food log, barcode lookup
@@ -752,6 +761,7 @@ gymapp/
         ├── api.js             Every API call
         ├── outbox.js          Offline upload queue
         ├── Draft.jsx          Workout in progress
+        ├── draftSync.js       The same workout on the member's other devices
         ├── HomeScreen.jsx     Dashboard and history
         ├── WorkoutScreen.jsx  Logging a workout
         ├── AccountScreen.jsx  Profile, security, training settings

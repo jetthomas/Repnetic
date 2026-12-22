@@ -1640,6 +1640,11 @@ main:focus {
   margin-block: 8px;
 }
 
+/* What became of a workout, between two cards (HomeScreen.jsx) */
+.dashboard > .hint {
+  margin: 16px 4px;
+}
+
 /* No bar between the two texts */
 .next-text + .next-text {
   margin-top: 16px;
@@ -3122,6 +3127,23 @@ html:has(dialog:modal) {
   font-weight: 600;
   color: var(--foreground);
   text-underline-offset: 3px;
+}
+
+/* The two workouts to pick from (DraftAsk.jsx). Only their buttons are tapped, so the rows don't
+   reach past the text as History's do */
+.draft-pick {
+  margin-top: 16px;
+}
+
+.draft-pick > .row {
+  width: 100%;
+  margin-inline: 0;
+  padding-inline: 0;
+  border-radius: 0; /* it would clip the line between them */
+}
+
+.draft-pick > .row + .row::before {
+  inset-inline: 0;
 }
 
 .sheet-actions {

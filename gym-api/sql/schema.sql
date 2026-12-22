@@ -318,6 +318,7 @@ BEGIN
     DELETE FROM dbo.WaterIntake WHERE UserId = @UserId;
     DELETE FROM dbo.BodyMeasurements WHERE UserId = @UserId;
     DELETE FROM dbo.PushDevices WHERE UserId = @UserId;
+    DELETE FROM dbo.WorkoutDrafts WHERE UserId = @UserId;
     -- PT coaching: their links either way, and invites sent to their email (KAN-28). By email only
     -- while no client took it: an email can move to another member, whose links and blocks it isn't.
     -- Their messages cascade, both ends' of them
@@ -547,5 +548,17 @@ IF OBJECT_ID('dbo.UpcomingFeatures', 'U') IS NULL
         Id INT IDENTITY(1,1) PRIMARY KEY,
         Title NVARCHAR(80) NOT NULL,
         Body NVARCHAR(200) NOT NULL
+    );
+GO
+-- The workout in progress, so a member can carry on with it on another device (KAN-17). One each, as
+-- the app's own JSON. Version goes up with each save. Body NULL: discarded, kept so their other
+-- devices know, until the next workout takes its place
+IF OBJECT_ID('dbo.WorkoutDrafts', 'U') IS NULL
+    CREATE TABLE dbo.WorkoutDrafts (
+        UserId INT NOT NULL PRIMARY KEY REFERENCES dbo.Users(Id),
+        ClientId VARCHAR(36) NOT NULL,
+        Version INT NOT NULL,
+        Body NVARCHAR(MAX) NULL,
+        UpdatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
     );
 GO

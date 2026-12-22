@@ -418,3 +418,35 @@ test('Move down in the ⋯ swaps two exercises, ticked sets and all', () => {
   expect(saved.exercises[1].sets[0].done).toBe(true);
   expect(document.activeElement.getAttribute('aria-label')).toBe('More for Bench press');
 });
+
+// draftSync.js saves what another device did, then says so with this event
+const fromElsewhere = (next) => {
+  if (next) localStorage.setItem('workout-draft-7', JSON.stringify(next));
+  else localStorage.removeItem('workout-draft-7');
+  act(() => window.dispatchEvent(new Event('draft-replaced')));
+};
+
+test('a set ticked on another device shows here at once', () => {
+  open();
+  const bench = set({ weight: '80', reps: '8', done: true, doneAt: START });
+  fromElsewhere(draft([bench, set()]));
+  expect(screen.getByRole('button', { name: 'Set 1 done' }).getAttribute('aria-pressed')).toBe(
+    'true',
+  );
+});
+
+test('a workout ended on another device leaves the screen, and is not saved again', () => {
+  const onDone = open();
+  fromElsewhere(null);
+  expect(onDone).toHaveBeenCalled();
+  expect(localStorage.getItem('workout-draft-7')).toBeNull();
+});
+
+test('Start opens the workout another device began meanwhile, not a new one over it', async () => {
+  getWorkouts.mockResolvedValue([]);
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  localStorage.setItem('workout-draft-7', JSON.stringify(draft([set()])));
+  tap('Start workout');
+  expect(screen.getByText('Bench press')).toBeTruthy();
+  expect(JSON.parse(localStorage.getItem('workout-draft-7')).clientId).toBe('c1');
+});

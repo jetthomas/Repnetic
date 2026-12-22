@@ -6,6 +6,7 @@ import {
   endSession,
   flush,
   forget,
+  isWaiting,
   onOutboxChange,
   queue,
   queueFood,
@@ -169,6 +170,16 @@ test("discarding removes only this member's refused workouts", async () => {
     waiting().map((i) => i.workout.clientId),
     ['b', 'c'],
   );
+});
+
+test('says whether a finished workout is still here, and whether it was refused', async () => {
+  queue(token, workout('a'));
+  assert.equal(isWaiting(token, 'a'), 'waiting');
+  assert.equal(isWaiting(tokenFor('8'), 'a'), false);
+  await flush(token, failWith(400));
+  assert.equal(isWaiting(token, 'a'), 'refused');
+  drop(token);
+  assert.equal(isWaiting(token, 'a'), false);
 });
 
 // An exercise deleted while the workout waited: the member reopens it to fix, rather than lose it all

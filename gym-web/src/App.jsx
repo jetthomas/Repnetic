@@ -3,6 +3,8 @@ import { Capacitor } from '@capacitor/core';
 import LoginForm from './LoginForm';
 import CreateAccountForm from './CreateAccountForm';
 import ReactivateAccountForm from './ReactivateAccountForm';
+import DraftAsk from './DraftAsk';
+import { noteRead, startDraftSync, stopDraftSync, syncDraft } from './draftSync';
 import ForgotPasswordForm from './ForgotPasswordForm';
 import AccountScreen from './AccountScreen';
 import AgeGate from './AgeGate';
@@ -486,6 +488,16 @@ export default function App() {
     return () => window.removeEventListener('online', onOnline);
   }, [token]);
 
+  // The workout in progress on their other devices: as they log in, come back to the app, or change page
+  useEffect(() => {
+    if (!token) return stopDraftSync();
+    return startDraftSync(token);
+  }, [token]);
+  useEffect(() => {
+    if (page !== 'home') noteRead();
+    syncDraft();
+  }, [page]);
+
   function backToLogin(doneEmail, doneNotice = '') {
     if (doneEmail) setEmail(doneEmail);
     setNotice(doneNotice);
@@ -771,6 +783,7 @@ export default function App() {
             />
           )}
         </div>
+        <DraftAsk />
       </div>
     );
   }
@@ -864,6 +877,7 @@ export default function App() {
         onNavigate={go}
       />
       {signedInPage()}
+      <DraftAsk onCarryOn={() => go('workout')} />
       {profile?.announcement && (
         <WhatsNew notice={profile.announcement} onClose={closeAnnouncement} />
       )}

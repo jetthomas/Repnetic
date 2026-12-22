@@ -106,10 +106,11 @@ export default function PrivacyPolicy() {
       <p>
         So it works with poor gym signal, the app keeps some things on your device: the workout in
         progress, finished workouts waiting to upload, settings such as kg or lb and rest times, and
-        your name, email and plan, so they show at once when the app opens. Logging out removes your
-        name, email and plan from the device. If you tick &quot;Stay logged in&quot;, a cookie keeps
-        you signed in for 30 days. When you scan a barcode, the camera picture is read on your phone
-        and never sent to us; only the barcode number is.
+        your name, email and plan, so they show at once when the app opens. The workout in progress
+        is also saved on our servers, so you can carry on with it on your other devices. Logging out
+        removes your name, email and plan from the device. If you tick &quot;Stay logged in&quot;, a
+        cookie keeps you signed in for 30 days. When you scan a barcode, the camera picture is read
+        on your phone and never sent to us; only the barcode number is.
       </p>
 
       <h2>How we use it</h2>

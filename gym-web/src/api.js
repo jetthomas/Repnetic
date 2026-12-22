@@ -23,7 +23,7 @@ function renew(token) {
   return renewal.fresh;
 }
 async function request(path, options = {}, retried = false) {
-  const { method = 'GET', body, token, timeout = 20_000, signal } = options;
+  const { method = 'GET', body, token, timeout = 20_000, signal, keepalive } = options;
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -36,6 +36,7 @@ async function request(path, options = {}, retried = false) {
       body: body !== undefined ? JSON.stringify(body) : undefined,
       // Weak gym signal can leave a request hanging for minutes; give up so it can be tried again
       signal: signal ?? AbortSignal.timeout(timeout),
+      keepalive,
     });
   } catch {
     // fetch only throws when the server can't be reached at all (or took too long)
@@ -92,6 +93,21 @@ export const sendResetLink = (token, userId) =>
 
 export const createWorkout = (token, workout) =>
   request('/workouts', { method: 'POST', body: workout, token });
+
+// The workout in progress, for the member's other devices (draftSync.js). have: the clientId of the one
+// on this device. A short wait: the dashboard holds its place for the answer
+export const getDraft = (token, have) =>
+  request(`/me/draft?have=${have}`, { token, timeout: 5000 });
+// keepalive: sent even as the app closes, which browsers allow up to 64 KB
+export const putDraft = (token, draft, keepalive = false) =>
+  request('/me/draft', {
+    method: 'PUT',
+    token,
+    body: draft,
+    keepalive: keepalive && draft.body.length < 30_000,
+  });
+export const deleteDraft = (token, clientId) =>
+  request(`/me/draft/${clientId}`, { method: 'DELETE', token });
 
 // Past workouts from another app's CSV (ImportCard), up to IMPORT_BATCH at once (the API's limit):
 // the API gives imports their own, larger allowance

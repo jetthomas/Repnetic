@@ -74,6 +74,11 @@ fn to_set(r: &Row) -> ApiResult<LoggedSet> {
     })
 }
 
+// crypto.randomUUID() in the browser: 36 characters of hex and dashes
+pub fn is_client_id(c: &str) -> bool {
+    c.len() == 36 && c.chars().all(|ch| ch.is_ascii_hexdigit() || ch == '-')
+}
+
 // Checks a workout before it is saved; returns the trimmed name
 pub fn check_workout(w: &NewWorkout) -> Result<&str, String> {
     // The Name column is NVARCHAR(200)
@@ -98,11 +103,7 @@ pub fn check_workout(w: &NewWorkout) -> Result<&str, String> {
     if w.date > Utc::now() + chrono::Duration::hours(1) {
         return Err("a workout can't be in the future".into());
     }
-    // crypto.randomUUID() in the browser: 36 characters of hex and dashes
-    if w.client_id
-        .as_deref()
-        .is_some_and(|c| c.len() != 36 || !c.chars().all(|ch| ch.is_ascii_hexdigit() || ch == '-'))
-    {
+    if w.client_id.as_deref().is_some_and(|c| !is_client_id(c)) {
         return Err("clientId must be a UUID".into());
     }
     if w.duration_sec.is_some_and(|d| !(0..=86_400).contains(&d)) {

@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import {
   createRoutine,
   getBest,
+  getDraft,
   getExercises,
   getFood,
   getLastSets,
@@ -13,6 +14,7 @@ import {
 } from './api';
 import seed from '../../exercises.json';
 import { newDraft, saveDraft } from './Draft';
+import { startDraftSync, stopDraftSync } from './draftSync';
 import HomeScreen from './HomeScreen';
 import { flush, queue, queueFood } from './outbox';
 import { shortDate } from './week';
@@ -24,6 +26,7 @@ const page1 = Array.from({ length: 200 }, (_, i) => workout(1000 - i));
 const page2 = [workout(800), workout(5)];
 vi.mock('./api', () => ({
   addFood: vi.fn(), // the outbox sends waiting foods with it
+  getDraft: vi.fn(), // the workout in progress on another device
   getWorkouts: vi.fn(),
   getWorkoutDays: vi.fn(() => Promise.resolve([])),
   getWorkout: vi.fn((_t, id) => Promise.resolve({ ...workout(id), exercises: [] })),
@@ -246,6 +249,24 @@ test('Pick another routine opens the Workout tab', async () => {
   render(<HomeScreen token={token} showWorkout plus={false} onOpenWorkout={onOpenWorkout} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Pick another routine' }));
   expect(onOpenWorkout).toHaveBeenCalled();
+});
+
+test("Up next keeps its place until another device's workout is looked up, then shows that", async () => {
+  getRoutines.mockResolvedValueOnce(routines);
+  let answer;
+  getDraft.mockReturnValueOnce(new Promise((r) => (answer = r)));
+  const stop = startDraftSync(token);
+  renderHome();
+  await screen.findAllByText('Workout 999');
+  expect(top()).toBe('none');
+  const body = JSON.stringify({ ...newDraft(), clientId: 'c9', name: 'Leg day' });
+  await act(async () => answer({ draft: { clientId: 'c9', version: 1, body } }));
+  expect(screen.getByRole('region', { name: 'Leg day' }).textContent).toContain(
+    'Workout in progress, from another device',
+  );
+  stop();
+  stopDraftSync();
+  localStorage.clear();
 });
 
 test('no Up next with no routines, when they fail to load, or during a workout', async () => {

@@ -17,6 +17,7 @@ import {
   toLocalInput,
   workoutName,
 } from './Draft';
+import { discardDraft, draftChanged, onDraftReplaced, useDraftNews } from './draftSync';
 import ErrorMsg from './ErrorMsg';
 import ExerciseCard, { ExerciseRow } from './ExerciseCard';
 import ExercisePicker from './ExercisePicker';
@@ -94,8 +95,24 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
 
   useEffect(() => {
     // An edit lives only on this screen, so it never replaces a workout in progress
-    if (draft && !draft.editingId) saveDraft(userId, draft);
+    if (draft && !draft.editingId) {
+      saveDraft(userId, draft);
+      draftChanged();
+    }
   }, [userId, draft]);
+
+  // Changed or ended on another device. Not under a past workout open here, or being edited: the one
+  // in progress opens from Start then (begin)
+  const { toast } = useDraftNews();
+  useEffect(() => {
+    if (saved || (!draft && (viewing || editId))) return;
+    return onDraftReplaced(() => {
+      const next = loadDraft(userId);
+      if (next) setDraft(next);
+      else if (draft) onDone();
+    });
+  });
+  const begin = (next) => setDraft(loadDraft(userId) ?? next);
 
   // One tick a second drives both the workout clock and the rest countdown
   useEffect(() => {
@@ -170,21 +187,17 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
         <div className="page-head">
           <h1 className="page-title">Workout</h1>
           <div className="head-actions">
-            <button className="ghost-btn" type="button" onClick={() => setDraft(newPastDraft())}>
+            <button className="ghost-btn" type="button" onClick={() => begin(newPastDraft())}>
               Log a past workout
             </button>
-            <button
-              className="pill-btn filled red"
-              type="button"
-              onClick={() => setDraft(newDraft())}
-            >
+            <button className="pill-btn filled red" type="button" onClick={() => begin(newDraft())}>
               <Play size={16} />
               Start workout
             </button>
           </div>
         </div>
         {/* Offline mode has no token: routines can't load, so leave them out */}
-        {token && <RoutineList token={token} plus={plus} onStart={setDraft} />}
+        {token && <RoutineList token={token} plus={plus} onStart={begin} />}
         {!recentError && recent?.length > 0 && (
           <section className="card" aria-labelledby="recent-title">
             <div className="section-head">
@@ -380,8 +393,9 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
 
   const rest = restEnds - now;
   // The last thing worth saying: a new PR, or the rest running out. Shown for a few seconds
-  const rested = restEnds > 0 && rest <= 0 && !(prNote?.at > restEnds);
-  const note = rested ? { text: 'Rest over. Time for your next set.', at: restEnds } : prNote;
+  const rested = restEnds > 0 && rest <= 0 && !(prNote?.at > restEnds) && !(toast?.at > restEnds);
+  const latest = toast?.at > (prNote?.at ?? 0) ? toast : prNote;
+  const note = rested ? { text: 'Rest over. Time for your next set.', at: restEnds } : latest;
   const sets = draft.exercises.flatMap((e) => e.sets);
   const done = sets.filter((s) => s.done).length;
   const openNow =
@@ -593,12 +607,12 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
       {discarding && (
         <ConfirmDialog
           title="Discard this workout?"
-          body="Everything logged in it is deleted."
+          body="Everything logged in it is deleted, on your other devices too."
           confirmLabel="Discard"
           danger
           onConfirm={() => {
             cancelRestEnd();
-            clearDraft(userId);
+            discardDraft(userId);
             onDone();
           }}
           onCancel={() => setDiscarding(false)}

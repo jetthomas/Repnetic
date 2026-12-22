@@ -3,6 +3,7 @@ import { getFood, getHealth, getRoutines, getWorkout, getWorkoutDays, getWorkout
 import CaloriesCard from './CaloriesCard';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, saveDraft } from './Draft';
+import { startedElsewhere, useDraftNews } from './draftSync';
 import ErrorMsg from './ErrorMsg';
 import FoodSheet from './FoodSheet';
 import { nextRoutine } from './nextRoutine';
@@ -107,6 +108,12 @@ export default function HomeScreen({
   // Up next: the workout in progress to go back to, else the next routine, else a plain Start. Only
   // the first can show before both lists load
   const draft = training ? loadDraft(userIdOf(token)) : null;
+  // Until `checked`, one may be in progress on another device; then this shows it too
+  const { checked, note } = useDraftNews();
+  // It was finished on another device: History has it now
+  useEffect(() => {
+    if (note) reload();
+  }, [note, reload]);
   const next = routines && workouts ? nextRoutine(routines, workouts) : null;
 
   // Another view, or back home; a message about the last one doesn't follow
@@ -149,7 +156,9 @@ export default function HomeScreen({
       const minutes = ticks.length
         ? Math.round((Math.max(...ticks) - draft.startedAt) / 60000)
         : '';
-      return { ...draft, past: true, minutes: String(minutes) };
+      // Refused, so never saved: a new id, as the old one is over on their other devices
+      const clientId = crypto.randomUUID();
+      return { ...draft, clientId, past: true, minutes: String(minutes) };
     };
     if (reopen(token, (draft) => saveDraft(me, asPast(draft)))) show('active');
     else setError("This one was saved by an older version of the app and can't be opened.");
@@ -211,10 +220,10 @@ export default function HomeScreen({
       {(invites ? invites.length : ptInvites) > 0 && (
         <PtInviteCard token={token} invites={invites} onChanged={onCoachChanged} />
       )}
-      {training && !draft && !history.error && !(workouts && routines !== undefined) && (
+      {training && !draft && !history.error && !(workouts && routines !== undefined && checked) && (
         <NextUpWaiting />
       )}
-      {next && !draft && (
+      {next && !draft && checked && (
         <NextUp
           token={token}
           plus={plus}
@@ -226,13 +235,19 @@ export default function HomeScreen({
           onPickOther={onOpenWorkout}
         />
       )}
-      {training && (draft || (workouts && routines !== undefined && !next)) && (
+      {training && (draft || (workouts && routines !== undefined && !next && checked)) && (
         <WorkoutCard
           draft={draft}
+          elsewhere={!!draft && startedElsewhere(userIdOf(token), draft)}
           any={workouts?.length > 0}
           onStart={() => show('active')}
           onPlans={routines?.length === 0 ? () => setPlanning(true) : undefined}
         />
+      )}
+      {note && (
+        <p className="hint" role="status">
+          {note}
+        </p>
       )}
       {waiting > 0 && (
         <p className="hint" role="status">

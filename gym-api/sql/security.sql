@@ -192,3 +192,12 @@ GO
 GRANT SELECT, INSERT, UPDATE ON dbo.Announcements TO gym_app;
 GRANT SELECT, INSERT, DELETE ON dbo.UpcomingFeatures TO gym_app;
 GO
+
+-- The workout in progress. Already set up? Run just this part, after schema.sql has made the table
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.WorkoutDrafts TO gym_app;
+GO
+ALTER SECURITY POLICY Security.WorkoutPolicy
+    ADD FILTER PREDICATE Security.fn_workout_owner(UserId) ON dbo.WorkoutDrafts,
+    ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.WorkoutDrafts AFTER INSERT,
+    ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.WorkoutDrafts AFTER UPDATE;
+GO

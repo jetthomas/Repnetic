@@ -887,3 +887,33 @@ pub struct PushDeviceKeys {
 pub struct PushGone {
     pub endpoint: String,
 }
+
+// The workout in progress (drafts.rs). `body` is the app's own JSON, kept as it's sent: only the
+// member's own devices read it
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    pub client_id: String,
+    pub version: i32,
+    pub body: String,
+}
+
+// GET /me/draft?have=<clientId>
+#[derive(Deserialize)]
+pub struct DraftQuery {
+    pub have: Option<String>,
+}
+
+// `finished` and `discarded` are about the one asked for (`have`)
+#[derive(Serialize)]
+pub struct DraftState {
+    pub draft: Option<Draft>,
+    pub finished: bool,
+    pub discarded: bool,
+}
+
+// PUT /me/draft
+#[derive(Serialize)]
+pub struct DraftSaved {
+    pub version: i32,
+}

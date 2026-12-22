@@ -5,13 +5,13 @@ import ChangeEmailForm from './ChangeEmailForm';
 import ChangeNameForm from './ChangeNameForm';
 import ChangePasswordForm from './ChangePasswordForm';
 import {
-  clearDraft,
   clock,
   restSeconds as savedRestSeconds,
   rirShown,
   saveRestSeconds,
   saveRirShown,
 } from './Draft';
+import { forgetDraft } from './draftSync';
 import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
 import toCsv from './exportCsv';
@@ -138,7 +138,7 @@ export default function AccountScreen({
         await eraseAccount(token, confirmation);
         // None of it stays on this phone either: the workout in progress, and workouts and foods
         // waiting to upload, which logging out keeps. Logging out (onSignedOut) clears the rest
-        clearDraft(userIdOf(token));
+        forgetDraft(userIdOf(token));
         forget(token);
         onSignedOut('Your account and all its data are deleted.');
       } else {

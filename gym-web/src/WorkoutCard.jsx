@@ -1,9 +1,9 @@
 import { Play } from './icons';
 
 // Up next's place when there's no routine to put there: the workout in progress to go back to
-// (`draft`), or a Start of its own. `any`: they've logged a workout before.
+// (`draft`; `elsewhere`: started on another device), or a Start of its own. `any`: they've logged a workout before.
 // `onPlans`: given while the member has no routines, so a new one can pick a ready-made plan
-export default function WorkoutCard({ draft, any, onStart, onPlans }) {
+export default function WorkoutCard({ draft, elsewhere, any, onStart, onPlans }) {
   const sets = draft?.exercises.flatMap((e) => e.sets) ?? [];
   // A new member: a plan to follow is the way in, ahead of an empty workout
   const fresh = !draft && !any && !!onPlans;
@@ -11,7 +11,9 @@ export default function WorkoutCard({ draft, any, onStart, onPlans }) {
   return (
     <section className="card hero next-up" aria-labelledby="workout-title">
       <div className="next-text">
-        {draft && <p className="row-sub">Workout in progress</p>}
+        {draft && (
+          <p className="row-sub">Workout in progress{elsewhere && ', from another device'}</p>
+        )}
         <h2 id="workout-title" className="next-title">
           {draft ? draft.name || 'Workout' : 'Workout'}
         </h2>

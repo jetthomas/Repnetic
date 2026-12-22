@@ -130,6 +130,12 @@ async function sendWaiting(token, send, sendFood) {
   }
 }
 
+// Whether a finished workout is still here: 'refused' by the server, 'waiting' to go, or false
+export function isWaiting(token, clientId) {
+  const item = mine(token).find((i) => i.workout && idOf(i) === clientId);
+  return !!item && (item.error ? 'refused' : 'waiting');
+}
+
 // Deletes this member's workouts (or foods) that the server refused
 export function drop(token, kind) {
   const me = userIdOf(token);
