@@ -15,7 +15,6 @@ import {
 import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
 import toCsv from './exportCsv';
-import { ChevronRight, LogOut } from './icons';
 import UpgradeDialog from './UpgradeDialog';
 import { displayName } from './names';
 import PasswordInput from './PasswordInput';
@@ -146,7 +145,7 @@ export default function AccountScreen({
     });
   }
 
-  // Saves the last 30 days as a CSV file
+  // Saves everything they've logged as a CSV file
   function handleExport() {
     exporting.run(async () => {
       const data = await getExport(token);
@@ -234,14 +233,13 @@ export default function AccountScreen({
     </div>
   );
 
-  // A row that opens a page of its own, with a chevron to say so
+  // A row that opens a page of its own
   const pageRow = (label, sub, onClick) => (
     <button className="row" type="button" onClick={onClick}>
       <span className="row-text">
         {label}
         <span className="row-sub">{sub}</span>
       </span>
-      <ChevronRight />
     </button>
   );
 
@@ -645,7 +643,7 @@ export default function AccountScreen({
                 <span className="row-text">
                   Export data
                   <span className="row-sub">
-                    Your workouts, food log and weigh-ins from the last 30 days, as a spreadsheet
+                    All your workouts, food, weigh-ins, water and measurements, as a spreadsheet
                   </span>
                 </span>
                 <button
@@ -697,7 +695,6 @@ export default function AccountScreen({
               </p>
             )}
             <button className="outline-btn wide" type="button" onClick={onLogOut}>
-              <LogOut size={18} />
               Log out
             </button>
           </div>

@@ -3,7 +3,6 @@ import { getExercises, IMPORT_BATCH, importWorkouts } from './api';
 import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
 import ExercisePicker from './ExercisePicker';
-import { ChevronRight } from './icons';
 import { EXAMPLE_CSV, importId, matchExercises, readWorkouts, workoutBody } from './importCsv';
 import { weightUnit } from './units';
 import { shortDate } from './week';
@@ -120,7 +119,7 @@ export default function ImportCard({ token }) {
           <details className="import-help">
             <summary>
               What the file should look like
-              <ChevronRight size={18} />
+              <span className="show-word" aria-hidden="true" />
             </summary>
             <div className="import-help-body">
               <p className="hint">

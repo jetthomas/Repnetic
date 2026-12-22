@@ -15,7 +15,9 @@ use tokio::sync::OnceCell;
 
 use crate::extractors::{AuthUser, PLUS_STATUSES};
 use crate::models::{PlusPrice, RedirectUrl};
-use crate::state::{ApiResult, AppState, Db, allow, col, connect, internal, one_row};
+use crate::state::{
+    ApiResult, AppState, Db, allow, col, connect, internal, one_row, send_mail_reply_to,
+};
 use crate::stripe;
 
 // A new Checkout only makes sense with no subscription, or one that has fully ended.
@@ -262,17 +264,51 @@ pub async fn webhook(
                 return StatusCode::INTERNAL_SERVER_ERROR;
             }
         }
-        // Money taken back or at risk: no code acts on these yet, so make sure a person sees them.
-        // shortcut: only logged; email the admins if this ever happens more than rarely
+        // Money taken back or at risk: no code acts on these, so a person is told
         "charge.refunded" | "charge.dispute.created" | "radar.early_fraud_warning.created" => {
             eprintln!(
                 "stripe: {kind} for {} (look it up in the Dashboard)",
                 object["id"]
             );
+            let (subject, body) = money_notice(kind, object);
+            // Waited for: if it doesn't go, not 2xx, so Stripe sends the event again later
+            if let Err(e) =
+                send_mail_reply_to(&state, &state.support_mail_to, None, subject.into(), body).await
+            {
+                eprintln!("mail error: {e}");
+                return StatusCode::INTERNAL_SERVER_ERROR;
+            }
         }
         _ => {}
     }
     StatusCode::OK
+}
+
+// The owner's email about a refund, a dispute or a fraud warning. `object` is a charge for a refund;
+// the other two name the charge they're about
+fn money_notice(kind: &str, object: &Value) -> (&'static str, String) {
+    let (subject, what) = match kind {
+        "charge.refunded" => (
+            "Repnetic: a payment was refunded",
+            "A payment was refunded.",
+        ),
+        "charge.dispute.created" => (
+            "Repnetic: a payment is disputed, answer it in Stripe",
+            "A member asked their bank for their money back. Stripe gives you until a deadline to answer; if you don't, the money and a fee are gone.",
+        ),
+        _ => (
+            "Repnetic: Stripe thinks a payment is fraud",
+            "The card's bank reported a payment as likely fraud. Refunding it now usually avoids a dispute and its fee.",
+        ),
+    };
+    let charge = object["charge"]
+        .as_str()
+        .or(object["id"].as_str())
+        .unwrap_or("");
+    let body = format!(
+        "{what}\n\nLook at it here:\nhttps://dashboard.stripe.com/payments/{charge}\n\nThe member keeps Plus until their subscription is cancelled in Stripe."
+    );
+    (subject, body)
 }
 
 // Reads the customer's subscriptions from Stripe and saves the one that matters.
@@ -424,6 +460,16 @@ mod tests {
             (None, None),
             "never joined"
         );
+    }
+
+    #[test]
+    fn a_dispute_email_links_the_payment_not_the_dispute() {
+        let dispute = serde_json::json!({ "id": "dp_1", "charge": "ch_1" });
+        let (subject, body) = money_notice("charge.dispute.created", &dispute);
+        assert!(subject.contains("disputed"));
+        assert!(body.contains("/payments/ch_1"), "{body}");
+        let refund = money_notice("charge.refunded", &serde_json::json!({ "id": "ch_2" }));
+        assert!(refund.1.contains("/payments/ch_2"), "{}", refund.1);
     }
 
     #[test]

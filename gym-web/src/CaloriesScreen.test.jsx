@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { toBlob } from 'html-to-image';
 import { expect, test, vi } from 'vitest';
 import { addFoods, deleteFood, deleteHealth, getFood, getHealth, saveMeal } from './api';
@@ -45,21 +45,23 @@ getFood.mockImplementation((_t, day) =>
 vi.mock('html-to-image', () => ({ toBlob: vi.fn() }));
 vi.mock('./saveFile', () => ({ default: vi.fn(() => Promise.resolve()) }));
 const meal = (name) => within(screen.getByRole('region', { name }));
-// A food's Edit and Remove, and a meal's Save as meal, are in its ⋯ menu
+// A food's Edit and Remove, and a meal's Save as meal, open from its own name; the day's from its ⋯
+const openMenu = (name) =>
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^(More for )?${name}`) }));
 const fromMenu = (name, action) => {
-  fireEvent.click(screen.getByRole('button', { name: `More for ${name}` }));
+  openMenu(name);
   return screen.getByRole('button', { name: action });
 };
 
 test('Copy previous day is offered only on an empty meal that had food the day before', async () => {
   render(<CaloriesScreen token="t" />);
   await screen.findByText('Toast');
-  // Breakfast has food today, so its ⋯ offers Save as meal instead
+  // Breakfast has food today, so its name opens a menu instead
   expect(meal('Breakfast').queryByRole('button', { name: 'Copy previous day' })).toBeNull();
-  expect(meal('Breakfast').getByRole('button', { name: 'More for Breakfast' })).toBeTruthy();
+  expect(meal('Breakfast').getByRole('button', { name: 'Breakfast' })).toBeTruthy();
   expect(meal('Lunch').getByRole('button', { name: 'Copy previous day' })).toBeTruthy();
   // Nothing at dinner yesterday, so nothing to copy, and nothing to save
-  expect(meal('Dinner').queryByRole('button', { name: /Copy|Save|More/ })).toBeNull();
+  expect(meal('Dinner').queryByRole('button', { name: /Copy|^Dinner/ })).toBeNull();
   fireEvent.click(meal('Lunch').getByRole('button', { name: 'Copy previous day' }));
   await waitFor(() => expect(addFoods).toHaveBeenCalled());
   expect(addFoods.mock.calls[0][1]).toMatchObject({
@@ -69,27 +71,39 @@ test('Copy previous day is offered only on an empty meal that had food the day b
   });
 });
 
-test("Save as meal is in the meal's ⋯, and keeps the meal's foods", async () => {
+test("Save as meal is in the meal's menu, and keeps the meal's foods", async () => {
   render(<CaloriesScreen token="t" />);
   await screen.findByText('Toast');
   fireEvent.click(fromMenu('Breakfast', 'Save as meal'));
   await waitFor(() => expect(saveMeal).toHaveBeenCalled());
   expect(saveMeal.mock.calls[0][1].foods).toMatchObject([{ name: 'Toast' }]);
-  expect(await screen.findByText('Saved to My foods. Log it again from + Add food.')).toBeTruthy();
+  expect(
+    await screen.findByText('Saved to My foods. Tap + on a meal to log it again.'),
+  ).toBeTruthy();
 });
 
-test('a meal shows its totals under its name', async () => {
+test("a meal shows its calories, and its menu and a food's show the macros to one decimal place", async () => {
+  getFood.mockResolvedValueOnce([food(1, 'breakfast', 'Toast'), food(4, 'breakfast', 'Jam')]);
   render(<CaloriesScreen token="t" />);
-  await screen.findByText('Toast');
-  expect(meal('Breakfast').getByRole('heading').parentElement.textContent).toContain(
-    '200\u00a0kcal',
-  );
+  expect((await screen.findByText('Toast')).closest('button').textContent).toBe('Toast200 kcal');
+  expect(meal('Breakfast').getByText('400 kcal')).toBeTruthy();
+  const facts = () => screen.getByRole('dialog').querySelector('dl').textContent;
+  openMenu('Breakfast');
+  expect(facts()).toBe('kcal400Protein5 gCarbs60 gFat10 g');
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  openMenu('Toast');
+  expect(facts()).toBe('kcal200Protein2.5 gCarbs30 gFat5 g');
 });
 
-test('a food row shows its macros to one decimal place', async () => {
+test('while the day loads its meals are there, with no made-up 0 kcal', async () => {
+  let arrive;
+  getFood.mockReturnValueOnce(new Promise((r) => (arrive = r)));
   render(<CaloriesScreen token="t" />);
-  const row = (await screen.findByText('Toast')).closest('li');
-  expect(row.textContent).toContain('P 2.5g');
+  await screen.findByRole('region', { name: 'Dinner' });
+  expect(screen.queryByText('0 kcal')).toBeNull();
+  expect(meal('Dinner').getByRole('button', { name: 'Add food to Dinner' })).toBeTruthy();
+  await act(async () => arrive([]));
+  expect(meal('Dinner').getByText('0 kcal')).toBeTruthy();
 });
 
 test('removing a food loads the day again, but not the calorie target', async () => {
@@ -105,7 +119,8 @@ test('removing a food loads the day again, but not the calorie target', async ()
 test('deleting the health data loads the day again, so the deleted foods go', async () => {
   render(<CaloriesScreen token="t" />);
   await screen.findByText('Toast');
-  fireEvent.click(screen.getByRole('button', { name: 'Edit target' }));
+  const day = new Date().toLocaleDateString(undefined, { weekday: 'short' });
+  fireEvent.click(fromMenu(day, /^Edit target/));
   const days = getFood.mock.calls.length;
   fireEvent.click(screen.getByRole('button', { name: 'Delete my health data' }));
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
@@ -225,4 +240,43 @@ test('before a target is set, a food the server refused still shows, and can be 
   fireEvent.click(screen.getByRole('button', { name: 'Discard it' }));
   expect(JSON.parse(localStorage.getItem('outbox'))).toEqual([]);
   expect(screen.queryByRole('button', { name: 'Discard it' })).toBeNull();
+});
+
+test('left open overnight, the page moves on to the new day; a past day picked stays', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    vi.setSystemTime(new Date(2026, 11, 22, 22, 0));
+    render(<CaloriesScreen token="t" />);
+    await screen.findByText('Tue, Dec 22');
+    vi.setSystemTime(new Date(2026, 11, 23, 7, 0));
+    fireEvent(document, new Event('visibilitychange', { bubbles: true }));
+    expect(screen.getByText('Wed, Dec 23')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeTruthy();
+    await waitFor(() => expect(getFood).toHaveBeenCalledWith('t', '2026-12-23'));
+
+    fireEvent.change(screen.getByLabelText('Pick a day'), { target: { value: '2026-12-01' } });
+    expect(screen.getByText('Tue, Dec 1')).toBeTruthy();
+    vi.setSystemTime(new Date(2026, 11, 24, 7, 0));
+    fireEvent(document, new Event('visibilitychange', { bubbles: true }));
+    expect(screen.getByText('Tue, Dec 1')).toBeTruthy();
+    // A typed future day is today
+    fireEvent.change(screen.getByLabelText('Pick a day'), { target: { value: '2027-01-01' } });
+    expect(screen.getByText('Thu, Dec 24')).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('a target raised to the minimum says so', async () => {
+  getHealth.mockResolvedValueOnce({
+    goal: 'lose',
+    sex: 'female',
+    birthDate: '1990-01-01',
+    heightCm: 150,
+    weightKg: 45,
+    activity: 1,
+  });
+  render(<CaloriesScreen token="t" />);
+  expect(await screen.findByText('Your target was raised')).toBeTruthy();
+  expect(screen.getByText(/We don't go below 1,200 a day/)).toBeTruthy();
 });

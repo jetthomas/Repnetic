@@ -3,12 +3,27 @@
 // in /api: the "Stay logged in" cookie is only sent to /api/auth.
 // ?. because import.meta.env only exists in Vite's builds; the tests run in plain Node
 const BASE = import.meta.env?.VITE_API_URL ?? '/api';
-// App sets this so a dead token sends the user back to the login screen
-let onSessionExpired = () => {};
+// App sets this. Given a dead token it answers with a fresh one for the same member, or null once it
+// has sent them to the login screen; it throws when there's no signal to find out
+let onSessionExpired = async () => null;
 export const setOnSessionExpired = (fn) => {
   onSessionExpired = fn;
 };
-async function request(path, { method = 'GET', body, token, timeout = 20_000 } = {}) {
+// { token, fresh }: the renewal on its way, shared by every request that hit the same dead token
+let renewal = null;
+function renew(token) {
+  if (renewal?.token !== token) {
+    const mine = { token, fresh: onSessionExpired(token) };
+    const done = () => {
+      if (renewal === mine) renewal = null;
+    };
+    renewal = mine;
+    mine.fresh.then(done, done);
+  }
+  return renewal.fresh;
+}
+async function request(path, options = {}, retried = false) {
+  const { method = 'GET', body, token, timeout = 20_000 } = options;
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -33,7 +48,12 @@ async function request(path, { method = 'GET', body, token, timeout = 20_000 } =
   const data = text && isJson ? JSON.parse(text) : text;
 
   if (!res.ok) {
-    if (res.status === 401 && token) onSessionExpired();
+    // The token lasts an hour. A 401 comes before the API does anything, so sending it again is safe,
+    // and only once: an Apple or Google sign-in that didn't work is a 401 too
+    if (res.status === 401 && token && !retried) {
+      const fresh = await renew(token);
+      if (fresh) return request(path, { ...options, token: fresh }, true);
+    }
     // The API's errors are plain text meant for the member. Anything else isn't a message: the
     // web page Cloudflare answers with when the Mac or its tunnel is down, or the proxy's empty 500
     const ours = text && res.headers.get('content-type')?.startsWith('text/plain');
@@ -90,6 +110,10 @@ export const deleteAvatar = (token) => request('/account/avatar', { method: 'DEL
 export const acceptPrivacy = (token, version) =>
   request('/account/privacy', { method: 'PUT', token, body: { version } });
 
+// The member's date of birth (YYYY-MM-DD), asked for once if they never gave one (AgeGate.jsx)
+export const putBirthDate = (token, birthDate) =>
+  request('/account/birth-date', { method: 'PUT', token, body: { birthDate } });
+
 export const deleteExercise = (token, id) =>
   request(`/admin/exercises/${id}`, { method: 'DELETE', token });
 
@@ -100,8 +124,22 @@ export const disable2fa = (token, password, code) =>
 export const eraseAccount = (token, confirmation) =>
   request('/auth/erase', { method: 'DELETE', token, body: confirmation });
 
-// { workouts, food, bodyWeights } from the last 30 days, for the Account screen's Export
-export const getExport = (token) => request('/me/export', { token });
+// How many routines hold it, every member's counted: { routines }
+export const getExerciseRoutines = (token, id) =>
+  request(`/admin/exercises/${id}/routines`, { token });
+
+// Everything they've logged, oldest first, for the Account screen's Export: { workouts, food,
+// bodyWeights, water, measurements }. It comes in pages, the newest first, till one has no `more`
+export async function getExport(token) {
+  let all = {};
+  for (let page = 0; ; page += 1) {
+    const { more, ...part } = await request(`/me/export?page=${page}`, { token });
+    all = Object.fromEntries(
+      Object.entries(part).map(([kind, rows]) => [kind, [...rows, ...(all[kind] ?? [])]]),
+    );
+    if (!more) return all;
+  }
+}
 
 export const forgotPassword = (email, captcha) =>
   request('/auth/forgot', { method: 'POST', body: { email, captcha } });
@@ -300,6 +338,8 @@ export const getWeights = (token) => request('/me/weights', { token });
 // One weigh-in; a second on the same day replaces the first
 export const logWeight = (token, date, kg) =>
   request('/me/weights', { method: 'PUT', token, body: { date, kg } });
+export const deleteWeight = (token, date) =>
+  request(`/me/weights/${date}`, { method: 'DELETE', token });
 // The day's water: { date, ml }, ml 0 when none is logged
 export const getWater = (token, date) => request(`/me/water?date=${date}`, { token });
 // Sets the day's total (it doesn't add to it), so sending it twice is harmless

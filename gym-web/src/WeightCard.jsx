@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { getWeights, logWeight } from './api';
+import { deleteWeight, getWeights, logWeight } from './api';
+import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { decimal } from './numberInput';
@@ -17,6 +18,8 @@ export default function WeightCard({ token, date, isToday, children }) {
   const unit = weightUnit();
   const [weight, setWeight] = useState('');
   const { loading, message, run } = useSubmit();
+  const [removing, setRemoving] = useState(null); // the weigh-in awaiting a yes
+  const [showAll, setShowAll] = useState(false);
   // The day the box is for now: a failed save puts its number back only if that hasn't changed
   const boxFor = useRef(date);
   useEffect(() => {
@@ -65,6 +68,27 @@ export default function WeightCard({ token, date, isToday, children }) {
     });
   }
 
+  const text = (w) => `${fromKg(w.kg, unit)} ${unit}`;
+
+  // Gone at once, and back if the API couldn't
+  function remove() {
+    const gone = removing;
+    setRemoving(null);
+    run(async () => {
+      const before = weights;
+      setData(weights.filter((w) => w !== gone));
+      try {
+        await deleteWeight(token, gone.date);
+      } catch (err) {
+        setData(before);
+        throw err;
+      }
+      reload();
+    });
+  }
+
+  const newest = [...(weights ?? [])].reverse();
+
   let trend = null;
   if (weights?.length >= 2) {
     const change = roundToTenth(fromKg(weights.at(-1).kg - weights[0].kg, unit));
@@ -112,7 +136,52 @@ export default function WeightCard({ token, date, isToday, children }) {
       {weights?.length < 2 && (
         <p className="hint">Log your weight on two different days to see your trend.</p>
       )}
+      {newest.length > 0 && (
+        <>
+          <h3 className="weigh-ins-title">Weigh-ins</h3>
+          <ul className="list" id="weigh-ins">
+            {newest.slice(0, showAll ? undefined : 3).map((w) => (
+              <li className="food-row" key={w.date}>
+                <span className="row-text">
+                  <strong>{text(w)}</strong>
+                  <span className="row-sub">{shortDate(atNoon(w.date))}</span>
+                </span>
+                <button
+                  className="ghost-btn danger"
+                  type="button"
+                  aria-label={`Remove ${text(w)} on ${shortDate(atNoon(w.date))}`}
+                  onClick={() => setRemoving(w)}
+                  disabled={loading}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+          {newest.length > 3 && (
+            <button
+              className="outline-btn"
+              type="button"
+              aria-expanded={showAll}
+              aria-controls="weigh-ins"
+              onClick={() => setShowAll(!showAll)}
+            >
+              {showAll ? 'Show fewer' : 'Show all weigh-ins'}
+            </button>
+          )}
+        </>
+      )}
       {children}
+      {removing && (
+        <ConfirmDialog
+          title={`Remove ${text(removing)}?`}
+          body={`Your weigh-in on ${shortDate(atNoon(removing.date))} goes, and your trend is worked out again.`}
+          confirmLabel="Remove"
+          danger
+          onConfirm={remove}
+          onCancel={() => setRemoving(null)}
+        />
+      )}
     </section>
   );
 }

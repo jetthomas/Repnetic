@@ -378,6 +378,36 @@ IF COL_LENGTH('dbo.Users', 'PendingBirthDate') IS NULL
     ALTER TABLE dbo.Users ADD PendingBirthDate DATE NULL;
 GO
 
+-- 1 once the member has given a date of birth, so the app asks those who never did (they joined with
+-- Apple or Google, or before sign-up asked) and only once: the date itself is on dbo.Profiles, which
+-- "Delete my health data" empties
+IF COL_LENGTH('dbo.Users', 'AgeChecked') IS NULL
+    ALTER TABLE dbo.Users ADD AgeChecked BIT NOT NULL CONSTRAINT DF_Users_AgeChecked DEFAULT 0;
+GO
+
+-- Sign-ups whose email was never confirmed go after 30 days: nobody can log in to one, and the address
+-- may be someone else's. Run by the API's hourly clean-up. A login, an admin or a payment means it was
+-- used after all, so it stays. Rows of any other kind stop the delete (their foreign keys), which
+-- undoes it all and logs an error
+CREATE OR ALTER PROCEDURE dbo.ExpireSignUps
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @Gone TABLE (Id INT PRIMARY KEY);
+    BEGIN TRANSACTION;
+    INSERT INTO @Gone
+    SELECT TOP (1000) u.Id FROM dbo.Users u WITH (UPDLOCK)
+    WHERE u.EmailVerified = 0 AND u.CreatedAt < DATEADD(DAY, -30, SYSUTCDATETIME())
+      AND u.IsAdmin = 0 AND u.StripeCustomerId IS NULL
+      AND NOT EXISTS (SELECT 1 FROM dbo.Events e WHERE e.UserId = u.Id AND e.Kind = 'login')
+      AND NOT EXISTS (SELECT 1 FROM dbo.UserLogins l WHERE l.UserId = u.Id);
+    DELETE FROM dbo.Events WHERE UserId IN (SELECT Id FROM @Gone);  -- wrong passwords tried on it
+    DELETE FROM dbo.Users WHERE Id IN (SELECT Id FROM @Gone);
+    COMMIT;
+END
+GO
+
 -- PT coaching (KAN-28). A personal trainer: only an admin turns it on (PUT /admin/users/{id}/role)
 IF COL_LENGTH('dbo.Users', 'IsCoach') IS NULL
     ALTER TABLE dbo.Users ADD IsCoach BIT NOT NULL DEFAULT 0;
@@ -425,14 +455,17 @@ END
 GO
 
 -- Sign-in records (logins and failed logins) older than 13 months: Admin's charts go back a year at
--- most, and the members list would otherwise read every one ever made. Run by the API's hourly
--- clean-up, 10000 at a time so a backlog never holds the table long. Workout records stay
+-- most, and the members list would otherwise read every one ever made. Each member's latest login
+-- stays, for that list's Last login. Run by the API's hourly clean-up, 10000 at a time so a backlog
+-- never holds the table long. Workout records stay
 CREATE OR ALTER PROCEDURE dbo.PruneEvents
 AS
 BEGIN
     SET NOCOUNT ON;
-    DELETE TOP (10000) FROM dbo.Events
-    WHERE Kind IN ('login', 'login_failed') AND At < DATEADD(MONTH, -13, SYSUTCDATETIME());
+    DELETE TOP (10000) e FROM dbo.Events e
+    WHERE e.Kind IN ('login', 'login_failed') AND e.At < DATEADD(MONTH, -13, SYSUTCDATETIME())
+      AND (e.Kind = 'login_failed' OR EXISTS (SELECT 1 FROM dbo.Events n
+           WHERE n.UserId = e.UserId AND n.Kind = 'login' AND n.At > e.At));
 END
 GO
 

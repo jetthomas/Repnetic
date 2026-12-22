@@ -248,6 +248,21 @@ pub async fn update_exercise(
     replace_exercise(&mut db, SHARED, id, &e).await
 }
 
+// How many members' routines hold it, shown before an admin deletes it: it goes from them all.
+// RoutineExercises has no row-level security, so the count takes in every member's
+pub async fn exercise_routines(
+    AdminUser(_, mut db): AdminUser,
+    Path(id): Path<i32>,
+) -> ApiResult<Json<Value>> {
+    let routines = count_rows(
+        &mut db,
+        "SELECT COUNT(DISTINCT RoutineId) FROM dbo.RoutineExercises WHERE ExerciseId = @P1",
+        &[&id],
+    )
+    .await?;
+    Ok(Json(json!({ "routines": routines })))
+}
+
 pub async fn delete_exercise(
     AdminUser(_, mut db): AdminUser,
     Path(id): Path<i32>,

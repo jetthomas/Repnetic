@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Field from './Field';
 import { decimal, digits, rangeCheck } from './numberInput';
 import { PlateCalculator } from './PlateSheet';
 import { KIT } from './plates';
 import { e1rm } from './progression';
 import SegmentedNav from './SegmentedNav';
+import TargetNote from './TargetNote';
 import targets, { ACTIVITIES, GOALS } from './targets';
 import { bodyWeightCheck, toKg, weightUnit } from './units';
 import warmups from './warmups';
+import usePageTitle from './usePageTitle';
 import { dayKey } from './week';
 
 const TOOLS = [
@@ -24,12 +26,7 @@ export default function Tools({ member = false }) {
   // Starts in the app's unit, but never changes it: a member's forms open in another tab would
   // read what they typed in the old unit as the new one
   const [unit, setUnit] = useState(weightUnit);
-  useEffect(() => {
-    document.title = 'Free gym calculators: plates, one-rep max, warm-up, calories | Repnetic';
-    return () => {
-      document.title = 'Repnetic';
-    };
-  }, []);
+  usePageTitle('Free gym calculators: plates, one-rep max, warm-up, calories');
 
   return (
     <>
@@ -312,6 +309,7 @@ function Calories({ unit }) {
             <p className="estimate-value">
               {target.kcal.toLocaleString()} <span>kcal a day.</span>
             </p>
+            <TargetNote target={target} />
             <dl className="tools-list">
               {[
                 ['Protein', target.proteinG],

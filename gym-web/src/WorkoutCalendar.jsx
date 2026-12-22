@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight } from './icons';
 import { dayKey, monthDays, shortDate, weekDays, workoutDays } from './week';
 
 // One month with every day trained filled in. Tapping a trained day picks it (`onPick` gets its
@@ -22,12 +21,12 @@ export default function WorkoutCalendar({ dates, picked, onPick }) {
     <div className="calendar">
       <div className="calendar-head">
         <button
-          className="outline-btn icon"
+          className="outline-btn step"
           type="button"
           aria-label="Previous month"
           onClick={() => step(-1)}
         >
-          <ChevronLeft size={18} />
+          Prev
         </button>
         <p className="calendar-title" aria-live="polite">
           {month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
@@ -36,13 +35,13 @@ export default function WorkoutCalendar({ dates, picked, onPick }) {
           </span>
         </p>
         <button
-          className="outline-btn icon"
+          className="outline-btn step"
           type="button"
           aria-label="Next month"
           disabled={isThisMonth}
           onClick={() => step(1)}
         >
-          <ChevronRight size={18} />
+          Next
         </button>
       </div>
       <table className="calendar-grid">
@@ -51,7 +50,7 @@ export default function WorkoutCalendar({ dates, picked, onPick }) {
             {weekDays().map((d) => (
               <th key={d.getDay()} scope="col">
                 <abbr title={d.toLocaleDateString(undefined, { weekday: 'long' })}>
-                  {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
+                  {d.toLocaleDateString(undefined, { weekday: 'short' })}
                 </abbr>
               </th>
             ))}

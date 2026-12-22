@@ -1,15 +1,17 @@
 import { Fragment, useId, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoutine, updateRoutine } from './api';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { loadLibrary } from './exerciseCache';
 import ExercisePicker from './ExercisePicker';
+import MoreMenu from './MoreMenu';
 import { decimal, rangeCheck } from './numberInput';
 import { rirShown } from './Draft';
 import { routineExercises } from './routineBody';
 import { suggestFor } from './routineSuggestions';
 import SupersetLink from './SupersetLink';
-import { withoutExercise } from './supersets';
+import { moveExercise, withoutExercise } from './supersets';
 import { maxWeight, weightField, weightUnit } from './units';
 import useFieldError from './useFieldError';
 import useLoad from './useLoad';
@@ -57,6 +59,12 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
 
   const change = (i, patch) => setItems(items.map((it, k) => (k === i ? { ...it, ...patch } : it)));
 
+  function move(i, by) {
+    flushSync(() => setItems(moveExercise(items, i, by)));
+    // Back to the ⋯ of the one moved, in its new place
+    document.querySelectorAll('.routine-item .ghost-btn')[i + by]?.focus();
+  }
+
   function handleSubmit(event) {
     event.preventDefault();
     run(async () => {
@@ -93,7 +101,11 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
               unit={unit}
               showRir={showRir}
               onChange={(patch) => change(i, patch)}
-              onRemove={() => setItems(withoutExercise(items, i))}
+              actions={[
+                i > 0 && ['Move up', () => move(i, -1)],
+                i < items.length - 1 && ['Move down', () => move(i, 1)],
+                ['Remove', () => setItems(withoutExercise(items, i)), true],
+              ]}
             />
             {i < items.length - 1 && (
               <SupersetLink
@@ -164,7 +176,7 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
 // One exercise in the routine: its sets and the reps, weight and RIR to aim for, each checked against
 // the API's limits as the member types (useFieldError). Errors go in a line under the row, which is
 // too narrow to hold them
-function RoutineItem({ item: it, unit, showRir, onChange, onRemove }) {
+function RoutineItem({ item: it, unit, showRir, onChange, actions }) {
   const id = useId();
   // Whole numbers only, up to `max` digits
   const digits = (field, max) => (e) =>
@@ -208,14 +220,7 @@ function RoutineItem({ item: it, unit, showRir, onChange, onRemove }) {
             <input inputMode="numeric" placeholder="any" value={it.rir} {...boxes.rir.props} />
           </label>
         )}
-        <button
-          className="remove-set"
-          type="button"
-          aria-label={`Remove ${it.name}`}
-          onClick={onRemove}
-        >
-          ×
-        </button>
+        <MoreMenu name={it.name} actions={actions} />
       </div>
       {shown.length > 0 && (
         <div className="routine-errors">

@@ -18,8 +18,7 @@ import SegmentedNav from './SegmentedNav';
 import Skeleton, { SkeletonRows } from './Skeleton';
 import useBackView from './useBackView';
 import useLoad from './useLoad';
-import { addDays } from './week';
-import { dayMonthText } from './utils';
+import { addDays, dateText } from './week';
 
 const TABS = [
   { value: 'overview', label: 'Overview' },
@@ -591,7 +590,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
                           {u.lastLogin ? (
                             <>
                               <span className="cell-unit">Last login </span>
-                              {dayMonthText(u.lastLogin)}
+                              {dateText(u.lastLogin, { day: 'numeric', month: 'short' })}
                             </>
                           ) : (
                             'Never logged in'

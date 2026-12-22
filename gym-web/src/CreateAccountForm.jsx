@@ -1,64 +1,85 @@
 import { useState } from 'react';
 import { register } from './api';
+import birthDateCheck from './birthDate';
+import BirthDateField from './BirthDateField';
 import Captcha from './Captcha';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
-import FieldError from './FieldError';
+import { Mail } from './icons';
 import NewPasswordField from './NewPasswordField';
 import PolicyLink from './PolicyLink';
-import { digits } from './numberInput';
 import useCaptcha from './useCaptcha';
-import useFieldError from './useFieldError';
 import useSubmit from './useSubmit';
-
-// The three boxes as YYYY-MM-DD, and what's wrong with them ('' = nothing). Repnetic is for people
-// aged 16 and over (the privacy policy's Age section); the API checks it again
-function birthDateCheck(day, month, year) {
-  if (!day || !month || !year) return { error: 'Enter your date of birth.' };
-  const d = new Date(Date.UTC(+year, month - 1, +day));
-  const now = new Date();
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  const real =
-    year.length === 4 &&
-    +year >= 1900 &&
-    d.getUTCMonth() === month - 1 &&
-    d.getUTCDate() === +day &&
-    d <= today;
-  if (!real) return { error: 'Enter a real date, like 17 05 1990.' };
-  if (Date.UTC(+year + 16, month - 1, +day) > today) {
-    return { error: 'You need to be 16 or over to use Repnetic.', wait: false };
-  }
-  return { date: d.toISOString().slice(0, 10), error: '' };
-}
 
 export default function CreateAccountForm({ onBack, initialEmail = '' }) {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
-  const [day, setDay] = useState('');
-  const [month, setMonth] = useState('');
-  const [year, setYear] = useState('');
-  const birthDate = birthDateCheck(day, month, year);
-  // On the year box, the last one typed in; shown under all three
-  const dob = useFieldError({
-    error: birthDate.error,
-    wait: birthDate.wait,
-    errorId: 'dob-error',
-    describedBy: 'dob-hint',
-    onChange: digits(setYear),
-  });
+  const [born, setBorn] = useState({ day: '', month: '', year: '' });
+  const [sent, setSent] = useState(false); // signed up: now the link in their inbox
   const captcha = useCaptcha();
   const { loading, message, run } = useSubmit();
 
   function handleSubmit(event) {
     event.preventDefault();
     run(async () => {
-      await register(firstName, lastName, email, password, birthDate.date, captcha.take());
+      await register(
+        firstName,
+        lastName,
+        email,
+        password,
+        birthDateCheck(born).date,
+        captcha.take(),
+      );
       // The API answers the same for an email that's already registered, so don't claim a new account
-      onBack(email, 'Thanks for signing up, please check your email to confirm your email');
+      setSent(true);
+      window.scrollTo(0, 0);
     });
+  }
+
+  if (sent) {
+    return (
+      <main className="login-page">
+        <div className="login-card inbox">
+          <div className="plate-dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+          </div>
+          {/* The form has gone, so a screen reader goes on from here */}
+          <h1 tabIndex={-1} ref={(h1) => h1?.focus({ preventScroll: true })}>
+            Check your email
+          </h1>
+          <span className="inbox-icon">
+            <Mail size={30} />
+          </span>
+          <p>
+            We sent a link to <strong>{email}</strong>
+          </p>
+          <p className="hint">Open it to finish making your account.</p>
+          <button
+            className="login-btn"
+            type="button"
+            onClick={() => onBack(email, 'Open the link we emailed you first, then log in.')}
+          >
+            Go to log in
+          </button>
+          <button className="link-btn" type="button" onClick={() => setSent(false)}>
+            Wrong address? Change it
+          </button>
+          <div className="inbox-help">
+            <h2>Nothing after a few minutes?</h2>
+            <p className="hint">
+              Look in your spam folder. Or log in with the password you just chose, and we&apos;ll
+              send a new link.
+            </p>
+          </div>
+        </div>
+      </main>
+    );
   }
 
   return (
@@ -96,44 +117,7 @@ export default function CreateAccountForm({ onBack, initialEmail = '' }) {
           required
         />
 
-        <fieldset className="field">
-          <legend>Date of birth</legend>
-          <div className="field-pair dob">
-            <input
-              aria-label="Day"
-              placeholder="DD"
-              inputMode="numeric"
-              autoComplete="bday-day"
-              maxLength={2}
-              value={day}
-              onChange={digits(setDay)}
-            />
-            <input
-              aria-label="Month"
-              placeholder="MM"
-              inputMode="numeric"
-              autoComplete="bday-month"
-              maxLength={2}
-              value={month}
-              onChange={digits(setMonth)}
-            />
-            <input
-              aria-label="Year"
-              placeholder="YYYY"
-              inputMode="numeric"
-              autoComplete="bday-year"
-              maxLength={4}
-              value={year}
-              {...dob.props}
-            />
-          </div>
-          <FieldError id="dob-error" shown={dob.shown}>
-            {birthDate.error}
-          </FieldError>
-          <p className="hint" id="dob-hint">
-            To check you&apos;re 16 or over, and to work out your calorie target.
-          </p>
-        </fieldset>
+        <BirthDateField value={born} onChange={setBorn} />
 
         <EmailField value={email} maxLength={256} onChange={(e) => setEmail(e.target.value)} />
 

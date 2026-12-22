@@ -4,16 +4,18 @@ use axum::{
     Json,
     extract::{Path, Query},
     http::StatusCode,
+    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
 use serde_json::{Value, json};
 use tiberius::Row;
+use tokio::sync::Semaphore;
 
 use crate::extractors::{AuthUser, Member, PlusUser};
 use crate::models::{
-    BestLift, BestQuery, BodyWeight, DatedFood, DaysQuery, Export, ImportQuery, Imported,
-    LoggedExercise, LoggedSet, Measurement, MuscleSets, NewWorkout, NewWorkouts, NextLift,
-    PageQuery, ProgressPoint, Water, Workout, WorkoutDetail,
+    BestLift, BestQuery, BodyWeight, DatedFood, DaysQuery, Export, ExportQuery, ImportQuery,
+    Imported, LoggedExercise, LoggedSet, Measurement, MuscleSets, NewWorkout, NewWorkouts,
+    NextLift, PageQuery, ProgressPoint, Water, Workout, WorkoutDetail,
 };
 use crate::nutrition::to_food;
 use crate::passwords::{fits, plain};
@@ -38,8 +40,12 @@ const EST_1RM: &str = "(s.WeightKg + ISNULL(s.BodyWeightKg, 0)) * (1 + s.Reps / 
 const WORKING_SET: &str = "(s.Type IS NULL OR s.Type <> 'warmup')";
 // Sets in one workout, all exercises together (check_workout)
 const MAX_SETS: usize = 300;
-// Workouts in one export, the newest; a month of real training is well under it
+// Workouts, and rows of everything else, in one page of an export
 const EXPORT_WORKOUTS: i32 = 200;
+const EXPORT_ROWS: i32 = 5000;
+// Exports built at once, all members together: a full page takes about 65 MB while it's built, so 20
+// at a time took 1 GB. The rest wait their turn
+pub static EXPORTS: Semaphore = Semaphore::const_new(2);
 // Another member's workout answers this too, as if it didn't exist
 const NO_WORKOUT: &str = "Workout not found.";
 
@@ -534,31 +540,41 @@ async fn workout_detail(db: &mut Db, user_id: i32, id: i32) -> ApiResult<Workout
     Ok(WorkoutDetail { workout, exercises })
 }
 
-// The member's last 30 days, saved as a file from the Account screen: every workout with its
-// sets, every food logged, every weigh-in, each day's water and every body measurement
-pub async fn export_data(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Export>> {
+// Everything the member has logged, saved as a file from the Account screen: every workout with its
+// sets, every food, every weigh-in, each day's water and every body measurement. A page at a time,
+// newest page first and oldest first within it, as a page's sets are all held in memory. An app from
+// before pages asks for none, and gets the newest
+pub async fn export_data(
+    AuthUser(user_id, mut db): AuthUser,
+    Query(q): Query<ExportQuery>,
+) -> ApiResult<Response> {
+    if !(0..=10_000).contains(&q.page) {
+        return Err(bad_request("No such page."));
+    }
+    let _slot = EXPORTS.acquire().await.map_err(internal)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
-    // Capped: all their sets are held in memory (EXPORT_WORKOUTS). Two queries however many there are:
-    // the workouts, then every set of them
-    let last_month = "SELECT TOP (@P2) Id FROM dbo.Workouts
-           WHERE UserId = @P1 AND [Date] >= DATEADD(day, -30, SYSUTCDATETIME())
-           ORDER BY [Date] DESC, Id DESC";
+    let (skip, skip_rows) = (q.page * EXPORT_WORKOUTS, q.page * EXPORT_ROWS);
+    // Two queries however many there are: the workouts, then every set of them
+    let page = format!(
+        "SELECT Id FROM dbo.Workouts WHERE UserId = @P1
+           ORDER BY [Date] DESC, Id DESC OFFSET @P2 ROWS FETCH NEXT {EXPORT_WORKOUTS} ROWS ONLY"
+    );
     let found = all_rows(
         &mut db,
         &format!(
-            "SELECT {WORKOUT_COLS} FROM dbo.Workouts w WHERE w.Id IN ({last_month})
+            "SELECT {WORKOUT_COLS} FROM dbo.Workouts w WHERE w.Id IN ({page})
              ORDER BY w.[Date], w.Id"
         ),
-        &[&user_id, &EXPORT_WORKOUTS],
+        &[&user_id, &skip],
     )
     .await?;
     let sets = all_rows(
         &mut db,
         &format!(
-            "SELECT {SET_COLS} WHERE we.WorkoutId IN ({last_month})
+            "SELECT {SET_COLS} WHERE we.WorkoutId IN ({page})
              ORDER BY we.WorkoutId, we.Position, s.Position"
         ),
-        &[&user_id, &EXPORT_WORKOUTS],
+        &[&user_id, &skip],
     )
     .await?;
     let mut by_workout: HashMap<i32, Vec<&Row>> = HashMap::new();
@@ -572,12 +588,16 @@ pub async fn export_data(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<
         let exercises = to_exercises(rows.into_iter())?;
         workouts.push(WorkoutDetail { workout, exercises });
     }
-    let food = all_rows(
+    let food: Vec<DatedFood> = all_rows(
         &mut db,
-        "SELECT [Date], Meal, Name, Kcal, ProteinG, CarbsG, FatG FROM dbo.FoodEntries
-         WHERE UserId = @P1 AND [Date] >= DATEADD(day, -30, CAST(SYSUTCDATETIME() AS DATE))
-         ORDER BY [Date], Id",
-        &[&user_id],
+        &format!(
+            "SELECT [Date], Meal, Name, Kcal, ProteinG, CarbsG, FatG FROM (
+               SELECT Id, [Date], Meal, Name, Kcal, ProteinG, CarbsG, FatG FROM dbo.FoodEntries
+               WHERE UserId = @P1
+               ORDER BY [Date] DESC, Id DESC OFFSET @P2 ROWS FETCH NEXT {EXPORT_ROWS} ROWS ONLY
+             ) p ORDER BY [Date], Id"
+        ),
+        &[&user_id, &skip_rows],
     )
     .await?
     .iter()
@@ -589,12 +609,16 @@ pub async fn export_data(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<
         })
     })
     .collect::<ApiResult<_>>()?;
-    let body_weights = all_rows(
+    let body_weights: Vec<BodyWeight> = all_rows(
         &mut db,
-        "SELECT [Date], Kg FROM dbo.BodyWeights
-         WHERE UserId = @P1 AND [Date] >= DATEADD(day, -30, CAST(SYSUTCDATETIME() AS DATE))
-         ORDER BY [Date]",
-        &[&user_id],
+        &format!(
+            "SELECT [Date], Kg FROM (
+               SELECT [Date], Kg FROM dbo.BodyWeights
+               WHERE UserId = @P1
+               ORDER BY [Date] DESC OFFSET @P2 ROWS FETCH NEXT {EXPORT_ROWS} ROWS ONLY
+             ) p ORDER BY [Date]"
+        ),
+        &[&user_id, &skip_rows],
     )
     .await?
     .iter()
@@ -606,12 +630,16 @@ pub async fn export_data(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<
     })
     .collect::<ApiResult<_>>()?;
     // A day taken back down to 0 is still a row; it's left out like a day with none
-    let water = all_rows(
+    let water: Vec<Water> = all_rows(
         &mut db,
-        "SELECT [Date], Ml FROM dbo.WaterIntake
-         WHERE UserId = @P1 AND Ml > 0 AND [Date] >= DATEADD(day, -30, CAST(SYSUTCDATETIME() AS DATE))
-         ORDER BY [Date]",
-        &[&user_id],
+        &format!(
+            "SELECT [Date], Ml FROM (
+               SELECT [Date], Ml FROM dbo.WaterIntake
+               WHERE UserId = @P1 AND Ml > 0
+               ORDER BY [Date] DESC OFFSET @P2 ROWS FETCH NEXT {EXPORT_ROWS} ROWS ONLY
+             ) p ORDER BY [Date]"
+        ),
+        &[&user_id, &skip_rows],
     )
     .await?
     .iter()
@@ -622,12 +650,16 @@ pub async fn export_data(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<
         })
     })
     .collect::<ApiResult<_>>()?;
-    let measurements = all_rows(
+    let measurements: Vec<Measurement> = all_rows(
         &mut db,
-        "SELECT [Date], Part, Cm FROM dbo.BodyMeasurements
-         WHERE UserId = @P1 AND [Date] >= DATEADD(day, -30, CAST(SYSUTCDATETIME() AS DATE))
-         ORDER BY [Date], Part",
-        &[&user_id],
+        &format!(
+            "SELECT [Date], Part, Cm FROM (
+               SELECT [Date], Part, Cm FROM dbo.BodyMeasurements
+               WHERE UserId = @P1
+               ORDER BY [Date] DESC, Part DESC OFFSET @P2 ROWS FETCH NEXT {EXPORT_ROWS} ROWS ONLY
+             ) p ORDER BY [Date], Part"
+        ),
+        &[&user_id, &skip_rows],
     )
     .await?
     .iter()
@@ -639,13 +671,25 @@ pub async fn export_data(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<
         })
     })
     .collect::<ApiResult<_>>()?;
+    // A full page of anything: ask again for the rest
+    let more = workouts.len() == EXPORT_WORKOUTS as usize
+        || [
+            food.len(),
+            body_weights.len(),
+            water.len(),
+            measurements.len(),
+        ]
+        .contains(&(EXPORT_ROWS as usize));
     Ok(Json(Export {
+        more,
         workouts,
         food,
         body_weights,
         water,
         measurements,
-    }))
+    })
+    // Written out here, while it still has its turn
+    .into_response())
 }
 
 // The 10 exercises the member logged most recently, newest first, each once: the exercise picker

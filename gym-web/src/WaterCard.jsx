@@ -69,12 +69,13 @@ export default function WaterCard({ token, date }) {
   }
 
   return (
-    <section className="card" aria-labelledby="water-title">
-      <h2 id="water-title" className="card-title">
+    <section className="water" aria-labelledby="water-title">
+      <h2 id="water-title" className="meal-title">
         Water
       </h2>
       <p className="row-sub">
-        <Odometer text={fromMl(ml ?? 0, unit).toLocaleString()} /> of {waterText(goal, unit)}
+        <Odometer text={ml == null ? '–' : fromMl(ml, unit).toLocaleString()} /> of{' '}
+        {waterText(goal, unit)}
       </p>
       <Meter value={ml ?? 0} max={goal} />
       <div className="water-buttons">

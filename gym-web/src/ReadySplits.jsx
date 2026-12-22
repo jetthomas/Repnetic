@@ -43,6 +43,8 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
   const library = loaded ?? kept ?? undefined;
   const { loading, message, run } = useSubmit();
   const key = `${goal} ${splitId} ${equipment}`;
+  // Already added when a later one failed: trying again adds only the rest
+  const [added, setAdded] = useState([]);
   const plan =
     edited?.key === key
       ? edited.plan
@@ -50,8 +52,11 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
         ? splitFor(goal, splitId, library, equipment === 'bodyweight')
         : [];
   // A routine whose exercises were all taken out isn't added
-  const routines = plan.filter((r) => r.exercises.length > 0);
+  const waiting = (r) => !added.includes(key + r.name);
+  const routines = plan.filter((r) => r.exercises.length > 0 && waiting(r));
   const fits = routines.length <= free;
+  const addLabel =
+    routines.length === 1 ? 'Add this routine' : `Add these ${routines.length} routines`;
 
   // Changes exercise `i` of routine `r`: `change` is a patch, or null to take it out
   const edit = (r, i, change) =>
@@ -74,11 +79,13 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
     run(async () => {
       try {
         // One at a time, in order, so they're listed as the plan shows them
-        for (const r of routines)
+        for (const r of routines) {
           await createRoutine(token, {
             name: r.name,
             exercises: routineExercises(r.exercises, unit),
           });
+          setAdded((names) => [...names, key + r.name]);
+        }
       } finally {
         onAdded(); // the list shows any that were made before a failure
       }
@@ -130,29 +137,32 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
         {picker('Equipment', 'split-equipment', EQUIPMENT, equipment, setEquipment)}
         <ErrorMsg>{message || error}</ErrorMsg>
         {library === undefined && !error && <Skeleton lines={2} />}
-        {plan.map((r, ri) => (
-          <Fragment key={r.name}>
-            <div className="plan-head">
-              <h3 className="group-title">{r.name}</h3>
-              <span className="group-title" aria-hidden="true">
-                Sets × reps
-              </span>
-            </div>
-            {r.exercises.map((it, i) => (
-              // Keyed by position, as in the routine editor: one exercise can be in twice
-              <PlanRow
-                key={i}
-                item={it}
-                onChange={(patch) => edit(ri, i, patch)}
-                onRemove={() => edit(ri, i, null)}
-              />
-            ))}
-          </Fragment>
-        ))}
+        {plan.map(
+          (r, ri) =>
+            waiting(r) && (
+              <Fragment key={r.name}>
+                <div className="plan-head">
+                  <h3 className="group-title">{r.name}</h3>
+                  <span className="group-title" aria-hidden="true">
+                    Sets × reps
+                  </span>
+                </div>
+                {r.exercises.map((it, i) => (
+                  // Keyed by position, as in the routine editor: one exercise can be in twice
+                  <PlanRow
+                    key={i}
+                    item={it}
+                    onChange={(patch) => edit(ri, i, patch)}
+                    onRemove={() => edit(ri, i, null)}
+                  />
+                ))}
+              </Fragment>
+            ),
+        )}
         {routines.length > 0 &&
           (fits ? (
             <button className="login-btn" type="submit" disabled={loading}>
-              {loading ? 'Adding…' : `Add these ${routines.length} routines`}
+              {loading ? 'Adding…' : addLabel}
             </button>
           ) : (
             <>

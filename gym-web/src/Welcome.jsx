@@ -1,7 +1,7 @@
 import Brand from './Brand';
 import CaloriesCard from './CaloriesCard';
 import Fold from './Fold';
-import { ArrowsSwap, Dumbbell, Grid, Timer, Users, Utensils } from './icons';
+import { Calendar, Dumbbell, Grid, Timer, Users, Utensils } from './icons';
 
 // Own macros make the target 2,350 kcal; the food eaten so far leaves 914
 const SAMPLE_PROFILE = { proteinTargetG: 180, carbsTargetG: 250, fatTargetG: 70 };
@@ -24,7 +24,7 @@ const FEATURES = [
     'No routine yet? Start a proven split or a bodyweight plan on day one.',
   ],
   [
-    ArrowsSwap,
+    Calendar,
     'Bring your history',
     'Import your old workouts from another app’s CSV export, so you keep every PR.',
   ],
@@ -78,7 +78,7 @@ export default function Welcome({ onCreateAccount, onLogIn }) {
             tabIndex={0}
           >
             <section className="card" inert>
-              <p className="eyebrow">Saturday 19 December</p>
+              <p className="eyebrow">19 December</p>
               <h2 className="section-title">Push day</h2>
               <dl className="share-stats">
                 <div>

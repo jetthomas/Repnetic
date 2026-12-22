@@ -1,28 +1,27 @@
 import { render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { shortDate } from './week';
 import WorkoutCard from './WorkoutCard';
 
-// The card's exercise list isn't what's tested here
-vi.mock('./api', () => ({ getWorkout: vi.fn(() => new Promise(() => {})) }));
+const card = (props) => render(<WorkoutCard onStart={vi.fn()} {...props} />);
 
-const card = (last) =>
-  render(<WorkoutCard token="x.e30.y" last={last} onStart={vi.fn()} onOpen={vi.fn()} />);
-
-test('Last workout says which, when, its sets and how long in words', () => {
-  card({ id: 1, name: 'Push A', date: '2026-12-08T09:00:00', durationSec: 3960, sets: 18 });
-  expect(screen.getByRole('region', { name: 'Last workout' })).toBeTruthy();
-  expect(screen.getByText(shortDate('2026-12-08T09:00:00'))).toBeTruthy();
-  expect(document.querySelector('.last-sum').textContent).toBe('Push A 18 sets in 66 min');
+test('a workout in progress says which one and how far it got, with Resume', () => {
+  const sets = [{ done: true }, { done: false }];
+  card({ draft: { name: 'Leg day', exercises: [{ sets }, { sets: [{ done: false }] }] } });
+  expect(screen.getByRole('region', { name: 'Leg day' })).toBeTruthy();
+  expect(screen.getByText('1 of 3 sets done')).toBeTruthy();
+  expect(screen.getByRole('button').textContent).toBe('Resume workout');
 });
 
-test('with no duration the line just says the sets', () => {
-  card({ id: 1, name: 'Legs', date: '2026-12-06T09:00:00', durationSec: null, sets: 20 });
-  expect(document.querySelector('.last-sum').textContent).toBe('Legs 20 sets');
-});
-
-test('with no workouts yet the heading is Workout', () => {
-  card(undefined);
+test('with no workouts yet, a ready-made plan comes first when there are no routines', () => {
+  card({ any: false, onPlans: vi.fn() });
   expect(screen.getByRole('region', { name: 'Workout' })).toBeTruthy();
-  expect(screen.getByText('No workouts yet. Start your first one.')).toBeTruthy();
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
+    'Ready-made plans',
+    'Start empty workout',
+  ]);
+});
+
+test('with workouts but no routines, just Start', () => {
+  card({ any: true, onPlans: vi.fn() });
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Start workout']);
 });

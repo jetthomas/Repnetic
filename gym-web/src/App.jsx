@@ -5,6 +5,7 @@ import CreateAccountForm from './CreateAccountForm';
 import ReactivateAccountForm from './ReactivateAccountForm';
 import ForgotPasswordForm from './ForgotPasswordForm';
 import AccountScreen from './AccountScreen';
+import AgeGate from './AgeGate';
 import Brand from './Brand';
 import CaloriesScreen from './CaloriesScreen';
 import ClientsScreen from './ClientsScreen';
@@ -44,7 +45,7 @@ import WeeklySets from './WeeklySets';
 import WhatsNew from './WhatsNew';
 import Welcome from './Welcome';
 import WorkoutScreen from './WorkoutScreen';
-import { ChevronLeft, Dumbbell, Utensils } from './icons';
+import { Dumbbell, Utensils } from './icons';
 
 // Admins only, so members don't download it
 const AdminScreen = lazy(() => import('./AdminScreen'));
@@ -68,6 +69,33 @@ function savedProfile(token) {
   } catch {
     return null; // not JSON: as if nothing was saved
   }
+}
+
+// On this phone while the server hasn't heard about a log out (no signal). Its "Stay logged in"
+// cookie still works, and only the server can clear it, so until then it mustn't sign anyone in
+const LOG_OUT_OWED = 'log-out-owed';
+
+// Tells the server to end the session, so its token and cookie stop working. With no signal it stays
+// owed: tried again once online, or when the app is next opened
+async function endOnServer(token) {
+  // A token over an hour old, or none left: the cookie gives a fresh one
+  const withCookie = async () => {
+    const { accessToken } = await refresh();
+    // Someone logged in while that was on its way: the session is theirs now
+    if (localStorage.getItem(LOG_OUT_OWED)) await logout(accessToken);
+  };
+  try {
+    if (!token) await withCookie();
+    else
+      await logout(token).catch((err) => {
+        if (err.status !== 401) throw err;
+        return withCookie();
+      });
+  } catch (err) {
+    // Only a 401 means there's no session left to end
+    if (err.status !== 401) return;
+  }
+  localStorage.removeItem(LOG_OUT_OWED);
 }
 
 export default function App() {
@@ -199,7 +227,8 @@ export default function App() {
     // A reset link is for whoever it was emailed to, who may not be the member who stayed logged in
     // on this phone: it opens the reset form, not their dashboard. Saving the new password signs
     // out every session of that account anyway
-    if (!resetToken && !emailToken)
+    if (localStorage.getItem(LOG_OUT_OWED)) endOnServer().finally(() => setChecking(false));
+    else if (!resetToken && !emailToken)
       refresh()
         .then(signedInWithCookie)
         .catch((err) => {
@@ -213,21 +242,38 @@ export default function App() {
           else if (err.status === 401) rememberUser(null);
         })
         .finally(() => setChecking(false));
-    // When the 1-hour token runs out mid-session, try the cookie before signing out
-    setOnSessionExpired(() =>
-      // shortcut: the request that hit the 401 is not retried; the member just repeats it
-      refresh()
-        .then((r) => setToken(r.accessToken))
-        .catch((err) => {
-          // Only a 401 means the cookie is dead. No signal or a server error: stay signed in, and the
-          // next request tries again, so weak gym signal can't throw a member out mid-workout
-          if (err.status !== 401) return;
-          // logOut only calls setters, so this first render's copy is safe to keep
-          logOut();
-          setNotice('Your session expired. Log in again.');
-        }),
-    );
+    // When the 1-hour token runs out mid-session, try the cookie before signing out. The request that
+    // found out is sent again with the new token (request in api.js)
+    setOnSessionExpired(async (old) => {
+      const who = userIdOf(old);
+      // Logged out meanwhile (or someone else logged in): nothing to renew
+      if (member.current !== who) return null;
+      let fresh = null;
+      try {
+        fresh = (await refresh()).accessToken;
+      } catch (err) {
+        // Only a 401 means the cookie is dead. No signal or a server error: stay signed in, and the
+        // next request tries again, so weak gym signal can't throw a member out mid-workout
+        if (err.status !== 401) throw err;
+      }
+      if (member.current !== who) return null;
+      // The cookie may be another member's, logged in on another tab: never send this one's data as them
+      if (fresh && userIdOf(fresh) === who) {
+        setToken(fresh);
+        return fresh;
+      }
+      // logOut only calls setters, so this first render's copy is safe to keep
+      logOut();
+      setNotice('Your session expired. Log in again.');
+      return null;
+    });
   }, [resetToken, verifyToken, emailToken, membership]);
+  // A log out made with no signal reaches the server as soon as there is some
+  useEffect(() => {
+    const onOnline = () => localStorage.getItem(LOG_OUT_OWED) && endOnServer();
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
   // Right after paying, the webhook may still be on its way, so ask again every 2 s for up to 10 s
   useEffect(() => {
     if (!token) return;
@@ -303,12 +349,15 @@ export default function App() {
   // The phone's back gesture goes to the previous page instead of closing the app
   useEffect(() => {
     const onBack = (e) => {
-      setPage(e.state?.page ?? 'home');
+      const next = e.state?.page ?? 'home';
+      // Same page, another view in it (a workout back to History): the page keeps its place
+      if (next === page) return;
+      setPage(next);
       setVisit((v) => v + 1);
     };
     window.addEventListener('popstate', onBack);
     return () => window.removeEventListener('popstate', onBack);
-  }, []);
+  }, [page]);
 
   // After a PT link changes: the tabs and the dashboard's invite card read hasPt and ptInvites from it.
   // Not if they logged out meanwhile: it's the last member's
@@ -427,12 +476,10 @@ export default function App() {
   }
 
   function handleLogOut() {
-    // Tell the server so the token and the "Stay logged in" cookie stop working; sign out locally
-    // even if that call fails. A token over an hour old gets a fresh one from the cookie first
-    logout(token)
-      .catch((err) => err.status === 401 && refresh().then((r) => logout(r.accessToken)))
-      .catch(() => {});
+    // Signed out here first, whatever happens to the call
     logOut();
+    localStorage.setItem(LOG_OUT_OWED, '1');
+    endOnServer(token);
   }
 
   // The page for `page` once signed in; a hidden tab, and the login and reset pages, show the dashboard
@@ -448,7 +495,7 @@ export default function App() {
             window.history.state?.from === 'account' ? window.history.back() : go('account')
           }
         >
-          <ChevronLeft size={18} /> Account
+          Back to Account
         </button>
         <div className="page-head">
           <h1 className="page-title">{title}</h1>
@@ -581,7 +628,7 @@ export default function App() {
       <div className="admin-page">
         <main className="admin-content">
           <a className="ghost-btn back-btn" href="/">
-            <ChevronLeft size={18} /> Repnetic
+            Back to Repnetic
           </a>
           <div className="page-head">
             <h1 className="page-title">{policy[0]}</h1>
@@ -678,12 +725,26 @@ export default function App() {
           // Not staying logged in also forgets whoever did before on this phone, as the API drops
           // their cookie: offline mode would otherwise open as them
           rememberUser(remember ? login.accessToken : null);
+          // The login replaced or cleared the last member's cookie, so there's none left to end
+          localStorage.removeItem(LOG_OUT_OWED);
           setNotice('');
           setSession(login);
         }}
         onCreateAccount={(e) => openPage('create', e)}
         onReactivateAccount={(e) => openPage('reactivate', e)}
         onForgotPassword={(e) => openPage('forgot', e)}
+      />,
+    );
+  }
+  // Never gave a date of birth: joined with Apple or Google, or before signing up asked for one.
+  // An older API doesn't say (undefined), so it isn't asked for
+  if (profile?.ageChecked === false) {
+    return signedOut(
+      <AgeGate
+        token={token}
+        name={profile.firstName}
+        onSaved={() => setProfile((p) => ({ ...p, ageChecked: true }))}
+        onLogOut={handleLogOut}
       />,
     );
   }

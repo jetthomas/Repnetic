@@ -26,6 +26,7 @@ use crate::tokens::{
     CLEAR_REFRESH, make_email_token, make_reset_token, make_self_reset_token, make_verify_token,
 };
 use crate::two_factor::seal_old_secrets;
+use crate::workouts::EXPORTS;
 
 // Strong enough for check_password (zxcvbn 4), and the same for every test member
 const PASSWORD: &str = "correct-Horse-battery-staple-9";
@@ -2774,6 +2775,29 @@ async fn sign_in_records_past_13_months_are_pruned() {
         ["login", "workout"],
         "the 12-month login and the workout"
     );
+
+    // Away for over 13 months: the latest login stays, or Admin would say "Never logged in"
+    let (away, _, _) = api.signed_up().await; // not logged in, so no login of today's
+    for months in [20, 15] {
+        db.execute(
+            "INSERT INTO dbo.Events (UserId, Kind, At)
+             VALUES (@P1, 'login', DATEADD(MONTH, -@P2, SYSUTCDATETIME()))",
+            &[&away, &months],
+        )
+        .await
+        .unwrap();
+    }
+    batch(&mut db, "EXEC dbo.PruneEvents").await.unwrap();
+    let left = all_rows(
+        &mut db,
+        "SELECT DATEDIFF(MONTH, At, SYSUTCDATETIME()) FROM dbo.Events
+         WHERE UserId = @P1 AND Kind = 'login'",
+        &[&away],
+    )
+    .await
+    .unwrap();
+    let ages: Vec<i32> = left.iter().map(|r| r.get(0).unwrap()).collect();
+    assert_eq!(ages, [15], "only the latest");
 }
 
 // The export reads every set in one query: each workout in it must be exactly what opening that
@@ -2817,11 +2841,26 @@ async fn an_export_has_each_workout_as_opening_it_shows() {
     }
 }
 
-// Without a cap, a member who saved thousands of workouts in a month would make one export build
-// every set of every one in memory
+// Each takes up to 65 MB while it's built, so only a few at once: the rest wait, and then get theirs
 #[tokio::test]
 #[ignore = "needs SQL Server"]
-async fn an_export_holds_the_newest_200_workouts_oldest_first() {
+async fn an_export_waits_its_turn() {
+    let api = api().await;
+    let m = api.member().await;
+    let busy = EXPORTS.acquire_many(2).await.unwrap();
+    let export = api.by(&m, Method::GET, "/me/export", None);
+    tokio::pin!(export);
+    let early = tokio::time::timeout(std::time::Duration::from_millis(500), &mut export).await;
+    assert!(early.is_err(), "both places are taken");
+    drop(busy);
+    assert_eq!(export.await.0, StatusCode::OK);
+}
+
+// Pages, or a member with thousands of workouts would make one export build every set of every one in
+// memory. An app from before pages asks for none and gets the newest
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn an_export_has_everything_200_workouts_a_page() {
     let api = api().await;
     let m = api.member().await;
     let mut db = connect(&api.state).await.unwrap();
@@ -2849,6 +2888,30 @@ async fn an_export_holds_the_newest_200_workouts_oldest_first() {
         .collect();
     assert_eq!(names.len(), 200);
     assert_eq!((names[0], names[199]), ("Bulk 200", "Bulk 1"));
+    assert_eq!(export["more"], true);
+
+    // Food from years ago is in it too, on a page of its own once there are over 5,000
+    db.execute(
+        "INSERT INTO dbo.FoodEntries (UserId, [Date], Meal, Name, Kcal, ProteinG, CarbsG, FatG)
+         SELECT TOP 5001 @P1, DATEADD(DAY, -(ROW_NUMBER() OVER (ORDER BY (SELECT 1))) / 3, '2026-01-01'),
+                'lunch', N'Rice', 200, 4, 44, 0
+         FROM sys.all_columns a CROSS JOIN sys.all_columns b",
+        &[&m.id],
+    )
+    .await
+    .unwrap();
+    let page = async |n: i32| {
+        api.by(&m, Method::GET, &format!("/me/export?page={n}"), None)
+            .await
+    };
+    let foods = |p: &Value| p["food"].as_array().unwrap().len();
+    let (_, first) = page(0).await;
+    let (_, second) = page(1).await;
+    assert_eq!((foods(&first), foods(&second)), (5000, 1));
+    assert!(first["food"][0]["date"].as_str() < first["food"][4999]["date"].as_str());
+    assert_eq!(second["workouts"][0]["name"], "Bulk 201");
+    assert_eq!(second["more"], false);
+    assert_eq!(page(-1).await.0, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -4471,4 +4534,231 @@ async fn admins_post_whats_new_and_whats_coming_up() {
     assert!(!listed(
         &api.by(&member, Method::GET, "/upcoming", None).await.1
     ));
+}
+
+// A weigh-in typed wrong can be taken out, by its own member only
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_weigh_in_can_be_removed_by_its_member() {
+    let api = api().await;
+    let (m, other) = (api.member().await, api.member().await);
+    let day = chrono::Utc::now().date_naive().to_string();
+    let body = json!({ "date": day, "kg": 47.2 });
+    let (status, text) = api.by(&m, Method::PUT, "/me/weights", Some(body)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let path = format!("/me/weights/{day}");
+    assert_eq!(
+        api.by(&other, Method::DELETE, &path, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        api.by(&m, Method::DELETE, &path, None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        api.by(&m, Method::GET, "/me/weights", None).await.1,
+        json!([])
+    );
+    assert_eq!(
+        api.by(&m, Method::DELETE, &path, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+// Someone who joined with Google is asked their date of birth once; under 16 is refused; deleting
+// their health data doesn't ask again. Someone who gave it at sign-up is never asked
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_date_of_birth_is_asked_once_of_a_member_who_never_gave_one() {
+    let api = api().await;
+    let email = format!("google-{}@test.invalid", unique());
+    let m = api
+        .google_member(&format!("sub-{}", unique()), &email)
+        .await;
+    let checked = async || api.by(&m, Method::GET, "/account", None).await.1["ageChecked"].clone();
+    assert_eq!(checked().await, false);
+    let answer = async |d: String| {
+        api.by(
+            &m,
+            Method::PUT,
+            "/account/birth-date",
+            Some(json!({ "birthDate": d })),
+        )
+        .await
+    };
+    let ten = chrono::Utc::now().date_naive() - chrono::Months::new(120);
+    let (status, text) = answer(ten.to_string()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(text.to_string().contains("16 or over"), "{text}");
+    assert_eq!(checked().await, false);
+    assert_eq!(answer("1996-05-17".into()).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(checked().await, true);
+    let (_, health) = api.by(&m, Method::GET, "/me/health", None).await;
+    assert_eq!(health["birthDate"], "1996-05-17", "for the calorie target");
+    api.by(&m, Method::DELETE, "/me/health", None).await;
+    assert_eq!(checked().await, true, "not asked again");
+
+    // A date already on the profile counts, whichever way it got there
+    let old = api.member().await;
+    let account = async || api.by(&old, Method::GET, "/account", None).await.1;
+    assert_eq!(account().await["ageChecked"], false);
+    let mut db = connect(&api.state).await.unwrap();
+    set_user(&mut db, old.id).await.unwrap();
+    db.execute(
+        "INSERT INTO dbo.Profiles (UserId, BirthDate) VALUES (@P1, '1990-01-01')",
+        &[&old.id],
+    )
+    .await
+    .unwrap();
+    assert_eq!(account().await["ageChecked"], true);
+}
+
+// Forgot password works for a deactivated member too, and tells them how to get back in
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_deactivated_member_who_forgot_their_password_can_get_back_in() {
+    let api = api().await;
+    let m = api.member().await;
+    let password = json!({ "password": PASSWORD });
+    let (status, text) = api
+        .by(&m, Method::DELETE, "/auth/delete", Some(password))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let forgot = json!({ "email": m.email });
+    let (status, _) = api
+        .call(Method::POST, "/auth/forgot", None, &m.ip, Some(forgot))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(api.mailed(&m.email, "tap Reactivate account").await);
+    // An active member's email doesn't mention it
+    let active = api.member().await;
+    let forgot = json!({ "email": active.email });
+    api.call(Method::POST, "/auth/forgot", None, &active.ip, Some(forgot))
+        .await;
+    assert!(api.mailed(&active.email, "Choose a new password").await);
+    assert!(
+        !api.mail
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|mail| mail.contains(&active.email) && mail.contains("deactivated"))
+    );
+}
+
+// A sign-up never confirmed goes after 30 days, wrong passwords tried on it and all. One confirmed, a
+// newer one, and one that was logged in to all stay
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn sign_ups_never_confirmed_are_deleted_after_30_days() {
+    let api = api().await;
+    let mut db = connect(&api.state).await.unwrap();
+    let mut add = async |name: &str, days: i32, confirmed: bool, event: &str| {
+        let email = format!("{name}-{}@test.invalid", unique());
+        db.execute(
+            "INSERT INTO dbo.Users (Email, PasswordHash, EmailVerified, CreatedAt)
+             VALUES (@P1, N'x', @P2, DATEADD(DAY, -@P3, SYSUTCDATETIME()));
+             INSERT INTO dbo.Events (UserId, Kind) VALUES (SCOPE_IDENTITY(), @P4)",
+            &[&email, &confirmed, &days, &event],
+        )
+        .await
+        .unwrap();
+        email
+    };
+    let old = add("old", 31, false, "login_failed").await;
+    let kept = [
+        add("newer", 29, false, "login_failed").await,
+        add("confirmed", 31, true, "login_failed").await,
+        add("used", 31, false, "login").await,
+    ];
+    let id = api.user_id(&old).await.unwrap();
+    batch(&mut db, "EXEC dbo.ExpireSignUps").await.unwrap();
+    assert_eq!(api.user_id(&old).await, None);
+    for email in kept {
+        assert!(api.user_id(&email).await.is_some(), "{email}");
+    }
+    // Its link, opened too late, says so rather than "Email confirmed"
+    let link = make_verify_token(id, &api.state.jwt_secret).unwrap();
+    let (status, text) = api
+        .call(
+            Method::POST,
+            "/auth/verify",
+            None,
+            &new_ip(),
+            Some(json!({ "token": link })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(text.to_string().contains("send a new one"), "{text}");
+}
+
+// An admin sees how many members' routines a library exercise is in before deleting it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn an_admin_sees_how_many_routines_an_exercise_is_in() {
+    let api = api().await;
+    let (admin, a, b) = (api.member().await, api.member().await, api.member().await);
+    api.grant(&admin, "IsAdmin").await;
+    let name = format!("Shared {}", unique());
+    let body = json!({ "name": name, "primaryMuscles": ["chest"], "secondaryMuscles": [] });
+    let (status, text) = api
+        .by(&admin, Method::POST, "/admin/exercises", Some(body))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+    let (_, list) = api.by(&a, Method::GET, "/exercises", None).await;
+    let id = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["name"] == name.as_str())
+        .unwrap()["id"]
+        .clone();
+    // Twice in one routine is still one routine
+    let routine = json!({ "name": "Push", "exercises": [
+        { "exerciseId": id, "sets": 3 }, { "exerciseId": id, "sets": 3 } ] });
+    for m in [&a, &b] {
+        let (status, text) = api
+            .by(m, Method::POST, "/routines", Some(routine.clone()))
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+    }
+    let path = format!("/admin/exercises/{id}/routines");
+    assert_eq!(
+        api.by(&admin, Method::GET, &path, None).await.1,
+        json!({ "routines": 2 })
+    );
+    assert_eq!(
+        api.by(&a, Method::GET, &path, None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    api.by(
+        &admin,
+        Method::DELETE,
+        &format!("/admin/exercises/{id}"),
+        None,
+    )
+    .await;
+}
+
+// Money taken back is emailed to the owner, not only logged
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_dispute_is_emailed_to_the_owner() {
+    let api = api().await;
+    let charge = format!("ch_{}", unique());
+    let body = json!({ "type": "charge.dispute.created",
+        "data": { "object": { "id": "dp_1", "charge": charge } } })
+    .to_string();
+    let now = chrono::Utc::now().timestamp();
+    let signed = crate::stripe::sign(now, body.as_bytes(), &api.state.stripe_webhook_secret);
+    let res = api
+        .http
+        .post(format!("{}/stripe/webhook", api.base))
+        .header("stripe-signature", format!("t={now},v1={signed}"))
+        .header("x-forwarded-for", new_ip())
+        .body(body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert!(api.mailed("support@test.invalid", &charge).await);
 }

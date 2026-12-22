@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { getWeights, getWorkouts, logWeight, updateWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import {
@@ -17,7 +18,7 @@ import {
   workoutName,
 } from './Draft';
 import ErrorMsg from './ErrorMsg';
-import ExerciseCard from './ExerciseCard';
+import ExerciseCard, { ExerciseRow } from './ExerciseCard';
 import ExercisePicker from './ExercisePicker';
 import { Play } from './icons';
 import PlateSheet from './PlateSheet';
@@ -25,19 +26,26 @@ import Odometer from './Odometer';
 import { flush, queue, userIdOf } from './outbox';
 import { isPr } from './progression';
 import RestBar from './RestBar';
-import { cancelRestEnd, restBuzz, scheduleRestEnd, tickBuzz } from './restAlert';
+import { cancelRestEnd, keepAwake, restBuzz, scheduleRestEnd, tickBuzz } from './restAlert';
 import RoutineList from './RoutineList';
-import SupersetLink from './SupersetLink';
-import { withoutExercise } from './supersets';
+import { moveExercise, withoutExercise } from './supersets';
 import { setKg, weightUnit } from './units';
 import useBackView from './useBackView';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 import { dayKey, duration, shortDate } from './week';
-import { filled, isBodyweight, newSet, suggestionFor, toWorkout, withSet } from './workout';
+import {
+  filled,
+  isBodyweight,
+  newSet,
+  openAfter,
+  suggestionFor,
+  toWorkout,
+  withSet,
+} from './workout';
 import WorkoutDetail from './WorkoutDetail';
 
-// The workout in progress: one card per exercise, one row per set.
+// The workout in progress: the exercise being done is open, one row per set; the others a row each.
 // With no draft it waits for Start, or starts one from a routine. `start` begins at once: true for
 // an empty workout (the dashboard's Start), or a draft already laid out ("Do this again").
 // `saved` opens a finished workout for editing instead; saving replaces it on the server
@@ -53,22 +61,28 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   );
   const saving = useSubmit();
   const [now, setNow] = useState(() => Date.now());
-  const [restEnds, setRestEnds] = useState(0); // a time in ms; 0 = not resting
-  const [restFrom, setRestFrom] = useState(0); // when this rest began: the ring is full there
+  // The rest running: when it began (the ring is full there) and when it ends, in ms; 0 = not resting.
+  // Kept with the draft, so a look at another tab or a reload doesn't lose it
+  const { from: restFrom, ends: restEnds } = draft?.rest ?? { from: 0, ends: 0 };
+  const setRest = (rest) => setDraft((d) => ({ ...d, rest }));
   const [picking, setPicking] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [message, setMessage] = useState('');
   const [plateWeight, setPlateWeight] = useState(null);
   const [confirmingFinish, setConfirmingFinish] = useState(false);
   const showRir = rirShown();
-  // { index, lastSet }: the exercise waiting for a yes to remove it; lastSet when its only set's ×
-  // was tapped
+  // { index, lastSet }: the exercise waiting for a yes to remove it; lastSet when it was to
+  // remove its only set
   const [removing, setRemoving] = useState(null);
+  // The exercise open, by its `added`: the one picked, or the one a tick moved on to. null = the first
+  // with a set still to tick
+  const [openId, setOpenId] = useState(null);
   const [prNote, setPrNote] = useState(null); // { text, at }: the last PR, shown for a few seconds
   // The id of a past workout opened from Recent workouts, and that workout open for editing. In
   // history, so Back returns to the list
   const [viewing, setViewing, closeViewing] = useBackView('recent', null);
-  const [editing, setEditing, closeEditing] = useBackView('recentEdit', null);
+  const [editId, setEditId, closeEditing] = useBackView('recentEdit', null); // as on the dashboard
+  const [editing, setEditing] = useState(null);
   // Recent workouts, with no workout in progress; loads again on coming back to the list.
   // Offline it fails and the section is left out, so starting a workout still works
   const listing = !draft && !viewing;
@@ -103,6 +117,11 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     wasResting.current = resting;
   }, [resting, restEnds]);
 
+  // The website can't alert a locked phone, so the screen stays on while a rest runs
+  useEffect(() => {
+    if (resting) return keepAwake();
+  }, [resting]);
+
   // A bodyweight exercise counts the member's body weight: their latest weigh-in. With none (or no
   // signal) its card asks for it. A weight typed in before this arrives is kept
   const needsBody =
@@ -119,8 +138,12 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
 
   if (!draft) {
     // As on the dashboard: Save or Cancel goes back to the workout it came from
-    if (editing) {
-      return <WorkoutScreen token={token} plus={plus} saved={editing} onDone={closeEditing} />;
+    if (editId && editing?.id === editId) {
+      const done = () => {
+        setEditing(null);
+        closeEditing();
+      };
+      return <WorkoutScreen token={token} plus={plus} saved={editing} onDone={done} />;
     }
     if (viewing) {
       return (
@@ -129,7 +152,10 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
           plus={plus}
           id={viewing}
           onBack={closeViewing}
-          onEdit={setEditing}
+          onEdit={(workout) => {
+            setEditing(workout);
+            setEditId(workout.id);
+          }}
           onRepeat={(next) => {
             // The workout's step in history becomes the new one's: the list is behind it
             setViewing(null, { replace: true });
@@ -196,7 +222,18 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   });
 
   function changeExercise(i, change) {
+    // Stays open: with its last unticked set ticked or removed, it isn't the first with one left
+    setOpenId(draft.exercises[i].added);
     setDraft((d) => ({ ...d, exercises: d.exercises.map((e, k) => (k === i ? change(e) : e)) }));
+  }
+
+  // Opens an exercise and closes the one that was, which moves the page: so it's brought into view,
+  // and takes the focus the tapped row or tick had
+  function openExercise(added) {
+    flushSync(() => setOpenId(added));
+    const card = document.getElementById(added);
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: 'nearest' });
   }
 
   async function addExercise(exercise) {
@@ -221,6 +258,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
         },
       ],
     }));
+    openExercise(added);
     // No history (or no signal) just means an empty "previous" column and no PRs
     const { previous, best, bestReps, next } = await lastAndBest(token, exercise.id);
     setDraft((d) => ({
@@ -268,6 +306,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
       return;
     }
     const set = filled(exercise, j, optsFor(exercise));
+    const ticked = draft.exercises.map((e, k) => (k === i ? withSet(e, j, { done: true }) : e));
     // A warm-up never counts, as the set ticked or as one to beat (isPr in progression.js)
     const others = exercise.sets
       .filter((s, k) => k !== j && s.done && s.type !== 'warmup')
@@ -287,9 +326,21 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     }
     // A workout typed in afterwards has no rests to time. In a superset, the rest comes after its
     // last exercise: straight on to the next one until then. The exercise's own rest, else the default
-    if (draft.past || exercise.withNext) return;
-    setRestFrom(at);
-    setRestEnds(at + (ownRest(exercise.id) || restSeconds()) * 1000);
+    if (!draft.past && !exercise.withNext)
+      setRest({ from: at, ends: at + (ownRest(exercise.id) || restSeconds()) * 1000 });
+    const next = openAfter(ticked, i, j);
+    if (next !== i) openExercise(draft.exercises[next].added);
+  }
+
+  function move(i, by) {
+    flushSync(() => {
+      setDraft({ ...draft, exercises: moveExercise(draft.exercises, i, by) });
+      setOpenId(draft.exercises[i].added);
+    });
+    // Cards are tall, so the one moved can land off the screen: follow it, back to its ⋯
+    const card = document.getElementById(draft.exercises[i].added);
+    card.querySelector('.exercise-head .ghost-btn').focus({ preventScroll: true });
+    card.scrollIntoView({ block: 'nearest' });
   }
 
   function removeExercise(i) {
@@ -328,9 +379,15 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   }
 
   const rest = restEnds - now;
-  // The exercise being done now, the first with a set still to tick, stands out as the hero. None in
-  // one typed in afterwards: there's no "now" in it
-  const current = draft.past ? -1 : draft.exercises.findIndex((e) => e.sets.some((s) => !s.done));
+  // The last thing worth saying: a new PR, or the rest running out. Shown for a few seconds
+  const rested = restEnds > 0 && rest <= 0 && !(prNote?.at > restEnds);
+  const note = rested ? { text: 'Rest over. Time for your next set.', at: restEnds } : prNote;
+  const sets = draft.exercises.flatMap((e) => e.sets);
+  const done = sets.filter((s) => s.done).length;
+  const openNow =
+    draft.exercises.find((e) => e.added === openId) ??
+    draft.exercises.find((e) => e.sets.some((s) => !s.done)) ??
+    draft.exercises[0];
 
   return (
     <>
@@ -353,6 +410,16 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
             </div>
           )}
         </div>
+        {!draft.past && sets.length > 0 && (
+          <div className="workout-progress">
+            <span className="workout-bar" aria-hidden="true">
+              <span style={{ width: `${(done / sets.length) * 100}%` }} />
+            </span>
+            <span className="row-sub">
+              {done} of {sets.length} {sets.length === 1 ? 'set' : 'sets'} done
+            </span>
+          </div>
+        )}
         {/* Typed in afterwards, or a saved one being edited: when it was and how long, not a clock */}
         {draft.past && (
           <div className="field-pair">
@@ -394,40 +461,47 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
           </div>
         )}
 
-        {draft.exercises.map((e, i) => (
-          // Keyed by its own id, as the same one can be in twice. Not by place: removing an exercise
-          // would hand its card, and a set's pending Undo, to the one after it
-          <Fragment key={e.added}>
-            <ExerciseCard
-              exercise={e}
-              unit={unit}
-              showRir={showRir}
-              past={draft.past}
-              current={i === current}
-              suggestion={optsFor(e).suggestion}
-              bodyKg={draft.bodyKg}
-              onBodyWeight={saveBodyWeight}
-              onChange={(change) => changeExercise(i, change)}
-              onTick={(j) => tick(i, j, Date.now())}
-              onPlates={setPlateWeight}
-              // Only asks when it would throw away ticked sets
-              onRemove={() =>
-                e.sets.some((s) => s.done) ? setRemoving({ index: i }) : removeExercise(i)
-              }
-              // Always asks: the member may only have meant to clear that set
-              onRemoveLastSet={() => setRemoving({ index: i, lastSet: true })}
-            />
-            {i < draft.exercises.length - 1 && (
-              <SupersetLink
-                on={!!e.withNext}
-                first={e.name}
-                second={draft.exercises[i + 1].name}
-                onChange={(on) => changeExercise(i, (x) => ({ ...x, withNext: on }))}
-              />
-            )}
-          </Fragment>
-        ))}
-
+        {draft.exercises.length > 0 && (
+          <div>
+            {draft.exercises.map((e, i) => (
+              // Keyed by its own id, as the same one can be in twice. Not by place: removing an exercise
+              // would hand its card, and a set's pending Undo, to the one after it
+              <Fragment key={e.added}>
+                {e === openNow ? (
+                  <ExerciseCard
+                    exercise={e}
+                    unit={unit}
+                    showRir={showRir}
+                    past={draft.past}
+                    suggestion={optsFor(e).suggestion}
+                    bodyKg={draft.bodyKg}
+                    onBodyWeight={saveBodyWeight}
+                    onChange={(change) => changeExercise(i, change)}
+                    onTick={(j) => tick(i, j, Date.now())}
+                    onPlates={setPlateWeight}
+                    onSuperset={
+                      i < draft.exercises.length - 1 &&
+                      (() => changeExercise(i, (x) => ({ ...x, withNext: !x.withNext })))
+                    }
+                    onMoveUp={i > 0 && (() => move(i, -1))}
+                    onMoveDown={i < draft.exercises.length - 1 && (() => move(i, 1))}
+                    // Only asks when it would throw away ticked sets
+                    onRemove={() =>
+                      e.sets.some((s) => s.done) ? setRemoving({ index: i }) : removeExercise(i)
+                    }
+                    // Always asks: the member may only have meant to clear that set
+                    onRemoveLastSet={() => setRemoving({ index: i, lastSet: true })}
+                  />
+                ) : (
+                  <ExerciseRow exercise={e} unit={unit} onOpen={() => openExercise(e.added)} />
+                )}
+                {e.withNext && i < draft.exercises.length - 1 && (
+                  <p className="superset-note">Superset with the one below</p>
+                )}
+              </Fragment>
+            ))}
+          </div>
+        )}
         <button className="outline-btn wide" type="button" onClick={() => setPicking(true)}>
           Add exercise
         </button>
@@ -469,19 +543,16 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
         )}
       </main>
       {/* Outside <main>, which steps back behind a pop-up (index.css): that would move these pinned
-          bars. Everyone sees a new PR for a few seconds; a screen reader hears it */}
-      <p
-        className={prNote && now - prNote.at < 4000 ? 'pr-toast' : 'visually-hidden'}
-        role="status"
-      >
-        {prNote?.text}
+          bars. Everyone sees it for a few seconds; a screen reader hears it */}
+      <p className={note && now - note.at < 4000 ? 'pr-toast' : 'visually-hidden'} role="status">
+        {note?.text}
       </p>
       {rest > 0 && (
         <RestBar
           left={rest}
           total={restEnds - restFrom}
-          onMove={(ms) => setRestEnds(restEnds + ms)}
-          onSkip={() => setRestEnds(0)}
+          onMove={(ms) => setRest({ from: restFrom, ends: restEnds + ms })}
+          onSkip={() => setRest(null)}
         />
       )}
       {picking && (

@@ -373,6 +373,25 @@ pub async fn put_weight(
     Ok(StatusCode::NO_CONTENT)
 }
 
+// A weigh-in typed wrong, or one the member doesn't want kept
+pub async fn delete_weight(
+    AuthUser(user_id, mut db): AuthUser,
+    Path(date): Path<NaiveDate>,
+) -> ApiResult<StatusCode> {
+    if !sane(date) {
+        return Err(bad_request(BAD_DATE));
+    }
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    change_own(
+        &mut db,
+        "DELETE FROM dbo.BodyWeights WHERE UserId = @P1 AND [Date] = @P2",
+        &[&user_id, &date],
+        "Weigh-in not found.",
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 const BODY_PARTS: [&str; 5] = ["waist", "chest", "hips", "arm", "thigh"];
 const MEASUREMENT_CM: std::ops::RangeInclusive<f64> = 10.0..=300.0;
 const NO_MEASUREMENT: &str = "Measurement not found.";
@@ -614,7 +633,6 @@ pub async fn add_foods(
     if day_count(&mut db, user_id, f.date).await? + names.len() as i32 > DAY_LIMIT {
         return Err(bad_request(DAY_FULL));
     }
-    // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
     // One statement, so all or none without a transaction. LOOP JOIN as in
     // workouts::insert_exercises: a scan for the foreign key would deadlock two saves
     db.execute(

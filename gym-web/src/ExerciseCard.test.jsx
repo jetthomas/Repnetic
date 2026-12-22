@@ -2,7 +2,9 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react';
 import { expect, test, vi } from 'vitest';
 import { ownRest } from './Draft';
-import ExerciseCard from './ExerciseCard';
+import ExerciseCard, { ExerciseRow } from './ExerciseCard';
+
+Element.prototype.scrollIntoView = vi.fn(); // jsdom has none
 
 const set = (o = {}) => ({ weight: '', reps: '', rir: '', done: false, ...o });
 const bench = (o = {}) => ({
@@ -38,6 +40,13 @@ function renderCard(props = {}) {
   return { ...handlers, exercise: () => exercise };
 }
 
+const more = (name = 'Bench press') =>
+  fireEvent.click(screen.getByRole('button', { name: `More for ${name}` }));
+const pick = (label) => fireEvent.click(screen.getByRole('button', { name: label }));
+// A set's own menu, from its number
+const openSet = (label) => pick(new RegExp(`^Set ${label}: `));
+const removeSet = (label) => pick(`Remove set ${label}`);
+
 test("shows last time's numbers, and Plus's weight for today as advice and as the hint", () => {
   renderCard({ suggestion: { kg: 82.5, up: true } });
   expect(screen.getByText('Try 82.5 kg today: you hit every rep last time.')).toBeTruthy();
@@ -64,16 +73,14 @@ test("a set can be ticked once there's something to log, and the tick goes to Wo
   expect(card.onTick).toHaveBeenCalledWith(0);
 });
 
-test("the only set's × goes to WorkoutScreen to ask; with more sets it just removes that one", () => {
+test('removing the only set goes to WorkoutScreen to ask; with more sets it just goes', () => {
   const card = renderCard();
-  fireEvent.click(screen.getByRole('button', { name: 'Remove set 2' }));
+  removeSet('2');
   expect(card.exercise().sets).toHaveLength(1);
   expect(card.onRemoveLastSet).not.toHaveBeenCalled();
   cleanup();
   const one = renderCard({ exercise: bench({ sets: [set()] }) });
-  const remove = screen.getByRole('button', { name: 'Remove set 1' });
-  expect(remove.disabled).toBe(false);
-  fireEvent.click(remove);
+  removeSet('1');
   expect(one.onRemoveLastSet).toHaveBeenCalled();
   expect(one.exercise().sets).toHaveLength(1);
 });
@@ -112,32 +119,38 @@ test('only a one-sided exercise offers Unilateral, or one already laid out in le
 
 test('the rest picked is kept for that exercise and shown at once', () => {
   renderCard();
+  more();
   const rest = screen.getByLabelText('Rest after Bench press');
-  // Beside the name, the rest it will use: the default until one is picked
-  expect(rest.closest('label').textContent).toMatch(/^Rest 1:30/);
+  // The rest it will use: the default until one is picked
+  expect(rest.closest('label').textContent).toMatch(/^Rest between sets1:30/);
   fireEvent.change(rest, { target: { value: '120' } });
   expect(ownRest(1)).toBe(120);
   expect(rest.value).toBe('120');
-  expect(rest.closest('label').textContent).toMatch(/^Rest 2:00/);
+  expect(rest.closest('label').textContent).toMatch(/^Rest between sets2:00/);
+  cleanup();
+  renderCard({ past: true });
+  more();
+  expect(screen.queryByLabelText('Rest after Bench press'), 'none typed in afterwards').toBeNull();
 });
 
-test('the note box waits behind + Add a note, and opens ready to type', () => {
+test('the note box waits behind Add a note in the menu, and opens ready to type', () => {
   const card = renderCard();
   expect(screen.queryByLabelText('Notes on Bench press')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Add a note on Bench press' }));
+  more();
+  pick('Add a note');
   const box = screen.getByLabelText('Notes on Bench press');
   expect(document.activeElement).toBe(box);
   fireEvent.change(box, { target: { value: 'Pause at the chest' } });
   expect(card.exercise().notes).toBe('Pause at the chest');
   // A note already there shows as it is
   cleanup();
-  renderCard({ exercise: bench({ notes: 'Elbows in' }) });
+  const noted = renderCard({ exercise: bench({ notes: 'Elbows in' }) });
   expect(screen.getByLabelText('Notes on Bench press').value).toBe('Elbows in');
-  expect(screen.queryByRole('button', { name: 'Add a note on Bench press' })).toBeNull();
+  more();
+  expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull();
+  pick('Remove note');
+  expect(noted.exercise().notes).toBe('');
 });
-
-const more = (name) => fireEvent.click(screen.getByRole('button', { name: `More for ${name}` }));
-const pick = (label) => fireEvent.click(screen.getByRole('button', { name: label }));
 
 test("Plates, in the ⋯ menu, opens with the next set's weight and closes the menu", () => {
   const card = renderCard();
@@ -147,11 +160,11 @@ test("Plates, in the ⋯ menu, opens with the next set's weight and closes the m
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-test('Remove exercise is in the ⋯ menu; Plates only for a barbell; Cancel does nothing', () => {
+test('Remove exercise is in the ⋯ menu; Plates only for a barbell; Done just closes', () => {
   let card = renderCard({ exercise: bench({ name: 'Dumbbell Fly', equipment: 'dumbbell' }) });
   more('Dumbbell Fly');
   expect(screen.queryByRole('button', { name: 'Plates' })).toBeNull();
-  pick('Cancel');
+  pick('Done');
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(card.onRemove).not.toHaveBeenCalled();
   cleanup();
@@ -161,15 +174,25 @@ test('Remove exercise is in the ⋯ menu; Plates only for a barbell; Cancel does
   expect(card.onRemove).toHaveBeenCalledTimes(1);
 });
 
-test("Warm-up adds warm-up sets from the first working set's weight, before it", () => {
-  const warmup = () => screen.getByRole('button', { name: 'Warm-up sets for Bench press' });
+test("Add warm-up sets works from the first working set's weight, before it", () => {
+  const offered = () => {
+    more();
+    return !!screen.queryByRole('button', { name: 'Add warm-up sets' });
+  };
   renderCard({ exercise: bench({ previous: [] }) });
-  expect(warmup().disabled, 'no weight yet').toBe(true);
+  expect(offered(), 'no weight yet').toBe(false);
+  cleanup();
+  renderCard();
+  expect(offered(), '80 kg from last time').toBe(true);
+  cleanup();
+  renderCard({ exercise: bench({ sets: [set({ weight: '80', reps: '8', done: true }), set()] }) });
+  expect(offered(), 'the first set is ticked').toBe(false);
   cleanup();
   const card = renderCard({
     exercise: bench({ previous: [], sets: [set({ weight: '100' }), set()] }),
   });
-  fireEvent.click(warmup());
+  more();
+  pick('Add warm-up sets');
   expect(card.exercise().sets.map((s) => [s.type, s.weight, s.reps])).toEqual([
     ['warmup', '20', '10'],
     ['warmup', '40', '5'],
@@ -180,13 +203,14 @@ test("Warm-up adds warm-up sets from the first working set's weight, before it",
   ]);
 });
 
-test("last time's weight is enough for Warm-up, but not once the first set is ticked", () => {
-  renderCard();
-  const warmup = () => screen.getByRole('button', { name: 'Warm-up sets for Bench press' });
-  expect(warmup().disabled, '80 kg from last time').toBe(false);
-  cleanup();
-  renderCard({ exercise: bench({ sets: [set({ weight: '80', reps: '8', done: true }), set()] }) });
-  expect(warmup().disabled).toBe(true);
+test("a set's number opens its type: the one it has says Now, and a tap changes it", () => {
+  const card = renderCard();
+  openSet('1');
+  expect(screen.getByRole('dialog', { name: 'Set 1' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Normal set/ }).textContent).toBe('Normal setNow');
+  pick(/^Drop set/);
+  expect(card.exercise().sets.map((s) => s.type)).toEqual(['drop', undefined]);
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 test('a warm-up the button added shows no previous set', () => {
@@ -243,7 +267,7 @@ const pullUp = (o = {}) =>
 test('a bodyweight exercise shows the body weight, and its box is the added weight, 0 if blank', () => {
   renderCard({ exercise: pullUp(), bodyKg: 80 });
   expect(screen.getByText('80 kg').closest('.body-weight')).toBeTruthy();
-  expect(screen.getByText('Any added weight goes in +kg')).toBeTruthy();
+  expect(screen.getByText('Added weight goes in +kg')).toBeTruthy();
   expect(screen.getByRole('columnheader', { name: '+kg' })).toBeTruthy();
   expect(screen.getByLabelText('Set 1 added weight in kg').placeholder).toBe('0');
 });
@@ -258,18 +282,18 @@ test('with no weigh-in it asks for the body weight and saves it in kg', async ()
   expect(onBodyWeight).toHaveBeenCalledWith(79.832);
 });
 
-test('a removed set can be put back from its own row for 5 seconds', () => {
+test('a removed set can be put back for 5 seconds', () => {
   vi.useFakeTimers();
   const card = renderCard({ exercise: bench({ sets: [set({ reps: '5' }), set({ reps: '6' })] }) });
-  fireEvent.click(screen.getByRole('button', { name: 'Remove set 1' }));
+  removeSet('1');
   expect(card.exercise().sets.map((s) => s.reps)).toEqual(['6']);
   const undo = screen.getByRole('button', { name: 'Undo removing set 1' });
-  expect(document.activeElement, 'focus moves from the gone × to Undo').toBe(undo);
+  expect(document.activeElement, 'focus moves to Undo').toBe(undo);
   fireEvent.click(undo);
   expect(card.exercise().sets.map((s) => s.reps)).toEqual(['5', '6']);
   expect(card.exercise().previous).toEqual(bench().previous);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Remove set 2' }));
+  removeSet('2');
   expect(screen.getByRole('button', { name: 'Undo removing set 2' })).toBeTruthy();
   act(() => vi.advanceTimersByTime(5000));
   expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
@@ -279,42 +303,86 @@ test('a removed set can be put back from its own row for 5 seconds', () => {
 test("turning Unilateral on or adding warm-ups drops a pending Undo: its set's row and place are gone", () => {
   const lunge = bench({ name: 'Dumbbell Lunges', equipment: 'dumbbell' });
   renderCard({ exercise: lunge });
-  fireEvent.click(screen.getByRole('button', { name: 'Remove set 1' }));
+  removeSet('1');
   expect(screen.getByRole('button', { name: 'Undo removing set 1' })).toBeTruthy();
   fireEvent.click(screen.getByRole('checkbox', { name: 'Unilateral' }));
   expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
   cleanup();
 
   renderCard();
-  fireEvent.click(screen.getByRole('button', { name: 'Remove set 2' }));
+  removeSet('2');
   expect(screen.getByRole('button', { name: 'Undo removing set 2' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Warm-up sets for Bench press' }));
+  more();
+  pick('Add warm-up sets');
   expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
 });
 
-test("a barbell shows the plates for each side at the next set's weight, in their colours", () => {
+test('a barbell is drawn loaded for the next set, with its plates in words', () => {
+  const line = () => document.querySelector('.barbell-text')?.textContent;
   // 80 kg on a 20 kg bar: 30 a side
   renderCard({
     exercise: bench({ sets: [set({ weight: '60', done: true }), set({ weight: '80' })] }),
   });
-  const row = document.querySelector('.plate-row');
-  expect(row.textContent).toBe('Each side255kg');
-  expect([...row.querySelectorAll('.plate-chip')].map((c) => c.className)).toEqual([
-    'plate-chip red',
-    'plate-chip ',
+  expect(line()).toBe('Each side 25 + 5');
+  expect([...document.querySelectorAll('.barbell-plate')].map((p) => p.className)).toEqual([
+    'barbell-plate red',
+    'barbell-plate white',
   ]);
   cleanup();
+  renderCard({ exercise: bench({ sets: [set({ weight: '20' })] }) });
+  expect(line()).toBe('Just the bar');
+  cleanup();
+  renderCard({ exercise: bench({ previous: [], sets: [set()] }) });
+  expect(line()).toBe('Type a weight to see the plates');
+  cleanup();
   renderCard({ exercise: bench({ equipment: 'dumbbell' }) });
-  expect(document.querySelector('.plate-row'), 'not for dumbbells').toBeNull();
+  expect(document.querySelector('.barbell'), 'not for dumbbells').toBeNull();
 });
 
-test('the hero card picks out the set to do now; a PR ticked shows as New best', () => {
-  renderCard({
-    current: true,
-    exercise: bench({ sets: [set({ weight: '100', reps: '5', done: true, pr: true }), set()] }),
+test('every plate in both units can be drawn', () => {
+  for (const [unit, weight] of [
+    ['kg', '177.5'],
+    ['lb', '290'],
+  ]) {
+    renderCard({ unit, exercise: bench({ sets: [set({ weight })] }) });
+    expect(document.querySelectorAll('.barbell-plate').length).toBeGreaterThan(2);
+    cleanup();
+  }
+});
+
+test('the set to do now is picked out, but not in a workout typed in afterwards; a PR shows as New best', () => {
+  const exercise = bench({
+    sets: [set({ weight: '100', reps: '5', done: true, pr: true }), set()],
   });
-  const rows = document.querySelectorAll('.set-table tbody tr');
-  expect(rows[0].className).toBe('done pr');
-  expect(rows[1].className).toBe('now');
+  const rows = () =>
+    [...document.querySelectorAll('.set-table tbody tr')].map((row) => row.className);
+  renderCard({ exercise });
+  expect(rows()).toEqual(['done pr', 'now']);
   expect(screen.getByText('New best: 100 kg for 5')).toBeTruthy();
+  cleanup();
+  renderCard({ exercise, past: true });
+  expect(rows()).toEqual(['done pr', '']);
+});
+
+test("a closed exercise says its sets and last time's first working set, then Done", () => {
+  const row = (o) => {
+    render(<ExerciseRow exercise={bench(o)} unit="kg" onOpen={vi.fn()} />);
+    const text = screen.getByRole('button').textContent.replace('\u00a0', ' ');
+    const pips = document.querySelectorAll('.set-pips .done').length;
+    cleanup();
+    return [text, pips];
+  };
+  const previous = [
+    { weightKg: 40, reps: 5, type: 'warmup' },
+    { weightKg: 80, reps: 8 },
+  ];
+  expect(row({ previous })).toEqual(['Bench press 2 sets, last 80 × 8', 0]);
+  expect(row({ previous: [], sets: [set({ done: true }), set()] })).toEqual([
+    'Bench press 2 sets, 1 done',
+    1,
+  ]);
+  expect(row({ sets: [set({ done: true })] })).toEqual(['Bench press Done', 1]);
+  expect(row({ name: 'Dips', equipment: 'body only', previous: [previous[1]] })[0]).toBe(
+    'Dips 2 sets, last +80 × 8',
+  );
 });

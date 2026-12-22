@@ -82,3 +82,24 @@ test('with the library kept on this phone, it opens with the cursor in the first
   render(<ReadySplits token={token} free={3} onAdded={vi.fn()} onClose={vi.fn()} />);
   expect(document.activeElement).toBe(screen.getByLabelText('Barbell Squat sets'));
 });
+
+test('trying again after one fails adds only the rest, not the first ones twice', async () => {
+  createRoutine.mockClear();
+  createRoutine
+    .mockResolvedValueOnce()
+    .mockRejectedValueOnce(new Error("Couldn't connect. Check your internet and try again."));
+  const onClose = vi.fn();
+  render(<ReadySplits token={token} free={3} onAdded={vi.fn()} onClose={onClose} />);
+  fireEvent.click(await screen.findByLabelText('5–6 days'));
+  fireEvent.click(screen.getByRole('button', { name: 'Add these 3 routines' }));
+  await screen.findByText(/Couldn't connect/);
+  expect(screen.queryByRole('heading', { name: 'Push day' }), 'already added').toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Add these 2 routines' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(createRoutine.mock.calls.map(([, r]) => r.name)).toEqual([
+    'Push day',
+    'Pull day',
+    'Pull day',
+    'Leg day',
+  ]);
+});

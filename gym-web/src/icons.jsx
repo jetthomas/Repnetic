@@ -41,17 +41,24 @@ export const Play = (p) => (
   </Icon>
 );
 
+export const Calendar = (p) => (
+  <Icon {...p}>
+    <rect x="4" y="5.5" width="16" height="15" rx="2" />
+    <path d="M4 10.5h16M8.5 3v4M15.5 3v4" />
+  </Icon>
+);
+
+export const Mail = (p) => (
+  <Icon {...p}>
+    <rect x="3" y="5.5" width="18" height="13" rx="2" />
+    <path d="m3.5 7 8.5 6 8.5-6" />
+  </Icon>
+);
+
 export const Timer = (p) => (
   <Icon {...p}>
     <circle cx="12" cy="13.5" r="7.5" />
     <path d="M12 10v3.5l2 2M9.5 2.5h5" />
-  </Icon>
-);
-
-// Bringing workouts in from another app (Welcome.jsx)
-export const ArrowsSwap = (p) => (
-  <Icon {...p}>
-    <path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
   </Icon>
 );
 
@@ -61,35 +68,9 @@ export const Check = (p) => (
   </Icon>
 );
 
-export const LogOut = (p) => (
-  <Icon {...p}>
-    <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9" />
-  </Icon>
-);
-
-export const ChevronLeft = (p) => (
-  <Icon {...p}>
-    <path d="M15 5l-7 7 7 7" />
-  </Icon>
-);
-
-export const ChevronRight = (p) => (
-  <Icon {...p}>
-    <path d="M9 5l7 7-7 7" />
-  </Icon>
-);
-
 export const ChevronDown = (p) => (
   <Icon {...p}>
     <path d="M5 9l7 7 7-7" />
-  </Icon>
-);
-
-export const Sliders = (p) => (
-  <Icon {...p}>
-    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
-    <circle cx="15" cy="7" r="2" />
-    <circle cx="9" cy="17" r="2" />
   </Icon>
 );
 

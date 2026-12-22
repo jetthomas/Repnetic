@@ -39,3 +39,12 @@ export default function plates(target, bar = 20, have = PLATES) {
   side.sort((a, b) => b - a);
   return { side, total: bar + 2 * side.reduce((sum, p) => sum + p, 0) };
 }
+
+// The plates on each side for `weight` (in `unit`) on the usual bar, up to the biggest plate the
+// Plates sheet was last told to load
+export function sideFor(weight, unit) {
+  const kit = KIT[unit];
+  const top = Number(localStorage.getItem(kit.key)) || kit.plates[0];
+  const have = kit.plates.filter((p) => p <= top);
+  return plates(weight, kit.bars[0], have).side;
+}

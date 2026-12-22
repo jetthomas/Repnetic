@@ -68,7 +68,6 @@ export default function CaloriesCard({ profile, entries, error, onRetry, onOpen,
           </dl>
         </div>
       </div>
-      <p className="row-sub kcal-eaten">Target {target.kcal.toLocaleString()} kcal a day</p>
       <button className="outline-btn wide" type="button" onClick={() => onLog(meal)}>
         Add food to {mealLabel(meal)}
       </button>

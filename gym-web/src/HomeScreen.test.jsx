@@ -6,6 +6,7 @@ import {
   getExercises,
   getFood,
   getLastSets,
+  getMuscles,
   getRoutines,
   getWorkoutDays,
   getWorkouts,
@@ -42,17 +43,20 @@ beforeEach(() => {
 const renderHome = () => render(<HomeScreen token={token} showCalories showWorkout plus={false} />);
 const count = (text) => screen.queryAllByText(text).length;
 
-test('History shows the latest 5 below the Last workout card, then Show all and Show older', async () => {
+test('History shows the latest 5, then Show all and Show older', async () => {
   renderHome();
   const history = await screen.findByRole('region', { name: 'History' });
   const rows = () => within(history).getAllByRole('button', { name: /^Workout / });
-  expect(
-    rows().map((r) => r.textContent.match(/^Workout \d+/)[0]),
-    'the newest is on the Last workout card, not repeated',
-  ).toEqual(['Workout 999', 'Workout 998', 'Workout 997', 'Workout 996', 'Workout 995']);
+  expect(rows().map((r) => r.textContent.match(/^Workout \d+/)[0])).toEqual([
+    'Workout 1000',
+    'Workout 999',
+    'Workout 998',
+    'Workout 997',
+    'Workout 996',
+  ]);
   expect(screen.queryByRole('button', { name: 'Show older workouts' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Show all workouts' }));
-  expect(rows()).toHaveLength(199);
+  expect(rows()).toHaveLength(200);
   fireEvent.click(screen.getByRole('button', { name: 'Show older workouts' }));
   await screen.findByText('Workout 5');
   expect(count('Workout 800')).toBe(1);
@@ -128,18 +132,27 @@ test('a History row says its sets and time as a phrase; the page title is for sc
   );
 });
 
-test('with only one workout, History is left out: the Last workout card has it', async () => {
-  getWorkouts.mockResolvedValue([workout(1)]);
+test('the calendar keeps the latest workouts under it until a day is picked', async () => {
+  const old = new Date();
+  old.setDate(old.getDate() - 400);
+  getWorkouts.mockResolvedValue([workout(2), { ...workout(1), date: old.toISOString() }]);
+  getWorkoutDays.mockResolvedValueOnce([new Date().toISOString()]);
   renderHome();
-  await screen.findByRole('button', { name: 'View workout' });
-  expect(screen.queryByRole('region', { name: 'History' })).toBeNull();
+  const history = await screen.findByRole('region', { name: 'History' });
+  const rows = () => within(history).getAllByRole('button', { name: /^Workout / }).length;
+  fireEvent.click(within(history).getByRole('button', { name: 'Calendar' }));
+  expect(rows()).toBe(2);
+  fireEvent.click(within(history).getByRole('button', { name: /, trained$/ }));
+  expect(rows(), "only that day's").toBe(1);
+  fireEvent.click(within(history).getByRole('button', { name: 'Close calendar' }));
+  expect(rows()).toBe(2);
 });
 
 test('the last 7 days card: left out for a new member and with the Workout tab off', async () => {
-  const recap = () => screen.queryByRole('region', { name: 'Training, last 7 days' });
+  const recap = () => screen.queryByRole('region', { name: 'Last 7 days' });
   getWorkouts.mockResolvedValue([workout(1), workout(2)]);
   renderHome();
-  expect(await screen.findByRole('region', { name: 'Training, last 7 days' })).toBeTruthy();
+  expect(await screen.findByRole('region', { name: 'Last 7 days' })).toBeTruthy();
   cleanup();
 
   render(<HomeScreen token={token} showCalories plus={false} />);
@@ -151,6 +164,38 @@ test('the last 7 days card: left out for a new member and with the Workout tab o
   renderHome();
   await screen.findByRole('button', { name: /plan/i });
   expect(recap()).toBeNull();
+});
+
+test('the last 7 days card shades the muscles, says their sets to a screen reader, and can try again', async () => {
+  getWorkouts.mockResolvedValue([workout(1)]);
+  getMuscles.mockRejectedValueOnce(new Error('500'));
+  renderHome();
+  const recap = await screen.findByRole('region', { name: 'Last 7 days' });
+  await within(recap).findByText("Your muscles couldn't load.");
+  expect(within(recap).getByText('Workouts'), 'the figures still show').toBeTruthy();
+  getMuscles.mockResolvedValueOnce([
+    { muscle: 'biceps', sets: 5 },
+    { muscle: 'chest', sets: 10 },
+  ]);
+  fireEvent.click(within(recap).getByRole('button', { name: 'Try again' }));
+  await within(recap).findByText('Sets for each muscle: chest 10, biceps 5.');
+  const heats = [...recap.querySelectorAll('.muscle-heat')].map((p) =>
+    p.style.getPropertyValue('--heat'),
+  );
+  expect([...new Set(heats)].sort(), '10 sets in a week is the reddest').toEqual([
+    '0%',
+    '100%',
+    '70%',
+  ]);
+});
+
+test('a quiet week says so, with no body to look at', async () => {
+  const old = { ...workout(1), date: '2026-01-05T09:00:00' };
+  getWorkouts.mockResolvedValue([old]);
+  renderHome();
+  const recap = await screen.findByRole('region', { name: 'Last 7 days' });
+  expect(within(recap).getByText('No workouts in the last 7 days.')).toBeTruthy();
+  expect(recap.querySelector('svg')).toBeNull();
 });
 
 // Two routines, each done before: Pull's last time is the older one
@@ -175,12 +220,10 @@ test('the top is the routine done longest ago, and Start opens it as a workout',
   expect(top()).toBe('Pull');
   expect(start(), 'the routine is told with its Start').toBeTruthy();
   expect(screen.getByText(`Last done ${shortDate(done[1].date)}`)).toBeTruthy();
-  expect(getBest, 'the weight to try is for Plus').not.toHaveBeenCalled();
   expect(
     screen.getAllByRole('button', { name: 'Start workout' }),
-    "one Start on the screen: the Workout card doesn't add its own",
+    "one Start on the screen: the plain Start isn't there too",
   ).toHaveLength(1);
-  expect(screen.getByRole('button', { name: 'View workout' })).toBeTruthy();
   fireEvent.click(start());
   expect((await screen.findByLabelText('Workout name')).value).toBe('Pull');
   expect(screen.getAllByText('Bench Press').length).toBeGreaterThan(0);
@@ -191,7 +234,8 @@ test('with Plus the top says the weight to try on the first exercise', async () 
   getWorkouts.mockResolvedValue(done);
   getBest.mockResolvedValueOnce({ next: { up: true, topKg: 60 } });
   render(<HomeScreen token={token} showCalories showWorkout plus />);
-  await screen.findByText('Try 62.5 kg on Bench Press: you hit every rep last time.');
+  await screen.findByText('Bench Press, 62.5 kg');
+  expect(screen.getByText('Up from last time: you hit every rep.')).toBeTruthy();
   expect(getBest).toHaveBeenCalledWith(token, 4, 5);
 });
 
@@ -220,14 +264,24 @@ test('no Up next with no routines, when they fail to load, or during a workout',
   expect(top()).toBe('none');
   cleanup();
 
-  // Resume on the Workout card is the way back to it, not a second Start
-  saveDraft('7', newDraft());
+  // Resume takes its place: the way back to it, not a second Start
+  saveDraft('7', { ...newDraft(), name: 'Leg day' });
   getRoutines.mockResolvedValueOnce(routines);
   renderHome();
   await screen.findAllByText('Workout 999');
   await waitFor(() => expect(getRoutines).toHaveBeenCalledTimes(3));
   expect(top()).toBe('none');
+  expect(screen.getByRole('heading', { name: 'Leg day' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Resume workout' })).toBeTruthy();
+});
+
+test('a workout in progress can be resumed even when History fails to load', async () => {
+  saveDraft('7', newDraft());
+  getWorkouts.mockRejectedValue(new Error("Can't reach the server."));
+  renderHome();
+  await screen.findByRole('alert');
+  fireEvent.click(screen.getByRole('button', { name: 'Resume workout' }));
+  expect(await screen.findByLabelText('Workout name')).toBeTruthy();
 });
 
 test("a routine not in History's first page isn't called never done", async () => {
@@ -239,7 +293,7 @@ test("a routine not in History's first page isn't called never done", async () =
   expect(screen.queryByText(/Last done|Not done|Not in your/)).toBeNull();
 });
 
-test('Your week has the streak in a small pill, and says when there is none yet', async () => {
+test('Your week has the streak, and says when there is none yet', async () => {
   getWorkoutDays.mockResolvedValueOnce([new Date().toISOString()]);
   renderHome();
   expect(await screen.findByText('1 week streak')).toBeTruthy();
@@ -319,13 +373,13 @@ test('after a plan fails partway, the plans sheet counts the routines already ad
 test('a workout opened from the dashboard: Back returns to the dashboard, and a reload keeps it open', async () => {
   getWorkouts.mockResolvedValue([workout(1)]);
   const { unmount } = renderHome();
-  fireEvent.click(await screen.findByRole('button', { name: 'View workout' }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Workout 1/ }));
   await screen.findByRole('button', { name: 'Do this again' });
   unmount(); // a reload
   renderHome();
   await screen.findByRole('button', { name: 'Do this again' });
   act(() => window.history.back());
-  await screen.findByRole('button', { name: 'View workout' });
+  await screen.findByRole('button', { name: /^Workout 1/ });
 });
 
 test('a workout thrown away is gone from history: Forward shows the dashboard, not a new empty workout', async () => {
@@ -335,10 +389,10 @@ test('a workout thrown away is gone from history: Forward shows the dashboard, n
   await screen.findByLabelText('Workout name');
   fireEvent.click(screen.getByRole('button', { name: 'Discard workout' }));
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }));
-  await screen.findByRole('button', { name: 'View workout' });
+  await screen.findByRole('button', { name: /^Workout 1/ });
   await waitFor(() => expect(window.history.state?.views?.dash).toBeUndefined());
   act(() => window.history.forward());
   await waitFor(() => expect(window.history.state?.views?.dash).toBe('active'));
   expect(screen.queryByLabelText('Workout name')).toBeNull();
-  expect(screen.getByRole('button', { name: 'View workout' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Workout 1/ })).toBeTruthy();
 });

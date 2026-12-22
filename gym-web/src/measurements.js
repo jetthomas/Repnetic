@@ -1,4 +1,5 @@
 import { rangeCheck } from './numberInput.js';
+import { roundToTenth } from './utils.js';
 
 // The parts the API takes (nutrition.rs BODY_PARTS), in the order the card lists them
 export const PARTS = [
@@ -14,7 +15,7 @@ const CM_PER_IN = 2.54;
 export const lengthUnit = (weightUnit) => (weightUnit === 'lb' ? 'in' : 'cm');
 // cm from the API -> the number to show: inches to 0.1, cm to 0.01 (as typed)
 export const fromCm = (cm, unit) =>
-  unit === 'in' ? Math.round((cm / CM_PER_IN) * 10) / 10 : Math.round(cm * 100) / 100;
+  unit === 'in' ? roundToTenth(cm / CM_PER_IN) : Math.round(cm * 100) / 100;
 export const toCm = (n, unit) => (unit === 'in' ? Math.round(n * CM_PER_IN * 100) / 100 : n);
 
 // { error, wait } for a typed measurement (rangeCheck): the API takes 10 to 300 cm. In inches the
@@ -36,7 +37,7 @@ export const byPart = (list) =>
 
 // "Down 1.5 cm", "Up 0.2 in" or "No change", from the first measurement to the latest
 export function changeText(first, last, unit) {
-  const change = Math.round((fromCm(last.cm, unit) - fromCm(first.cm, unit)) * 10) / 10;
+  const change = roundToTenth(fromCm(last.cm, unit) - fromCm(first.cm, unit));
   if (change === 0) return 'No change';
   return `${change < 0 ? 'Down' : 'Up'} ${Math.abs(change)} ${unit}`;
 }

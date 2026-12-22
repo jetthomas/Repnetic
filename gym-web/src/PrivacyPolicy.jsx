@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import usePageTitle from './usePageTitle';
+
 // What Repnetic keeps, why, and who else sees it, written to the Australian Privacy Principles.
 // Shown at /privacy (the address the app stores ask for) and from Account. Keep it in step with the
 // code: a new kind of data, or a new outside service the API or the app calls, belongs in here
 // The date it last changed, and so its version: members accept each one (PrivacyGate.jsx), so move
 // it on with any change to what the policy says
-export const POLICY_VERSION = '2026-12-17';
+export const POLICY_VERSION = '2026-12-22';
 const UPDATED = new Date(POLICY_VERSION).toLocaleDateString('en-AU', {
   day: 'numeric',
   month: 'long',
@@ -14,13 +15,7 @@ const UPDATED = new Date(POLICY_VERSION).toLocaleDateString('en-AU', {
 const EMAIL = 'support@repnetic.app';
 
 export default function PrivacyPolicy() {
-  // The tab's name, as /tools has, for a visitor with several tabs open or a search result
-  useEffect(() => {
-    document.title = 'Privacy policy | Repnetic';
-    return () => {
-      document.title = 'Repnetic';
-    };
-  }, []);
+  usePageTitle('Privacy policy');
   const mail = <a href={`mailto:${EMAIL}`}>{EMAIL}</a>;
   return (
     <article className="card policy">
@@ -115,7 +110,7 @@ export default function PrivacyPolicy() {
           To run the app: saving your workouts and food, showing your progress, suggesting weights
           and working out your calorie targets.
         </li>
-        <li>To check you&apos;re 16 or over when you create an account with your email address.</li>
+        <li>To check you&apos;re 16 or over.</li>
         <li>
           To keep your account secure, and to send the emails you need: confirming your email
           address, resetting your password, and notices about changes to your account.
@@ -196,6 +191,10 @@ export default function PrivacyPolicy() {
           everywhere. Your data is kept so you can come back, until you delete it.
         </li>
         <li>
+          An account whose email address is never confirmed, and that was never used, is deleted
+          after 30 days.
+        </li>
+        <li>
           An invite from a PT that isn&apos;t answered, or is declined, is deleted after 30 days.
         </li>
         <li>
@@ -208,8 +207,8 @@ export default function PrivacyPolicy() {
       <h2>Your choices</h2>
       <ul>
         <li>
-          <strong>See or copy your data:</strong> Account, Export data (the last 30 days), or email
-          us for everything we hold.
+          <strong>See or copy your data:</strong> Account, Export data, for all your workouts, food,
+          weigh-ins, water and measurements. Email us for anything else we hold.
         </li>
         <li>
           <strong>Correct it:</strong> edit it in the app, or email us.
@@ -226,7 +225,9 @@ export default function PrivacyPolicy() {
         we ask for your date of birth to check this, and won&apos;t make the account if you&apos;re
         under 16. We keep it with your account until you confirm your email, then move it to your
         health details, where it&apos;s used to work out your calorie target. You can change it on
-        the Calories page. Signing in with Apple or Google doesn&apos;t ask for your date of birth.
+        the Calories page. Apple and Google don&apos;t share your date of birth, so if you sign in
+        with one of them, or joined before we asked, the app asks once before it opens. If
+        you&apos;re under 16 it won&apos;t open: email us and we&apos;ll delete the account.
       </p>
 
       <h2>Changes</h2>

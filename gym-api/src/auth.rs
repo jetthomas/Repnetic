@@ -14,9 +14,9 @@ use jsonwebtoken::dangerous::insecure_decode_claims;
 use crate::billing::{can_join, current_status};
 use crate::extractors::{Account, AuthUser, has_plus, verify_credentials};
 use crate::models::{
-    Claims, Confirmation, Credentials, EmailChangeRequest, ForgotRequest, LoginResponse,
-    NameChange, NewAvatar, NewUser, Notice, PasswordChange, PrivacyAcceptance, Profile,
-    ProfileQuery, ResetRequest, SupportMessage, TokenRequest,
+    BirthDateAnswer, Claims, Confirmation, Credentials, EmailChangeRequest, ForgotRequest,
+    LoginResponse, NameChange, NewAvatar, NewUser, Notice, PasswordChange, PrivacyAcceptance,
+    Profile, ProfileQuery, ResetRequest, SupportMessage, TokenRequest,
 };
 use crate::nutrition::sane;
 use crate::passwords::{
@@ -223,7 +223,7 @@ pub async fn forgot_password(
     let email = r.email.to_lowercase();
     let row = one_row(
         &mut db,
-        "SELECT Id, Email, PasswordHash FROM dbo.Users WHERE Email = @P1 AND Active = 1",
+        "SELECT Id, Email, PasswordHash, Active FROM dbo.Users WHERE Email = @P1",
         &[&email],
     )
     .await?;
@@ -243,12 +243,18 @@ pub async fn forgot_password(
             password_hash(&row),
         )
         .map_err(internal)?;
+        // A deactivated member gets the link too: reactivating needs the password they've forgotten
+        let after = if col(&row, "Active")? {
+            ""
+        } else {
+            "\n\nYour account is deactivated. After choosing the new password, log in with it and tap Reactivate account. Everything you logged is still there."
+        };
         send_mail(
             state.clone(),
             email,
             "Reset your Repnetic password",
             format!(
-                "Choose a new password:\n{}/#reset={token}\n\nThe link works for 15 minutes. If you didn't ask for this, you can ignore this email.",
+                "Choose a new password:\n{}/#reset={token}\n\nThe link works for 15 minutes.{after}\n\nIf you didn't ask for this, you can ignore this email.",
                 state.frontend_url
             ),
         );
@@ -326,7 +332,11 @@ pub async fn verify_email(
     Conn(mut db): Conn,
     Json(r): Json<TokenRequest>,
 ) -> ApiResult<StatusCode> {
-    let invalid = || bad_request("This link is invalid or has expired.");
+    let invalid = || {
+        bad_request(
+            "This link is invalid or has expired. Log in with your email and password, and we'll send a new one.",
+        )
+    };
     let (id, _) = read_token(&r.token, &verify_key(&state.jwt_secret)).ok_or_else(invalid)?;
     // One transaction: confirming takes the date of birth given at sign-up off the account and puts
     // it on the profile, or does neither, so a failed try can be tried again. The date is taken only
@@ -341,7 +351,9 @@ pub async fn verify_email(
         &[&id],
     )
     .await?
-    .and_then(|r| r.get(0));
+    // No such account: it was never confirmed in 30 days (dbo.ExpireSignUps)
+    .ok_or_else(invalid)?
+    .get(0);
     if let Some(birth_date) = pending {
         // Profiles only takes the connection's own member's rows (security.sql). An unconfirmed
         // account can't sign in, so it has no profile yet; NOT EXISTS is only a guard
@@ -392,7 +404,7 @@ pub async fn get_profile(
     let row = one_row(
         &mut db,
         "SELECT u.FirstName, u.LastName, u.Email, u.IsAdmin, u.IsCoach, u.MembershipStatus,
-                u.MembershipEndsAt, IIF(@P2 = 1, u.Avatar, NULL) AS Avatar, u.PrivacyAccepted,
+                u.MembershipEndsAt, IIF(@P2 = 1, u.Avatar, NULL) AS Avatar, u.PrivacyAccepted, u.AgeChecked,
                 CAST(IIF(u.PasswordHash IS NULL, 0, 1) AS BIT) AS HasPassword,
                 (SELECT STRING_AGG(Provider, ',') FROM dbo.UserLogins WHERE UserId = @P1) AS Logins,
                 (SELECT COUNT(*) FROM dbo.Coaching WHERE ClientId = @P1 AND Status = 'active') AS HasPt,
@@ -412,6 +424,7 @@ pub async fn get_profile(
     )
     .await?
     .ok_or_else(|| internal("user missing"))?;
+    let age_checked = col(&row, "AgeChecked")? || age_known(&mut db, user_id).await?;
     Ok(Json(Profile {
         first_name: row.get::<&str, _>("FirstName").map(str::to_string),
         last_name: row.get::<&str, _>("LastName").map(str::to_string),
@@ -427,6 +440,7 @@ pub async fn get_profile(
             .get::<&str, _>("Logins")
             .map_or_else(Vec::new, |s| s.split(',').map(String::from).collect()),
         privacy_accepted: row.get("PrivacyAccepted"),
+        age_checked,
         is_coach: col(&row, "IsCoach")?,
         has_pt: col::<i32>(&row, "HasPt")? > 0,
         pt_invites: col(&row, "PtInvites")?,
@@ -440,6 +454,43 @@ pub async fn get_profile(
             None => None,
         },
     }))
+}
+
+// Whether a member not marked yet has a date of birth on their profile (from sign-up, or the calorie
+// form), and marks them. Row-level security hides Profiles until the connection is tagged
+async fn age_known(db: &mut Db, user_id: i32) -> ApiResult<bool> {
+    set_user(db, user_id).await.map_err(internal)?;
+    let marked = db
+        .execute(
+            "UPDATE dbo.Users SET AgeChecked = 1 WHERE Id = @P1
+             AND EXISTS (SELECT 1 FROM dbo.Profiles WHERE UserId = @P1 AND BirthDate IS NOT NULL)",
+            &[&user_id],
+        )
+        .await
+        .map_err(internal)?;
+    Ok(marked.total() > 0)
+}
+
+// Asked once of a member who joined without giving one (Apple, Google, or before sign-up asked), and
+// put on their profile for the calorie target. Under 16 it's refused, as at sign-up
+pub async fn put_birth_date(
+    AuthUser(user_id, mut db): AuthUser,
+    Json(b): Json<BirthDateAnswer>,
+) -> ApiResult<StatusCode> {
+    check_age(b.birth_date).map_err(bad_request)?;
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    // An early return closes the connection, which undoes the transaction
+    batch(&mut db, "BEGIN TRANSACTION").await?;
+    db.execute(
+        "UPDATE dbo.Profiles WITH (UPDLOCK, HOLDLOCK) SET BirthDate = @P2 WHERE UserId = @P1;
+         IF @@ROWCOUNT = 0 INSERT INTO dbo.Profiles (UserId, BirthDate) VALUES (@P1, @P2);
+         UPDATE dbo.Users SET AgeChecked = 1 WHERE Id = @P1",
+        &[&user_id, &b.birth_date],
+    )
+    .await
+    .map_err(internal)?;
+    batch(&mut db, "COMMIT").await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn put_name(

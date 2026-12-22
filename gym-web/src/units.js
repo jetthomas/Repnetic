@@ -1,4 +1,5 @@
 import { rangeCheck } from './numberInput.js';
+import { roundToTenth } from './utils.js';
 
 // Weights are stored in kg; a member who picks lb in Settings sees and types lb instead
 export const KG_PER_LB = 0.45359237;
@@ -8,7 +9,7 @@ export const saveWeightUnit = (unit) => localStorage.setItem('weight-unit', unit
 
 // kg from the API -> the number to show: lb to 0.1, kg to 0.01 (a set logged as 135 lb is 61.235 kg)
 export const fromKg = (kg, unit) =>
-  unit === 'lb' ? Math.round((kg / KG_PER_LB) * 10) / 10 : Math.round(kg * 100) / 100;
+  unit === 'lb' ? roundToTenth(kg / KG_PER_LB) : Math.round(kg * 100) / 100;
 
 // The heaviest weight the API takes (1000 kg, check_workout and check_routine), in `unit`
 export const maxWeight = (unit) => fromKg(1000, unit);

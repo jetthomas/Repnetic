@@ -4,7 +4,6 @@ import ConfirmDialog from './ConfirmDialog';
 import { codeState, endOfDay, savingLine, usesLine, whatItGives } from './discounts';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
-import { ChevronRight } from './icons';
 import MoreMenu from './MoreMenu';
 import { digits, rangeCheck } from './numberInput';
 import Skeleton from './Skeleton';
@@ -36,7 +35,6 @@ export default function DiscountCodes({ token }) {
         {codes && (
           <span className="fold-note">{codes.length ? `${active} active` : 'None yet'}</span>
         )}
-        <ChevronRight size={18} />
       </button>
       {open && (
         <CodesSheet

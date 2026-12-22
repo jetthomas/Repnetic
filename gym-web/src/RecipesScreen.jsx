@@ -4,7 +4,6 @@ import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
 import Field from './Field';
-import { ChevronLeft, ChevronRight } from './icons';
 import MacroLine from './MacroLine';
 import { MEALS, mealLabel } from './meals';
 import { decimal, rangeCheck } from './numberInput';
@@ -118,7 +117,6 @@ export default function RecipesScreen({ token, plus, onBack }) {
             a serving
           </span>
         </span>
-        <ChevronRight />
       </button>
     );
   };
@@ -126,7 +124,7 @@ export default function RecipesScreen({ token, plus, onBack }) {
   return (
     <main className="admin-content">
       <button className="ghost-btn back-btn" type="button" onClick={onBack}>
-        <ChevronLeft size={18} /> Calories
+        Back to Calories
       </button>
       <div className="page-head">
         <h1 className="page-title">Recipes</h1>

@@ -168,6 +168,11 @@ GO
 GRANT EXECUTE ON dbo.PruneEvents TO gym_app;
 GO
 
+-- Sign-ups never confirmed. Already set up? Run just this part, after schema.sql has made
+-- dbo.ExpireSignUps. An EXECUTE right, not DELETE on Users, as for dbo.DeleteMember
+GRANT EXECUTE ON dbo.ExpireSignUps TO gym_app;
+GO
+
 -- What's new and What's coming up. Already set up? Run just this part, after schema.sql has made the
 -- tables. Not member data (every member reads the same rows), so no row-level security; only admins
 -- change them, which the API enforces (AdminUser), as for the exercise library. No DELETE on

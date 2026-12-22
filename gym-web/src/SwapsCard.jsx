@@ -34,10 +34,9 @@ export default function SwapsCard({ token, date, entries, onChanged }) {
           {swaps.map(({ food, swap }) => (
             <li className="food-row" key={food.id}>
               <span className="row-text">
-                {food.name} → {swap.name}
-                <span className="row-sub">
-                  {summary([food])} → {summary([swap])}
-                </span>
+                {food.name} to {swap.name}
+                <span className="row-sub">From {summary([food])}</span>
+                <span className="row-sub">To {summary([swap])}</span>
               </span>
               <button
                 className="ghost-btn"

@@ -13,6 +13,13 @@ pub struct Credentials {
     pub captcha: Option<String>,
 }
 
+// The date of birth asked once of a member who joined without giving one
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BirthDateAnswer {
+    pub birth_date: NaiveDate,
+}
+
 // The privacy policy a member read to its end and accepted: its Last updated date
 #[derive(Deserialize)]
 pub struct PrivacyAcceptance {
@@ -511,6 +518,8 @@ pub struct Profile {
     pub logins: Vec<String>,
     // The privacy policy they last accepted (its Last updated date); the app asks again when it changes
     pub privacy_accepted: Option<NaiveDate>,
+    // False until they've given a date of birth, which the app then asks for
+    pub age_checked: bool,
     // PT coaching (KAN-28): this account is a PT; it has a PT now; invites to it waiting for an answer
     pub is_coach: bool,
     pub has_pt: bool,
@@ -623,7 +632,14 @@ pub struct FoodEntry {
     pub food: Food,
 }
 
-// GET /me/export: the member's last 30 days, downloaded from the Account screen
+// GET /me/export?page=…: 0 = the newest page
+#[derive(Deserialize)]
+pub struct ExportQuery {
+    #[serde(default)]
+    pub page: i32,
+}
+
+// GET /me/export: everything the member has logged, a page at a time, for the Account screen's download
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Export {
@@ -632,6 +648,8 @@ pub struct Export {
     pub body_weights: Vec<BodyWeight>,
     pub water: Vec<Water>,
     pub measurements: Vec<Measurement>,
+    // There may be an older page
+    pub more: bool,
 }
 
 #[derive(Serialize)]
