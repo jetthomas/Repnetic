@@ -11,11 +11,11 @@ import MoreMenu from './MoreMenu';
 import { userIdOf } from './outbox';
 import PlusLock from './PlusLock';
 import ProgressChart from './ProgressChart';
-import { typeName } from './setTypes';
+import SetList from './SetList';
 import SupersetLink from './SupersetLink';
-import { fromKg, weightUnit } from './units';
+import { weightUnit } from './units';
 import useSubmit from './useSubmit';
-import { dateText, workoutStats } from './week';
+import { dateText, volumeOf, workoutStats } from './week';
 import useLoad from './useLoad';
 import WorkoutShareCard from './WorkoutShareCard';
 
@@ -103,12 +103,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
     `workout-${id}`,
   );
 
-  // Total weight moved: weight × reps over every working set (with the body weight on a bodyweight
-  // set); warm-ups don't count
-  const volume = workout?.exercises
-    .flatMap((e) => e.sets)
-    .filter((s) => s.type !== 'warmup')
-    .reduce((sum, s) => sum + (s.weightKg + (s.bodyWeightKg ?? 0)) * s.reps, 0);
+  const volume = workout && volumeOf(workout);
 
   function remove() {
     setDeleting(false);
@@ -226,33 +221,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
                       )}
                     </div>
                   )}
-                  <ol className="set-list">
-                    {e.sets.map((s, j) => (
-                      // Its parts spaced apart with em spaces, not dotted: "Warm-up  L  80 kg × 8  RIR 2"
-                      <li key={j}>
-                        {s.type && (
-                          <span className="row-sub">
-                            {typeName(s.type)}
-                            {'\u2003'}
-                          </span>
-                        )}
-                        {s.side && `${s.side}\u2003`}
-                        {fromKg(s.weightKg + (s.bodyWeightKg ?? 0), unit)} {unit} × {s.reps}
-                        {/* A bodyweight set's load is the body weight plus what was added */}
-                        {s.bodyWeightKg != null && (
-                          <span className="row-sub">
-                            {'\u2003'}body weight
-                            {s.weightKg ? ` + ${fromKg(s.weightKg, unit)}` : ''}
-                          </span>
-                        )}
-                        {s.rir != null && (
-                          <span className="row-sub">
-                            {'\u2003'}RIR {s.rir}
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ol>
+                  <SetList sets={e.sets} />
                   {e.notes && <p className="notes-text">{e.notes}</p>}
                 </section>
                 {e.supersetWithNext && i < workout.exercises.length - 1 && <SupersetLink on />}

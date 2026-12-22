@@ -115,6 +115,26 @@ test('a taller pop-up scrolled down scrolls back up first, then can be pulled', 
   expect(dialog.style.translate).toBe('');
 });
 
+// A chat's list (Chat.jsx) runs up from the bottom: its scrollTop is 0 at the newest message, and
+// goes negative on the way to the oldest
+test('a chat is pulled only from its oldest message; until then a pull scrolls up to it', () => {
+  for (const [scrollTop, pulls] of [
+    [0, false],
+    [-500, false],
+    [-600, true],
+  ]) {
+    const { dialog, touch } = sheet();
+    const list = dialog.querySelector('p');
+    list.style.cssText = 'display: flex; flex-direction: column-reverse';
+    for (const [name, value] of Object.entries({ scrollHeight: 900, clientHeight: 300, scrollTop }))
+      Object.defineProperty(list, name, { value });
+    touch('touchstart', 100, 100);
+    touch('touchmove', 100, 115);
+    touch('touchmove', 100, 160);
+    expect(!!dialog.style.translate, `at ${scrollTop}`).toBe(pulls);
+  }
+});
+
 test('a sideways move (a slider, a picker) is left alone', () => {
   const { dialog, touch } = sheet();
   touch('touchstart', 100, 100);

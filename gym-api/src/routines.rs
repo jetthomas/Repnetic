@@ -7,7 +7,7 @@ use crate::extractors::{AuthUser, Member};
 use crate::models::{NewRoutine, Routine, RoutineExercise};
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, Db, all_rows, bad_request, batch, change_own, col, count_rows, insert_id, internal,
+    ApiResult, Db, all_rows, bad_request, batch, change_own, col, insert_id, internal, one_row,
     set_user,
 };
 use crate::workouts::check_exercises;
@@ -48,9 +48,15 @@ pub fn check_routine(r: &NewRoutine) -> Result<&str, String> {
 
 pub async fn list_routines(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<Routine>>> {
     set_user(&mut db, user_id).await.map_err(internal)?;
+    routines_of(&mut db, user_id).await.map(Json)
+}
+
+// This and the three below do the work for the member's own route and for their PT's (coaching.rs).
+// The caller has tagged the connection with the member
+pub async fn routines_of(db: &mut Db, user_id: i32) -> ApiResult<Vec<Routine>> {
     let rows = all_rows(
-        &mut db,
-        "SELECT r.Id, r.Name, re.ExerciseId, e.Name AS ExerciseName, e.Equipment, re.Sets, re.Reps,
+        db,
+        "SELECT r.Id, r.Name, r.SetByCoach, re.ExerciseId, e.Name AS ExerciseName, e.Equipment, re.Sets, re.Reps,
                 re.WeightKg, re.Rir, re.SupersetWithNext
          FROM dbo.Routines r
          LEFT JOIN dbo.RoutineExercises re ON re.RoutineId = r.Id
@@ -69,6 +75,7 @@ pub async fn list_routines(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Jso
                 id,
                 name: col::<&str>(r, "Name")?.to_string(),
                 exercises: vec![],
+                from_pt: col(r, "SetByCoach")?,
             });
         }
         // A routine whose exercises were all deleted from the library comes back as one empty row
@@ -86,7 +93,7 @@ pub async fn list_routines(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Jso
             });
         }
     }
-    Ok(Json(out))
+    Ok(out)
 }
 
 // Writes a routine's exercises, in order, in one statement. The caller has the transaction open.
@@ -121,36 +128,51 @@ pub async fn create_routine(
     Member(user_id, plus, mut db): Member,
     Json(r): Json<NewRoutine>,
 ) -> ApiResult<StatusCode> {
-    let name = check_routine(&r).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
-    check_exercises(&mut db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
+    let own_limit = if plus { MAX_ROUTINES } else { FREE_ROUTINES };
+    add_routine(&mut db, user_id, &r, Some(own_limit)).await?;
+    Ok(StatusCode::CREATED)
+}
+
+// own_limit: how many of their own the member may keep. None when their PT is adding it: those
+// don't count toward it, only toward MAX_ROUTINES
+pub async fn add_routine(
+    db: &mut Db,
+    user_id: i32,
+    r: &NewRoutine,
+    own_limit: Option<i32>,
+) -> ApiResult<()> {
+    let name = check_routine(r).map_err(bad_request)?;
+    check_exercises(db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
-    batch(&mut db, "BEGIN TRANSACTION").await?;
+    batch(db, "BEGIN TRANSACTION").await?;
     // Counted inside it and locked, like create_recipe, so two at once can't both take the last place
-    let count = count_rows(
-        &mut db,
-        "SELECT COUNT(*) FROM dbo.Routines WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @P1",
+    let counts = one_row(
+        db,
+        "SELECT COUNT(*) AS Total, COUNT(CASE WHEN SetByCoach = 0 THEN 1 END) AS Own
+         FROM dbo.Routines WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @P1",
         &[&user_id],
     )
-    .await?;
-    if !plus && count >= FREE_ROUTINES {
+    .await?
+    .ok_or_else(|| internal("no routine count"))?;
+    let (total, own): (i32, i32) = (col(&counts, "Total")?, col(&counts, "Own")?);
+    if total >= MAX_ROUTINES {
+        return Err(bad_request("You can keep up to 100 routines."));
+    }
+    if own_limit.is_some_and(|limit| own >= limit) {
         return Err((
             StatusCode::FORBIDDEN,
             "Free members can keep 3 routines. Upgrade to Plus for more.".into(),
         ));
     }
-    if count >= MAX_ROUTINES {
-        return Err(bad_request("You can keep up to 100 routines."));
-    }
     let id = insert_id(
-        &mut db,
-        "INSERT INTO dbo.Routines (UserId, Name) OUTPUT INSERTED.Id VALUES (@P1, @P2)",
-        &[&user_id, &name],
+        db,
+        "INSERT INTO dbo.Routines (UserId, Name, SetByCoach) OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3)",
+        &[&user_id, &name, &own_limit.is_none()],
     )
     .await?;
-    insert_items(&mut db, id, &r).await?;
-    batch(&mut db, "COMMIT").await?;
-    Ok(StatusCode::CREATED)
+    insert_items(db, id, r).await?;
+    batch(db, "COMMIT").await
 }
 
 // Renames a routine and replaces what's in it. Editing one is allowed past the free cap
@@ -159,13 +181,18 @@ pub async fn update_routine(
     Path(id): Path<i32>,
     Json(r): Json<NewRoutine>, // Json must be the last argument
 ) -> ApiResult<StatusCode> {
-    let name = check_routine(&r).map_err(bad_request)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
-    check_exercises(&mut db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
-    // Same as create: an early return closes the connection, which undoes the transaction
-    batch(&mut db, "BEGIN TRANSACTION").await?;
+    edit_routine(&mut db, user_id, id, &r).await?;
+    Ok(StatusCode::OK)
+}
+
+pub async fn edit_routine(db: &mut Db, user_id: i32, id: i32, r: &NewRoutine) -> ApiResult<()> {
+    let name = check_routine(r).map_err(bad_request)?;
+    check_exercises(db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
+    // Same as add_routine: an early return closes the connection, which undoes the transaction
+    batch(db, "BEGIN TRANSACTION").await?;
     change_own(
-        &mut db,
+        db,
         "UPDATE dbo.Routines SET Name = @P3 WHERE Id = @P1 AND UserId = @P2",
         &[&id, &user_id, &name],
         "Routine not found.",
@@ -177,9 +204,8 @@ pub async fn update_routine(
     )
     .await
     .map_err(internal)?;
-    insert_items(&mut db, id, &r).await?;
-    batch(&mut db, "COMMIT").await?;
-    Ok(StatusCode::OK)
+    insert_items(db, id, r).await?;
+    batch(db, "COMMIT").await
 }
 
 pub async fn delete_routine(
@@ -187,15 +213,19 @@ pub async fn delete_routine(
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
     set_user(&mut db, user_id).await.map_err(internal)?;
+    remove_routine(&mut db, user_id, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn remove_routine(db: &mut Db, user_id: i32, id: i32) -> ApiResult<()> {
     // Its exercises cascade
     change_own(
-        &mut db,
+        db,
         "DELETE FROM dbo.Routines WHERE Id = @P1 AND UserId = @P2",
         &[&id, &user_id],
         "Routine not found.",
     )
-    .await?;
-    Ok(StatusCode::NO_CONTENT)
+    .await
 }
 
 #[cfg(test)]

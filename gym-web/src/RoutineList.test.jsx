@@ -294,3 +294,19 @@ test('a routine can be put in another order while editing', async () => {
   const [, , body] = updateRoutine.mock.calls.at(-1);
   expect(body.exercises.map((e) => e.exerciseId)).toEqual([1, 4, 3]);
 });
+
+test('a PT’s routines say so, and don’t use up a free member’s 3', async () => {
+  const routine = (id, fromPt) => ({ id, name: `Routine ${id}`, fromPt, exercises: [] });
+  // The 4th has no fromPt at all, as from an API not updated yet: the member's own
+  const list = [routine(1, true), routine(2, false), routine(3, false), routine(4, undefined)];
+  getRoutines.mockResolvedValue(list.slice(0, 3));
+  const { unmount } = render(<RoutineList token={token} plus={false} onStart={vi.fn()} />);
+  await waitFor(() => expect(screen.getAllByText('From your PT')).toHaveLength(1));
+  expect(screen.getByRole('button', { name: 'New routine' })).toBeTruthy();
+  unmount();
+
+  getRoutines.mockResolvedValue([...list, routine(5, false)]);
+  render(<RoutineList token={token} plus={false} onStart={vi.fn()} />);
+  expect(await screen.findByText(/^Keeping more than 3 routines/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'New routine' })).toBeNull();
+});

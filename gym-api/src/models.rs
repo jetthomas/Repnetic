@@ -388,10 +388,12 @@ pub struct RoutineItem {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Routine {
     pub id: i32,
     pub name: String,
     pub exercises: Vec<RoutineExercise>,
+    pub from_pt: bool, // added by the member's PT (KAN-28)
 }
 
 #[derive(Serialize)]
@@ -524,6 +526,8 @@ pub struct Profile {
     pub is_coach: bool,
     pub has_pt: bool,
     pub pt_invites: i32,
+    // Messages kept from coaching that has ended: the PT tab stays for them
+    pub past_pt: bool,
     // What's new: the live announcement, only until this member closes it (notices.rs)
     pub announcement: Option<Notice>,
 }
@@ -571,6 +575,19 @@ pub struct HealthProfile {
     pub weight_kg: Option<f64>, // read: their latest weight; write: logged against `today`
     #[serde(default, skip_serializing)]
     pub today: Option<NaiveDate>, // the member's own date, which can differ from the server's
+}
+
+impl HealthProfile {
+    // What a member's PT may see and send: not their date of birth, sex, height or activity (KAN-28)
+    pub fn without_answers(self) -> Self {
+        HealthProfile {
+            birth_date: None,
+            sex: None,
+            height_cm: None,
+            activity: None,
+            ..self
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -756,6 +773,18 @@ pub struct CoachLink {
     pub id: i32,
     pub name: String, // their name, or their email if they gave none
     pub since: DateTime<Utc>,
+    // Only on `past`
+    pub ended_at: Option<DateTime<Utc>>,
+    // The chat's newest message, if there is one
+    pub last: Option<LastMessage>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastMessage {
+    pub mine: bool,
+    pub text: String, // '' = deleted
+    pub sent_at: DateTime<Utc>,
 }
 
 // GET /me/coach
@@ -763,4 +792,98 @@ pub struct CoachLink {
 pub struct MyCoach {
     pub invites: Vec<CoachLink>,
     pub active: Option<CoachLink>,
+    // Coaching that has ended and left messages, which the member keeps until they delete them
+    pub past: Vec<CoachLink>,
+}
+
+// A message as the one asking sees it: `mine` is who wrote it, `read_at` when the other one saw it.
+// text '' = its writer deleted it
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Message {
+    pub id: i32,
+    pub mine: bool,
+    pub text: String,
+    pub send_id: String,
+    pub sent_at: DateTime<Utc>,
+    pub read_at: Option<DateTime<Utc>>,
+    pub edited: bool,
+}
+
+// GET /chats/{id}/messages: a page of them, oldest first
+#[derive(Serialize)]
+pub struct Chat {
+    pub messages: Vec<Message>,
+    pub more: bool,  // there are older ones
+    pub ended: bool, // the coaching has: to read, not to write in
+}
+
+#[derive(Deserialize)]
+pub struct ChatQuery {
+    pub before: Option<i32>, // a message's id: the page of older ones
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewMessage {
+    pub text: String,
+    pub send_id: String,
+}
+
+// PUT /chats/{id}/messages/{message}
+#[derive(Deserialize)]
+pub struct EditMessage {
+    pub text: String,
+}
+
+// GET /chats/wait: the number its last answer gave, 0 the first time
+#[derive(Serialize, Deserialize)]
+pub struct News {
+    #[serde(default)]
+    pub seen: u64,
+}
+
+// PUT /chats/{id}/read: every message up to this one has been on screen
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadUpTo {
+    pub up_to: i32,
+}
+
+#[derive(Deserialize)]
+pub struct Report {
+    pub why: String, // may be blank
+}
+
+// GET /chats/unread: one per chat with new messages. coach: the one asking is its PT
+#[derive(Serialize)]
+pub struct Unread {
+    pub id: i32,
+    pub coach: bool,
+    pub count: i32,
+}
+
+// GET /me/push: the key a browser needs before it can ask for notifications (push.rs)
+#[derive(Serialize)]
+pub struct PushKey {
+    pub key: String,
+}
+
+// POST /me/push: a browser's subscription, as its toJSON() gives it
+#[derive(Deserialize)]
+pub struct PushDevice {
+    pub endpoint: String,
+    pub keys: PushDeviceKeys,
+}
+
+#[derive(Deserialize)]
+pub struct PushDeviceKeys {
+    pub p256dh: String,
+    pub auth: String,
+}
+
+// DELETE /me/push
+#[derive(Deserialize)]
+pub struct PushGone {
+    pub endpoint: String,
 }

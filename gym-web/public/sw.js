@@ -75,6 +75,39 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
+// A new message (push.rs): who wrote, never what they said. One notification per chat, a newer one
+// taking its place; the tag is also how the app closes it once it's read (push.js)
+self.addEventListener('push', (event) => {
+  const { title, chat, page, unread } = event.data.json();
+  // The number on the app's icon, where the phone can
+  self.navigator.setAppBadge?.(unread)?.catch(() => {});
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: 'Tap to read it',
+      icon: '/icon-192.png',
+      tag: `chat-${chat}`,
+      renotify: true,
+      data: { chat, page },
+    }),
+  );
+});
+
+// Tapped: that chat, in the app if it's open already
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const { chat, page } = event.notification.data;
+  event.waitUntil(
+    (async () => {
+      const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      // Not one on /privacy or /tools, which don't have the app in them
+      const app = open.find((w) => new URL(w.url).pathname === '/');
+      if (!app) return self.clients.openWindow(`/?chat=${chat}&page=${page}`);
+      app.postMessage({ chat, page });
+      return app.focus();
+    })(),
+  );
+});
+
 // A new build's page replaces the kept one only once that build's files are kept too:
 // otherwise the next open with no signal would load scripts that aren't here, and show nothing
 async function keepPage(request) {

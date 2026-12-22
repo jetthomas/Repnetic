@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { endClient, getClients, inviteClient } from './api';
+import { endClient, getClients, getMessages, inviteClient } from './api';
 import ClientsScreen from './ClientsScreen';
 
+// As the API signs them: the app reads whose it is
+const token = `x.${btoa(JSON.stringify({ sub: 7 }))}.y`;
 vi.mock('./api', () => ({
   getClients: vi.fn(() =>
     Promise.resolve([
@@ -18,27 +20,43 @@ vi.mock('./api', () => ({
   ),
   inviteClient: vi.fn(() => Promise.resolve()),
   endClient: vi.fn(() => Promise.resolve()),
+  getMessages: vi.fn(() => Promise.resolve({ messages: [], more: false, ended: false })),
 }));
 
 const row = (text) => screen.getByText(text).closest('li');
 
-test('an active client shows their name and End; a waiting invite only its email and Cancel', async () => {
-  render(<ClientsScreen token="t" />);
+test('an active client shows their name, Open and End; a waiting invite only its email and Cancel', async () => {
+  render(<ClientsScreen token={token} />);
   await screen.findByText('Sam Lee');
-  expect(within(row('Sam Lee')).getByText(/sam@x\.com, since/)).toBeTruthy();
+  expect(within(row('Sam Lee')).getByText('sam@x.com')).toBeTruthy();
   expect(within(row('Sam Lee')).getByRole('button', { name: 'End' })).toBeTruthy();
+  expect(within(row('Sam Lee')).getByRole('button', { name: 'Open Sam Lee' })).toBeTruthy();
+  expect(within(row('kim@x.com')).queryByRole('button', { name: /Open/ })).toBeNull();
   expect(within(row('kim@x.com')).getByText(/^Invite sent/)).toBeTruthy();
   expect(within(row('kim@x.com')).getByRole('button', { name: 'Cancel' })).toBeTruthy();
 });
 
+test("a client's row counts their new messages, and its button opens the chat", async () => {
+  render(
+    <ClientsScreen token={token} unread={[{ id: 9, coach: true, count: 2 }]} onRead={vi.fn()} />,
+  );
+  await screen.findByText('Sam Lee');
+  expect(within(row('kim@x.com')).queryByRole('button', { name: /Messages/ })).toBeNull();
+  await act(async () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Messages with Sam Lee, 2 new messages' })),
+  );
+  expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Sam Lee' })).toBeTruthy();
+  expect(getMessages).toHaveBeenCalledWith(token, 9);
+});
+
 test('inviting says it was sent, the same for anyone, and loads the list again', async () => {
-  render(<ClientsScreen token="t" />);
+  render(<ClientsScreen token={token} />);
   await screen.findByText('Sam Lee');
   fireEvent.change(screen.getByLabelText('Client’s email'), { target: { value: 'new@x.com' } });
   // Leaving the box ends "still typing", as a pause would, so a blank box would now show its error
   fireEvent.blur(screen.getByLabelText('Client’s email'));
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Invite' })));
-  expect(inviteClient).toHaveBeenCalledWith('t', 'new@x.com');
+  expect(inviteClient).toHaveBeenCalledWith(token, 'new@x.com');
   expect(screen.getByRole('status').textContent).toMatch(/^Invite sent to new@x\.com\./);
   expect(screen.getByLabelText('Client’s email').value).toBe('');
   expect(
@@ -49,20 +67,20 @@ test('inviting says it was sent, the same for anyone, and loads the list again',
 });
 
 test("End asks first, and only the dialog's End ends it", async () => {
-  render(<ClientsScreen token="t" />);
+  render(<ClientsScreen token={token} />);
   await screen.findByText('Sam Lee');
   fireEvent.click(within(row('Sam Lee')).getByRole('button', { name: 'End' }));
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByText('Stop coaching Sam Lee?')).toBeTruthy();
   expect(endClient).not.toHaveBeenCalled();
   await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'End' })));
-  expect(endClient).toHaveBeenCalledWith('t', 9);
+  expect(endClient).toHaveBeenCalledWith(token, 9);
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 test('a failed End closes the dialog and shows why on the page', async () => {
   endClient.mockRejectedValueOnce(new Error('No signal.'));
-  render(<ClientsScreen token="t" />);
+  render(<ClientsScreen token={token} />);
   await screen.findByText('Sam Lee');
   fireEvent.click(within(row('Sam Lee')).getByRole('button', { name: 'End' }));
   await act(async () =>

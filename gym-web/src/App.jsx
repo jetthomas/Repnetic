@@ -37,10 +37,13 @@ import {
   syncBilling,
   verifyEmail,
 } from './api';
+import { forgetChats } from './messages';
 import { forgetExercises } from './exerciseCache';
 import { forgetFoods } from './foodCache';
 import { endSession, flush, rememberUser, userIdOf } from './outbox';
+import { chatTapped, forgetPush, pushState, subscribe } from './push';
 import { forgetLoads } from './useLoad';
+import useUnread from './useUnread';
 import WeeklySets from './WeeklySets';
 import WhatsNew from './WhatsNew';
 import Welcome from './Welcome';
@@ -122,6 +125,11 @@ export default function App() {
   const [membership] = useState(() =>
     new URLSearchParams(window.location.search).get('membership'),
   );
+  // A notification that was tapped: { id, page } of its chat, until that's closed or left. With the
+  // app closed the service worker opens it at /?chat=9&page=coach
+  const [tapped, setTapped] = useState(() =>
+    chatTapped(Object.fromEntries(new URLSearchParams(window.location.search))),
+  );
   // A refresh keeps history.state (set by go() below), so it reopens the page the member was on.
   // Otherwise 'home': on the website a signed-out visitor gets the Welcome page there. The phone apps,
   // and the email links whose notice shows on the login form, open on Log in
@@ -130,7 +138,9 @@ export default function App() {
       ? 'reset'
       : membership
         ? 'account'
-        : (window.history.state?.page ?? (native || verifyToken || emailToken ? 'login' : 'home')),
+        : (tapped?.page ??
+          window.history.state?.page ??
+          (native || verifyToken || emailToken ? 'login' : 'home')),
   );
   // Who is signed in: name, photo and membership, shared by the nav bar and the Account screen
   const [profile, setProfile] = useState(null);
@@ -140,11 +150,20 @@ export default function App() {
   const known = profile ?? saved;
   useEffect(() => {
     if (!profile || !token) return;
-    const { plus, isCoach, hasPt, firstName, lastName, email } = profile;
+    const { plus, isCoach, hasPt, pastPt, firstName, lastName, email } = profile;
     try {
       localStorage.setItem(
         SAVED_PROFILE,
-        JSON.stringify({ user: userIdOf(token), plus, isCoach, hasPt, firstName, lastName, email }),
+        JSON.stringify({
+          user: userIdOf(token),
+          plus,
+          isCoach,
+          hasPt,
+          pastPt,
+          firstName,
+          lastName,
+          email,
+        }),
       );
     } catch {
       // Phone storage full: only next visit's quick start is lost, the live profile still shows
@@ -154,12 +173,15 @@ export default function App() {
   // undefined on a first visit until the profile loads: neither Plus nor not, so a page holds its
   // place instead of flashing the Upgrade to Plus card at a member who has it
   const plus = known?.plus;
+  // Has a PT, or messages from one they had
+  const ptTab = known?.hasPt || known?.pastPt;
   const [email, setEmail] = useState('');
   const [notice, setNotice] = useState('');
   // True until the "Stay logged in" cookie has been tried, so the login form doesn't flash.
   // A reset or email link skips the cookie (see below), so there's nothing to wait for
   const [checking, setChecking] = useState(!resetToken && !emailToken);
   const [visit, setVisit] = useState(0);
+  const [unread, markRead] = useUnread(token, !!(known?.isCoach || ptTab));
   // Opened with no signal by a member who stayed logged in: only the workout and calories screens,
   // saving to this phone
   const [offline, setOffline] = useState(false);
@@ -210,7 +232,13 @@ export default function App() {
   useEffect(() => {
     // Drop #reset=... / #verify=... right away so the token doesn't stay in the address bar or history
     if (resetToken) sessionStorage.setItem('reset', resetToken);
-    if (resetToken || verifyToken || emailToken || membership)
+    if (
+      resetToken ||
+      verifyToken ||
+      emailToken ||
+      membership ||
+      window.location.search.includes('chat=')
+    )
       window.history.replaceState(
         resetToken ? { page: 'reset' } : null,
         '',
@@ -239,7 +267,10 @@ export default function App() {
             setOffline(true);
           }
           // No cookie, or it expired: show the login form
-          else if (err.status === 401) rememberUser(null);
+          else if (err.status === 401) {
+            rememberUser(null);
+            forgetPush();
+          }
         })
         .finally(() => setChecking(false));
     // When the 1-hour token runs out mid-session, try the cookie before signing out. The request that
@@ -352,6 +383,7 @@ export default function App() {
       const next = e.state?.page ?? 'home';
       // Same page, another view in it (a workout back to History): the page keeps its place
       if (next === page) return;
+      setTapped(null);
       setPage(next);
       setVisit((v) => v + 1);
     };
@@ -367,9 +399,10 @@ export default function App() {
       .then((p) => mine === login.current && setProfile(withPhotoKept(p)))
       .catch(() => {});
   };
-  // The member ended their PT: the PT tab goes now, even if the profile then fails to load
-  const endedPt = () => {
-    setProfile((p) => ({ ...p, hasPt: false }));
+  // The member ended their PT, or deleted messages from one. now: { hasPt, pastPt }; with neither the PT tab goes
+  // at once, even if the profile then fails to load
+  const ptChanged = (now) => {
+    setProfile((p) => p && { ...p, ...now });
     reloadProfile();
   };
   // What's new closed: seen. If saving that fails it shows again next time, which is all that's lost
@@ -387,7 +420,15 @@ export default function App() {
       .then((c) => {
         if (mine !== login.current) return;
         setCoach(c);
-        setProfile((p) => p && { ...p, ptInvites: c.invites.length, hasPt: !!c.active });
+        setProfile(
+          (p) =>
+            p && {
+              ...p,
+              ptInvites: c.invites.length,
+              hasPt: !!c.active,
+              pastPt: c.past?.length > 0,
+            },
+        );
       })
       .catch(() => {});
   };
@@ -413,9 +454,29 @@ export default function App() {
       window.history.pushState({ page: next, from: page }, '');
     }
     window.scrollTo(0, 0);
+    setTapped(null);
     setPage(next);
     setVisit((v) => v + 1);
   }
+
+  // A notification tapped with the app open: public/sw.js sends its chat here
+  useEffect(() => {
+    const onTap = (e) => {
+      const chat = chatTapped(e.data);
+      if (!chat) return;
+      go(chat.page);
+      setTapped(chat);
+    };
+    navigator.serviceWorker?.addEventListener('message', onTap);
+    return () => navigator.serviceWorker?.removeEventListener('message', onTap);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- go() reads only the page
+  }, [page]);
+
+  // Notifications on for this member here: signs this browser up again, in case its address changed or
+  // a new password stopped the old one
+  useEffect(() => {
+    if (token && pushState(userIdOf(token)) === 'on') subscribe(token).catch(() => {});
+  }, [token]);
 
   useEffect(() => {
     if (!token) return;
@@ -456,6 +517,9 @@ export default function App() {
     member.current = null;
     photoOf.current = null;
     setCoach(null);
+    setTapped(null);
+    forgetPush();
+    forgetChats();
     forgetFoods(me);
     forgetExercises(me);
     rememberUser(null);
@@ -586,10 +650,30 @@ export default function App() {
       // the dashboard
       case 'clients':
         // Shown while the profile loads too, or a reload would flash the dashboard first
-        if (!known || known.isCoach) return <ClientsScreen token={token} />;
+        if (!known || known.isCoach)
+          return (
+            <ClientsScreen
+              key={visit}
+              token={token}
+              unread={unread}
+              onRead={markRead}
+              tapped={tapped?.id}
+              onTapped={() => setTapped(null)}
+            />
+          );
         break;
       case 'coach':
-        if (!known || known.hasPt) return <CoachScreen token={token} onEnded={endedPt} />;
+        if (!known || ptTab)
+          return (
+            <CoachScreen
+              token={token}
+              unread={unread}
+              onRead={markRead}
+              onChanged={ptChanged}
+              tapped={tapped?.id}
+              onTapped={() => setTapped(null)}
+            />
+          );
         break;
     }
     return (
@@ -767,11 +851,16 @@ export default function App() {
       <NavBar
         token={token}
         profile={known}
-        // Signed in, the login and reset pages show the dashboard
-        page={page === 'login' || page === 'reset' ? 'home' : page}
+        // Signed in, the login and reset pages show the dashboard, and so does the PT tab once it's gone
+        page={
+          page === 'login' || page === 'reset' || (page === 'coach' && known && !ptTab)
+            ? 'home'
+            : page
+        }
         isAdmin={session.isAdmin}
         showCalories={tabs.calories}
         showWorkout={tabs.workout}
+        unread={unread}
         onNavigate={go}
       />
       {signedInPage()}

@@ -7,12 +7,14 @@ import { readFileSync } from 'node:fs';
 // with fetch and caches swapped for the stand-ins a test sets here
 const source = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
 const stubs = {};
+const on = {}; // what the worker listens for
+const self = { addEventListener: (event, listener) => (on[event] = listener) };
 const { keepBuild, keepPage } = new Function(
   'self',
   'fetch',
   'caches',
   `${source}\nreturn { keepBuild, keepPage };`,
-)({ addEventListener() {} }, (...args) => stubs.fetch(...args), { open: async () => stubs.cache });
+)(self, (...args) => stubs.fetch(...args), { open: async () => stubs.cache });
 
 // Just enough of the Cache API for keepBuild: entries by path, a fresh Response on each match
 function fakeCache() {
@@ -79,4 +81,49 @@ test('a page visit that is not the app (robots.txt) does not replace the kept ap
       : new Response('new app', { headers: { 'content-type': 'text/html; charset=utf-8' } });
   await keepPage('/');
   assert.equal(await (await cache.match('/')).text(), 'new app');
+});
+
+// Runs one of the worker's listeners and waits for what it asked the browser to wait for
+async function fire(event, details) {
+  let done;
+  on[event]({ ...details, waitUntil: (promise) => (done = promise) });
+  await done;
+}
+
+test('a new message shows who wrote, one notification a chat, and the number on the icon', async () => {
+  const shown = [];
+  let badge;
+  self.navigator = { setAppBadge: async (n) => (badge = n) };
+  self.registration = { showNotification: async (...args) => shown.push(args) };
+  const news = { title: 'New message from Sam', chat: 9, page: 'coach', unread: 3 };
+  await fire('push', { data: { json: () => news } });
+  const [title, { body, tag, data }] = shown[0];
+  assert.deepEqual(
+    [title, body, tag, data, badge],
+    ['New message from Sam', 'Tap to read it', 'chat-9', { chat: 9, page: 'coach' }, 3],
+  );
+  // iPhones before 16.4 and most computers have no such number: the notification still shows
+  self.navigator = {};
+  await fire('push', { data: { json: () => news } });
+  assert.equal(shown.length, 2);
+});
+
+test('tapping it opens the chat in the app already open, or opens the app at it', async () => {
+  const said = [];
+  const page = (path) => ({
+    url: `https://app.test${path}`,
+    postMessage: (m) => said.push([path, m]),
+    focus: async () => said.push([path, 'focus']),
+  });
+  let windows = [page('/privacy'), page('/')];
+  self.clients = {
+    matchAll: async () => windows,
+    openWindow: async (address) => said.push(['new', address]),
+  };
+  const notification = { data: { chat: 9, page: 'coach' }, close: () => said.push('closed') };
+  await fire('notificationclick', { notification });
+  assert.deepEqual(said.splice(0), ['closed', ['/', { chat: 9, page: 'coach' }], ['/', 'focus']]);
+  windows = [page('/privacy')];
+  await fire('notificationclick', { notification });
+  assert.deepEqual(said, ['closed', ['new', '/?chat=9&page=coach']]);
 });

@@ -23,7 +23,7 @@ function renew(token) {
   return renewal.fresh;
 }
 async function request(path, options = {}, retried = false) {
-  const { method = 'GET', body, token, timeout = 20_000 } = options;
+  const { method = 'GET', body, token, timeout = 20_000, signal } = options;
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -35,7 +35,7 @@ async function request(path, options = {}, retried = false) {
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       // Weak gym signal can leave a request hanging for minutes; give up so it can be tried again
-      signal: AbortSignal.timeout(timeout),
+      signal: signal ?? AbortSignal.timeout(timeout),
     });
   } catch {
     // fetch only throws when the server can't be reached at all (or took too long)
@@ -359,10 +359,59 @@ export const inviteClient = (token, email) =>
   request('/coach/clients', { method: 'POST', token, body: { email } });
 export const endClient = (token, id) =>
   request(`/coach/clients/${id}/end`, { method: 'POST', token });
+// What a client logged, to look at: the same answers as their own calls give them
+export const getClientWorkouts = (token, id, offset = 0) =>
+  request(`/coach/clients/${id}/workouts${offset ? `?offset=${offset}` : ''}`, { token });
+export const getClientWorkout = (token, id, workout) =>
+  request(`/coach/clients/${id}/workouts/${workout}`, { token });
+export const getClientFood = (token, id, date) =>
+  request(`/coach/clients/${id}/food?date=${date}`, { token });
+export const getClientWeights = (token, id) => request(`/coach/clients/${id}/weights`, { token });
+// Their routines and calorie targets, which the PT can change
+export const getClientRoutines = (token, id) => request(`/coach/clients/${id}/routines`, { token });
+export const createClientRoutine = (token, id, routine) =>
+  request(`/coach/clients/${id}/routines`, { method: 'POST', token, body: routine });
+export const updateClientRoutine = (token, id, routineId, routine) =>
+  request(`/coach/clients/${id}/routines/${routineId}`, { method: 'PUT', token, body: routine });
+export const deleteClientRoutine = (token, id, routineId) =>
+  request(`/coach/clients/${id}/routines/${routineId}`, { method: 'DELETE', token });
+// { goal, kcalTarget, proteinTargetG, carbsTargetG, fatTargetG, weightKg }, or null: never their answers
+export const getClientTargets = (token, id) => request(`/coach/clients/${id}/targets`, { token });
+export const saveClientTargets = (token, id, targets) =>
+  request(`/coach/clients/${id}/targets`, { method: 'PUT', token, body: targets });
+
 export const getMyCoach = (token) => request('/me/coach', { token });
 // action: 'accept', 'decline' or 'end'
 export const answerCoach = (token, id, action) =>
   request(`/me/coach/${id}/${action}`, { method: 'POST', token });
+// Messages, the same calls for a PT and a client; {id} is the link here too
+export const getUnread = (token) => request('/chats/unread', { token });
+// The newest page, or the one before a message's id
+export const getMessages = (token, id, before) =>
+  request(`/chats/${id}/messages${before ? `?before=${before}` : ''}`, { token });
+// sendId: the app's own id for it, so sending it again can't store it twice
+export const sendMessage = (token, id, text, sendId) =>
+  request(`/chats/${id}/messages`, { method: 'POST', token, body: { text, sendId } });
+// Only their own, and until the coaching ends; each answers with the message as it now is ('' = deleted)
+export const editMessage = (token, id, message, text) =>
+  request(`/chats/${id}/messages/${message}`, { method: 'PUT', token, body: { text } });
+export const deleteMessage = (token, id, message) =>
+  request(`/chats/${id}/messages/${message}`, { method: 'DELETE', token });
+// Answers { seen } once something has happened in any of the member's chats since the `seen` given
+// (0 the first time), or after 25 seconds of quiet. `signal` gives up on it: there's no other time limit
+export const waitForNews = (token, seen, signal) =>
+  request(`/chats/wait?seen=${seen}`, { token, signal });
+export const readMessages = (token, id, upTo) =>
+  request(`/chats/${id}/read`, { method: 'PUT', token, body: { upTo } });
+export const reportChat = (token, id, why) =>
+  request(`/chats/${id}/report`, { method: 'POST', token, body: { why } });
+export const deleteChat = (token, id) => request(`/chats/${id}`, { method: 'DELETE', token });
+// Phone notifications (push.js). The key a browser signs up with; device: what it answers with
+export const getPushKey = (token) => request('/me/push', { token });
+export const savePush = (token, device) =>
+  request('/me/push', { method: 'POST', token, body: device });
+export const deletePush = (token, endpoint) =>
+  request('/me/push', { method: 'DELETE', token, body: { endpoint } });
 
 // A crash or uncaught error, for the API's log (CrashScreen.jsx, main.jsx). Never throws: a report that
 // can't be sent is dropped. Each message once, and at most 5 a visit, so an error that repeats can't flood it

@@ -6,10 +6,12 @@ mod coaching;
 mod discounts;
 mod exercises;
 mod extractors;
+mod messages;
 mod models;
 mod notices;
 mod nutrition;
 mod passwords;
+mod push;
 mod routines;
 mod social;
 mod state;
@@ -48,12 +50,18 @@ use crate::auth::{
 };
 use crate::billing::{create_checkout, create_portal, get_price, sync_billing, webhook};
 use crate::coaching::{
-    accept_coach, decline_coach, end_client, end_coach, invite_client, list_clients, my_coach,
+    accept_coach, add_client_routine, client_food, client_routines, client_targets, client_weights,
+    client_workout, client_workouts, decline_coach, edit_client_routine, end_client, end_coach,
+    invite_client, list_clients, my_coach, remove_client_routine, set_client_targets,
 };
 use crate::discounts::{create_discount, list_discounts, turn_off_discount};
 use crate::exercises::{
     create_exercise, create_my_exercise, delete_exercise, delete_my_exercise, exercise_routines,
     list_exercises, update_exercise, update_my_exercise,
+};
+use crate::messages::{
+    WAITING, WAITING_PER_CLIENT, delete_chat, delete_message, edit_message, list_messages,
+    read_messages, report_chat, send_message, tell_everyone, unread, wait_for_news,
 };
 use crate::notices::{
     add_upcoming, delete_upcoming, end_announcement, get_announcement, list_upcoming,
@@ -66,6 +74,7 @@ use crate::nutrition::{
     put_health, put_measurement, put_water, put_weight, recent_food, update_food, update_recipe,
 };
 use crate::passwords::totp_key;
+use crate::push::{add_push, push_key, remove_push};
 use crate::routines::{create_routine, delete_routine, list_routines, update_routine};
 use crate::social::{Apple, GOOGLE_KEYS, Provider, social_login};
 use crate::state::{
@@ -196,6 +205,17 @@ async fn init_db(state: &AppState) {
     )
     .await
     .expect("PT coaching or the privacy policy isn't set up: run their parts of sql/schema.sql and sql/security.sql");
+    batch(&mut db, "SELECT TOP 0 Edited FROM dbo.Messages")
+        .await
+        .expect("dbo.Messages is missing, out of date, or gym_app can't use it: run the PT messages parts of sql/schema.sql and sql/security.sql");
+    // Every message sent looks there for the other one's phones
+    batch(&mut db, "SELECT TOP 0 Id FROM dbo.PushDevices")
+        .await
+        .expect("dbo.PushDevices is missing or gym_app can't use it: run the phone notifications parts of sql/schema.sql and sql/security.sql");
+    // Every list of routines reads it
+    batch(&mut db, "SELECT TOP 0 SetByCoach FROM dbo.Routines")
+        .await
+        .expect("dbo.Routines has no SetByCoach: run its part of sql/schema.sql");
     // Every food logged names it; without it they'd all answer "server error"
     batch(&mut db, "SELECT TOP 0 ClientId FROM dbo.FoodEntries")
         .await
@@ -424,16 +444,58 @@ fn routes(state: Arc<AppState>) -> Router {
         // PT coaching (KAN-28). {id} is the link, never a member's id
         .route("/coach/clients", get(list_clients).post(invite_client))
         .route("/coach/clients/{id}/end", post(end_client))
+        .route(
+            "/coach/clients/{id}/routines",
+            get(client_routines).post(add_client_routine),
+        )
+        .route(
+            "/coach/clients/{id}/routines/{routine}",
+            put(edit_client_routine).delete(remove_client_routine),
+        )
+        .route(
+            "/coach/clients/{id}/targets",
+            get(client_targets).put(set_client_targets),
+        )
+        .route("/coach/clients/{id}/workouts", get(client_workouts))
+        .route(
+            "/coach/clients/{id}/workouts/{workout}",
+            get(client_workout),
+        )
+        .route("/coach/clients/{id}/food", get(client_food))
+        .route("/coach/clients/{id}/weights", get(client_weights))
         .route("/me/coach", get(my_coach))
         .route("/me/coach/{id}/accept", post(accept_coach))
         .route("/me/coach/{id}/decline", post(decline_coach))
         .route("/me/coach/{id}/end", post(end_coach))
+        // Their messages, the same routes for the PT and the client. {id} is the link here too
+        .route("/chats/unread", get(unread))
+        .route("/chats/{id}", delete(delete_chat))
+        .route(
+            "/chats/{id}/messages",
+            get(list_messages).post(send_message),
+        )
+        .route(
+            "/chats/{id}/messages/{message}",
+            put(edit_message).delete(delete_message),
+        )
+        .route("/chats/{id}/read", put(read_messages))
+        .route("/chats/{id}/report", post(report_chat))
+        // The browser's notifications of new messages
+        .route("/me/push", get(push_key).post(add_push).delete(remove_push))
         .merge(limited)
         // Outermost, so a request turned away never opens a database connection
         .layer(middleware::from_fn_with_state(
             (&IN_FLIGHT, &PER_CLIENT, TIME_LIMIT),
             busy_limit,
         ))
+        // After that layer, so outside it: a wait takes one of its own places, not everyone's
+        .route(
+            "/chats/wait",
+            get(wait_for_news).layer(middleware::from_fn_with_state(
+                (&WAITING, &WAITING_PER_CLIENT, TIME_LIMIT),
+                busy_limit,
+            )),
+        )
         .with_state(state)
 }
 
@@ -587,6 +649,7 @@ async fn asked_to_stop() {
     };
     tokio::select! { () = ctrl_c => {}, () = ended => {} }
     println!("Stopping: finishing the requests already here");
+    tell_everyone();
     // No request lasts longer than TIME_LIMIT, but a connection can sit open: don't wait for that
     tokio::spawn(async {
         tokio::time::sleep(TIME_LIMIT).await;

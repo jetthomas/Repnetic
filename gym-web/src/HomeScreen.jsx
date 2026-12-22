@@ -277,7 +277,7 @@ export default function HomeScreen({
       {planning && (
         <ReadySplits
           token={token}
-          free={plus ? Infinity : FREE_ROUTINES - (routines?.length ?? 0)}
+          free={plus ? Infinity : FREE_ROUTINES - (routines?.filter((r) => !r.fromPt).length ?? 0)}
           onAdded={routineList.reload}
           onClose={() => setPlanning(false)}
         />

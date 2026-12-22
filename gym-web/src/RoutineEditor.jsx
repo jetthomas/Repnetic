@@ -22,8 +22,18 @@ const DAY_NAMES = { upper: 'an upper body', lower: 'a lower body', 'full body': 
 
 // Makes a routine, or changes `routine`: a name, and exercises in order, each with how many sets
 // and the reps, weight and RIR to aim for (blank = no target). RIR shows only with "Show RIR" on;
-// a hidden RIR is kept as it was
-export default function RoutineEditor({ token, routine, onSaved, onDelete, onCancel }) {
+// a hidden RIR is kept as it was. For a client's routine (ClientRoutines.jsx) `save(body)` sends it to
+// them, and `sharedOnly` leaves out the PT's own exercises, which a client can't use
+export default function RoutineEditor({
+  token,
+  routine,
+  title = routine ? 'Edit routine' : 'New routine',
+  save = (body) => (routine ? updateRoutine(token, routine.id, body) : createRoutine(token, body)),
+  sharedOnly = false,
+  onSaved,
+  onDelete,
+  onCancel,
+}) {
   const unit = weightUnit();
   const showRir = rirShown();
   const [name, setName] = useState(routine?.name ?? '');
@@ -45,7 +55,7 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
   const { day, suggestions } = library
     ? suggestFor(
         items.map((it) => it.exerciseId),
-        library,
+        sharedOnly ? library.filter((e) => !e.mine) : library,
         name,
       )
     : { suggestions: [] };
@@ -69,9 +79,7 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
     event.preventDefault();
     run(async () => {
       if (items.length === 0) throw new Error('Add at least one exercise.');
-      const body = { name, exercises: routineExercises(items, unit) };
-      if (routine) await updateRoutine(token, routine.id, body);
-      else await createRoutine(token, body);
+      await save({ name, exercises: routineExercises(items, unit) });
       onSaved();
     });
   }
@@ -80,7 +88,7 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
     <section className="card" aria-labelledby="routine-title">
       <form onSubmit={handleSubmit}>
         <h2 id="routine-title" className="section-title">
-          {routine ? 'Edit routine' : 'New routine'}
+          {title}
         </h2>
         <Field
           id="routine-name"
@@ -162,6 +170,7 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
       {picking && (
         <ExercisePicker
           token={token}
+          sharedOnly={sharedOnly}
           onPick={(e) => {
             add(e);
             setPicking(false);

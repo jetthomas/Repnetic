@@ -19,6 +19,7 @@ import UpgradeDialog from './UpgradeDialog';
 import { displayName } from './names';
 import PasswordInput from './PasswordInput';
 import ProfilePhoto from './ProfilePhoto';
+import { inPhoneApp, onPhone, pushState, turnOffPush, turnOnPush } from './push';
 import { providerName, signInWith, socialProviders } from './socialSignIn';
 import TwoFactorDisable from './TwoFactorDisable';
 import TwoFactorSetup from './TwoFactorSetup';
@@ -81,6 +82,8 @@ export default function AccountScreen({
   const [unit, setUnit] = useState(weightUnit);
   const waiting = useWaiting(token, 'workout');
   const theme = useTheme();
+  const [push, setPush] = useState(() => pushState(userIdOf(token)));
+  const pushing = useSubmit();
   const photo = useSubmit();
   const [photoSavedAt, setPhotoSavedAt] = useState(0); // a new value restarts the 3 s timer
 
@@ -193,8 +196,20 @@ export default function AccountScreen({
     </span>
   );
 
+  // Who a member's messages come from; nobody, for most
+  const writer = [profile?.isCoach && 'a client', profile?.hasPt && 'your PT']
+    .filter(Boolean)
+    .join(' or ');
+  const pushSub = {
+    blocked: inPhoneApp()
+      ? 'Blocked in your phone’s Settings, under Notifications'
+      : 'Blocked in your browser’s settings for this site',
+    install: 'On an iPhone, add Repnetic to your home screen first',
+    wait: 'Turning on…',
+  }[push];
+
   // A row with an on/off switch, kept on this device
-  const switchRow = (id, label, sub, checked, onChange) => (
+  const switchRow = (id, label, sub, checked, onChange, disabled = false) => (
     <div className="row static">
       <label className="row-text" htmlFor={id}>
         {label}
@@ -206,6 +221,7 @@ export default function AccountScreen({
         className="switch"
         role="switch"
         checked={checked}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
       />
     </div>
@@ -540,6 +556,31 @@ export default function AccountScreen({
             </h2>
             {/* Kept on this device, like the workout in progress */}
             <div className="group">
+              {push &&
+                writer &&
+                switchRow(
+                  'message-push',
+                  'Message notifications',
+                  pushSub ?? `On this ${onPhone() ? 'phone' : 'computer'}, when ${writer} writes`,
+                  push === 'on',
+                  (on) =>
+                    pushing.run(async () => {
+                      setPush(on ? 'wait' : 'off');
+                      if (!on) return turnOffPush(token);
+                      let now = 'off'; // it failed
+                      try {
+                        now = await turnOnPush(token);
+                      } finally {
+                        setPush(now);
+                      }
+                    }),
+                  push === 'blocked' || push === 'install',
+                )}
+              {pushing.message && (
+                <div className="row-panel">
+                  <ErrorMsg>{pushing.message}</ErrorMsg>
+                </div>
+              )}
               {selectRow(
                 'weight-unit',
                 'Weight unit',

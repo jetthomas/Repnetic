@@ -41,7 +41,6 @@ export default function CaloriesCard({ profile, entries, error, onRetry, onOpen,
     );
   }
 
-  const eaten = total(entries, 'kcal');
   const meal = mealNow();
 
   return (
@@ -49,29 +48,39 @@ export default function CaloriesCard({ profile, entries, error, onRetry, onOpen,
       <h2 id="calories-title" className="section-title">
         Calories
       </h2>
-      <div className="kcal-rings">
-        <MacroRings entries={entries} target={target} />
-        <div>
-          <p className="kcal-left">
-            <strong>{Math.abs(target.kcal - eaten).toLocaleString()}</strong>{' '}
-            {eaten > target.kcal ? 'kcal over' : 'kcal left'}
-          </p>
-          <dl className="macro-legend">
-            {MACROS.map(([label, field]) => (
-              <div key={field}>
-                <dt>{label}</dt>
-                <dd>
-                  {Math.round(total(entries, field))} <span>of {target[field]} g</span>
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </div>
+      <KcalRings entries={entries} target={target} />
       <button className="outline-btn wide" type="button" onClick={() => onLog(meal)}>
         Add food to {mealLabel(meal)}
       </button>
     </section>
+  );
+}
+
+// What's left of the day's calories and how much of each macro is eaten, beside a ring per macro. With
+// no `target` (a PT's client whose estimate is private to them) it's what they ate, and no rings
+export function KcalRings({ entries, target }) {
+  const eaten = total(entries, 'kcal');
+  return (
+    <div className="kcal-rings">
+      {target && <MacroRings entries={entries} target={target} />}
+      <div>
+        <p className="kcal-left">
+          <strong>{Math.abs(target ? target.kcal - eaten : eaten).toLocaleString()}</strong>{' '}
+          {!target ? 'kcal eaten' : eaten > target.kcal ? 'kcal over' : 'kcal left'}
+        </p>
+        <dl className="macro-legend">
+          {MACROS.map(([label, field]) => (
+            <div key={field}>
+              <dt>{label}</dt>
+              <dd>
+                {Math.round(total(entries, field))}{' '}
+                <span>{target ? `of ${target[field]} g` : 'g'}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
   );
 }
 

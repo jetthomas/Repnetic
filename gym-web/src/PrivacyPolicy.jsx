@@ -5,7 +5,7 @@ import usePageTitle from './usePageTitle';
 // code: a new kind of data, or a new outside service the API or the app calls, belongs in here
 // The date it last changed, and so its version: members accept each one (PrivacyGate.jsx), so move
 // it on with any change to what the policy says
-export const POLICY_VERSION = '2026-12-22';
+export const POLICY_VERSION = '2026-12-23';
 const UPDATED = new Date(POLICY_VERSION).toLocaleDateString('en-AU', {
   day: 'numeric',
   month: 'long',
@@ -87,6 +87,14 @@ export default function PrivacyPolicy() {
           address they typed and whether you accepted. If you have a PT, the link between your
           accounts and when it started and ended.
         </li>
+        <li>
+          <strong>Messages with your PT or client:</strong> what you write to each other, when it
+          was sent and read, and whether it was edited.
+        </li>
+        <li>
+          <strong>Message notifications:</strong> if you turn them on, the address your browser
+          gives us to reach that device.
+        </li>
       </ul>
       <p>
         Health details are sensitive information under the Privacy Act. We only have them because
@@ -119,7 +127,9 @@ export default function PrivacyPolicy() {
       </ul>
       <p>
         We don&apos;t send marketing emails. We only look at your data in our database when you ask
-        for help, or to fix a problem.
+        for help, or to fix a problem. We read messages between a PT and a client only if one of
+        them reports the chat: its last 50 messages are then emailed to us, with both names and
+        email addresses.
       </p>
 
       <h2>Who else sees it</h2>
@@ -139,8 +149,8 @@ export default function PrivacyPolicy() {
           Continue with Google.
         </li>
         <li>
-          <strong>Google (Gmail)</strong> delivers the emails we send you, and error reports and
-          help messages to us.
+          <strong>Google (Gmail)</strong> delivers the emails we send you, and error reports, help
+          messages and reported chats to us.
         </li>
         <li>
           <strong>Cloudflare</strong> carries traffic between your device and our server, so it sees
@@ -154,6 +164,11 @@ export default function PrivacyPolicy() {
           <strong>Open Food Facts</strong> looks up scanned barcodes. Our server sends it the
           barcode number only, nothing about you.
         </li>
+        <li>
+          <strong>Apple, Google, Mozilla or Microsoft</strong> (whoever makes your browser) passes
+          message notifications to your device, if you turn them on. They say who wrote, never what
+          they wrote, and are encrypted, so the company passing one on can&apos;t read it.
+        </li>
       </ul>
       <p>
         Repnetic admins can see members&apos; names, email addresses, account status and sign-in
@@ -163,16 +178,17 @@ export default function PrivacyPolicy() {
       <p>
         <strong>Your PT</strong>, only if you accept their invite: they see your workouts, food log
         and weigh-ins, and can change your routines and calorie targets. They don&apos;t see your
-        water, body measurements, profile photo or anything else. PTs are trainers Repnetic has
-        approved. Either of you can end it at any time, and they lose access straight away.
+        water, body measurements, profile photo or anything else. You each see the messages between
+        you, and when the other has read one. PTs are trainers Repnetic has approved. Either of you
+        can end it at any time, and they lose access straight away, to the messages too.
       </p>
       <p>We would also share information if Australian law required it.</p>
 
       <h2>Where it&apos;s stored</h2>
       <p>
-        Our database and its backups are in Australia. Stripe, Apple, Google and Cloudflare are
-        based in the United States, and may handle the information above there or in other countries
-        where they operate.
+        Our database and its backups are in Australia. Stripe, Apple, Google, Mozilla, Microsoft and
+        Cloudflare are based in the United States, and may handle the information above there or in
+        other countries where they operate.
       </p>
 
       <h2>How we protect it</h2>
@@ -198,8 +214,19 @@ export default function PrivacyPolicy() {
           An invite from a PT that isn&apos;t answered, or is declined, is deleted after 30 days.
         </li>
         <li>
-          <strong>Delete</strong> erases your account, workouts, food log, health details, PT links
-          and invites for good, and disconnects Sign in with Apple.
+          Messages stay while you&apos;re coached. After it ends, only the client can still read
+          them, until they delete them. They&apos;re also deleted if either of you deletes your
+          account. If you edit or delete a message, we don&apos;t keep the old words, but the other
+          person may have already seen them. A reported chat stays in our email for as long as we
+          need it to deal with the report.
+        </li>
+        <li>
+          Your browser&apos;s address for notifications is deleted when you turn them off or delete
+          your account. Logging out stops them on that device.
+        </li>
+        <li>
+          <strong>Delete</strong> erases your account, workouts, food log, health details, PT links,
+          messages and invites for good, and disconnects Sign in with Apple.
         </li>
         <li>Stripe keeps payment records for as long as tax law requires.</li>
       </ul>

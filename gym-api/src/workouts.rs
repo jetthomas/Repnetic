@@ -167,9 +167,18 @@ pub async fn list_workouts(
     Query(q): Query<PageQuery>,
 ) -> ApiResult<Json<Vec<Workout>>> {
     set_user(&mut db, user_id).await.map_err(internal)?;
-    let offset = q.offset.unwrap_or(0).max(0);
+    workouts_of(&mut db, user_id, q.offset).await.map(Json)
+}
+
+// Their own list, and their PT's view of it (coaching.rs)
+pub async fn workouts_of(
+    db: &mut Db,
+    user_id: i32,
+    offset: Option<i32>,
+) -> ApiResult<Vec<Workout>> {
+    let offset = offset.unwrap_or(0).max(0);
     let rows = all_rows(
-        &mut db,
+        db,
         &format!(
             "SELECT {WORKOUT_COLS} FROM dbo.Workouts w WHERE w.UserId = @P1
              ORDER BY w.[Date] DESC, w.Id DESC OFFSET @P2 ROWS FETCH NEXT 200 ROWS ONLY"
@@ -177,7 +186,7 @@ pub async fn list_workouts(
         &[&user_id, &offset],
     )
     .await?;
-    Ok(Json(rows.iter().map(to_workout).collect()))
+    Ok(rows.iter().map(to_workout).collect())
 }
 
 // When every one of the member's workouts started, for the streak and the week strip: all of them,
@@ -518,8 +527,8 @@ fn to_exercises<'a>(rows: impl Iterator<Item = &'a Row>) -> ApiResult<Vec<Logged
     Ok(exercises)
 }
 
-// One of the member's workouts with every set (get_workout)
-async fn workout_detail(db: &mut Db, user_id: i32, id: i32) -> ApiResult<WorkoutDetail> {
+// One of the member's workouts with every set (get_workout, and their PT's view of it)
+pub async fn workout_detail(db: &mut Db, user_id: i32, id: i32) -> ApiResult<WorkoutDetail> {
     let workout = one_row(
         db,
         &format!("SELECT {WORKOUT_COLS} FROM dbo.Workouts w WHERE w.Id = @P1 AND w.UserId = @P2"),

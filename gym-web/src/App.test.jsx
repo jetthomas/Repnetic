@@ -6,8 +6,12 @@ import {
   addFood,
   answerCoach,
   confirmEmail,
+  deleteChat,
   getMyCoach,
+  getClients,
   getProfile,
+  getPushKey,
+  getUnread,
   getUsers,
   getWorkout,
   getWorkouts,
@@ -16,6 +20,7 @@ import {
   putBirthDate,
   refresh,
   resetPassword,
+  savePush,
   seeAnnouncement,
   setOnSessionExpired,
   updateWorkout,
@@ -80,6 +85,15 @@ vi.mock('./api', async () => {
     getClients: answers([]),
     getMyCoach: answers({ invites: [], active: null }),
     answerCoach: answers(),
+    getUnread: answers([]),
+    // The first answer, then a wait nothing ends
+    waitForNews: vi.fn((_token, seen) =>
+      seen ? new Promise(() => {}) : Promise.resolve({ seen: 1 }),
+    ),
+    deleteChat: answers(),
+    getMessages: answers({ messages: [], more: false, ended: false }),
+    getPushKey: vi.fn(),
+    savePush: answers(),
   };
 });
 
@@ -909,6 +923,38 @@ test("back on the dashboard, a PT's invite sent meanwhile shows", async () => {
   expect(getMyCoach, 'the card shows the answer the visit asked for').toHaveBeenCalledTimes(1);
 });
 
+test('the bottom bar counts new messages, a PT’s on Clients and a client’s on PT', async () => {
+  getUnread.mockResolvedValue([
+    { id: 1, coach: true, count: 2 },
+    { id: 2, coach: true, count: 1 },
+    { id: 3, coach: false, count: 1 },
+  ]);
+  onTestFinished(() => getUnread.mockResolvedValue([]));
+  await signedInWith({ isCoach: true, hasPt: true });
+  await screen.findByRole('button', { name: 'Clients, 3 new messages' });
+  screen.getByRole('button', { name: 'PT, 1 new message' });
+});
+
+test('after ending it the PT tab stays while messages are kept, and goes when they are deleted', async () => {
+  const last = { mine: false, text: 'See you', sentAt: '2026-12-01T00:00:00Z' };
+  const pat = { id: 3, name: 'Pat Lee', since: '2026-12-01T00:00:00Z', last };
+  getMyCoach.mockResolvedValueOnce({ invites: [], active: pat, past: [] });
+  await signedInWith({ hasPt: true }, { hasPt: false, pastPt: true });
+  tap('PT');
+  await heading('Pat Lee');
+  tap('End coaching');
+  await act(async () => tap('End'));
+  expect(await screen.findByText(/^Ended/)).toBeTruthy();
+  screen.getByRole('button', { name: 'Read messages' });
+  tap('Delete');
+  const asked = screen.getByRole('dialog');
+  expect(deleteChat).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(within(asked).getByRole('button', { name: 'Delete' })));
+  expect(deleteChat).toHaveBeenCalledWith(tokenFor('7'), 3);
+  await heading('Dashboard');
+  expect(screen.queryByRole('button', { name: 'PT' })).toBeNull();
+});
+
 // A profile load answers late: by then member 7 logged out and member 8 is signed in on this phone
 async function lateProfileFor7(start) {
   let answer;
@@ -1165,4 +1211,94 @@ test('Forward after saving an edit shows the saved workout, not the edit as it w
   await waitFor(() => expect(window.history.state.views.dashEdit).toBe(1));
   expect(await heading('Leg day')).toBeTruthy();
   expect(screen.queryByLabelText('Workout name')).toBeNull();
+});
+
+// A browser that has said yes to notifications, with a service worker and an address of its own
+function withPush() {
+  const worker = new EventTarget();
+  const sub = {
+    endpoint: 'https://push.test/1',
+    options: { applicationServerKey: new Uint8Array([4, 8]).buffer },
+    unsubscribe: vi.fn(() => Promise.resolve(true)),
+    toJSON: () => ({ endpoint: sub.endpoint }),
+  };
+  const registration = {
+    getNotifications: () => Promise.resolve([]),
+    pushManager: { getSubscription: () => Promise.resolve(sub) },
+  };
+  worker.ready = Promise.resolve(registration);
+  worker.getRegistration = () => worker.ready;
+  Object.defineProperty(navigator, 'serviceWorker', { value: worker, configurable: true });
+  vi.stubGlobal('PushManager', class {});
+  vi.stubGlobal('Notification', { permission: 'granted' });
+  localStorage.setItem('push-7', 'on');
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+    delete navigator.serviceWorker;
+    localStorage.removeItem('push-7');
+  });
+  return { sub, worker };
+}
+const signedInAs = (profile) => {
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false });
+  getProfile.mockResolvedValueOnce({
+    email: 'a@x.com',
+    privacyAccepted: POLICY_VERSION,
+    ...profile,
+  });
+};
+const pat = { invites: [], active: { id: 5, name: 'Pat Lee', since: '2026-12-01' }, past: [] };
+const chat = () => screen.findByRole('dialog');
+
+test('a notification tapped with the app closed opens its chat, once', async () => {
+  signedInAs({ hasPt: true });
+  getMyCoach.mockResolvedValue(pat);
+  window.history.replaceState(null, '', '/?chat=5&page=coach');
+  render(<App />);
+  expect(within(await chat()).getByRole('heading', { name: 'Pat Lee' })).toBeTruthy();
+  expect(window.location.search, 'out of the address bar').toBe('');
+  fireEvent.click(within(await chat()).getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  tap('Dashboard');
+  await heading('Dashboard');
+  tap('PT');
+  await heading('Pat Lee');
+  expect(screen.queryByRole('dialog'), 'not again').toBeNull();
+});
+
+test('an address with some other page in it is only the dashboard', async () => {
+  signedInAs({ hasPt: true });
+  window.history.replaceState(null, '', '/?chat=5&page=admin');
+  render(<App />);
+  await heading('Dashboard');
+});
+
+test('a notification tapped with the app open goes to its chat', async () => {
+  const { worker } = withPush();
+  signedInAs({ isCoach: true });
+  getClients.mockResolvedValue([
+    { id: 9, name: 'Sam Lee', email: 'sam@x.com', status: 'active', since: '2026-12-01' },
+  ]);
+  render(<App />);
+  await heading('Dashboard');
+  await act(async () =>
+    worker.dispatchEvent(new MessageEvent('message', { data: { chat: 9, page: 'clients' } })),
+  );
+  expect(within(await chat()).getByRole('heading', { name: 'Sam Lee' })).toBeTruthy();
+});
+
+test('with notifications on, opening the app signs this browser up again and logging out ends it', async () => {
+  const { sub } = withPush();
+  signedInAs({ hasPt: true });
+  getPushKey.mockResolvedValue({ key: 'BAg' });
+  render(<App />);
+  await heading('Dashboard');
+  await waitFor(() =>
+    expect(savePush).toHaveBeenCalledWith(tokenFor('7'), { endpoint: sub.endpoint }),
+  );
+  expect(sub.unsubscribe).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  tap('Log out');
+  await waitFor(() => expect(sub.unsubscribe).toHaveBeenCalled());
 });

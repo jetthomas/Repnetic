@@ -89,16 +89,6 @@ export default function WeightCard({ token, date, isToday, children }) {
 
   const newest = [...(weights ?? [])].reverse();
 
-  let trend = null;
-  if (weights?.length >= 2) {
-    const change = roundToTenth(fromKg(weights.at(-1).kg - weights[0].kg, unit));
-    const since = dateText(atNoon(weights[0].date), { day: 'numeric', month: 'short' });
-    trend =
-      change === 0
-        ? `No change since ${since}`
-        : `${change < 0 ? 'Down' : 'Up'} ${Math.abs(change)} ${unit} since ${since}`;
-  }
-
   return (
     <section className="card" aria-labelledby="weight-title">
       <h2 id="weight-title" className="card-title">
@@ -127,12 +117,7 @@ export default function WeightCard({ token, date, isToday, children }) {
         </button>
       </form>
       <ErrorMsg>{message || error}</ErrorMsg>
-      {trend && (
-        <>
-          <p className="row-sub">{trend}</p>
-          <WeightTrend weights={weights} unit={unit} />
-        </>
-      )}
+      {weights?.length >= 2 && <WeightChange weights={weights} unit={unit} />}
       {weights?.length < 2 && (
         <p className="hint">Log your weight on two different days to see your trend.</p>
       )}
@@ -183,6 +168,22 @@ export default function WeightCard({ token, date, isToday, children }) {
         />
       )}
     </section>
+  );
+}
+
+// How far two or more weigh-ins moved, over their chart. A PT sees a client's too (ClientOverview.jsx)
+export function WeightChange({ weights, unit }) {
+  const change = roundToTenth(fromKg(weights.at(-1).kg - weights[0].kg, unit));
+  const since = dateText(atNoon(weights[0].date), { day: 'numeric', month: 'short' });
+  return (
+    <>
+      <p className="row-sub">
+        {change === 0
+          ? `No change since ${since}`
+          : `${change < 0 ? 'Down' : 'Up'} ${Math.abs(change)} ${unit} since ${since}`}
+      </p>
+      <WeightTrend weights={weights} unit={unit} />
+    </>
   );
 }
 

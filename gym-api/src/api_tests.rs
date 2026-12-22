@@ -17,6 +17,7 @@ use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
 use crate::passwords::{MAX_TOTP_FAILURES, decode_secret, make_totp, open_secret, totp_key};
+use crate::push::tests::{AUTH, open, phone};
 use crate::social::{
     Apple, Provider, check_link_password, link_or_create, owner_of,
     tests::{EC_KEY, id_token, key_set},
@@ -2309,6 +2310,16 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     .await
     .unwrap();
 
+    // And what they wrote to each other
+    db.execute(
+        "INSERT INTO dbo.Messages (LinkId, FromCoach, Body, SendId)
+         SELECT Id, 1, 'Hello', 'erase' FROM dbo.Coaching WHERE ClientId = @P1",
+        &[&a.id],
+    )
+    .await
+    .unwrap();
+    add_phone(&api, &a, "http://127.0.0.1:9/erase").await;
+
     // Leaving with Plus spends the billing budget; this member never joined, so make their count here
     db.execute(
         "INSERT INTO dbo.RateLimits (Bucket, Tat) VALUES (@P1, SYSUTCDATETIME())",
@@ -2338,6 +2349,17 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     .await
     .unwrap();
     assert_eq!(links, 0, "their PT links went too");
+    let left = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.Messages m
+         WHERE NOT EXISTS (SELECT 1 FROM dbo.Coaching c WHERE c.Id = m.LinkId)
+            OR m.SendId = 'erase'",
+        &[],
+    )
+    .await
+    .unwrap();
+    assert_eq!(left, 0, "and the messages in them");
+    assert_eq!(phones(&api, &a).await, 0, "and the phones they notified");
     // Their rate-limit counts name them by email (the sign-up's confirmation mail made one). Checked
     // before the login below, which counts a try against the now unknown email like any other
     let named = count_rows(
@@ -3614,6 +3636,680 @@ async fn invite_id(api: &Api, m: &Member) -> i64 {
     mine["invites"][0]["id"].as_i64().expect("an invite")
 }
 
+// Makes `pt` a PT with `client` as their accepted client; returns the link's id
+async fn coached(api: &Api, pt: &Member, client: &Member) -> i64 {
+    api.grant(pt, "IsCoach").await;
+    let invite = json!({ "email": client.email });
+    api.by(pt, Method::POST, "/coach/clients", Some(invite))
+        .await;
+    let id = invite_id(api, client).await;
+    let accept = format!("/me/coach/{id}/accept");
+    let (status, text) = api.by(client, Method::POST, &accept, None).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    id
+}
+
+fn routine_of(name: &str, exercise_id: i32) -> Value {
+    json!({ "name": name, "exercises": [{ "exerciseId": exercise_id, "sets": 3 }] })
+}
+
+// The PT adds, changes and deletes; the client sees each change in their own list. A routine keeps
+// saying who added it, whoever edits it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_pt_edits_their_clients_routines() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let press = api.own_exercise(&sam, "Coached press").await;
+    let at = format!("/coach/clients/{link}/routines");
+    let (status, _) = api
+        .by(
+            &sam,
+            Method::POST,
+            "/routines",
+            Some(routine_of("Mine", press)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, text) = api
+        .by(&pt, Method::POST, &at, Some(routine_of("Theirs", press)))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+
+    let names = |list: &Value| -> Vec<(String, bool)> {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .map(|r| {
+                (
+                    r["name"].as_str().unwrap().to_string(),
+                    r["fromPt"].as_bool().unwrap(),
+                )
+            })
+            .collect()
+    };
+    let (_, seen) = api.by(&pt, Method::GET, &at, None).await;
+    let (_, own) = api.by(&sam, Method::GET, "/routines", None).await;
+    assert_eq!(seen, own, "the PT sees what the client sees");
+    assert_eq!(
+        names(&own),
+        [("Mine".into(), false), ("Theirs".into(), true)]
+    );
+    // It's the client's routine, not one of the PT's own
+    assert_eq!(
+        api.by(&pt, Method::GET, "/routines", None).await.1,
+        json!([])
+    );
+
+    // Either routine can be changed, and stays whose it was
+    for (i, name) in [(0, "Mine 2"), (1, "Theirs 2")] {
+        let path = format!("{at}/{}", own[i]["id"]);
+        let (status, text) = api
+            .by(&pt, Method::PUT, &path, Some(routine_of(name, press)))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+    }
+    let (_, own) = api.by(&sam, Method::GET, "/routines", None).await;
+    assert_eq!(
+        names(&own),
+        [("Mine 2".into(), false), ("Theirs 2".into(), true)]
+    );
+
+    let gone = format!("{at}/{}", own[1]["id"]);
+    assert_eq!(
+        api.by(&pt, Method::DELETE, &gone, None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        api.by(&pt, Method::DELETE, &gone, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, own) = api.by(&sam, Method::GET, "/routines", None).await;
+    assert_eq!(names(&own), [("Mine 2".into(), false)]);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_pt_sets_targets_but_not_the_clients_answers() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let at = format!("/coach/clients/{link}/targets");
+    let today = chrono::Utc::now().date_naive();
+    let targets = |rest: Value| {
+        let mut p = json!({ "goal": "bulk", "kcalTarget": 2200 });
+        p.as_object_mut()
+            .unwrap()
+            .extend(rest.as_object().unwrap().clone());
+        Some(p)
+    };
+
+    // The first save of all can be the PT's
+    assert_eq!(
+        api.by(&pt, Method::GET, &at, None).await,
+        (StatusCode::OK, Value::Null)
+    );
+    let (status, text) = api.by(&pt, Method::PUT, &at, targets(json!({}))).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let (_, health) = api.by(&sam, Method::GET, "/me/health", None).await;
+    assert_eq!(health["kcalTarget"], 2200);
+
+    let mine = json!({ "goal": "lose", "birthDate": "1990-05-04", "sex": "female", "heightCm": 170.0,
+        "activity": 3, "kcalTarget": 1800, "weightKg": 70.5, "today": today });
+    let (status, text) = api.by(&sam, Method::PUT, "/me/health", Some(mine)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let (_, seen) = api.by(&pt, Method::GET, &at, None).await;
+    assert_eq!(
+        (&seen["goal"], &seen["kcalTarget"], &seen["weightKg"]),
+        (&json!("lose"), &json!(1800), &json!(70.5))
+    );
+    for answer in ["birthDate", "sex", "heightCm", "activity"] {
+        assert_eq!(seen[answer], Value::Null, "{answer} is the client's own");
+    }
+
+    // Whatever else the PT sends is dropped, a weigh-in too
+    let sneaky = json!({ "birthDate": "2001-01-01", "sex": "male", "heightCm": 200.0, "activity": 5,
+        "weightKg": 99.0, "today": today, "proteinTargetG": 150, "carbsTargetG": 220, "fatTargetG": 80 });
+    let (status, text) = api.by(&pt, Method::PUT, &at, targets(sneaky)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let (_, health) = api.by(&sam, Method::GET, "/me/health", None).await;
+    assert_eq!(
+        health,
+        json!({ "goal": "bulk", "birthDate": "1990-05-04", "sex": "female", "heightCm": 170.0,
+            "activity": 3, "kcalTarget": 2200, "proteinTargetG": 150, "carbsTargetG": 220,
+            "fatTargetG": 80, "weightKg": 70.5 })
+    );
+    let (status, _) = api
+        .by(&pt, Method::PUT, &at, Some(json!({ "kcalTarget": 100 })))
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "the same limits as the client's"
+    );
+}
+
+// The PT reads exactly what the client reads. Nobody else's: another client's workout isn't there
+// under this one's link, and what the app says stays private has no route
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_pt_reads_their_clients_log() {
+    let api = api().await;
+    let (pt, sam, kim) = (api.member().await, api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let kims = coached(&api, &pt, &kim).await;
+    let today = chrono::Utc::now().date_naive().to_string();
+    let press = api.own_exercise(&sam, "Logged press").await;
+    let body = Some(workout(&client_id(), press));
+    let done = api.by(&sam, Method::POST, "/workouts", body).await.1["id"].clone();
+    let food = json!({ "date": today, "meal": "lunch", "name": "Oats", "kcal": 300 });
+    api.by(&sam, Method::POST, "/me/food", Some(food)).await;
+    let kg = json!({ "date": today, "kg": 70.5 });
+    api.by(&sam, Method::PUT, "/me/weights", Some(kg)).await;
+
+    let base = format!("/coach/clients/{link}");
+    for (theirs, own) in [
+        ("/workouts".to_string(), "/workouts".to_string()),
+        (format!("/workouts/{done}"), format!("/workouts/{done}")),
+        (
+            format!("/food?date={today}"),
+            format!("/me/food?date={today}"),
+        ),
+        ("/weights".to_string(), "/me/weights".to_string()),
+    ] {
+        let (status, seen) = api
+            .by(&pt, Method::GET, &format!("{base}{theirs}"), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{theirs}: {seen}");
+        assert_eq!(seen, api.by(&sam, Method::GET, &own, None).await.1);
+        assert!(seen.is_object() || seen.as_array().unwrap().len() == 1);
+    }
+    // The second page is empty, and a year the app can't take is refused as for the client
+    let next = format!("{base}/workouts?offset=1");
+    assert_eq!(api.by(&pt, Method::GET, &next, None).await.1, json!([]));
+    let odd = format!("{base}/food?date=0001-01-01");
+    let (status, _) = api.by(&pt, Method::GET, &odd, None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let wrong = format!("/coach/clients/{kims}/workouts/{done}");
+    let (status, _) = api.by(&pt, Method::GET, &wrong, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // Looking is all there is
+    let path = format!("{base}/workouts/{done}");
+    let (status, _) = api.by(&pt, Method::DELETE, &path, None).await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    for private in ["water", "measurements", "avatar", "health"] {
+        let path = format!("{base}/{private}?date={today}");
+        let (status, _) = api.by(&pt, Method::GET, &path, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{private}");
+    }
+}
+
+// Another PT, a plain member, a link that was never accepted, one that ended, and a client who
+// closed their account: nobody gets in, on any route
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn only_the_active_links_own_pt_reaches_a_client() {
+    let api = api().await;
+    let (pt, other, sam, kim) = (
+        api.member().await,
+        api.member().await,
+        api.member().await,
+        api.member().await,
+    );
+    let link = coached(&api, &pt, &sam).await;
+    coached(&api, &other, &kim).await;
+    let press = api.own_exercise(&sam, "Private press").await;
+    let at = format!("/coach/clients/{link}/routines");
+    api.by(&pt, Method::POST, &at, Some(routine_of("Plan", press)))
+        .await;
+    let (_, before) = api.by(&sam, Method::GET, "/routines", None).await;
+    let routine = before[0]["id"].as_i64().unwrap();
+    let body = Some(workout(&client_id(), press));
+    let done = api.by(&sam, Method::POST, "/workouts", body).await.1["id"].clone();
+    let today = chrono::Utc::now().date_naive().to_string();
+
+    let refused = |who, link: i64, expected: StatusCode| {
+        let api = &api;
+        let (done, today) = (&done, &today);
+        async move {
+            let base = format!("/coach/clients/{link}");
+            let body = Some(routine_of("Taken", press));
+            let one = format!("{base}/routines/{routine}");
+            for (method, path, body) in [
+                (Method::GET, format!("{base}/routines"), None),
+                (Method::POST, format!("{base}/routines"), body.clone()),
+                (Method::PUT, one.clone(), body),
+                (Method::DELETE, one, None),
+                (Method::GET, format!("{base}/targets"), None),
+                (Method::GET, format!("{base}/workouts"), None),
+                (Method::GET, format!("{base}/workouts/{done}"), None),
+                (Method::GET, format!("{base}/food?date={today}"), None),
+                (Method::GET, format!("{base}/weights"), None),
+                (
+                    Method::PUT,
+                    format!("{base}/targets"),
+                    Some(json!({ "kcalTarget": 2000 })),
+                ),
+            ] {
+                let (status, text) = api.by(who, method.clone(), &path, body).await;
+                assert_eq!(status, expected, "{method} {path}: {text}");
+                if expected == StatusCode::NOT_FOUND {
+                    assert_eq!(text, "Client not found.", "{method} {path}");
+                }
+            }
+        }
+    };
+    refused(&other, link, StatusCode::NOT_FOUND).await;
+    refused(&sam, link, StatusCode::FORBIDDEN).await;
+    // The other PT's own client is no way in to Sam's routine
+    let theirs = api.by(&other, Method::GET, "/coach/clients", None).await.1[0]["id"].clone();
+    let (status, _) = api
+        .by(
+            &other,
+            Method::DELETE,
+            &format!("/coach/clients/{theirs}/routines/{routine}"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let mut db = connect(&api.state).await.unwrap();
+    for active in [0, 1] {
+        db.execute(
+            "UPDATE dbo.Users SET Active = @P1 WHERE Id = @P2",
+            &[&active, &sam.id],
+        )
+        .await
+        .unwrap();
+        if active == 0 {
+            refused(&pt, link, StatusCode::NOT_FOUND).await;
+        }
+    }
+    assert_eq!(
+        api.by(&sam, Method::GET, "/routines", None).await.1,
+        before,
+        "nothing changed"
+    );
+
+    let end = format!("/me/coach/{link}/end");
+    api.by(&sam, Method::POST, &end, None).await;
+    refused(&pt, link, StatusCode::NOT_FOUND).await;
+
+    // An invite still waiting isn't a way in either
+    let new = api.member().await;
+    api.by(
+        &pt,
+        Method::POST,
+        "/coach/clients",
+        Some(json!({ "email": new.email })),
+    )
+    .await;
+    refused(&pt, invite_id(&api, &new).await, StatusCode::NOT_FOUND).await;
+}
+
+// What a member writes in the chat, as the app sends it
+fn note(text: &str) -> Option<Value> {
+    Some(json!({ "text": text, "sendId": client_id() }))
+}
+
+// Both ends write and read, each sees their own as theirs, and reading one shows its sender "Read"
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_pt_and_their_client_message_each_other() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let at = format!("/chats/{link}/messages");
+    let read = format!("/chats/{link}/read");
+    let unread = |m| api.by(m, Method::GET, "/chats/unread", None);
+    let chat = |m| api.by(m, Method::GET, &at, None);
+
+    let (status, empty) = chat(&sam).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        empty,
+        json!({ "messages": [], "more": false, "ended": false })
+    );
+
+    let hello = note("  Sore shoulder 💪🏽\nShould I rest?  ");
+    let (status, sent) = api.by(&sam, Method::POST, &at, hello.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{sent}");
+    assert_eq!(sent["text"], "Sore shoulder 💪🏽\nShould I rest?");
+    assert_eq!(
+        (&sent["mine"], &sent["readAt"]),
+        (&json!(true), &Value::Null)
+    );
+    // Sent again, as a phone that never heard the answer would: still one
+    let (status, again) = api.by(&sam, Method::POST, &at, hello).await;
+    assert_eq!((status, &again), (StatusCode::OK, &sent));
+
+    let (_, theirs) = chat(&pt).await;
+    assert_eq!(theirs["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(theirs["messages"][0]["mine"], false);
+    let one = |coach: bool| json!([{ "id": link, "coach": coach, "count": 1 }]);
+    assert_eq!(unread(&pt).await.1, one(true), "looking isn't reading");
+    assert_eq!(unread(&sam).await.1, json!([]), "nobody's own count");
+    // The writer can't mark their own message read
+    let up_to = Some(json!({ "upTo": sent["id"] }));
+    api.by(&sam, Method::PUT, &read, up_to.clone()).await;
+    assert_eq!(chat(&sam).await.1["messages"][0]["readAt"], Value::Null);
+    let (status, _) = api.by(&pt, Method::PUT, &read, up_to).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(unread(&pt).await.1, json!([]));
+    assert!(chat(&sam).await.1["messages"][0]["readAt"].is_string());
+
+    api.by(&pt, Method::POST, &at, note("Rest it this week."))
+        .await;
+    assert_eq!(unread(&sam).await.1, one(false));
+    let (_, mine) = api.by(&sam, Method::GET, "/me/coach", None).await;
+    assert_eq!(mine["active"]["last"]["text"], "Rest it this week.");
+    assert_eq!(mine["active"]["last"]["mine"], false);
+
+    for bad in ["   ".to_string(), "a".repeat(2001), "a\u{202E}b".into()] {
+        let (status, _) = api.by(&sam, Method::POST, &at, note(&bad)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    let long = "é".repeat(2000);
+    let (status, sent) = api.by(&sam, Method::POST, &at, note(&long)).await;
+    assert_eq!((status, sent["text"] == long), (StatusCode::OK, true));
+}
+
+// Only the writer changes or deletes a message, and both see what it says now
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_message_can_be_edited_and_deleted_by_its_writer() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let at = format!("/chats/{link}/messages");
+    let (_, sent) = api.by(&sam, Method::POST, &at, note("Bench 80")).await;
+    assert_eq!(sent["edited"], false);
+    let one = format!("{at}/{}", sent["id"]);
+    let words = |text: &str| Some(json!({ "text": text }));
+    let theirs = || async { api.by(&pt, Method::GET, &at, None).await.1["messages"][0].clone() };
+
+    for (method, body) in [(Method::PUT, words("Mine now")), (Method::DELETE, None)] {
+        let (status, _) = api.by(&pt, method, &one, body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "not the PT's to change");
+    }
+    let (status, _) = api.by(&sam, Method::PUT, &one, words("  ")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, now) = api.by(&sam, Method::PUT, &one, words(" Bench 85 ")).await;
+    assert_eq!((status, &now["text"]), (StatusCode::OK, &json!("Bench 85")));
+    let seen = theirs().await;
+    assert_eq!(
+        (&seen["text"], &seen["edited"], &seen["id"]),
+        (&json!("Bench 85"), &json!(true), &sent["id"])
+    );
+
+    let unread = |n: usize| {
+        let (api, pt) = (&api, &pt);
+        async move {
+            let (_, chats) = api.by(pt, Method::GET, "/chats/unread", None).await;
+            assert_eq!(chats.as_array().unwrap().len(), n);
+        }
+    };
+    unread(1).await;
+    let (status, _) = api.by(&sam, Method::DELETE, &one, None).await;
+    assert_eq!(status, StatusCode::OK);
+    unread(0).await;
+    assert_eq!(theirs().await["text"], "", "its place stays, not its words");
+    for (method, body) in [(Method::PUT, words("Back")), (Method::DELETE, None)] {
+        let (status, text) = api.by(&sam, method, &one, body).await;
+        assert_eq!(
+            (status, text),
+            (
+                StatusCode::NOT_FOUND,
+                json!("That message has been deleted.")
+            )
+        );
+    }
+
+    // Once the coaching has ended the client reads what's left, and changes none of it
+    let (_, sent) = api.by(&sam, Method::POST, &at, note("Bye")).await;
+    let end = format!("/me/coach/{link}/end");
+    api.by(&sam, Method::POST, &end, None).await;
+    let one = format!("{at}/{}", sent["id"]);
+    let (status, _) = api.by(&sam, Method::PUT, &one, words("Hi")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+// The app's open question: answered at once when it's behind, otherwise as something happens
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_wait_is_answered_as_a_message_is_sent_read_edited_or_deleted() {
+    let api = api().await;
+    let (pt, sam, kim) = (api.member().await, api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let at = format!("/chats/{link}/messages");
+    let wait = async |who, seen: &Value| {
+        let path = format!("/chats/wait?seen={seen}");
+        let (status, news) = api.by(who, Method::GET, &path, None).await;
+        assert_eq!(status, StatusCode::OK, "{news}");
+        news["seen"].clone()
+    };
+    let soon = std::time::Duration::from_secs(5);
+    let (first, other) = (wait(&pt, &json!(0)).await, wait(&kim, &json!(0)).await);
+
+    let (_, sent) = api.by(&sam, Method::POST, &at, note("Hi")).await;
+    let one = format!("{at}/{}", sent["id"]);
+    // It happened between two waits: the next one doesn't miss it
+    let mut seen = tokio::time::timeout(soon, wait(&pt, &first)).await.unwrap();
+    assert_ne!(seen, first);
+    for (who, method, path, body) in [
+        (&sam, Method::POST, at.clone(), note("Again")),
+        (
+            &sam,
+            Method::PUT,
+            one.clone(),
+            Some(json!({ "text": "Hey" })),
+        ),
+        (
+            &pt,
+            Method::PUT,
+            format!("/chats/{link}/read"),
+            Some(json!({ "upTo": sent["id"] })),
+        ),
+        (&sam, Method::DELETE, one.clone(), None),
+    ] {
+        let act = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            api.by(who, method.clone(), &path, body).await
+        };
+        let answered = tokio::time::timeout(soon, async { tokio::join!(wait(&pt, &seen), act).0 });
+        let now = answered.await.expect("the wait ends with the change");
+        assert_ne!(now, seen, "{method} {path}");
+        seen = now;
+    }
+    // Someone else's chat is no news
+    let quiet =
+        tokio::time::timeout(std::time::Duration::from_millis(500), wait(&kim, &other)).await;
+    assert!(quiet.is_err());
+    let res = api.http.get(format!("{}/chats/wait", api.base)).send();
+    assert_eq!(res.await.unwrap().status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_long_chat_comes_a_page_at_a_time() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "INSERT INTO dbo.Messages (LinkId, FromCoach, Body, SendId)
+         SELECT @P1, 1, value, value FROM GENERATE_SERIES(1, 101)",
+        &[&(link as i32)],
+    )
+    .await
+    .unwrap();
+    let mut seen = Vec::new();
+    let mut before = String::new();
+    for (size, more) in [(50, true), (50, true), (1, false)] {
+        let path = format!("/chats/{link}/messages{before}");
+        let (_, page) = api.by(&sam, Method::GET, &path, None).await;
+        let list = page["messages"].as_array().unwrap().clone();
+        assert_eq!((list.len(), &page["more"]), (size, &json!(more)));
+        before = format!("?before={}", list[0]["id"]);
+        seen.splice(0..0, list);
+    }
+    let texts: Vec<_> = seen.iter().map(|m| m["text"].as_str().unwrap()).collect();
+    let all: Vec<_> = (1..=101).map(|n| n.to_string()).collect();
+    assert_eq!(texts, all);
+}
+
+// Only the two people in a chat reach it. Ending it shuts the PT out at once; the client keeps what
+// was said, can't add to it, and clears it when they like
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn ending_coaching_leaves_the_messages_to_the_client_alone() {
+    let api = api().await;
+    let (pt, sam, kim) = (api.member().await, api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let chat = format!("/chats/{link}");
+    let at = format!("{chat}/messages");
+    let refused = |who, how: &'static str| {
+        let (api, chat, at) = (&api, &chat, &at);
+        async move {
+            for (method, path, body) in [
+                (Method::GET, at.clone(), None),
+                (Method::POST, at.clone(), note("Hi")),
+                (
+                    Method::PUT,
+                    format!("{at}/1"),
+                    Some(json!({ "text": "Hi" })),
+                ),
+                (Method::DELETE, format!("{at}/1"), None),
+                (
+                    Method::PUT,
+                    format!("{chat}/read"),
+                    Some(json!({ "upTo": i32::MAX })),
+                ),
+                (
+                    Method::POST,
+                    format!("{chat}/report"),
+                    Some(json!({ "why": "" })),
+                ),
+                (Method::DELETE, chat.clone(), None),
+            ] {
+                let (status, text) = api.by(who, method.clone(), &path, body).await;
+                assert_eq!(status, StatusCode::NOT_FOUND, "{how}: {method} {path}");
+                assert_eq!(text, "This chat has ended.", "{how}: {method} {path}");
+            }
+        }
+    };
+    api.by(&pt, Method::POST, &at, note("See you Monday")).await;
+    api.by(&sam, Method::POST, &at, note("Great")).await;
+    refused(&kim, "someone else").await;
+    for m in [&pt, &sam] {
+        let (status, _) = api.by(m, Method::DELETE, &chat, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "not while it's going on");
+    }
+
+    // A client who deactivated is out of their PT's reach until they come back
+    let mut db = connect(&api.state).await.unwrap();
+    for active in [0, 1] {
+        db.execute(
+            "UPDATE dbo.Users SET Active = @P1 WHERE Id = @P2",
+            &[&active, &sam.id],
+        )
+        .await
+        .unwrap();
+        let (_, waiting) = api.by(&pt, Method::GET, "/chats/unread", None).await;
+        assert_eq!(waiting.as_array().unwrap().len() as i32, active);
+        if active == 0 {
+            refused(&pt, "deactivated").await;
+        }
+    }
+
+    let end = format!("/me/coach/{link}/end");
+    api.by(&sam, Method::POST, &end, None).await;
+    refused(&pt, "ended").await;
+    assert_eq!(
+        api.by(&pt, Method::GET, "/chats/unread", None).await.1,
+        json!([])
+    );
+    let (_, kept) = api.by(&sam, Method::GET, &at, None).await;
+    assert_eq!(kept["ended"], true);
+    assert_eq!(kept["messages"].as_array().unwrap().len(), 2);
+    let (status, _) = api.by(&sam, Method::POST, &at, note("Still there?")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, account) = api.by(&sam, Method::GET, "/account", None).await;
+    assert_eq!(
+        (&account["hasPt"], &account["pastPt"]),
+        (&json!(false), &json!(true))
+    );
+    let (_, mine) = api.by(&sam, Method::GET, "/me/coach", None).await;
+    assert_eq!(mine["active"], Value::Null);
+    assert_eq!(mine["past"][0]["id"], link);
+    assert!(mine["past"][0]["endedAt"].is_string());
+
+    let (status, _) = api.by(&sam, Method::DELETE, &chat, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, account) = api.by(&sam, Method::GET, "/account", None).await;
+    assert_eq!(account["pastPt"], false);
+    assert_eq!(
+        api.by(&sam, Method::GET, "/me/coach", None).await.1["past"],
+        json!([])
+    );
+}
+
+// The chat goes to support with who's who, and answers go to whoever reported it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_reported_chat_is_emailed_to_support() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let word = format!("rude-{}", unique());
+    api.by(
+        &pt,
+        Method::POST,
+        &format!("/chats/{link}/messages"),
+        note(&word),
+    )
+    .await;
+    let report = format!("/chats/{link}/report");
+    let why = Some(json!({ "why": "Not okay." }));
+    for _ in 0..3 {
+        let (status, text) = api.by(&sam, Method::POST, &report, why.clone()).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    }
+    assert!(api.mailed_times("support@test.invalid", &word, 3).await);
+    let mail = api.mail.lock().unwrap().join("\n");
+    assert!(mail.contains(&format!("Reply-To: {}", sam.email)), "{mail}");
+    assert!(mail.contains(&format!("(member {})", pt.id)) && mail.contains("Not okay."));
+    let (status, _) = api.by(&sam, Method::POST, &report, why).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+// A free member's 3 are their own: the PT's come on top. And the PT's own exercises stay the PT's
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn pt_routines_dont_use_a_free_members_slots() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let at = format!("/coach/clients/{link}/routines");
+    let press = api.own_exercise(&sam, "Slot press").await;
+    let add = |who, path, exercise| {
+        let body = Some(routine_of("One more", exercise));
+        let api = &api;
+        async move { api.by(who, Method::POST, path, body).await.0 }
+    };
+    assert_eq!(add(&pt, &at, press).await, StatusCode::CREATED);
+    for _ in 0..3 {
+        assert_eq!(add(&sam, "/routines", press).await, StatusCode::CREATED);
+    }
+    assert_eq!(add(&sam, "/routines", press).await, StatusCode::FORBIDDEN);
+    assert_eq!(add(&pt, &at, press).await, StatusCode::CREATED);
+
+    let theirs = api.own_exercise(&pt, "PT's own press").await;
+    assert_eq!(add(&pt, &at, theirs).await, StatusCode::BAD_REQUEST);
+}
+
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn a_pt_invites_a_member_who_accepts_and_later_ends_it() {
@@ -3972,7 +4668,7 @@ async fn taking_pt_away_ends_their_links() {
     );
     assert_eq!(
         api.by(&sam, Method::GET, "/me/coach", None).await.1,
-        json!({ "invites": [], "active": null })
+        json!({ "invites": [], "active": null, "past": [] })
     );
     assert_eq!(
         api.by(&kim, Method::GET, "/account", None).await.1["ptInvites"],
@@ -4761,4 +5457,181 @@ async fn a_dispute_is_emailed_to_the_owner() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
     assert!(api.mailed("support@test.invalid", &charge).await);
+}
+
+// A pretend push service on a spare port. It keeps what it's sent, by address, and answers 410 to an
+// address starting with /gone, as the real ones do for a browser that took its permission back
+type Posts = Arc<Mutex<Vec<(String, axum::http::HeaderMap, Vec<u8>)>>>;
+async fn fake_push_service() -> (String, Posts) {
+    let posts = Posts::default();
+    let kept = posts.clone();
+    let app = axum::Router::new().fallback(
+        move |uri: axum::http::Uri, headers: axum::http::HeaderMap, body: axum::body::Bytes| {
+            let path = uri.path().to_string();
+            let status = if path.starts_with("/gone") {
+                StatusCode::GONE
+            } else {
+                StatusCode::CREATED
+            };
+            kept.lock().unwrap().push((path, headers, body.to_vec()));
+            std::future::ready(status)
+        },
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    (base, posts)
+}
+
+// A phone that said yes, put straight in the table: the API itself takes only real push services
+async fn add_phone(api: &Api, m: &Member, endpoint: &str) -> p256::SecretKey {
+    let (own, p256dh) = phone();
+    connect(&api.state)
+        .await
+        .unwrap()
+        .execute(
+            "INSERT INTO dbo.PushDevices (UserId, SessionVersion, Endpoint, P256dh, Auth)
+             SELECT Id, SessionVersion, @P2, @P3, @P4 FROM dbo.Users WHERE Id = @P1",
+            &[&m.id, &format!("{endpoint}/{}", m.id), &p256dh, &AUTH],
+        )
+        .await
+        .unwrap();
+    own
+}
+
+async fn phones(api: &Api, m: &Member) -> i32 {
+    let mut db = connect(&api.state).await.unwrap();
+    let count = "SELECT COUNT(*) FROM dbo.PushDevices WHERE UserId = @P1";
+    count_rows(&mut db, count, &[&m.id]).await.unwrap()
+}
+
+// Longer than PAUSE in push.rs, with room for a slow test machine
+const ANNOUNCED: std::time::Duration = std::time::Duration::from_secs(5);
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_message_notifies_the_other_ones_phone_and_never_says_what_it_says() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let at = format!("/chats/{link}/messages");
+    let (service, posts) = fake_push_service().await;
+    let own = add_phone(&api, &sam, &format!("{service}/sam")).await;
+    add_phone(&api, &sam, &format!("{service}/gone")).await;
+    add_phone(&api, &pt, &format!("{service}/pt")).await;
+
+    // Two in a row are one notification, on the client's phones and not on the PT's own
+    let first = note("Bench 82.5 today");
+    api.by(&pt, Method::POST, &at, first.clone()).await;
+    api.by(&pt, Method::POST, &at, note("Then rest")).await;
+    tokio::time::sleep(ANNOUNCED).await;
+    let mut sent = std::mem::take(&mut *posts.lock().unwrap());
+    sent.sort_by(|a, b| a.0.cmp(&b.0));
+    let to: Vec<_> = sent.iter().map(|(path, ..)| path.clone()).collect();
+    assert_eq!(
+        to,
+        [format!("/gone/{}", sam.id), format!("/sam/{}", sam.id)]
+    );
+    let (_, headers, body) = &sent[1];
+    assert_eq!(headers["content-encoding"], "aes128gcm");
+    assert_eq!(headers["topic"], format!("chat-{link}").as_str());
+    assert_eq!(headers["ttl"], "86400");
+    assert!(
+        headers["authorization"]
+            .to_str()
+            .unwrap()
+            .starts_with("vapid t=")
+    );
+    // All of it, so nothing of the message can be in there
+    assert_eq!(
+        open(&own, body),
+        json!({ "title": "2 new messages from Test", "chat": link, "page": "coach", "unread": 2 })
+    );
+    assert_eq!(
+        phones(&api, &sam).await,
+        1,
+        "the one that's gone is forgotten"
+    );
+
+    // Sent again by a phone that never heard the answer: the same message, so no second notification.
+    // Nor for one that's read, or deleted, straight away
+    api.by(&pt, Method::POST, &at, first).await;
+    let (_, read) = api.by(&pt, Method::POST, &at, note("Read at once")).await;
+    let up_to = Some(json!({ "upTo": read["id"] }));
+    api.by(&sam, Method::PUT, &format!("/chats/{link}/read"), up_to)
+        .await;
+    let (_, wrong) = api.by(&pt, Method::POST, &at, note("Oops")).await;
+    let wrong = format!("{at}/{}", wrong["id"]);
+    api.by(&pt, Method::DELETE, &wrong, None).await;
+    // The client's answer reaches the PT, by name, and opens their Clients page
+    api.by(&sam, Method::POST, &at, note("Will do")).await;
+    tokio::time::sleep(ANNOUNCED).await;
+    let sent = std::mem::take(&mut *posts.lock().unwrap());
+    let to: Vec<_> = sent.iter().map(|(path, ..)| path.clone()).collect();
+    assert_eq!(to, [format!("/pt/{}", pt.id)]);
+
+    // Logged out: nothing more on that phone, though its row is still there
+    api.by(&sam, Method::POST, "/auth/logout", None).await;
+    assert_eq!(phones(&api, &sam).await, 1);
+    api.by(&pt, Method::POST, &at, note("Are you there?")).await;
+    tokio::time::sleep(ANNOUNCED).await;
+    assert_eq!(posts.lock().unwrap().len(), 0);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_browser_gets_only_the_notifications_of_who_is_logged_in_there() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let (_, key) = api.by(&a, Method::GET, "/me/push", None).await;
+    assert_eq!(key["key"].as_str().unwrap().len(), 87, "65 bytes: {key}");
+    let (_, p256dh) = phone();
+    let device = |endpoint: &str, auth: &str| {
+        Some(json!({ "endpoint": endpoint, "expirationTime": null,
+            "keys": { "p256dh": p256dh, "auth": auth } }))
+    };
+    let real = format!("https://web.push.apple.com/{}", unique());
+
+    for (endpoint, auth) in [
+        ("http://127.0.0.1:1433/", AUTH),
+        ("https://example.com/push", AUTH),
+        (real.as_str(), "short"),
+    ] {
+        let body = device(endpoint, auth);
+        let (status, text) = api.by(&a, Method::POST, "/me/push", body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{endpoint}: {text}");
+    }
+    let add = async |m: &Member, endpoint: &str| {
+        api.by(m, Method::POST, "/me/push", device(endpoint, AUTH))
+            .await
+    };
+    let remove = |m| {
+        api.by(
+            m,
+            Method::DELETE,
+            "/me/push",
+            Some(json!({ "endpoint": real })),
+        )
+    };
+
+    // Asked each time the app opens, and still one
+    for _ in 0..2 {
+        assert_eq!(add(&a, &real).await.0, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(phones(&api, &a).await, 1);
+    // Someone else can't turn it off, but logging in there makes it theirs
+    remove(&b).await;
+    assert_eq!(phones(&api, &a).await, 1);
+    add(&b, &real).await;
+    assert_eq!((phones(&api, &a).await, phones(&api, &b).await), (0, 1));
+    assert_eq!(remove(&b).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(phones(&api, &b).await, 0);
+
+    // Only the 10 newest are kept
+    for n in 0..12 {
+        add(&a, &format!("{real}-{n}")).await;
+    }
+    assert_eq!(phones(&api, &a).await, 10);
+    let res = api.http.get(format!("{}/me/push", api.base)).send();
+    assert_eq!(res.await.unwrap().status(), StatusCode::UNAUTHORIZED);
 }

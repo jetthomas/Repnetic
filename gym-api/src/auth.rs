@@ -408,6 +408,8 @@ pub async fn get_profile(
                 CAST(IIF(u.PasswordHash IS NULL, 0, 1) AS BIT) AS HasPassword,
                 (SELECT STRING_AGG(Provider, ',') FROM dbo.UserLogins WHERE UserId = @P1) AS Logins,
                 (SELECT COUNT(*) FROM dbo.Coaching WHERE ClientId = @P1 AND Status = 'active') AS HasPt,
+                (SELECT COUNT(*) FROM dbo.Coaching c WHERE c.ClientId = @P1 AND c.Status = 'ended'
+                 AND EXISTS (SELECT 1 FROM dbo.Messages m WHERE m.LinkId = c.Id)) AS PastPt,
                 -- Only from someone who is still a PT, as GET /me/coach lists them
                 (SELECT COUNT(*) FROM dbo.Coaching c
                  JOIN dbo.Users pt ON pt.Id = c.CoachId AND pt.IsCoach = 1 AND pt.Active = 1
@@ -444,6 +446,7 @@ pub async fn get_profile(
         is_coach: col(&row, "IsCoach")?,
         has_pt: col::<i32>(&row, "HasPt")? > 0,
         pt_invites: col(&row, "PtInvites")?,
+        past_pt: col::<i32>(&row, "PastPt")? > 0,
         announcement: match row.get::<i32, _>("AnnouncementId") {
             Some(id) => Some(Notice {
                 id,

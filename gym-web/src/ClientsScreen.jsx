@@ -1,19 +1,31 @@
 import { useState } from 'react';
 import { endClient, getClients, inviteClient } from './api';
+import Chat from './Chat';
+import ClientPage from './ClientPage';
 import ConfirmDialog from './ConfirmDialog';
 import EmailField from './EmailField';
+import Count from './Count';
 import ErrorMsg from './ErrorMsg';
+import { Speech } from './icons';
 import Notice from './Notice';
+import PushCard from './PushCard';
 import Skeleton from './Skeleton';
+import useBackView from './useBackView';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
+import { unreadIn } from './useUnread';
 import { shortDate } from './week';
 
-// A PT's clients and the invites still waiting, with a box to invite someone by email
-export default function ClientsScreen({ token }) {
+// A PT's clients and the invites still waiting, with a box to invite someone by email. Open shows one
+// client's page in its place, and the speech bubble the messages with them. unread: useUnread's.
+// tapped: the chat of a notification that was tapped, open until onTapped()
+export default function ClientsScreen({ token, unread = [], onRead, tapped, onTapped }) {
   const { data: clients, error, reload } = useLoad(() => getClients(token), [token], 'clients');
+  // { id, tab } of the client whose page is open; the id is the link's. In history, so Back returns here
+  const [open, openClient, closeClient] = useBackView('client', null);
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState('');
+  const [chatting, setChatting] = useState(null); // the client whose messages are open
   const [ending, setEnding] = useState(null); // the row whose End or Cancel was pressed
   const inviting = useSubmit();
   const removing = useSubmit();
@@ -39,6 +51,46 @@ export default function ClientsScreen({ token }) {
       reload();
     });
   };
+
+  const chatWith =
+    (tapped && clients?.find((c) => c.id === tapped && c.status === 'active')) || chatting;
+  const chat = chatWith && (
+    <Chat
+      key={chatWith.id}
+      token={token}
+      id={chatWith.id}
+      name={chatWith.name}
+      onRead={onRead}
+      onClose={() => {
+        setChatting(null);
+        if (tapped) onTapped();
+        reload(); // they may have ended it while it was open
+      }}
+    />
+  );
+
+  if (open) {
+    return (
+      <>
+        <ClientPage
+          token={token}
+          id={open.id}
+          // undefined while the list loads; null when the link isn't there any more
+          client={
+            clients && (clients.find((c) => c.id === open.id && c.status === 'active') ?? null)
+          }
+          error={error}
+          tab={open.tab}
+          unread={unreadIn(unread, open.id)}
+          onChat={setChatting}
+          onTab={(tab) => openClient({ ...open, tab }, { replace: true })}
+          onGone={reload}
+          onBack={closeClient}
+        />
+        {chat}
+      </>
+    );
+  }
 
   return (
     <main className="admin-content">
@@ -80,14 +132,12 @@ export default function ClientsScreen({ token }) {
         {clients?.length > 0 && (
           <ul className="list client-list">
             {clients.map((c) => (
-              <li className="food-row" key={c.id}>
+              <li className="food-row client-row" key={c.id}>
                 {/* name is null for a waiting invite, so the list never says who has an account */}
                 <span className="row-text">
                   {c.name ?? c.email}
                   <span className="row-sub">
-                    {c.status === 'active'
-                      ? `${c.email}, since ${shortDate(c.since)}`
-                      : `Invite sent ${shortDate(c.since)}`}
+                    {c.status === 'active' ? c.email : `Invite sent ${shortDate(c.since)}`}
                   </span>
                 </span>
                 <button
@@ -98,11 +148,33 @@ export default function ClientsScreen({ token }) {
                 >
                   {c.status === 'active' ? 'End' : 'Cancel'}
                 </button>
+                {c.status === 'active' && (
+                  <>
+                    <button
+                      className="outline-btn icon chat-btn"
+                      type="button"
+                      onClick={() => setChatting(c)}
+                    >
+                      <Speech />
+                      <span className="visually-hidden">Messages with {c.name}</span>
+                      <Count n={unreadIn(unread, c.id)} />
+                    </button>
+                    <button
+                      className="pill-btn"
+                      type="button"
+                      aria-label={`Open ${c.name}`}
+                      onClick={() => openClient({ id: c.id, tab: 'overview' })}
+                    >
+                      Open
+                    </button>
+                  </>
+                )}
               </li>
             ))}
           </ul>
         )}
       </section>
+      {clients?.some((c) => c.status === 'active') && <PushCard token={token} who="a client" />}
       {ending && (
         <ConfirmDialog
           title={
@@ -110,7 +182,7 @@ export default function ClientsScreen({ token }) {
           }
           body={
             ending.status === 'active'
-              ? 'You’ll stop seeing their workouts and food. Their routines stay theirs.'
+              ? 'You’ll stop seeing their workouts, food and messages. Their routines stay theirs.'
               : `${ending.email} won’t see the invite any more.`
           }
           confirmLabel={ending.status === 'active' ? 'End' : 'Cancel invite'}
@@ -119,6 +191,7 @@ export default function ClientsScreen({ token }) {
           onCancel={() => setEnding(null)}
         />
       )}
+      {chat}
     </main>
   );
 }

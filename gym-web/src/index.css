@@ -783,6 +783,11 @@ form > .hint:first-child {
   background-size: 34px 26px;
 }
 
+.switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Windows High Contrast drops the knob (a gradient) and the fill, so on and off would look the
    same: there it's a plain tick box */
 @media (forced-colors: active) {
@@ -3539,6 +3544,325 @@ html:has(dialog:modal) {
   margin-top: 16px;
 }
 
+/* The number of new messages (Count.jsx): on a tab, a button, and "2 new" on the PT tab's card */
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: #fff;
+  background: var(--plate-red);
+  border-radius: 999px;
+}
+
+.split-head > .count {
+  height: 24px;
+  padding: 0 12px;
+}
+
+/* On the corner of the tab, and of a client's speech bubble; a ring of the page parts it from both */
+.nav-links .count,
+.chat-btn .count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  box-shadow: 0 0 0 2px var(--background);
+}
+
+/* On the bottom bar, the corner of the icon */
+@media (max-width: 999px) {
+  .nav-links .count {
+    top: 4px;
+    right: auto;
+    left: calc(50% + 4px);
+  }
+}
+
+.chat-btn {
+  position: relative;
+}
+
+.chat-btn .count {
+  top: -4px;
+  right: -4px;
+  box-shadow: 0 0 0 2px var(--card);
+}
+
+/* End, the speech bubble and Open after a client's name; just Cancel after an invite's */
+.food-row.client-row {
+  display: flex;
+}
+
+.client-row .row-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A long email is cut short rather than broken mid-word beside the buttons */
+.client-row .row-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What a PT can see, and who reads the messages: two paragraphs, not one */
+.pt-sees .row-sub + .row-sub {
+  margin-top: 8px;
+}
+
+/* The newest message, on the PT tab's Messages card (CoachScreen.jsx) */
+.chat-last {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 0 0;
+}
+
+.chat-last > .row-sub {
+  margin: 0;
+}
+
+.chat-peek {
+  display: -webkit-box;
+  margin: 4px 0 16px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* ---------- Messages (Chat.jsx) ---------- */
+
+.report-chat .field {
+  margin-top: 16px;
+}
+
+/* Its title and its box stay put; only the messages between them scroll */
+.sheet.chat[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(100% - 32px, 560px);
+  height: min(100svh - 32px, 640px);
+  overflow: hidden;
+}
+
+.chat > .section-head {
+  flex: none;
+  flex-wrap: nowrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sheet.chat h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat .head-actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+/* Runs up from the bottom, so it opens on the newest and stays there as the keyboard comes up */
+.chat-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  min-height: 0;
+  padding: 8px 0 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.chat-scroll:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.chat-list {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.chat-older {
+  align-self: center;
+}
+
+.sheet.chat .chat-empty {
+  max-width: 28ch;
+  margin: auto;
+  text-align: center;
+}
+
+.sheet.chat .chat-day {
+  margin: 16px 0 8px;
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+/* A message, and to the left of the member's own its ⋯. The button is taller than a one-line
+   message: it reaches into the gaps rather than push the lines apart */
+.bubble-row {
+  display: flex;
+  align-items: center;
+}
+
+.bubble-row.mine {
+  justify-content: flex-end;
+}
+
+.bubble-row .ghost-btn {
+  margin: -4px 0;
+}
+
+.sheet.chat .bubble {
+  max-width: 80%;
+  padding: 8px 16px;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+  line-height: 1.4;
+  white-space: pre-line;
+  color: var(--foreground);
+  background: var(--muted);
+  /* Forced colours drop the background */
+  outline: 1px solid transparent;
+  border-radius: 20px;
+}
+
+.sheet.chat .bubble.end {
+  border-bottom-left-radius: 4px;
+}
+
+.sheet.chat .bubble.mine {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.sheet.chat .bubble.mine.end {
+  border-bottom-right-radius: 4px;
+  border-bottom-left-radius: 20px;
+}
+
+/* After .mine: a deleted one looks the same from either side */
+.sheet.chat .bubble.deleted {
+  color: var(--muted-foreground);
+  background: none;
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+}
+
+/* When it was sent, then "Sent", "Read 9:21 am", or what went wrong and its two buttons */
+.sheet.chat .bubble-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0 4px 8px;
+  font-size: 0.75rem;
+}
+
+.sheet.chat .bubble-time.mine {
+  align-self: flex-end;
+  justify-content: flex-end;
+}
+
+.sheet.chat .bubble-time strong {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.sheet.chat .bubble-time.bad {
+  gap: 0;
+  margin-right: -8px;
+  font-size: 0.8125rem;
+  color: var(--destructive);
+}
+
+/* Over the box while a message is being changed: that they may have seen it, and Cancel */
+.chat-editing {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.chat-editing strong {
+  color: var(--foreground);
+}
+
+.chat-editing + .chat-box {
+  padding-top: 8px;
+  border-top: 0;
+}
+
+.chat-box {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* One line, growing with what's typed; a browser that can't grow it shows two */
+.chat-box textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 136px;
+  padding: 8px 16px;
+  field-sizing: content;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--foreground);
+  resize: none;
+  background: var(--surface);
+  border: 1px solid var(--field);
+  border-radius: 22px;
+}
+
+.chat-box textarea:focus-visible {
+  border-color: var(--ring);
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 1px var(--ring);
+}
+
+.chat .msg {
+  flex: none;
+  margin: 0 0 12px;
+  text-align: center;
+}
+
+.chat > .row-sub {
+  flex: none;
+  margin-top: 8px;
+}
+
+.sheet.chat .chat-over {
+  flex: none;
+  padding-top: 16px;
+  text-align: center;
+  border-top: 1px solid var(--border);
+}
+
 /* The crash screen (CrashScreen.jsx): one centred panel with the big Reload button */
 .empty-state {
   display: grid;
@@ -5277,7 +5601,8 @@ html:has(.rest-bar) {
 }
 
 /* The not-medical-advice line under the estimate's own note */
-.estimate .row-sub + .row-sub {
+.estimate .row-sub + .row-sub,
+.estimate .field-error + .row-sub {
   margin-top: 8px;
 }
 
@@ -5853,6 +6178,19 @@ html:has(.rest-bar) {
   min-height: 52px;
 }
 
+/* The offer of phone notifications: no more than its words, so its buttons need the gap */
+.push-card > .card-actions {
+  padding-top: 24px;
+}
+
+.push-card > ol {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding-left: 20px;
+  font-size: 0.875rem;
+}
+
 /* Protein, carbs and fat on the calories card, each in its colour */
 .macro-tiles {
   display: grid;
@@ -5902,6 +6240,51 @@ html:has(.rest-bar) {
 
 .macro-tiles .meter {
   height: 5px;
+}
+
+/* A client's page, for their PT (ClientOverview.jsx): its cards as far apart as the dashboard's */
+.client-over {
+  display: grid;
+  gap: 16px;
+}
+
+.client-over > * {
+  min-width: 0;
+}
+
+.client-over .stat-row {
+  margin: 16px 0 8px;
+}
+
+/* "Nothing logged on this day.", clear of the title and buttons over it */
+.client-empty {
+  margin-top: 12px;
+}
+
+.client-meals {
+  margin-top: 16px;
+}
+
+/* The card's edge is right under the last meal, so no line there */
+.client-meals .meal:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+/* A food to look at: Calories' own row is a button */
+.client-meals .meal-foods li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+/* A routine a PT added, in the client's list and in the PT's */
+.row-sub.from-pt {
+  margin-top: 4px;
+  font-weight: 600;
+  color: var(--foreground);
 }
 
 /* The dashboard's calories (CaloriesCard.jsx): a ring per macro, with what's left and each macro
@@ -7033,6 +7416,13 @@ a.ghost-btn {
 
   .sheet {
     padding: 28px 24px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  /* As tall as a sheet can be, whatever is in it, and closer to the edges */
+  .sheet.chat[open] {
+    width: 100%;
+    height: calc(var(--visible, 100svh) - 48px - env(safe-area-inset-top));
+    padding: 28px 16px calc(16px + env(safe-area-inset-bottom));
   }
 
   .card-sheet > .card {

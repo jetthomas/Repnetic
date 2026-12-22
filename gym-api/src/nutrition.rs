@@ -204,8 +204,13 @@ pub async fn get_health(
     AuthUser(user_id, mut db): AuthUser,
 ) -> ApiResult<Json<Option<HealthProfile>>> {
     set_user(&mut db, user_id).await.map_err(internal)?;
+    health_of(&mut db, user_id).await.map(Json)
+}
+
+// For the member's own route above, and their PT's (coaching.rs), on a connection tagged with them
+pub async fn health_of(db: &mut Db, user_id: i32) -> ApiResult<Option<HealthProfile>> {
     let row = one_row(
-        &mut db,
+        db,
         "SELECT p.Goal, p.BirthDate, p.Sex, p.HeightCm, p.Activity, p.KcalTarget,
            p.ProteinTargetG, p.CarbsTargetG, p.FatTargetG,
            (SELECT TOP 1 Kg FROM dbo.BodyWeights b WHERE b.UserId = p.UserId ORDER BY b.[Date] DESC) AS WeightKg
@@ -213,7 +218,7 @@ pub async fn get_health(
         &[&user_id],
     )
     .await?;
-    Ok(Json(row.map(|r| HealthProfile {
+    Ok(row.map(|r| HealthProfile {
         goal: r.get::<&str, _>("Goal").map(str::to_string),
         birth_date: r.get("BirthDate"),
         sex: r.get::<&str, _>("Sex").map(str::to_string),
@@ -225,7 +230,40 @@ pub async fn get_health(
         fat_target_g: r.get("FatTargetG"),
         weight_kg: r.get("WeightKg"),
         today: None,
-    })))
+    }))
+}
+
+// A PT's change: the goal and the targets only. Anything else they send is dropped: the client's
+// answers and weigh-ins are theirs
+pub async fn save_targets(db: &mut Db, user_id: i32, p: HealthProfile) -> ApiResult<()> {
+    let p = HealthProfile {
+        weight_kg: None,
+        today: None,
+        ..p.without_answers()
+    };
+    check_profile(&p).map_err(bad_request)?;
+    // Locked like put_health's row
+    db.execute(
+        "BEGIN TRANSACTION;
+         UPDATE dbo.Profiles WITH (UPDLOCK, HOLDLOCK) SET Goal = @P2, KcalTarget = @P3,
+                ProteinTargetG = @P4, CarbsTargetG = @P5, FatTargetG = @P6
+         WHERE UserId = @P1;
+         IF @@ROWCOUNT = 0
+            INSERT INTO dbo.Profiles (UserId, Goal, KcalTarget, ProteinTargetG, CarbsTargetG, FatTargetG)
+            VALUES (@P1, @P2, @P3, @P4, @P5, @P6);
+         COMMIT;",
+        &[
+            &user_id,
+            &p.goal,
+            &p.kcal_target,
+            &p.protein_target_g,
+            &p.carbs_target_g,
+            &p.fat_target_g,
+        ],
+    )
+    .await
+    .map_err(internal)?;
+    Ok(())
 }
 
 pub async fn put_health(
@@ -289,8 +327,12 @@ async fn log_weight(db: &mut Db, user_id: i32, day: NaiveDate, kg: f64) -> ApiRe
 // The member's last 90 weigh-ins, oldest first, for the weight trend on the Calories screen
 pub async fn list_weights(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<BodyWeight>>> {
     set_user(&mut db, user_id).await.map_err(internal)?;
+    weights_of(&mut db, user_id).await.map(Json)
+}
+
+pub async fn weights_of(db: &mut Db, user_id: i32) -> ApiResult<Vec<BodyWeight>> {
     let rows = all_rows(
-        &mut db,
+        db,
         "SELECT [Date], Kg FROM (
            SELECT TOP 90 [Date], Kg FROM dbo.BodyWeights WHERE UserId = @P1 ORDER BY [Date] DESC
          ) w ORDER BY [Date]",
@@ -304,7 +346,7 @@ pub async fn list_weights(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json
             kg: col(r, "Kg")?,
         });
     }
-    Ok(Json(out))
+    Ok(out)
 }
 
 const WATER_ML: std::ops::RangeInclusive<i32> = 0..=10_000;
@@ -493,15 +535,19 @@ pub async fn list_food(
     AuthUser(user_id, mut db): AuthUser,
     Query(q): Query<DayQuery>,
 ) -> ApiResult<Json<Vec<FoodEntry>>> {
-    if !sane(q.date) {
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    food_of(&mut db, user_id, q.date).await.map(Json)
+}
+
+pub async fn food_of(db: &mut Db, user_id: i32, date: NaiveDate) -> ApiResult<Vec<FoodEntry>> {
+    if !sane(date) {
         return Err(bad_request(BAD_DATE));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
-        &mut db,
+        db,
         "SELECT Id, Meal, Name, Kcal, ProteinG, CarbsG, FatG FROM dbo.FoodEntries
          WHERE UserId = @P1 AND [Date] = @P2 ORDER BY Id",
-        &[&user_id, &q.date],
+        &[&user_id, &date],
     )
     .await?;
     let mut out = Vec::new();
@@ -512,7 +558,7 @@ pub async fn list_food(
             food: to_food(r)?,
         });
     }
-    Ok(Json(out))
+    Ok(out)
 }
 
 // The 20 foods the member logged most recently, each once, to add again in one tap; with a meal,

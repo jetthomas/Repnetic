@@ -317,8 +317,10 @@ BEGIN
     DELETE FROM dbo.Events WHERE UserId = @UserId;
     DELETE FROM dbo.WaterIntake WHERE UserId = @UserId;
     DELETE FROM dbo.BodyMeasurements WHERE UserId = @UserId;
+    DELETE FROM dbo.PushDevices WHERE UserId = @UserId;
     -- PT coaching: their links either way, and invites sent to their email (KAN-28). By email only
-    -- while no client took it: an email can move to another member, whose links and blocks it isn't
+    -- while no client took it: an email can move to another member, whose links and blocks it isn't.
+    -- Their messages cascade, both ends' of them
     DELETE FROM dbo.Coaching WHERE CoachId = @UserId OR ClientId = @UserId
         OR (Email = @Email AND ClientId IS NULL);
     -- Their rate-limit counts, which name them by id or email (the per-IP ones aren't theirs alone).
@@ -328,7 +330,8 @@ BEGIN
     DELETE FROM dbo.RateLimits
     WHERE Bucket LIKE CONCAT(N'login:', @UserId, N':%')
        OR Bucket IN (CONCAT(N'totp:', @UserId), CONCAT(N'invite:', @UserId), CONCAT(N'workouts:', @UserId),
-           CONCAT(N'imports:', @UserId), CONCAT(N'billing:', @UserId), N'mail:' + @Email, N'forgot:' + @Email)
+           CONCAT(N'imports:', @UserId), CONCAT(N'billing:', @UserId),
+           CONCAT(N'chat:', @UserId), CONCAT(N'report:', @UserId), N'mail:' + @Email, N'forgot:' + @Email)
        OR LEFT(Bucket, LEN(N'mail:' + @Email + N':')) = N'mail:' + @Email + N':'
        OR LEFT(Bucket, LEN(N'forgot:' + @Email + N':')) = N'forgot:' + @Email + N':';
     DELETE FROM dbo.Users WHERE Id = @UserId;
@@ -438,6 +441,50 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Coaching_OneActive')
     CREATE UNIQUE INDEX UX_Coaching_OneActive ON dbo.Coaching (ClientId) WHERE Status = 'active';
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Coaching_OneInvite')
     CREATE UNIQUE INDEX UX_Coaching_OneInvite ON dbo.Coaching (CoachId, Email) WHERE Status = 'invited';
+GO
+-- Messages between a PT and their client (messages.rs). They belong to the link, and go with it when
+-- either deletes their account. FromCoach: the PT wrote it. ReadAt: when the other one first saw it.
+-- SendId is the app's own id for a message, so one that is sent twice is stored once.
+-- A message its writer deleted stays as a row with Body '', shown as "Message deleted"
+IF OBJECT_ID('dbo.Messages', 'U') IS NULL
+    CREATE TABLE dbo.Messages (
+        Id INT IDENTITY(1,1) NOT NULL,
+        LinkId INT NOT NULL REFERENCES dbo.Coaching(Id) ON DELETE CASCADE,
+        FromCoach BIT NOT NULL,
+        Body NVARCHAR(2000) NOT NULL,
+        SendId VARCHAR(36) NOT NULL,
+        SentAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+        ReadAt DATETIME2 NULL,
+        PRIMARY KEY (LinkId, Id),  -- a chat's messages side by side, in order
+        CONSTRAINT UX_Messages_Send UNIQUE (LinkId, FromCoach, SendId)
+    );
+GO
+-- 1 = its writer changed the words after sending it, which the chat says
+IF COL_LENGTH('dbo.Messages', 'Edited') IS NULL
+    ALTER TABLE dbo.Messages ADD Edited BIT NOT NULL DEFAULT 0;
+GO
+-- How many are unread, asked at each message and every 25 seconds while the app is open
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Messages_Unread')
+    CREATE INDEX IX_Messages_Unread ON dbo.Messages (LinkId, FromCoach) WHERE ReadAt IS NULL;
+GO
+-- The browsers a member gets phone notifications on (push.rs). Endpoint is the address its maker's push
+-- service gave it; P256dh and Auth seal what's sent there. SessionVersion is the member's when they
+-- turned it on: once theirs moves on (a log out, a new password) nothing more is sent
+IF OBJECT_ID('dbo.PushDevices', 'U') IS NULL
+    CREATE TABLE dbo.PushDevices (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        UserId INT NOT NULL REFERENCES dbo.Users(Id),
+        SessionVersion INT NOT NULL,
+        Endpoint VARCHAR(1000) COLLATE Latin1_General_BIN2 NOT NULL,  -- capitals matter in it
+        P256dh VARCHAR(100) NOT NULL,
+        Auth VARCHAR(30) NOT NULL,
+        CONSTRAINT UX_PushDevices_Endpoint UNIQUE (Endpoint),
+        INDEX IX_PushDevices_UserId (UserId)
+    );
+GO
+-- A routine the member's PT added: it says so in the app, and doesn't use up a free member's 3
+IF COL_LENGTH('dbo.Routines', 'SetByCoach') IS NULL
+    ALTER TABLE dbo.Routines ADD SetByCoach BIT NOT NULL DEFAULT 0;
 GO
 -- Invites nobody answered, and declined ones, go after 30 days. An invite can hold the email of
 -- someone who never joined, and they never agreed to us keeping it. Run by the API's hourly clean-up.

@@ -111,6 +111,13 @@ export const UserCheck = (p) => (
   </Icon>
 );
 
+// A PT's messages with a client
+export const Speech = (p) => (
+  <Icon {...p}>
+    <path d="M20.5 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.6a8 8 0 1 1 15.1-3.9z" />
+  </Icon>
+);
+
 export const Link = (p) => (
   <Icon {...p}>
     <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />

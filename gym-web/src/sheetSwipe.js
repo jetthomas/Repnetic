@@ -70,10 +70,16 @@ export default function swipeToClose(dialog) {
       move(parseFloat(getComputedStyle(dialog).translate.split(' ')[1]) || 0);
       a.cancel();
     }
-    // Anything scrolled inside the sheet scrolls back up first; only at its top does a pull move it
+    // Anything scrolled inside the sheet scrolls back up first; only at its top does a pull move it.
+    // A chat's list runs up from the bottom (column-reverse), where its scrollTop is 0
     let scrolled = false;
-    for (let el = e.target; el && el !== dialog.parentNode; el = el.parentNode)
-      if (el.scrollTop > 0) scrolled = true;
+    for (let el = e.target; el && el !== dialog.parentNode; el = el.parentNode) {
+      const above =
+        getComputedStyle(el).flexDirection === 'column-reverse'
+          ? el.scrollHeight - el.clientHeight - 1
+          : 0;
+      if (el.scrollTop + above > 0) scrolled = true;
+    }
     const t = e.touches[0];
     from = { x: t.clientX, y: t.clientY - y, free: !scrolled || y > 0 };
     trail = [];

@@ -100,7 +100,9 @@ export default function RoutineList({ token, plus, onStart }) {
     );
   }
 
-  const full = plus === false && routines?.length >= FREE_ROUTINES;
+  // A PT's come on top of a free member's own 3, as in the API
+  const own = routines?.filter((r) => !r.fromPt).length;
+  const full = plus === false && own >= FREE_ROUTINES;
   return (
     <section className="card hero" aria-labelledby="routines-title">
       <div className="section-head split-head">
@@ -142,6 +144,7 @@ export default function RoutineList({ token, plus, onStart }) {
             <span className="row-sub">
               {r.exercises.map((e) => e.name).join(', ') || 'Its exercises were deleted.'}
             </span>
+            {r.fromPt && <span className="row-sub from-pt">From your PT</span>}
           </span>
           <button
             className="ghost-btn"
@@ -175,7 +178,7 @@ export default function RoutineList({ token, plus, onStart }) {
       {planning && (
         <ReadySplits
           token={token}
-          free={plus ? Infinity : FREE_ROUTINES - routines.length}
+          free={plus ? Infinity : FREE_ROUTINES - own}
           onAdded={reload}
           onClose={() => setPlanning(false)}
         />

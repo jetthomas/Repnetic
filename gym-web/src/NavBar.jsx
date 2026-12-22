@@ -21,7 +21,8 @@ import { dayKey } from './week';
 // The bar across the top of every signed-in screen. Until the profile loads, or if it fails,
 // the account button just says Account. On a phone the tabs move to a bar at the bottom.
 // Admins also get an Admin tab (the server checks again on every admin request), PTs a Clients
-// tab, and a member with a PT a PT tab, both from the profile
+// tab, and a member with a PT (or messages from one they had) a PT tab, both from the profile.
+// unread: useUnread's
 export default function NavBar({
   token,
   profile,
@@ -29,15 +30,22 @@ export default function NavBar({
   isAdmin,
   showCalories,
   showWorkout,
+  unread = [],
   onNavigate,
 }) {
   const waiting = useWaiting(token);
+  const news = (coach) => unread.reduce((n, c) => n + (c.coach === coach ? c.count : 0), 0);
   const tabs = [
     { value: 'home', label: 'Dashboard', icon: <Grid /> },
     showWorkout && { value: 'workout', label: 'Workout', icon: <Dumbbell /> },
     showCalories && { value: 'calories', label: 'Calories', icon: <Utensils /> },
-    profile?.isCoach && { value: 'clients', label: 'Clients', icon: <Users /> },
-    profile?.hasPt && { value: 'coach', label: 'PT', icon: <UserCheck /> },
+    profile?.isCoach && { value: 'clients', label: 'Clients', icon: <Users />, count: news(true) },
+    (profile?.hasPt || profile?.pastPt) && {
+      value: 'coach',
+      label: 'PT',
+      icon: <UserCheck />,
+      count: news(false),
+    },
     isAdmin && { value: 'admin', label: 'Admin', icon: <Shield /> },
   ].filter(Boolean);
 

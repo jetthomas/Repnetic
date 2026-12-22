@@ -39,6 +39,14 @@ export const shortDate = (date) =>
 // A workout's length. Under half a minute would round to "0 min"
 export const duration = (sec) => (sec < 30 ? 'under 1 min' : `${Math.round(sec / 60)} min`);
 
+// Total weight moved, in kg: weight × reps over every working set (with the body weight on a
+// bodyweight set); warm-ups don't count
+export const volumeOf = (workout) =>
+  workout.exercises
+    .flatMap((e) => e.sets)
+    .filter((s) => s.type !== 'warmup')
+    .reduce((sum, s) => sum + (s.weightKg + (s.bodyWeightKg ?? 0)) * s.reps, 0);
+
 // A saved workout's [label, value] stats, on its page and its share card. `volume` is in kg
 export const workoutStats = (workout, volume, unit) => [
   ['Duration', workout.durationSec ? duration(workout.durationSec) : '–'],
