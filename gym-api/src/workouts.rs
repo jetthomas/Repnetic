@@ -6,7 +6,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use chrono::{DateTime, Datelike, NaiveDateTime, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use serde_json::{Value, json};
 use tiberius::Row;
 use tokio::sync::Semaphore;
@@ -14,10 +14,11 @@ use tokio::sync::Semaphore;
 use crate::extractors::{AuthUser, Member, PlusUser};
 use crate::models::{
     BestLift, BestQuery, BodyWeight, DatedFood, DaysQuery, Export, ExportQuery, ImportQuery,
-    Imported, LoggedExercise, LoggedSet, Measurement, MuscleSets, NewWorkout, NewWorkouts,
-    NextLift, PageQuery, ProgressPoint, Water, Workout, WorkoutDetail,
+    Imported, Insights, InsightsQuery, LiftWeeks, LoggedExercise, LoggedSet, Measurement,
+    MuscleSets, NewWorkout, NewWorkouts, NextLift, PageQuery, ProgressPoint, Water, WeekInsight,
+    Workout, WorkoutDetail,
 };
-use crate::nutrition::to_food;
+use crate::nutrition::{health_of, to_food};
 use crate::passwords::{fits, plain};
 use crate::state::{
     ApiResult, Db, GYM_TZ, all_rows, allow, bad_request, batch, change_own, col, count_rows,
@@ -844,6 +845,138 @@ pub async fn muscle_sets(
         });
     }
     Ok(Json(out))
+}
+
+// Weeks of food and training the What's working card looks back over
+const INSIGHT_WEEKS: i32 = 16;
+
+// The member's food next to their training, a week at a time (Monday to Sunday), for the What's working
+// card. The patterns are Plus; a free member gets only what counts their weeks: days of food and workouts
+pub async fn insights(
+    Member(user_id, plus, mut db): Member,
+    Query(q): Query<InsightsQuery>,
+) -> ApiResult<Json<Insights>> {
+    // Food has the member's own date, but a workout has when it began in UTC.
+    // shortcut: today's offset for all 16 weeks, so a workout within an hour of a Sunday's midnight can
+    // land a week out across a clock change; send the time zone's name if that ever matters
+    let offset = q.offset.unwrap_or(0).clamp(-14 * 60, 14 * 60);
+    let today = (Utc::now().naive_utc() + Duration::minutes(offset.into())).date();
+    let monday = today - Duration::days(today.weekday().num_days_from_monday().into());
+    let start = monday - Duration::weeks((INSIGHT_WEEKS - 1).into());
+    let end = monday + Duration::weeks(1);
+    let mut weeks: Vec<WeekInsight> = (0..INSIGHT_WEEKS)
+        .map(|i| WeekInsight {
+            week: start + Duration::weeks(i.into()),
+            food_days: 0,
+            workouts: 0,
+            avg_kcal: None,
+            avg_protein_g: None,
+            sets: plus.then_some(0.0),
+        })
+        .collect();
+
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    let food = all_rows(
+        &mut db,
+        "SELECT DATEDIFF(day, @P2, [Date]) / 7 AS Wk, COUNT(DISTINCT [Date]) AS Days,
+            SUM(CAST(Kcal AS FLOAT)) AS Kcal, SUM(ProteinG) AS ProteinG
+         FROM dbo.FoodEntries
+         WHERE UserId = @P1 AND [Date] >= @P2 AND [Date] < @P3
+         GROUP BY DATEDIFF(day, @P2, [Date]) / 7",
+        &[&user_id, &start, &end],
+    )
+    .await?;
+    for r in &food {
+        let week = &mut weeks[col::<i32>(r, "Wk")? as usize];
+        week.food_days = col(r, "Days")?;
+        if plus {
+            let days = f64::from(week.food_days);
+            week.avg_kcal = Some(col::<f64>(r, "Kcal")? / days);
+            week.avg_protein_g = Some(col::<f64>(r, "ProteinG")? / days);
+        }
+    }
+
+    // When the first week starts and the last one ends, in UTC like Workouts.[Date]
+    let utc = |day: NaiveDate| day.and_time(NaiveTime::MIN) - Duration::minutes(offset.into());
+    let (from, to) = (utc(start), utc(end));
+    let trained = all_rows(
+        &mut db,
+        // One side of a unilateral set is half a set, as on the muscle map
+        &format!(
+            "SELECT DATEDIFF(minute, @P2, w.[Date]) / 10080 AS Wk, COUNT(DISTINCT w.Id) AS Workouts,
+                SUM(CASE WHEN s.Id IS NULL THEN 0e0 WHEN s.Side IS NULL THEN 1e0 ELSE 5e-1 END) AS Sets
+             FROM dbo.Workouts w
+             LEFT JOIN dbo.WorkoutExercises we ON we.WorkoutId = w.Id
+             LEFT JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id AND {WORKING_SET}
+             WHERE w.UserId = @P1 AND w.[Date] >= @P2 AND w.[Date] < @P3
+             GROUP BY DATEDIFF(minute, @P2, w.[Date]) / 10080"
+        ),
+        &[&user_id, &from, &to],
+    )
+    .await?;
+    for r in &trained {
+        let week = &mut weeks[col::<i32>(r, "Wk")? as usize];
+        week.workouts = col(r, "Workouts")?;
+        if plus {
+            week.sets = Some(col(r, "Sets")?);
+        }
+    }
+    if !plus {
+        return Ok(Json(Insights {
+            weeks,
+            lifts: None,
+            profile: None,
+        }));
+    }
+
+    // Most done first. An exercise never done with a weight has no one-rep max to follow
+    let bests = all_rows(
+        &mut db,
+        &format!(
+            "WITH Lifts AS (
+                SELECT TOP 3 we.ExerciseId, COUNT(DISTINCT w.Id) AS Workouts
+                FROM dbo.Workouts w
+                JOIN dbo.WorkoutExercises we ON we.WorkoutId = w.Id
+                JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id
+                WHERE w.UserId = @P1 AND w.[Date] >= @P2 AND w.[Date] < @P3 AND {WORKING_SET}
+                GROUP BY we.ExerciseId
+                HAVING MAX({EST_1RM}) > 0
+                ORDER BY COUNT(DISTINCT w.Id) DESC, we.ExerciseId
+             )
+             SELECT l.ExerciseId, e.Name, DATEDIFF(minute, @P2, w.[Date]) / 10080 AS Wk,
+                MAX({EST_1RM}) AS Est1rm
+             FROM Lifts l
+             JOIN dbo.Exercises e ON e.Id = l.ExerciseId
+             JOIN dbo.WorkoutExercises we ON we.ExerciseId = l.ExerciseId
+             JOIN dbo.Workouts w ON w.Id = we.WorkoutId
+             JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id
+             WHERE w.UserId = @P1 AND w.[Date] >= @P2 AND w.[Date] < @P3 AND {WORKING_SET}
+             GROUP BY l.Workouts, l.ExerciseId, e.Name, DATEDIFF(minute, @P2, w.[Date]) / 10080
+             ORDER BY l.Workouts DESC, l.ExerciseId"
+        ),
+        &[&user_id, &from, &to],
+    )
+    .await?;
+    let mut lifts: Vec<LiftWeeks> = Vec::new();
+    let mut last = None;
+    for r in &bests {
+        let id: i32 = col(r, "ExerciseId")?;
+        if last != Some(id) {
+            last = Some(id);
+            lifts.push(LiftWeeks {
+                name: col::<&str>(r, "Name")?.to_string(),
+                est_1rm_kg: vec![None; weeks.len()],
+            });
+        }
+        if let Some(lift) = lifts.last_mut() {
+            lift.est_1rm_kg[col::<i32>(r, "Wk")? as usize] = Some(col(r, "Est1rm")?);
+        }
+    }
+    Ok(Json(Insights {
+        weeks,
+        lifts: Some(lifts),
+        profile: health_of(&mut db, user_id).await?,
+    }))
 }
 
 // Plus: the best estimated one-rep max (EST_1RM) for an exercise in each of the last 50 workouts that had it

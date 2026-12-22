@@ -15,6 +15,7 @@ import CoachScreen from './CoachScreen';
 import ExerciseLibrary from './ExerciseLibrary';
 import HomeScreen from './HomeScreen';
 import ImportCard from './ImportCard';
+import InsightsCard from './InsightsCard';
 import MuscleMap from './musclemap';
 import NavBar from './NavBar';
 import OfflineCalories from './OfflineCalories';
@@ -623,6 +624,8 @@ export default function App() {
         return fromAccount(
           'Progress',
           <>
+            {/* It needs both, so it goes with either tab */}
+            {tabs.calories && tabs.workout && <InsightsCard token={token} plus={plus} />}
             <MuscleMap token={token} plus={plus} />
             <WeeklySets token={token} plus={plus} />
           </>,

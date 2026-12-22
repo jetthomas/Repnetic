@@ -190,6 +190,11 @@ export const deleteRoutine = (token, id) => request(`/routines/${id}`, { method:
 // [{ muscle, sets }] for the muscles trained in the last `days` days
 export const getMuscles = (token, days = 30) => request(`/me/muscles?days=${days}`, { token });
 
+// Food next to training for the last 16 weeks, this one last: { weeks, lifts, profile } (insights.js).
+// The offset is minutes ahead of UTC, so a week starts at the member's own midnight
+export const getInsights = (token) =>
+  request(`/me/insights?offset=${-new Date().getTimezoneOffset()}`, { token });
+
 // photo false: all but the photo (avatar null), for a check while the one shown stays
 export const getProfile = (token, photo = true) =>
   request(photo ? '/account' : '/account?photo=false', { token });

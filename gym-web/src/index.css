@@ -6478,6 +6478,108 @@ html:has(.rest-bar) {
   color: var(--plate-red-text);
 }
 
+/* What's working: a sentence, what it measures and two bars, the lower one grey */
+.findings {
+  display: grid;
+  margin-top: 16px;
+}
+
+.finding + .finding {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.finding h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.finding .row-sub {
+  margin: 4px 0 0;
+}
+
+.finding .bar-list {
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.finding .bar-list > div {
+  grid-template-columns: 7rem minmax(0, 1fr) 4rem;
+}
+
+.finding .bar-list > div + div {
+  --macro: var(--muted-foreground);
+}
+
+.finding .bar-list dt {
+  text-transform: none;
+}
+
+.finding .bar-list dd:last-child {
+  white-space: nowrap;
+}
+
+.working > .hint {
+  margin: 20px 0 0;
+}
+
+.working > .hint p {
+  margin: 0 0 12px;
+}
+
+.working .msg {
+  margin: 12px 0 0;
+}
+
+.so-far {
+  margin: 20px 0 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.so-far + .row-sub {
+  margin-top: 4px;
+}
+
+/* The weeks so far, as the dashboard's days */
+.week-days.six {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  max-width: 360px;
+  margin: 12px 0 16px;
+}
+
+.week-days.six li {
+  justify-items: start;
+}
+
+/* Side by side, their sentences, measures and bars level with each other */
+@media (min-width: 1000px) {
+  .findings {
+    grid-template-rows: repeat(3, auto);
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    column-gap: 32px;
+    margin-top: 20px;
+  }
+
+  .finding {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 3;
+  }
+
+  .finding + .finding {
+    margin-top: 0;
+    padding: 0 0 0 32px;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+}
+
 /* Sets this week: red bars, with dashed lines at 10 and 20 sets (40% and 80% of the bar) */
 .target-band {
   position: relative;

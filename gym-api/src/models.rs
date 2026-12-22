@@ -613,6 +613,41 @@ pub struct ProgressPoint {
     pub est_1rm_kg: f64,
 }
 
+// How many minutes the member's clock is ahead of UTC, so a week starts at their own midnight
+#[derive(Deserialize)]
+pub struct InsightsQuery {
+    pub offset: Option<i32>,
+}
+
+// GET /me/insights: the last weeks' food next to their training, oldest first, this week last
+#[derive(Serialize)]
+pub struct Insights {
+    pub weeks: Vec<WeekInsight>,
+    // Plus only, None (null) for everyone else: the exercises done in the most workouts, and the
+    // member's goal and targets, which the app works the protein target out from
+    pub lifts: Option<Vec<LiftWeeks>>,
+    pub profile: Option<HealthProfile>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WeekInsight {
+    pub week: NaiveDate, // its Monday
+    pub food_days: i32,
+    pub workouts: i32,
+    // Plus only. The averages are over the days with food, so None with no food as well
+    pub avg_kcal: Option<f64>,
+    pub avg_protein_g: Option<f64>,
+    pub sets: Option<f64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiftWeeks {
+    pub name: String,
+    pub est_1rm_kg: Vec<Option<f64>>, // the best in each of `weeks`, None in one without it
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewFood {

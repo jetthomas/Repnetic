@@ -678,7 +678,9 @@ export default function AccountScreen({
             </h2>
             <div className="group">
               {pageRow('My exercises', 'Ones the library is missing', () => onOpen('exercises'))}
-              {pageRow('Progress', 'Muscles trained, and sets this week', () => onOpen('progress'))}
+              {pageRow('Progress', "What's working, muscles trained and sets this week", () =>
+                onOpen('progress'),
+              )}
               {pageRow('Import workouts', "From another app's CSV export", () => onOpen('import'))}
               <div className="row static">
                 <span className="row-text">

@@ -12,6 +12,7 @@ use std::{
     },
 };
 
+use chrono::Datelike;
 use lettre::{AsyncSmtpTransport, Tokio1Executor};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
@@ -2203,6 +2204,129 @@ async fn plus_extras_come_only_from_the_server() {
         .by(&a, Method::GET, &format!("{best}?reps=10"), None)
         .await;
     assert_eq!(bests["next"]["up"], false, "short of the routine's 10");
+}
+
+// What's working (/me/insights): a row a week of the member's own food next to their own training.
+// Free members get only what counts their weeks
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn insights_put_a_weeks_food_next_to_its_training() {
+    let api = api().await;
+    let a = api.member().await;
+    let b = api.member().await;
+    let press = api.own_exercise(&a, "Insights press").await;
+    let pull_up = api.own_exercise(&a, "Insights pull-up").await;
+    let theirs = api.own_exercise(&b, "Insights theirs").await;
+    // Noon last week and the week before, on the Monday
+    let today = chrono::Utc::now().date_naive();
+    let monday = today - chrono::Duration::days(today.weekday().num_days_from_monday().into());
+    let weeks_ago = |n: i64| monday - chrono::Duration::weeks(n);
+    let trained = async |m: &Member, date: String, exercises: Value| {
+        let mut w = workout(&client_id(), press);
+        w["date"] = json!(date);
+        w["exercises"] = exercises;
+        let (status, text) = api.by(m, Method::POST, "/workouts", Some(w)).await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+    };
+    let ate = async |m: &Member, date: chrono::NaiveDate, kcal: i32, protein: f64| {
+        let food = json!({ "date": date, "meal": "lunch", "name": "Rice", "kcal": kcal,
+            "proteinG": protein });
+        let (status, text) = api.by(m, Method::POST, "/me/food", Some(food)).await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+    };
+    trained(
+        &a,
+        format!("{}T12:00:00Z", weeks_ago(1)),
+        json!([
+            { "exerciseId": press, "sets": [
+                { "weightKg": 100.0, "reps": 30, "type": "warmup" },
+                { "weightKg": 60.0, "reps": 15 },
+                { "weightKg": 50.0, "reps": 15, "side": "L" },
+                { "weightKg": 50.0, "reps": 15, "side": "R" },
+            ] },
+            { "exerciseId": pull_up, "sets": [{ "weightKg": 10.0, "reps": 6, "bodyWeightKg": 80.0 }] },
+        ]),
+    )
+    .await;
+    // 23:30 on the Sunday before that in UTC, which is already Monday 10 hours ahead
+    let sunday = weeks_ago(1) - chrono::Duration::days(1);
+    trained(
+        &a,
+        format!("{sunday}T23:30:00Z"),
+        json!([{ "exerciseId": press, "sets": [{ "weightKg": 70.0, "reps": 15 }] }]),
+    )
+    .await;
+    // Two foods on one day and one on another: averaged over 2 days, not 3 foods or 7 days
+    ate(&a, weeks_ago(1), 1500, 100.0).await;
+    ate(&a, weeks_ago(1), 500, 20.0).await;
+    ate(&a, sunday + chrono::Duration::days(7), 1000, 60.0).await;
+    // Someone else's
+    ate(&b, weeks_ago(1), 9000, 900.0).await;
+    trained(
+        &b,
+        format!("{}T12:00:00Z", weeks_ago(1)),
+        json!([{ "exerciseId": theirs, "sets": [{ "weightKg": 200.0, "reps": 5 }] }]),
+    )
+    .await;
+
+    let get = async |offset: i32| {
+        let path = format!("/me/insights?offset={offset}");
+        let (status, body) = api.by(&a, Method::GET, &path, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    };
+    let free = get(0).await;
+    assert_eq!(free["weeks"].as_array().unwrap().len(), 16);
+    assert_eq!(
+        free["weeks"][14],
+        json!({ "week": weeks_ago(1), "foodDays": 2, "workouts": 1,
+            "avgKcal": null, "avgProteinG": null, "sets": null }),
+        "free: only what counts a week"
+    );
+    assert_eq!(
+        (&free["lifts"], &free["profile"]),
+        (&Value::Null, &Value::Null)
+    );
+
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "UPDATE dbo.Users SET MembershipStatus = 'active' WHERE Id = @P1",
+        &[&a.id],
+    )
+    .await
+    .unwrap();
+    let plus = get(0).await;
+    assert_eq!(
+        plus["weeks"][14],
+        json!({ "week": weeks_ago(1), "foodDays": 2, "workouts": 1,
+            "avgKcal": 1500.0, "avgProteinG": 90.0, "sets": 3.0 }),
+        "no warm-up, and left and right are one set"
+    );
+    assert_eq!(
+        plus["weeks"][13],
+        json!({ "week": weeks_ago(2), "foodDays": 0, "workouts": 1,
+            "avgKcal": null, "avgProteinG": null, "sets": 1.0 }),
+        "a week with no food"
+    );
+    assert_eq!(plus["weeks"][15]["workouts"], 0, "this week");
+    let lifts = plus["lifts"].as_array().unwrap();
+    let bests = |i: usize| {
+        let all = lifts[i]["est1rmKg"].as_array().unwrap();
+        assert_eq!(all.len(), 16);
+        (all[13].as_f64(), all[14].as_f64())
+    };
+    assert_eq!(lifts.len(), 2, "not another member's: {lifts:?}");
+    assert_eq!(lifts[0]["name"], "Insights press", "most done first");
+    assert_eq!(bests(0), (Some(105.0), Some(90.0)));
+    assert_eq!(bests(1), (None, Some(108.0)), "with the body weight");
+
+    // In Sydney that Sunday night is Monday, so both workouts are in one week. Not run in the hours
+    // Sydney's week has turned over and UTC's hasn't, when the rows are a week along
+    let ahead = get(600).await;
+    if ahead["weeks"][15]["week"] == json!(monday) {
+        assert_eq!(ahead["weeks"][14]["workouts"], 2);
+        assert_eq!(ahead["weeks"][13]["workouts"], 0);
+    }
 }
 
 // The Plus progress chart has a point per workout and when it began, so the app labels each in the
