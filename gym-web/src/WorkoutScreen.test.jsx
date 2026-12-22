@@ -65,7 +65,10 @@ const open = (sets = [set(), set()]) => {
 };
 const tap = (name) => fireEvent.click(screen.getByRole('button', { name }));
 
+const removeSet = (label) => tap(`Remove set ${label}`);
+
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(START + 10 * 60_000);
 });
@@ -134,9 +137,9 @@ test('Finish asks first when sets have numbers but no tick, and says so when not
   expect(onDone).not.toHaveBeenCalled();
 });
 
-test("the × on an exercise's only set warns that it removes the exercise, then does on a yes", () => {
+test("removing an exercise's only set warns that it removes the exercise, then does on a yes", () => {
   open([set({ weight: '80', reps: '8' })]);
-  tap('Remove set 1');
+  removeSet('1');
   expect(screen.getByText('Remove Bench press?')).toBeTruthy();
   expect(
     screen.getByText(
@@ -145,7 +148,7 @@ test("the × on an exercise's only set warns that it removes the exercise, then 
   ).toBeTruthy();
   tap('Cancel');
   expect(screen.getByRole('region', { name: 'Bench press' })).toBeTruthy();
-  tap('Remove set 1');
+  removeSet('1');
   tap('Remove exercise');
   expect(screen.queryByRole('region', { name: 'Bench press' })).toBeNull();
 });
@@ -263,11 +266,10 @@ test("removing an exercise doesn't hand a set's pending Undo to the one after it
   two.exercises.push({ ...two.exercises[0], added: 'bench-2', sets: [set({ reps: '9' })] });
   localStorage.setItem('workout-draft-7', JSON.stringify(two));
   render(<WorkoutScreen token={token} onDone={vi.fn()} />);
-  const [first] = screen.getAllByRole('button', { name: 'Remove set 2' });
-  fireEvent.click(first);
+  removeSet('2');
   expect(screen.getByRole('button', { name: 'Undo removing set 2' })).toBeTruthy();
   // The same exercise twice: the first one goes, nothing ticked, so it goes at once
-  fireEvent.click(screen.getAllByRole('button', { name: 'More for Bench press' })[0]);
+  tap('More for Bench press');
   tap('Remove exercise');
   expect(
     screen.queryByRole('button', { name: /^Undo/ }),
@@ -286,31 +288,133 @@ test('a draft saved before each exercise had its own id gets one, so its cards k
   expect(bench.added).toEqual(expect.any(String));
 });
 
-test('the exercise being done now is the hero card, and it moves on as its sets are ticked', () => {
-  const twoExercises = (past) => {
-    const d = draft([set({ done: true }), set({ weight: '80', reps: '8' })]);
-    d.exercises.push({ ...d.exercises[0], added: 'squat-2', id: 2, name: 'Squat', sets: [set()] });
-    return { ...d, past };
-  };
-  localStorage.setItem('workout-draft-7', JSON.stringify(twoExercises(false)));
+// Bench press with one set ticked, then a squat and a row, one set each
+const three = (o = {}) => {
+  const d = draft([set({ done: true }), set({ weight: '80', reps: '8' })]);
+  const other = (name) => ({
+    ...d.exercises[0],
+    added: name,
+    name,
+    sets: [set({ weight: '50', reps: '5' })],
+  });
+  return { ...d, exercises: [d.exercises[0], other('Squat'), other('Row')], ...o };
+};
+const show = (d) => {
+  localStorage.setItem('workout-draft-7', JSON.stringify(d));
   render(<WorkoutScreen token={token} onDone={vi.fn()} />);
-  const isHero = (name) => screen.getByRole('region', { name }).classList.contains('hero');
-  expect(isHero('Bench press'), 'a set still to tick').toBe(true);
-  expect(isHero('Squat')).toBe(false);
-  tap('Set 2 done');
-  expect(isHero('Bench press'), 'all ticked').toBe(false);
-  expect(isHero('Squat')).toBe(true);
-  cleanup();
+};
+// The open exercise is the only region; the others are a row each
+const openOne = () => screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
 
-  localStorage.setItem('workout-draft-7', JSON.stringify(twoExercises(true)));
-  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
-  expect(screen.queryByRole('region', { name: 'Bench press' }).classList.contains('hero')).toBe(
-    false,
-  );
-  expect(document.querySelector('.hero'), 'none in a workout typed in afterwards').toBeNull();
+test('one exercise is open: a tap opens another, and it stays open with every set ticked', () => {
+  show(three());
+  expect(openOne()).toEqual(['Bench press']);
+  expect(screen.getByText('1 of 4 sets done')).toBeTruthy();
+  tap(/^Row/);
+  expect(openOne()).toEqual(['Row']);
+  expect(document.activeElement.getAttribute('aria-label')).toBe('Row');
+  tap('Set 1 done');
+  expect(openOne(), 'its last set').toEqual(['Row']);
+  tap('+ Add set');
+  expect(openOne()).toEqual(['Row']);
+  expect(screen.getByText('2 of 5 sets done'), 'added to the one just done').toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Set 2 done' })).toBeTruthy();
+});
+
+test('ticking or removing the last unticked set leaves the exercise open, though never picked', () => {
+  show(three());
+  tap('Remove set 2');
+  expect(openOne()).toEqual(['Bench press']);
+  tap('Undo removing set 2');
+  tap('Set 2 done');
+  expect(openOne()).toEqual(['Bench press']);
+  tap('+ Add set');
+  expect(screen.getByRole('button', { name: 'Remove set 3' })).toBeTruthy();
+});
+
+test('Superset with next in the menu links two, and ticking a set then opens the other', () => {
+  const d = three();
+  d.exercises[1].sets.push(set({ weight: '50', reps: '5' }));
+  d.exercises[0].sets.push(set({ weight: '80', reps: '8' }));
+  show(d);
+  tap('More for Bench press');
+  tap('Superset with next');
+  expect(screen.getByText('Superset with the one below')).toBeTruthy();
+  tap('Set 2 done');
+  expect(openOne()).toEqual(['Squat']);
+  expect(screen.queryByRole('timer', { name: 'Rest time left' }), 'no rest yet').toBeNull();
+  tap('Set 1 done');
+  expect(openOne()).toEqual(['Bench press']);
+  expect(screen.getByRole('timer', { name: 'Rest time left' })).toBeTruthy();
+  tap('More for Bench press');
+  tap('Split superset');
+  expect(screen.queryByText('Superset with the one below')).toBeNull();
 });
 
 test('a workout in progress is headed with its name, for screen readers', () => {
   open();
   expect(screen.getByRole('heading', { level: 1, name: 'Push day' })).toBeTruthy();
+});
+
+test("a past workout opened from Recent workouts: the browser's Back returns to the list", async () => {
+  getWorkouts.mockResolvedValue([{ id: 2, name: 'Workout 2', date: '2026-11-29', sets: 3 }]);
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  const recent = await screen.findByRole('region', { name: 'Recent workouts' });
+  fireEvent.click(within(recent).getByRole('button', { name: /Workout 2/ }));
+  await screen.findByRole('button', { name: 'Back from 2' });
+  act(() => window.history.back());
+  await screen.findByRole('region', { name: 'Recent workouts' });
+});
+
+test('a rest goes on counting after a look at another tab, and says when it is over', () => {
+  open();
+  tap('Set 1 done');
+  cleanup();
+  vi.setSystemTime(START + 10 * 60_000 + 30_000);
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  expect(screen.getByRole('timer', { name: 'Rest time left' }).textContent).toBe('1:00');
+  cleanup();
+  vi.setSystemTime(START + 10 * 60_000 + 91_000);
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  expect(screen.queryByRole('timer', { name: 'Rest time left' })).toBeNull();
+  expect(screen.getByRole('status', { name: '' }).textContent).toMatch(/^Rest over/);
+});
+
+test('the screen stays on while a rest runs, and only then', async () => {
+  const release = vi.fn();
+  const request = vi.fn(() => Promise.resolve({ release }));
+  Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } });
+  try {
+    open();
+    expect(request).not.toHaveBeenCalled();
+    tap('Set 1 done');
+    expect(request).toHaveBeenCalledWith('screen');
+    await act(async () => {});
+    tap('Skip');
+    expect(release).toHaveBeenCalled();
+  } finally {
+    delete navigator.wakeLock;
+  }
+});
+
+test('Move down in the ⋯ swaps two exercises, ticked sets and all', () => {
+  const two = draft([set({ weight: '80', reps: '8', done: true }), set()]);
+  two.exercises.push({
+    ...two.exercises[0],
+    added: 'press-1',
+    id: 3,
+    name: 'Press',
+    sets: [set()],
+  });
+  localStorage.setItem('workout-draft-7', JSON.stringify(two));
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  const names = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+  tap('More for Bench press');
+  expect(screen.queryByRole('button', { name: 'Move up' }), 'already first').toBeNull();
+  tap('Move down');
+  expect(names()[0]).toMatch(/^Press/);
+  expect(names()[1], 'still the open one').toBe('Bench press');
+  const saved = JSON.parse(localStorage.getItem('workout-draft-7'));
+  expect(saved.exercises[1].sets[0].done).toBe(true);
+  expect(document.activeElement.getAttribute('aria-label')).toBe('More for Bench press');
 });

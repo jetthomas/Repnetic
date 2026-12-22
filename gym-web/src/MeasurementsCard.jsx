@@ -16,9 +16,7 @@ import pulse from './pulse';
 import { weightUnit } from './units';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
-import { shortDate } from './week';
-
-const noon = (day) => `${day}T12:00:00`;
+import { atNoon, shortDate } from './week';
 
 // A body part's measurement for `date`, and each part's latest with its change since the first
 // `children` go at the bottom, as on WeightCard
@@ -108,7 +106,7 @@ export default function MeasurementsCard({ token, date, isToday, children }) {
       <form className="weigh-in" onSubmit={handleSubmit}>
         <Field
           id="measurement"
-          label={`${name} ${isToday ? 'today' : `on ${shortDate(noon(date))}`} (${unit})`}
+          label={`${name} ${isToday ? 'today' : `on ${shortDate(atNoon(date))}`} (${unit})`}
           {...check}
           inputMode="decimal"
           // The day's value, if there is one; typing a new one replaces it
@@ -139,15 +137,15 @@ export default function MeasurementsCard({ token, date, isToday, children }) {
                   </strong>
                 </span>
                 <span className="row-sub">
-                  {shortDate(noon(last.date))}
+                  {shortDate(atNoon(last.date))}
                   {first !== last &&
-                    `, ${changeText(first, last, unit).toLowerCase()} since ${shortDate(noon(first.date))}`}
+                    `, ${changeText(first, last, unit).toLowerCase()} since ${shortDate(atNoon(first.date))}`}
                 </span>
               </span>
               <button
                 className="ghost-btn danger"
                 type="button"
-                aria-label={`Remove ${label.toLowerCase()} on ${shortDate(noon(last.date))}`}
+                aria-label={`Remove ${label.toLowerCase()} on ${shortDate(atNoon(last.date))}`}
                 onClick={() => remove(last)}
                 disabled={loading}
               >

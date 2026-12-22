@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { deleteMyExercise, getExercises } from './api';
+import { deleteMyExercise, getExerciseRoutines, getExercises } from './api';
 import ExerciseLibrary from './ExerciseLibrary';
 
 const exercise = (id, name, mine) => ({
@@ -16,6 +16,7 @@ vi.mock('./api', () => ({
     Promise.resolve([exercise(1, 'Barbell Curl', false), exercise(9, 'My curl', true)]),
   ),
   deleteMyExercise: vi.fn(),
+  getExerciseRoutines: vi.fn(),
 }));
 
 async function deleteMine() {
@@ -61,4 +62,19 @@ test('a second delete waits for the first instead of being dropped', async () =>
     ['t', 9],
     ['t', 10],
   ]);
+});
+
+test.each([
+  [() => Promise.resolve({ routines: 12 }), "and from the 12 routines it's in"],
+  [() => Promise.resolve({ routines: 1 }), "and from the 1 routine it's in"],
+  [() => Promise.resolve({ routines: 0 }), "It isn't in any routine"],
+  [() => Promise.reject(new Error("Couldn't connect.")), "and from any routine it's in"],
+])('an admin sees how many routines a delete takes it from', async (answer, text) => {
+  getExerciseRoutines.mockImplementationOnce(answer);
+  render(<ExerciseLibrary token="t" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Show list' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Barbell Curl/ }));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Delete exercise' })));
+  expect(getExerciseRoutines).toHaveBeenCalledWith('t', 1);
+  expect(screen.getByRole('dialog').textContent).toContain(text);
 });

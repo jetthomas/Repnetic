@@ -11,12 +11,12 @@ import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import FieldError from './FieldError';
-import { ChevronRight } from './icons';
 import Skeleton from './Skeleton';
 import useFieldError from './useFieldError';
 import useLoad from './useLoad';
 import useModal, { closeOnBackdrop } from './useModal';
 import useSubmit from './useSubmit';
+import { dateText } from './week';
 
 // Overview's What's new and What's coming up cards (notices.rs). Like Discount codes, each looks like
 // a closed fold and opens in a pop-up. Posting needs no redeploy: members get them from the API
@@ -34,7 +34,6 @@ export default function AdminNotices({ token }) {
     >
       <span className="card-title">{title}</span>
       {note && <span className="fold-note">{note}</span>}
-      <ChevronRight size={18} />
     </button>
   );
   const close = () => setOpen(null);
@@ -159,7 +158,9 @@ function AnnouncementSheet({ token, data: live, error, setData, onClose }) {
                     <span className="badge success">Live</span>
                   </span>
                   <span className="row-sub notice-body">{live.body}</span>
-                  <span className="row-sub">Posted {posted(live.postedAt)}</span>
+                  <span className="row-sub">
+                    Posted {dateText(live.postedAt, { day: 'numeric', month: 'short' })}
+                  </span>
                 </span>
                 <button
                   className="pill-btn danger"
@@ -321,7 +322,3 @@ function NoticeForm({
     </form>
   );
 }
-
-// "16 Dec", as Admin's Members table shows dates
-const posted = (iso) =>
-  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });

@@ -79,3 +79,11 @@ test('it asks the visitor to try the app', () => {
   render(<Tools />);
   expect(screen.getByRole('link', { name: 'Try Repnetic free' }).getAttribute('href')).toBe('/');
 });
+
+test('a member signed in on this device gets the calculators without the invitation to try the app', () => {
+  const { unmount } = render(<Tools />);
+  expect(screen.getByText('Try Repnetic free')).toBeTruthy();
+  unmount();
+  render(<Tools member />);
+  expect(screen.queryByText('Try Repnetic free')).toBeNull();
+});

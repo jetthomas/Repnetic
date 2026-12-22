@@ -31,6 +31,8 @@ test('forgot password waits for the robot check, sends its token, then gets a ne
   const widgets = [];
   window.turnstile = { render: (_, opts) => widgets.push(opts), remove: vi.fn() };
   const onBack = vi.fn();
+  // jsdom 31.3+ answers matchMedia as a light-mode phone, so pick dark here
+  localStorage.setItem('theme', 'dark');
   render(<ForgotPasswordForm initialEmail="sam@example.com" onBack={onBack} />);
   // Cloudflare's script arrives
   await act(async () =>
@@ -46,9 +48,11 @@ test('forgot password waits for the robot check, sends its token, then gets a ne
 
   const send = () =>
     act(async () => fireEvent.submit(screen.getByRole('button', { name: 'Send reset link' })));
+  box.scrollIntoView = vi.fn();
   await send();
   expect(forgotPassword, 'no token yet').not.toHaveBeenCalled();
-  expect(screen.getByText("Checking you're not a robot… try again in a moment.")).toBeTruthy();
+  expect(screen.getByText("Tick the box below to show you're not a robot.")).toBeTruthy();
+  expect(box.scrollIntoView, 'the box, at the end of the form, comes into view').toHaveBeenCalled();
 
   act(() => widgets[0].callback('token-1'));
   forgotPassword.mockRejectedValueOnce(new Error('Too many tries. Wait a moment.'));

@@ -230,6 +230,8 @@ test('a second delete waits for the first instead of being dropped', async () =>
   tap('Delete routine');
   const yes = within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' });
   expect(yes.disabled).toBe(true);
+  // The list loads again after Push A's delete, with Pull B still in it
+  getRoutines.mockResolvedValueOnce([{ id: 10, name: 'Pull B', exercises: [] }]);
   await act(async () => finish());
   expect(yes.disabled, "Pull B's editor and its yes stay open").toBe(false);
   deleteRoutine.mockResolvedValueOnce();
@@ -257,4 +259,38 @@ test("a failed delete doesn't put the routine back twice when the list has loade
   await screen.findByRole('button', { name: 'Edit Push A' });
   await act(async () => fail(new Error("Couldn't connect.")));
   expect(screen.getAllByRole('button', { name: 'Edit Push A' })).toHaveLength(1);
+});
+
+test('Back from the routine editor returns to the list, and the editor opens again on Forward', async () => {
+  render(<RoutineList token={token} plus onStart={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'New routine' }));
+  expect(screen.getByLabelText('Name')).toBeTruthy();
+  act(() => window.history.back());
+  await screen.findByRole('button', { name: 'New routine' });
+  expect(screen.queryByLabelText('Name')).toBeNull();
+  act(() => window.history.forward());
+  await screen.findByLabelText('Name');
+});
+
+test('a routine can be put in another order while editing', async () => {
+  const item = (exerciseId, name) => ({
+    exerciseId,
+    name,
+    sets: 3,
+    reps: null,
+    weightKg: null,
+    rir: null,
+    supersetWithNext: false,
+  });
+  getRoutines.mockResolvedValue([
+    { id: 9, name: 'Push', exercises: [item(1, 'Bench'), item(3, 'Press'), item(4, 'Pushdown')] },
+  ]);
+  render(<RoutineList token={token} plus onStart={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Edit/ }));
+  tap('More for Pushdown');
+  tap('Move up');
+  tap('Save changes');
+  await waitFor(() => expect(updateRoutine).toHaveBeenCalled());
+  const [, , body] = updateRoutine.mock.calls.at(-1);
+  expect(body.exercises.map((e) => e.exerciseId)).toEqual([1, 4, 3]);
 });

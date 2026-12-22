@@ -96,10 +96,10 @@ export const editDraft = (workout, unit) => ({
 // the most reps with no weight (an API before that field sends none: null). For Plus, `next`: the
 // API's word on going up from last time against `targetReps` (getBest). No signal = none of them
 export async function lastAndBest(token, exerciseId, targetReps) {
-  const [previous, bests] = await Promise.all([
-    getLastSets(token, exerciseId).catch(() => []),
-    getBest(token, exerciseId, targetReps).catch(() => ({})),
-  ]);
+  const bests = await getBest(token, exerciseId, targetReps).catch(() => null);
+  if (!bests) return { previous: [], best: null, bestReps: null, next: null };
+  // shortcut: an API from before /best sent last time's sets needs /last too; drop once it's live
+  const previous = bests.previous ?? (await getLastSets(token, exerciseId).catch(() => []));
   return {
     previous,
     best: bests.e1rmKg ?? null,

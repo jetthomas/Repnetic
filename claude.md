@@ -87,6 +87,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 - Make it as a Design canvas artifact (claude.ai) and give the user the link.
 - Show every state the change adds or alters (e.g. before and after a button is tapped), and make the buttons and toggles work in it, so the user can try the flow.
+- Make visuals look better: a finished screen with realistic content, not a wireframe. Get there with the app's own components, colours and spacing; only the proposed change should look new.
 - The user looks at it before the change is handed over to be committed.
 
 ---

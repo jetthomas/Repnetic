@@ -3,7 +3,6 @@ import { expect, test, vi } from 'vitest';
 import AccountScreen from './AccountScreen';
 import { changeEmail, eraseAccount, putName } from './api';
 import { restSeconds, rirShown } from './Draft';
-import { keepExercises, keptExercises } from './exerciseCache';
 import { weightUnit } from './units';
 import { recipesShown } from './recipes';
 import { waterGoal } from './water';
@@ -154,15 +153,18 @@ test('members other than admins have no Manage users row', () => {
   expect(button(/^Manage users/)).toBeNull();
 });
 
-test('deleting the account leaves none of it on this phone, the exercise library included', async () => {
-  keepExercises('7', [{ id: 1, name: 'Squat' }]);
+// The copies of their exercises and foods go as at any log out (App.test.jsx)
+test('deleting the account takes the workout in progress and the waiting uploads off this phone', async () => {
+  localStorage.setItem('workout-draft-7', '{"name":"Push"}');
+  localStorage.setItem('outbox', JSON.stringify([{ userId: '7', workout: {} }]));
   const app = renderAccount();
   fireEvent.click(button('Delete'));
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
   fireEvent.click(button('Delete account forever'));
   await waitFor(() => expect(app.onSignedOut).toHaveBeenCalled());
   expect(eraseAccount).toHaveBeenCalledWith(token, { password: 'secret' });
-  expect(keptExercises('7')).toBeNull();
+  expect(localStorage.getItem('workout-draft-7')).toBeNull();
+  expect(JSON.parse(localStorage.getItem('outbox') ?? '[]')).toEqual([]);
 });
 
 test('a member changes their name, and App gets the trimmed new one', async () => {

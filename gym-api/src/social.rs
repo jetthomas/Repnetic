@@ -25,7 +25,7 @@ use crate::extractors::{Account, verify_credentials};
 use crate::models::{Confirmation, Credentials, SocialLogin};
 use crate::passwords::{fits, plain, valid_email};
 use crate::state::{
-    ApiResult, AppState, Db, bad_request, client_ip, col, connect, insert_id, internal, one_row,
+    ApiResult, AppState, Conn, Db, bad_request, client_ip, col, insert_id, internal, one_row,
     send_security_notice,
 };
 
@@ -405,12 +405,12 @@ pub(crate) async fn check_link_password(
 
 pub async fn social_login(
     State(state): State<Arc<AppState>>,
+    Conn(mut db): Conn,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(r): Json<SocialLogin>,
 ) -> ApiResult<Response> {
     let claims = verify(&state, provider(&state, &r.provider)?, &r.id_token).await?;
-    let mut db = connect(&state).await.map_err(internal)?;
     let id = match find_login(&mut db, &r.provider, &claims.sub).await? {
         Some(id) => id,
         None => {
@@ -588,7 +588,12 @@ pub mod tests {
         // Forged: signed with a shared secret instead, the public key's text as the secret
         let mut hs = Header::new(Algorithm::HS256);
         hs.kid = Some("test-key".into());
-        let forged = encode(&hs, &claims, &EncodingKey::from_secret(RSA_N.as_bytes())).unwrap();
+        let forged = encode(
+            &hs,
+            &claims,
+            &EncodingKey::from_secret(RSA_N.as_bytes()).unwrap(),
+        )
+        .unwrap();
         assert!(check_id_token(&forged, &keys(), &google()).is_none());
 
         // Someone else's claims under this token's signature

@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { getWeights, logWeight } from './api';
+import { deleteWeight, getWeights, logWeight } from './api';
+import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { decimal } from './numberInput';
 import pulse from './pulse';
 import { bodyWeightCheck, fromKg, toKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
-import { dateText, dayKey, shortDate } from './week';
+import { atNoon, dateText, dayKey, shortDate } from './week';
 import { everyText, weighInEvery, weighInStatus } from './weighIn';
 import useLoad from './useLoad';
-
-const noon = (day) => `${day}T12:00:00`;
-// To 0.1, for the trend text: "Down 1.2 kg"
-const tenth = (n) => Math.round(n * 10) / 10;
+import { roundToTenth } from './utils';
 
 // A quick weigh-in for `date`, and the trend of the last 90 weigh-ins under it. `children` go at the
 // bottom: the Done of the pop-up it opens in (AccountScreen.jsx)
@@ -20,6 +18,8 @@ export default function WeightCard({ token, date, isToday, children }) {
   const unit = weightUnit();
   const [weight, setWeight] = useState('');
   const { loading, message, run } = useSubmit();
+  const [removing, setRemoving] = useState(null); // the weigh-in awaiting a yes
+  const [showAll, setShowAll] = useState(false);
   // The day the box is for now: a failed save puts its number back only if that hasn't changed
   const boxFor = useRef(date);
   useEffect(() => {
@@ -68,10 +68,31 @@ export default function WeightCard({ token, date, isToday, children }) {
     });
   }
 
+  const text = (w) => `${fromKg(w.kg, unit)} ${unit}`;
+
+  // Gone at once, and back if the API couldn't
+  function remove() {
+    const gone = removing;
+    setRemoving(null);
+    run(async () => {
+      const before = weights;
+      setData(weights.filter((w) => w !== gone));
+      try {
+        await deleteWeight(token, gone.date);
+      } catch (err) {
+        setData(before);
+        throw err;
+      }
+      reload();
+    });
+  }
+
+  const newest = [...(weights ?? [])].reverse();
+
   let trend = null;
   if (weights?.length >= 2) {
-    const change = tenth(fromKg(weights.at(-1).kg - weights[0].kg, unit));
-    const since = dateText(noon(weights[0].date), { day: 'numeric', month: 'short' });
+    const change = roundToTenth(fromKg(weights.at(-1).kg - weights[0].kg, unit));
+    const since = dateText(atNoon(weights[0].date), { day: 'numeric', month: 'short' });
     trend =
       change === 0
         ? `No change since ${since}`
@@ -85,14 +106,14 @@ export default function WeightCard({ token, date, isToday, children }) {
       </h2>
       {status && (
         <p className="row-sub">
-          {status.due ? 'Weigh-in due today' : `Next weigh-in ${shortDate(noon(status.next))}`},{' '}
+          {status.due ? 'Weigh-in due today' : `Next weigh-in ${shortDate(atNoon(status.next))}`},{' '}
           {everyText(every).toLowerCase()}
         </p>
       )}
       <form className="weigh-in" onSubmit={handleSubmit}>
         <Field
           id="weigh-in"
-          label={`${isToday ? "Today's weight" : `Weight on ${shortDate(noon(date))}`} (${unit})`}
+          label={`${isToday ? "Today's weight" : `Weight on ${shortDate(atNoon(date))}`} (${unit})`}
           {...bodyWeightCheck(weight, unit)}
           inputMode="decimal"
           // The day's weigh-in, if there is one; typing a new one replaces it
@@ -115,7 +136,52 @@ export default function WeightCard({ token, date, isToday, children }) {
       {weights?.length < 2 && (
         <p className="hint">Log your weight on two different days to see your trend.</p>
       )}
+      {newest.length > 0 && (
+        <>
+          <h3 className="weigh-ins-title">Weigh-ins</h3>
+          <ul className="list" id="weigh-ins">
+            {newest.slice(0, showAll ? undefined : 3).map((w) => (
+              <li className="food-row" key={w.date}>
+                <span className="row-text">
+                  <strong>{text(w)}</strong>
+                  <span className="row-sub">{shortDate(atNoon(w.date))}</span>
+                </span>
+                <button
+                  className="ghost-btn danger"
+                  type="button"
+                  aria-label={`Remove ${text(w)} on ${shortDate(atNoon(w.date))}`}
+                  onClick={() => setRemoving(w)}
+                  disabled={loading}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+          {newest.length > 3 && (
+            <button
+              className="outline-btn"
+              type="button"
+              aria-expanded={showAll}
+              aria-controls="weigh-ins"
+              onClick={() => setShowAll(!showAll)}
+            >
+              {showAll ? 'Show fewer' : 'Show all weigh-ins'}
+            </button>
+          )}
+        </>
+      )}
       {children}
+      {removing && (
+        <ConfirmDialog
+          title={`Remove ${text(removing)}?`}
+          body={`Your weigh-in on ${shortDate(atNoon(removing.date))} goes, and your trend is worked out again.`}
+          confirmLabel="Remove"
+          danger
+          onConfirm={remove}
+          onCancel={() => setRemoving(null)}
+        />
+      )}
     </section>
   );
 }
@@ -127,7 +193,7 @@ function WeightTrend({ weights, unit }) {
   const [pointedAt, setAt] = useState(null); // index of the weigh-in pointed at; null = none
   // A failed save can take a weigh-in back off the list while the last one is pointed at
   const at = pointedAt !== null && pointedAt < weights.length ? pointedAt : null;
-  const time = (w) => new Date(noon(w.date)).getTime();
+  const time = (w) => new Date(atNoon(w.date)).getTime();
   const start = time(weights[0]);
   const span = time(weights.at(-1)) - start; // > 0: two weigh-ins are on two different days
   const values = weights.map((w) => fromKg(w.kg, unit));
@@ -160,7 +226,7 @@ function WeightTrend({ weights, unit }) {
         <strong>
           {values[shown]} {unit}
         </strong>{' '}
-        on {shortDate(noon(weights[shown].date))}
+        on {shortDate(atNoon(weights[shown].date))}
       </p>
       <div
         className="trend-plot"
@@ -187,8 +253,8 @@ function WeightTrend({ weights, unit }) {
         />
       </div>
       <div className="bar-axis" aria-hidden="true">
-        <span>{shortDate(noon(weights[0].date))}</span>
-        <span>{shortDate(noon(weights.at(-1).date))}</span>
+        <span>{shortDate(atNoon(weights[0].date))}</span>
+        <span>{shortDate(atNoon(weights.at(-1).date))}</span>
       </div>
       {/* The line is a picture; a screen reader gets the exact numbers from this table */}
       <div className="visually-hidden">
@@ -203,7 +269,7 @@ function WeightTrend({ weights, unit }) {
           <tbody>
             {weights.map((w, i) => (
               <tr key={w.date}>
-                <td>{shortDate(noon(w.date))}</td>
+                <td>{shortDate(atNoon(w.date))}</td>
                 <td>{values[i]}</td>
               </tr>
             ))}

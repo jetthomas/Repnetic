@@ -8,7 +8,7 @@ use tiberius::Row;
 
 use crate::models::Credentials;
 use crate::passwords::{DUMMY_HASH, fits, password_matches};
-use crate::state::{ApiResult, AppState, Db, allow, col, connect, internal, one_row, record};
+use crate::state::{ApiResult, AppState, Db, allow, col, one_row, record, take_or_connect};
 use crate::tokens::{read_token, session_valid};
 
 pub const PLUS_STATUSES: [&str; 3] = ["active", "trialing", "past_due"];
@@ -21,11 +21,11 @@ pub fn has_plus(row: &Row) -> bool {
 }
 
 // Checks the token and that the account is still active;
-// returns (user id, is admin, has Plus, connection)
+// returns (user id, is admin, has Plus, is a PT, connection)
 pub async fn authenticate(
     parts: &Parts,
     state: &AppState,
-) -> Result<(i32, bool, bool, Db), (StatusCode, String)> {
+) -> Result<(i32, bool, bool, bool, Db), (StatusCode, String)> {
     let unauthorized = || (StatusCode::UNAUTHORIZED, "not logged in".to_string());
     let header = parts
         .headers
@@ -36,10 +36,10 @@ pub async fn authenticate(
     let (id, ver) = read_token(token, state.jwt_secret.as_bytes()).ok_or_else(unauthorized)?;
     // A deleted (deactivated) account's token stops working straight away, and so does
     // any token from before the last logout, password reset, 2FA change or reactivation
-    let mut db = connect(state).await.map_err(internal)?;
+    let mut db = take_or_connect(state, &parts.extensions).await?;
     let row = one_row(
         &mut db,
-        "SELECT Active, IsAdmin, SessionVersion, MembershipStatus FROM dbo.Users WHERE Id = @P1",
+        "SELECT Active, IsAdmin, IsCoach, SessionVersion, MembershipStatus FROM dbo.Users WHERE Id = @P1",
         &[&id],
     )
     .await?
@@ -48,7 +48,8 @@ pub async fn authenticate(
         return Err(unauthorized());
     }
     let is_admin = row.get("IsAdmin").unwrap_or(false);
-    Ok((id, is_admin, has_plus(&row), db))
+    let is_coach = row.get("IsCoach").unwrap_or(false);
+    Ok((id, is_admin, has_plus(&row), is_coach, db))
 }
 
 // Any handler that takes an AuthUser argument requires a valid token,
@@ -62,7 +63,7 @@ impl FromRequestParts<Arc<AppState>> for AuthUser {
         parts: &mut Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        let (id, _, _, db) = authenticate(parts, state).await?;
+        let (id, _, _, _, db) = authenticate(parts, state).await?;
         Ok(AuthUser(id, db))
     }
 }
@@ -76,7 +77,7 @@ impl FromRequestParts<Arc<AppState>> for AdminUser {
         parts: &mut Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        let (id, is_admin, _, db) = authenticate(parts, state).await?;
+        let (id, is_admin, _, _, db) = authenticate(parts, state).await?;
         if !is_admin {
             return Err((StatusCode::FORBIDDEN, "Admins only.".to_string()));
         }
@@ -94,7 +95,7 @@ impl FromRequestParts<Arc<AppState>> for Member {
         parts: &mut Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        let (id, _, plus, db) = authenticate(parts, state).await?;
+        let (id, _, plus, _, db) = authenticate(parts, state).await?;
         Ok(Member(id, plus, db))
     }
 }
@@ -109,7 +110,7 @@ impl FromRequestParts<Arc<AppState>> for PlusUser {
         parts: &mut Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        let (id, _, plus, db) = authenticate(parts, state).await?;
+        let (id, _, plus, _, db) = authenticate(parts, state).await?;
         if !plus {
             return Err((
                 StatusCode::FORBIDDEN,
@@ -120,8 +121,7 @@ impl FromRequestParts<Arc<AppState>> for PlusUser {
     }
 }
 
-// Routes only a PT may use (KAN-28). One more query than AuthUser, on these routes only, so
-// authenticate() and every other extractor stay as they are
+// Routes only a PT may use (KAN-28)
 pub struct CoachUser(pub i32, pub Db);
 
 impl FromRequestParts<Arc<AppState>> for CoachUser {
@@ -131,14 +131,8 @@ impl FromRequestParts<Arc<AppState>> for CoachUser {
         parts: &mut Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        let (id, _, _, mut db) = authenticate(parts, state).await?;
-        let row = one_row(
-            &mut db,
-            "SELECT IsCoach FROM dbo.Users WHERE Id = @P1",
-            &[&id],
-        )
-        .await?;
-        if !row.is_some_and(|r| r.get::<bool, _>("IsCoach") == Some(true)) {
+        let (id, _, _, is_coach, db) = authenticate(parts, state).await?;
+        if !is_coach {
             return Err((StatusCode::FORBIDDEN, "PTs only.".to_string()));
         }
         Ok(CoachUser(id, db))

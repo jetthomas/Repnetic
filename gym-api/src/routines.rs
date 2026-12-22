@@ -1,6 +1,7 @@
 // Routines: a member's own workout plans. Each lists exercises in order, with how many sets of
 // each and the reps, weight and RIR to aim for; the Workout tab starts a workout from one in a tap
 use axum::{Json, extract::Path, http::StatusCode};
+use serde_json::{Value, json};
 
 use crate::extractors::{AuthUser, Member};
 use crate::models::{NewRoutine, Routine, RoutineExercise};
@@ -88,27 +89,31 @@ pub async fn list_routines(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Jso
     Ok(Json(out))
 }
 
-// Writes a routine's exercises, in order. The caller has the transaction open
+// Writes a routine's exercises, in order, in one statement. The caller has the transaction open.
+// LOOP JOIN as in workouts::insert_exercises: a scan for the foreign keys would deadlock two saves
 async fn insert_items(db: &mut Db, routine_id: i32, r: &NewRoutine) -> ApiResult<()> {
-    for (i, e) in r.exercises.iter().enumerate() {
-        db.execute(
-            "INSERT INTO dbo.RoutineExercises
-                (RoutineId, ExerciseId, Position, Sets, Reps, WeightKg, Rir, SupersetWithNext)
-             VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8)",
-            &[
-                &routine_id,
-                &e.exercise_id,
-                &(i as i32),
-                &e.sets,
-                &e.reps,
-                &e.weight_kg,
-                &e.rir,
-                &e.superset_with_next,
-            ],
-        )
-        .await
-        .map_err(internal)?;
-    }
+    let items: Vec<Value> = r
+        .exercises
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            json!({ "position": i, "exerciseId": e.exercise_id, "sets": e.sets, "reps": e.reps,
+                    "weightKg": e.weight_kg, "rir": e.rir, "withNext": e.superset_with_next })
+        })
+        .collect();
+    db.execute(
+        "INSERT INTO dbo.RoutineExercises
+            (RoutineId, ExerciseId, Position, Sets, Reps, WeightKg, Rir, SupersetWithNext)
+         SELECT @P1, ExerciseId, Position, Sets, Reps, WeightKg, Rir, WithNext
+         FROM OPENJSON(@P2) WITH (Position INT '$.position', ExerciseId INT '$.exerciseId',
+                                  Sets INT '$.sets', Reps INT '$.reps', WeightKg FLOAT '$.weightKg',
+                                  Rir INT '$.rir', WithNext BIT '$.withNext')
+         ORDER BY Position
+         OPTION (LOOP JOIN)",
+        &[&routine_id, &Value::Array(items).to_string()],
+    )
+    .await
+    .map_err(internal)?;
     Ok(())
 }
 

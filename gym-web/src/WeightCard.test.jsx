@@ -1,10 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { getWeights, logWeight } from './api';
+import { deleteWeight, getWeights, logWeight } from './api';
 import { addDays, dayKey } from './week';
 import WeightCard from './WeightCard';
 
-vi.mock('./api', () => ({ getWeights: vi.fn(), logWeight: vi.fn() }));
+vi.mock('./api', () => ({ deleteWeight: vi.fn(), getWeights: vi.fn(), logWeight: vi.fn() }));
 
 const today = dayKey(new Date());
 const weighedOn = (...days) =>
@@ -32,7 +32,7 @@ test('another day, or before any weigh-in, there is no due line', async () => {
   weighedOn(addDays(today, -5));
   const { unmount } = card({ date: addDays(today, -2), isToday: false });
   await screen.findByText(/Weight on/);
-  expect(screen.queryByText(/weigh-in/i)).toBeNull();
+  expect(screen.queryByText(/Weigh-in due|Next weigh-in/)).toBeNull();
   unmount();
   weighedOn();
   card();
@@ -120,4 +120,34 @@ test('the Log button pulses once the weight is saved, not while it saves', async
   expect(button.classList.contains('pulse')).toBe(false);
   await act(async () => save());
   expect(button.classList.contains('pulse')).toBe(true);
+});
+
+test('a wrong weigh-in is taken out after a yes, and comes back if the API could not', async () => {
+  const days = [-4, -3, -2, -1].map((n) => addDays(today, n)); // 80, 79, 78, 77 kg
+  weighedOn(...days);
+  card();
+  expect(await screen.findAllByRole('button', { name: /^Remove/ })).toHaveLength(3);
+  fireEvent.click(screen.getByRole('button', { name: 'Show all weigh-ins' }));
+  const removeButton = () => screen.queryByRole('button', { name: /^Remove 80 kg on/ });
+  const yes = () =>
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Remove 80 kg?' })).getByRole('button', {
+        name: 'Remove',
+      }),
+    );
+  let fail;
+  deleteWeight.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  fireEvent.click(removeButton());
+  expect(deleteWeight).not.toHaveBeenCalled();
+  yes();
+  expect(deleteWeight).toHaveBeenCalledWith('t', days[0]);
+  expect(removeButton()).toBeNull();
+  await act(async () => fail(new Error("Couldn't connect.")));
+  expect(removeButton()).toBeTruthy();
+  expect(screen.getByText("Couldn't connect.")).toBeTruthy();
+  deleteWeight.mockResolvedValueOnce();
+  getWeights.mockResolvedValue([{ date: days[3], kg: 77 }]);
+  fireEvent.click(removeButton());
+  await act(async () => yes());
+  expect(removeButton()).toBeNull();
 });

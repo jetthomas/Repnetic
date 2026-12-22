@@ -115,6 +115,8 @@ export const COMMON_FOODS = ROWS.map(([name, grams, kcal, proteinG, carbsG, fatG
   fatG,
 }));
 
+export const popularFood = (name) => COMMON_FOODS.find((f) => f.name === name);
+
 // Up to 3 popular foods for what's typed, best first: the name itself, then names that start with
 // it, then a later word ("breast" finds the chicken breasts). "eggs" finds Egg. Nothing for one
 // letter, so the list doesn't jump about on the first key

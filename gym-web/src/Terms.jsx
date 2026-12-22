@@ -1,3 +1,5 @@
+import usePageTitle from './usePageTitle';
+
 // The terms of using Repnetic and buying Plus, written for Australian Consumer Law: nothing here
 // may take away a consumer guarantee. Shown at /terms (Stripe's payment page links to it) and from
 // Account. Move UPDATED on with any change, and tell Plus members about changes that affect them
@@ -10,6 +12,7 @@ const UPDATED = new Date('2026-12-17').toLocaleDateString('en-AU', {
 const EMAIL = 'support@repnetic.app';
 
 export default function Terms() {
+  usePageTitle('Terms');
   const mail = <a href={`mailto:${EMAIL}`}>{EMAIL}</a>;
   return (
     <article className="card policy">

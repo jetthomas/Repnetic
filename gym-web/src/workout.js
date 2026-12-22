@@ -50,6 +50,25 @@ export function withWarmups(exercise, sets) {
   };
 }
 
+// The exercise to have open once set j of exercise i is ticked: round its superset, one set of each at
+// a time. Otherwise i stays open, even with its last set ticked, so + Add set adds to the one being
+// done. A warm-up, the left of a pair and a set with a drop set after it lead on to the next row
+export function openAfter(exercises, i, j) {
+  const left = (k) => exercises[k].sets.some((s) => !s.done);
+  const { sets } = exercises[i];
+  const next = sets[j + 1];
+  if (
+    next &&
+    !next.done &&
+    (sets[j].type === 'warmup' || next.side === 'R' || next.type === 'drop')
+  )
+    return i;
+  const ids = supersetIds(exercises);
+  // From the one after i, round to i itself
+  const round = exercises.map((_, k) => (i + 1 + k) % exercises.length);
+  return round.find((k) => ids[k] === ids[i] && left(k)) ?? i;
+}
+
 // Set j taken out. Last time's set goes too, so the rows below keep their own "previous"
 export const withoutSet = (exercise, j) => ({
   ...exercise,

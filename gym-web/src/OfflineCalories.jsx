@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import FoodSheet from './FoodSheet';
-import MacroLine from './MacroLine';
+import Meal from './Meal';
 import { MEALS } from './meals';
 import { useWaitingFoods } from './outbox';
-import { dateText, dayKey } from './week';
+import useToday from './useToday';
+import { dateText } from './week';
 
 // The Calories tab in offline mode (no signal, no token): today's meals with only the foods logged
 // since, which wait on this phone and upload once signed in again. The day's other foods and the
@@ -14,11 +15,11 @@ export default function OfflineCalories({ online, onOnline }) {
   useEffect(() => {
     if (online && !addingTo) onOnline();
   }, [online, addingTo, onOnline]);
-  const date = dayKey(new Date());
+  const date = useToday();
   const foods = useWaitingFoods(null).filter((f) => f.date === date);
 
   return (
-    <main className="admin-content calories">
+    <main className="admin-content calories day">
       <div className="page-head">
         <div>
           <p className="eyebrow">
@@ -32,36 +33,16 @@ export default function OfflineCalories({ online, onOnline }) {
         online.
       </p>
 
-      {MEALS.map(([meal, label]) => {
-        const logged = foods.filter((f) => f.meal === meal);
-        return (
-          <section className="card" key={meal} aria-label={label}>
-            <div className="food-row meal-head">
-              <span className="row-text">
-                <h2 className="card-title">{label}</h2>
-                <MacroLine foods={logged} />
-              </span>
-            </div>
-            {logged.length > 0 && (
-              <ul className="list">
-                {logged.map((f) => (
-                  <li className="food-row" key={f.clientId}>
-                    <span className="row-text">
-                      {f.name}
-                      <MacroLine foods={[f]} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="meal-actions">
-              <button className="outline-btn" type="button" onClick={() => setAddingTo(meal)}>
-                + Add food
-              </button>
-            </div>
-          </section>
-        );
-      })}
+      <div className="day-list">
+        {MEALS.map(([meal, label]) => (
+          <Meal
+            key={meal}
+            label={label}
+            foods={foods.filter((f) => f.meal === meal)}
+            onAdd={() => setAddingTo(meal)}
+          />
+        ))}
+      </div>
 
       {addingTo && (
         <FoodSheet

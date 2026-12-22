@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ChevronRight } from './icons';
 
 // A card that opens and closes from its title row, which also carries `note`: the one thing to know
 // while it's closed. Open or closed is remembered on this device by `name`; `open` is the first time
@@ -21,7 +20,7 @@ export default function Fold({ name, title, note, open: first = false, hero, chi
       <summary>
         <h2 className="card-title">{title}</h2>
         {note}
-        <ChevronRight size={18} />
+        <span className="show-word" aria-hidden="true" />
       </summary>
       <div className="fold-body">{children}</div>
     </details>

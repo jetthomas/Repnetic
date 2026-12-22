@@ -43,8 +43,8 @@ use crate::admin::{
 };
 use crate::auth::{
     accept_privacy, change_email, change_password, confirm_email, delete_account, delete_avatar,
-    erase_account, forgot_password, get_profile, login, logout, put_avatar, put_name,
-    reactivate_account, refresh, register, reset_password, send_support, verify_email,
+    erase_account, forgot_password, get_profile, login, logout, put_avatar, put_birth_date,
+    put_name, reactivate_account, refresh, register, reset_password, send_support, verify_email,
 };
 use crate::billing::{create_checkout, create_portal, get_price, sync_billing, webhook};
 use crate::coaching::{
@@ -52,8 +52,8 @@ use crate::coaching::{
 };
 use crate::discounts::{create_discount, list_discounts, turn_off_discount};
 use crate::exercises::{
-    create_exercise, create_my_exercise, delete_exercise, delete_my_exercise, list_exercises,
-    update_exercise, update_my_exercise,
+    create_exercise, create_my_exercise, delete_exercise, delete_my_exercise, exercise_routines,
+    list_exercises, update_exercise, update_my_exercise,
 };
 use crate::notices::{
     add_upcoming, delete_upcoming, end_announcement, get_announcement, list_upcoming,
@@ -61,9 +61,9 @@ use crate::notices::{
 };
 use crate::nutrition::{
     add_food, add_foods, barcode_food, create_recipe, create_saved_meal, delete_food,
-    delete_health, delete_measurement, delete_recipe, delete_saved_meal, get_health, get_water,
-    list_food, list_measurements, list_recipes, list_saved_meals, list_weights, put_health,
-    put_measurement, put_water, put_weight, recent_food, update_food, update_recipe,
+    delete_health, delete_measurement, delete_recipe, delete_saved_meal, delete_weight, get_health,
+    get_water, list_food, list_measurements, list_recipes, list_saved_meals, list_weights,
+    put_health, put_measurement, put_water, put_weight, recent_food, update_food, update_recipe,
 };
 use crate::passwords::totp_key;
 use crate::routines::{create_routine, delete_routine, list_routines, update_routine};
@@ -75,7 +75,8 @@ use crate::state::{
 use crate::two_factor::{seal_old_secrets, totp_confirm, totp_disable, totp_setup, totp_verify};
 use crate::workouts::{
     best_lift, create_workout, delete_workout, exercise_progress, export_data, get_workout,
-    last_sets, list_workouts, muscle_sets, recent_exercises, update_workout, workout_days,
+    import_workouts, last_sets, list_workouts, muscle_sets, recent_exercises, update_workout,
+    workout_days,
 };
 
 fn env_or(key: &str, default: &str) -> String {
@@ -210,6 +211,10 @@ async fn init_db(state: &AppState) {
     batch(&mut db, "SELECT TOP 0 PendingBirthDate FROM dbo.Users")
         .await
         .expect("dbo.Users has no PendingBirthDate: run its part of sql/schema.sql");
+    // GET /account reads it each time the app opens
+    batch(&mut db, "SELECT TOP 0 AgeChecked FROM dbo.Users")
+        .await
+        .expect("dbo.Users has no AgeChecked: run its part of sql/schema.sql");
     // The hourly clean-up runs it, or unanswered invites outstay the 30 days the privacy policy promises
     let can_expire = one_row(
         &mut db,
@@ -337,6 +342,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/account/name", put(put_name))
         .route("/account/support", post(send_support))
         .route("/account/privacy", put(accept_privacy))
+        .route("/account/birth-date", put(put_birth_date))
         .route("/auth/2fa/confirm", post(totp_confirm))
         .route("/admin/users", get(list_users))
         .route("/admin/stats", get(admin_stats))
@@ -364,6 +370,8 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/exercises", get(list_exercises))
         .route("/admin/exercises", post(create_exercise))
         .route("/workouts", get(list_workouts).post(create_workout))
+        // A CSV import, IMPORT_BATCH workouts a request instead of one
+        .route("/workouts/import", post(import_workouts))
         .route("/me/muscles", get(muscle_sets))
         .route("/me/export", get(export_data))
         .route("/me/workout-days", get(workout_days))
@@ -385,6 +393,7 @@ fn routes(state: Arc<AppState>) -> Router {
             "/admin/exercises/{id}",
             put(update_exercise).delete(delete_exercise),
         )
+        .route("/admin/exercises/{id}/routines", get(exercise_routines))
         .route(
             "/me/health",
             get(get_health).put(put_health).delete(delete_health),
@@ -397,6 +406,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/me/recipes", get(list_recipes).post(create_recipe))
         .route("/me/recipes/{id}", put(update_recipe).delete(delete_recipe))
         .route("/me/weights", get(list_weights).put(put_weight))
+        .route("/me/weights/{date}", delete(delete_weight))
         .route("/me/food/{id}", put(update_food).delete(delete_food))
         .route("/billing/price", get(get_price))
         .route("/billing/checkout", post(create_checkout))
@@ -513,7 +523,8 @@ async fn main() {
 
     // A rate-limit row past its Tat has every try back, the same as no row; drop those so the
     // table stays small. Also deletes PT invites unanswered or declined 30 days ago
-    // (dbo.ExpireInvites). Each process does it, which is harmless
+    // (dbo.ExpireInvites), sign-in records older than 13 months (dbo.PruneEvents), and sign-ups not
+    // confirmed in 30 days (dbo.ExpireSignUps). Each process does it, which is harmless
     let cleanup_state = state.clone();
     tokio::spawn(async move {
         let mut every_hour = tokio::time::interval(Duration::from_secs(60 * 60));
@@ -527,6 +538,9 @@ async fn main() {
                      EXEC dbo.ExpireInvites;",
                 )
                 .await;
+                // Apart, so a database without it yet (sql/schema.sql not run) only logs the error
+                let _ = batch(&mut db, "EXEC dbo.PruneEvents").await;
+                let _ = batch(&mut db, "EXEC dbo.ExpireSignUps").await;
             }
         }
     });
@@ -542,8 +556,42 @@ async fn main() {
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
+    .with_graceful_shutdown(asked_to_stop())
     .await
     .unwrap();
+}
+
+// Returns when this program is asked to stop: Ctrl-C, or how Docker, Azure and Windows end one. The
+// server then takes no new requests and finishes the ones it has, so a restart can't cut a save in two
+async fn asked_to_stop() {
+    let ctrl_c = async {
+        tokio::signal::ctrl_c()
+            .await
+            .expect("could not listen for Ctrl-C");
+    };
+    #[cfg(unix)]
+    let ended = async {
+        use tokio::signal::unix::{SignalKind, signal};
+        signal(SignalKind::terminate())
+            .expect("could not listen for SIGTERM")
+            .recv()
+            .await;
+    };
+    // The console window closed, or Windows shutting down
+    #[cfg(windows)]
+    let ended = async {
+        use tokio::signal::windows::{ctrl_close, ctrl_shutdown};
+        let mut close = ctrl_close().expect("could not listen for the window closing");
+        let mut shutdown = ctrl_shutdown().expect("could not listen for Windows shutting down");
+        tokio::select! { _ = close.recv() => {}, _ = shutdown.recv() => {} }
+    };
+    tokio::select! { () = ctrl_c => {}, () = ended => {} }
+    println!("Stopping: finishing the requests already here");
+    // No request lasts longer than TIME_LIMIT, but a connection can sit open: don't wait for that
+    tokio::spawn(async {
+        tokio::time::sleep(TIME_LIMIT).await;
+        std::process::exit(0);
+    });
 }
 
 #[cfg(test)]

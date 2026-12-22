@@ -51,3 +51,8 @@ export function weeklySets(rows) {
     }))
     .sort((a, b) => b.sets - a.sets || a.muscle.localeCompare(b.muscle));
 }
+
+// Sets in a period -> how strongly the body map fills the muscle in. `full` sets or more is the
+// reddest: 40 in a month, which is about 10 in a week
+export const shade = (sets, full = 40) =>
+  sets >= full ? 1 : sets >= full / 2 ? 0.7 : sets > 0 ? 0.4 : 0;

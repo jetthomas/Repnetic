@@ -93,8 +93,12 @@ test('UI motion stays under 300ms', () => {
 
 test("motion uses the app's own curves, never CSS's built-in ones or ease-in", () => {
   assert.ok(motion.length > 10);
+  // The Import progress bar follows ImportCard's 100ms steps, so linear joins them into one movement
+  const followsProgress = ({ where }) => where.startsWith('.import-btn-left {');
   assert.deepEqual(
-    motion.filter(({ item }) => !/var\(--ease-(out|in-out)\)/.test(item)).map(({ where }) => where),
+    motion
+      .filter((m) => !followsProgress(m) && !/var\(--ease-(out|in-out)\)/.test(m.item))
+      .map(({ where }) => where),
     [],
   );
 });

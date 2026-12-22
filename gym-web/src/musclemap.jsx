@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { getMuscles } from './api';
-import { MUSCLES } from './muscles';
+import { MUSCLES, shade } from './muscles';
 import ErrorMsg from './ErrorMsg';
 import PlusLock from './PlusLock';
 import Skeleton from './Skeleton';
@@ -67,9 +67,6 @@ const FRONT = {
 
 // A shape and its mirror image, as SVG points strings
 const halves = (shape) => [shape, shape.map(([x, y]) => [200 - x, y])].map((h) => h.join(' '));
-
-// Sets in the period -> how strongly the muscle is filled in; 40 is about 10 sets a week
-const shade = (sets) => (sets >= 40 ? 1 : sets >= 20 ? 0.7 : sets > 0 ? 0.4 : 0);
 
 function Figure({ shapes, shades, sheen, dx, label, hovered, onHover }) {
   return (

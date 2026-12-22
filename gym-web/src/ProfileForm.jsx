@@ -4,6 +4,7 @@ import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { decimal, digits, rangeCheck } from './numberInput';
+import TargetNote from './TargetNote';
 import targets, { ACTIVITIES, GOALS } from './targets';
 import { bodyWeightCheck, fromKg, toKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
@@ -189,6 +190,7 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
                   ? 'Your own number.'
                   : 'An estimate; adjust it if your weight is not moving the way you want.'}
             </p>
+            <TargetNote target={target} />
             <p className="row-sub">
               A general guide, not medical advice. Check with a doctor before a big change to how
               you eat.

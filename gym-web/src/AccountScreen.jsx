@@ -14,10 +14,7 @@ import {
 } from './Draft';
 import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
-import { forgetExercises } from './exerciseCache';
-import { forgetFoods } from './foodCache';
 import toCsv from './exportCsv';
-import { ChevronRight, LogOut } from './icons';
 import UpgradeDialog from './UpgradeDialog';
 import { displayName } from './names';
 import PasswordInput from './PasswordInput';
@@ -136,13 +133,10 @@ export default function AccountScreen({
       }
       if (confirming === 'delete') {
         await eraseAccount(token, confirmation);
-        // None of it stays on this phone either: the workout in progress, workouts and foods waiting
-        // to upload, and the copies of their exercises and foods
-        const me = userIdOf(token);
-        clearDraft(me);
+        // None of it stays on this phone either: the workout in progress, and workouts and foods
+        // waiting to upload, which logging out keeps. Logging out (onSignedOut) clears the rest
+        clearDraft(userIdOf(token));
         forget(token);
-        forgetExercises(me);
-        forgetFoods(me);
         onSignedOut('Your account and all its data are deleted.');
       } else {
         await deleteAccount(token, confirmation);
@@ -151,7 +145,7 @@ export default function AccountScreen({
     });
   }
 
-  // Saves the last 30 days as a CSV file
+  // Saves everything they've logged as a CSV file
   function handleExport() {
     exporting.run(async () => {
       const data = await getExport(token);
@@ -239,14 +233,13 @@ export default function AccountScreen({
     </div>
   );
 
-  // A row that opens a page of its own, with a chevron to say so
+  // A row that opens a page of its own
   const pageRow = (label, sub, onClick) => (
     <button className="row" type="button" onClick={onClick}>
       <span className="row-text">
         {label}
         <span className="row-sub">{sub}</span>
       </span>
-      <ChevronRight />
     </button>
   );
 
@@ -650,7 +643,7 @@ export default function AccountScreen({
                 <span className="row-text">
                   Export data
                   <span className="row-sub">
-                    Your workouts, food log and weigh-ins from the last 30 days, as a spreadsheet
+                    All your workouts, food, weigh-ins, water and measurements, as a spreadsheet
                   </span>
                 </span>
                 <button
@@ -702,7 +695,6 @@ export default function AccountScreen({
               </p>
             )}
             <button className="outline-btn wide" type="button" onClick={onLogOut}>
-              <LogOut size={18} />
               Log out
             </button>
           </div>

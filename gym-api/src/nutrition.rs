@@ -6,7 +6,7 @@ use axum::{
     http::StatusCode,
 };
 use chrono::{Datelike, NaiveDate};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::extractors::{AuthUser, PlusUser};
 use crate::models::{
@@ -373,6 +373,25 @@ pub async fn put_weight(
     Ok(StatusCode::NO_CONTENT)
 }
 
+// A weigh-in typed wrong, or one the member doesn't want kept
+pub async fn delete_weight(
+    AuthUser(user_id, mut db): AuthUser,
+    Path(date): Path<NaiveDate>,
+) -> ApiResult<StatusCode> {
+    if !sane(date) {
+        return Err(bad_request(BAD_DATE));
+    }
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    change_own(
+        &mut db,
+        "DELETE FROM dbo.BodyWeights WHERE UserId = @P1 AND [Date] = @P2",
+        &[&user_id, &date],
+        "Weigh-in not found.",
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 const BODY_PARTS: [&str; 5] = ["waist", "chest", "hips", "arm", "thigh"];
 const MEASUREMENT_CM: std::ops::RangeInclusive<f64> = 10.0..=300.0;
 const NO_MEASUREMENT: &str = "Measurement not found.";
@@ -614,16 +633,25 @@ pub async fn add_foods(
     if day_count(&mut db, user_id, f.date).await? + names.len() as i32 > DAY_LIMIT {
         return Err(bad_request(DAY_FULL));
     }
-    // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
-    batch(&mut db, "BEGIN TRANSACTION").await?;
-    for (name, food) in names.iter().zip(&f.foods) {
-        let macros = [food.protein_g, food.carbs_g, food.fat_g];
-        insert_food(
-            &mut db, user_id, f.date, &f.meal, name, food.kcal, macros, None,
-        )
-        .await?;
-    }
-    batch(&mut db, "COMMIT").await?;
+    // One statement, so all or none without a transaction. LOOP JOIN as in
+    // workouts::insert_exercises: a scan for the foreign key would deadlock two saves
+    db.execute(
+        "INSERT INTO dbo.FoodEntries (UserId, [Date], Meal, Name, Kcal, ProteinG, CarbsG, FatG)
+         SELECT @P1, @P2, @P3, Name, Kcal, ProteinG, CarbsG, FatG
+         FROM OPENJSON(@P4) WITH (Position INT '$.position', Name NVARCHAR(MAX) '$.name',
+                                  Kcal INT '$.kcal', ProteinG FLOAT '$.proteinG',
+                                  CarbsG FLOAT '$.carbsG', FatG FLOAT '$.fatG')
+         ORDER BY Position
+         OPTION (LOOP JOIN)",
+        &[
+            &user_id,
+            &f.date,
+            &f.meal.as_str(),
+            &foods_json(&names, &f.foods),
+        ],
+    )
+    .await
+    .map_err(internal)?;
     Ok(StatusCode::CREATED)
 }
 
@@ -664,25 +692,34 @@ async fn saved(db: &mut Db, user_id: i32, recipes: bool) -> ApiResult<Vec<SavedM
     Ok(out)
 }
 
-// A saved meal's foods, in order, inside its caller's transaction
+// Foods with their checked names, in order, as the OPENJSON inserts read them
+fn foods_json(names: &[&str], foods: &[Food]) -> String {
+    let rows: Vec<Value> = names
+        .iter()
+        .zip(foods)
+        .enumerate()
+        .map(|(i, (name, f))| {
+            json!({ "position": i, "name": name, "kcal": f.kcal, "proteinG": f.protein_g,
+                    "carbsG": f.carbs_g, "fatG": f.fat_g })
+        })
+        .collect();
+    Value::Array(rows).to_string()
+}
+
+// A saved meal's foods, in order, inside its caller's transaction, in one statement (LOOP JOIN as above)
 async fn insert_foods(db: &mut Db, id: i32, names: &[&str], foods: &[Food]) -> ApiResult<()> {
-    for (i, (food_name, food)) in names.iter().zip(foods).enumerate() {
-        db.execute(
-            "INSERT INTO dbo.SavedMealFoods (SavedMealId, Position, Name, Kcal, ProteinG, CarbsG, FatG)
-             VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7)",
-            &[
-                &id,
-                &(i as i32),
-                food_name,
-                &food.kcal,
-                &food.protein_g,
-                &food.carbs_g,
-                &food.fat_g,
-            ],
-        )
-        .await
-        .map_err(internal)?;
-    }
+    db.execute(
+        "INSERT INTO dbo.SavedMealFoods (SavedMealId, Position, Name, Kcal, ProteinG, CarbsG, FatG)
+         SELECT @P1, Position, Name, Kcal, ProteinG, CarbsG, FatG
+         FROM OPENJSON(@P2) WITH (Position INT '$.position', Name NVARCHAR(MAX) '$.name',
+                                  Kcal INT '$.kcal', ProteinG FLOAT '$.proteinG',
+                                  CarbsG FLOAT '$.carbsG', FatG FLOAT '$.fatG')
+         ORDER BY Position
+         OPTION (LOOP JOIN)",
+        &[&id, &foods_json(names, foods)],
+    )
+    .await
+    .map_err(internal)?;
     Ok(())
 }
 

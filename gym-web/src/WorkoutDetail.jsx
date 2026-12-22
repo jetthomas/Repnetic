@@ -7,7 +7,6 @@ import Skeleton from './Skeleton';
 import Notice from './Notice';
 import { loadLibrary } from './exerciseCache';
 import { exportCardImage } from './ExportImage';
-import { ChevronLeft } from './icons';
 import MoreMenu from './MoreMenu';
 import { userIdOf } from './outbox';
 import PlusLock from './PlusLock';
@@ -122,7 +121,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
   return (
     <main className="admin-content">
       <button className="ghost-btn back-btn" type="button" onClick={onBack}>
-        <ChevronLeft size={18} /> Back
+        Back
       </button>
       <ErrorMsg>{removal.message || loadError}</ErrorMsg>
       {!workout && !loadError && (

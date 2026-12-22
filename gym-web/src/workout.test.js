@@ -3,16 +3,17 @@ import assert from 'node:assert/strict';
 import {
   filled,
   newSet,
+  openAfter,
   pair,
   suggestionFor,
   target,
   toWorkout,
   withNewSet,
-  withoutSet,
   withSet,
   withSetAt,
   withUnilateral,
   withWarmups,
+  withoutSet,
 } from './workout.js';
 
 const set = (o = {}) => ({ weight: '', reps: '', rir: '', done: false, ...o });
@@ -318,4 +319,26 @@ test('withSetAt puts back exactly what withoutSet took out, from any row', () =>
   for (const j of [0, 1, 2]) {
     assert.deepEqual(withSetAt(withoutSet(e, j), j, e.sets[j], e.previous.slice(j, j + 1)), e);
   }
+});
+
+test('openAfter goes round a superset, and otherwise leaves the exercise open', () => {
+  const s = (done, o) => ({ done, ...o });
+  const ex = (sets, withNext) => ({ sets, withNext });
+  // On its own: stays, with a set left or not
+  assert.equal(openAfter([ex([s(true), s(false)]), ex([s(false)])], 0, 0), 0);
+  assert.equal(openAfter([ex([s(false)]), ex([s(true)]), ex([s(false)])], 1, 0), 1);
+  assert.equal(openAfter([ex([s(true)])], 0, 0), 0, 'nothing left');
+  // A + B, then C: A to B, B back to A, and past a partner that's finished
+  const left = [s(true), s(false)];
+  assert.equal(openAfter([ex(left, true), ex([s(false)]), ex([s(false)])], 0, 0), 1);
+  assert.equal(openAfter([ex(left, true), ex(left), ex([s(false)])], 1, 0), 0);
+  assert.equal(openAfter([ex(left, true), ex([s(true)]), ex([s(false)])], 0, 0), 0);
+  assert.equal(openAfter([ex([s(true)], true), ex([s(true)]), ex([s(false)])], 1, 0), 1);
+  // Straight on to the next row: after a warm-up, the left of a pair, and before a drop set
+  for (const sets of [
+    [s(true, { type: 'warmup' }), s(false)],
+    [s(true, { side: 'L' }), s(false, { side: 'R' })],
+    [s(true), s(false, { type: 'drop' })],
+  ])
+    assert.equal(openAfter([ex(sets, true), ex([s(false)])], 0, 0), 0);
 });

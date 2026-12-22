@@ -16,6 +16,9 @@ pub struct Turnstile {
 #[derive(Deserialize)]
 struct Answer {
     success: bool,
+    // Cloudflare's reasons for a no, such as timeout-or-duplicate for a token sent twice
+    #[serde(default, rename = "error-codes")]
+    error_codes: Vec<String>,
 }
 
 impl Turnstile {
@@ -31,14 +34,14 @@ impl Turnstile {
         let Some(token) = token.filter(|t| !t.is_empty() && t.len() <= 2048) else {
             return Err(bad_request("Reload the page and try again."));
         };
-        let unavailable = |e: reqwest::Error| {
-            eprintln!("captcha check: {e}");
+        let unavailable = |why: String| {
+            eprintln!("captcha check: {why}");
             (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "Couldn't check you're not a robot. Try again in a moment.".to_string(),
             )
         };
-        let answer: Answer = http
+        let res = http
             .post(&self.verify_url)
             .form(&[
                 ("secret", self.secret.as_str()),
@@ -47,14 +50,20 @@ impl Turnstile {
             ])
             .send()
             .await
-            .and_then(|r| r.error_for_status())
-            .map_err(unavailable)?
-            .json()
-            .await
-            .map_err(unavailable)?;
+            .map_err(|e| unavailable(e.to_string()))?;
+        // A wrong TURNSTILE_SECRET is a 400, and Cloudflare's answer says so (invalid-input-secret)
+        if !res.status().is_success() {
+            let status = res.status();
+            return Err(unavailable(format!(
+                "{status} {}",
+                res.text().await.unwrap_or_default()
+            )));
+        }
+        let answer: Answer = res.json().await.map_err(|e| unavailable(e.to_string()))?;
         if answer.success {
             Ok(())
         } else {
+            eprintln!("captcha check failed: {}", answer.error_codes.join(", "));
             Err(bad_request("The robot check didn't pass. Try again."))
         }
     }
@@ -74,14 +83,28 @@ mod tests {
 
     type Seen = Arc<Mutex<Vec<HashMap<String, String>>>>;
 
-    // A stand-in for Cloudflare's siteverify: passes the token "good", fails any other
+    // A stand-in for Cloudflare's siteverify: passes the token "good", fails any other, and answers
+    // a wrong secret with a 400, as Cloudflare does
     async fn fake_cloudflare(seen: Seen) -> Turnstile {
         let app = Router::new().route(
             "/siteverify",
             post(move |Form(f): Form<HashMap<String, String>>| async move {
                 let success = f["response"] == "good";
+                let status = if f["secret"] == "the-secret" {
+                    StatusCode::OK
+                } else {
+                    StatusCode::BAD_REQUEST
+                };
                 seen.lock().unwrap().push(f);
-                Json(json!({ "success": success, "error-codes": [] }))
+                let codes = if status == StatusCode::OK {
+                    json!([])
+                } else {
+                    json!(["invalid-input-secret"])
+                };
+                (
+                    status,
+                    Json(json!({ "success": success, "error-codes": codes })),
+                )
             }),
         );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -113,6 +136,20 @@ mod tests {
             assert_eq!(err.1, "Reload the page and try again.");
         }
         assert_eq!(seen.lock().unwrap().len(), 2, "no call without a token");
+
+        let wrong_secret = Turnstile {
+            secret: "another-widgets-secret".into(),
+            ..t
+        };
+        let err = wrong_secret
+            .check(&http, Some("good"), ip)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.0,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "our setup, not the member, is wrong"
+        );
     }
 
     #[tokio::test]

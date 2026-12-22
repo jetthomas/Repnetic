@@ -54,3 +54,46 @@ test("the member's own macros decide the calories, over the estimate and their o
   const someOnly = { ...member, kcalTarget: 3000, proteinTargetG: 180, carbsTargetG: null };
   assert.equal(targets(someOnly, today).kcal, 3000, 'one or two are not used: it takes all three');
 });
+
+test('an estimate never goes under the minimum, and says what it was raised from', () => {
+  const small = { goal: 'lose', sex: 'female', activity: 1 };
+  const woman = { ...small, birthDate: '1996-11-17', heightCm: 160, weightKg: 55 };
+  const older = { ...small, birthDate: '1966-11-17', heightCm: 152, weightKg: 48 };
+  assert.equal(targets(woman, today).kcal, 1200);
+  assert.deepEqual(targets(woman, today).raised, { from: 990, min: 1200 });
+  assert.equal(
+    targets(older, today).kcal,
+    1200,
+    'was 660, less than anyone may type in themselves',
+  );
+  assert.equal(targets({ ...woman, sex: 'male' }, today).kcal, 1500);
+  assert.equal(targets({ ...woman, sex: null }, today).kcal, 1500, 'sex not given: the higher one');
+  assert.equal(targets({ ...member, goal: 'lose' }, today).raised, undefined, 'already above it');
+});
+
+test('no calories come off for anyone under 18', () => {
+  const teen = {
+    goal: 'lose',
+    sex: 'female',
+    birthDate: '2010-11-17',
+    heightCm: 160,
+    weightKg: 50,
+    activity: 1,
+  };
+  assert.equal(targets(teen, today).kcal, targets({ ...teen, goal: 'maintain' }, today).kcal);
+  assert.deepEqual(targets(teen, today).raised, { from: 1010, under18: true });
+  assert.equal(targets({ ...teen, birthDate: '2008-11-17' }, today).raised.under18, undefined);
+  assert.equal(targets({ ...teen, goal: 'bulk' }, today).raised, undefined);
+});
+
+test('a number the member typed in is left as it is', () => {
+  const own = { goal: 'lose', sex: 'female', kcalTarget: 900 };
+  assert.equal(targets(own, today).kcal, 900);
+  assert.equal(targets(own, today).raised, undefined);
+});
+
+test('protein and fat never come to more than the calories', () => {
+  const heavy = { ...member, goal: 'lose', heightCm: 160, weightKg: 200, activity: 1, sex: 'male' };
+  const t = targets({ ...heavy, kcalTarget: 1500 }, today);
+  assert.ok(t.proteinG * 4 + t.carbsG * 4 + t.fatG * 9 <= 1505, JSON.stringify(t));
+});

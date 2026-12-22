@@ -7,6 +7,7 @@ import PlusLock from './PlusLock';
 import ReadySplits from './ReadySplits';
 import RoutineEditor from './RoutineEditor';
 import { SkeletonRows } from './Skeleton';
+import useBackView from './useBackView';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 
@@ -17,7 +18,8 @@ export const FREE_ROUTINES = 3;
 // change and delete them. Starting lays out a new workout and hands it to `onStart`
 export default function RoutineList({ token, plus, onStart }) {
   const removal = useSubmit(); // a delete; its message if it failed
-  const [editing, setEditing] = useState(null); // null = the list; {} = a new one; a routine = edit it
+  // null = the list; 'new', or the id of the routine to edit. In history, so Back returns to the list
+  const [editId, setEditId, closeEditing] = useBackView('routine', null);
   const [deleting, setDeleting] = useState(null); // the routine awaiting a yes
   const [starting, setStarting] = useState(null); // the id of the routine being laid out
   const [planning, setPlanning] = useState(false); // the ready-made plans sheet is open
@@ -29,6 +31,9 @@ export default function RoutineList({ token, plus, onStart }) {
     setData: setRoutines,
     reload,
   } = useLoad(() => getRoutines(token), [token], 'routines');
+
+  // undefined for another member's routine left in history: the list shows instead
+  const editing = editId === 'new' ? {} : routines?.find((r) => r.id === editId);
 
   // The list left while a start loads (a workout started, or a past one opened): it's dropped, or
   // it would replace whatever was started since
@@ -47,7 +52,7 @@ export default function RoutineList({ token, plus, onStart }) {
   }
 
   function done() {
-    setEditing(null);
+    closeEditing();
     reload();
   }
 
@@ -58,7 +63,7 @@ export default function RoutineList({ token, plus, onStart }) {
     const at = routines.findIndex((x) => x.id === r.id);
     removal.run(async () => {
       setRoutines((list) => list.filter((x) => x.id !== r.id));
-      setEditing((e) => (e?.id === r.id ? null : e));
+      if (editing?.id === r.id) closeEditing();
       try {
         await deleteRoutine(token, r.id);
       } catch (err) {
@@ -78,7 +83,7 @@ export default function RoutineList({ token, plus, onStart }) {
           routine={editing.id ? editing : null}
           onSaved={done}
           onDelete={() => setDeleting(editing)}
-          onCancel={() => setEditing(null)}
+          onCancel={closeEditing}
         />
         {deleting && (
           <ConfirmDialog
@@ -110,7 +115,7 @@ export default function RoutineList({ token, plus, onStart }) {
             className="outline-btn"
             type="button"
             disabled={!routines}
-            onClick={() => setEditing({})}
+            onClick={() => setEditId('new')}
           >
             New routine
           </button>
@@ -142,7 +147,7 @@ export default function RoutineList({ token, plus, onStart }) {
             className="ghost-btn"
             type="button"
             aria-label={`Edit ${r.name}`}
-            onClick={() => setEditing(r)}
+            onClick={() => setEditId(r.id)}
           >
             Edit
           </button>
@@ -164,7 +169,7 @@ export default function RoutineList({ token, plus, onStart }) {
           disabled={!routines}
           onClick={() => setPlanning(true)}
         >
-          + Generate a routine
+          + Ready-made plans
         </button>
       )}
       {planning && (

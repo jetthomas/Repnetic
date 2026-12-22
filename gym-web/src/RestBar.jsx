@@ -1,6 +1,5 @@
 import { Ring } from './CaloriesScreen';
 import { clock } from './Draft';
-import { Timer } from './icons';
 import Odometer from './Odometer';
 
 // The rest timer: a pill at the bottom while a rest runs. `left` and `total` are in ms;
@@ -8,11 +7,8 @@ import Odometer from './Odometer';
 export default function RestBar({ left, total, onMove, onSkip }) {
   return (
     <div className="rest-bar">
-      <Timer size={18} />
-      {/* Phones show this ring, emptying as the rest runs down, in place of the icon and the word Rest.
-          ±15 s moves the end, so the share left stays right */}
+      {/* Empties as the rest runs down. ±15 s moves the end, so the share left stays right */}
       <Ring value={left} max={total} />
-      <span className="rest-label">Rest</span>
       <span className="rest-time" role="timer" aria-label="Rest time left">
         <Odometer text={clock(left)} />
       </span>

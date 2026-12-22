@@ -1,6 +1,6 @@
 import Skeleton from './Skeleton';
 import targets from './targets';
-import { MACROS, MEALS, mealNow, total } from './meals';
+import { MACROS, mealLabel, mealNow, total } from './meals';
 
 // Today's calories at a glance; the Calories page has the detail. HomeScreen loads profile and
 // entries. profile: undefined = loading; null = nothing saved yet. `onLog(meal)` opens the food
@@ -68,9 +68,8 @@ export default function CaloriesCard({ profile, entries, error, onRetry, onOpen,
           </dl>
         </div>
       </div>
-      <p className="row-sub kcal-eaten">Target {target.kcal.toLocaleString()} kcal a day</p>
       <button className="outline-btn wide" type="button" onClick={() => onLog(meal)}>
-        Add food to {MEALS.find(([m]) => m === meal)[1]}
+        Add food to {mealLabel(meal)}
       </button>
     </section>
   );

@@ -1,4 +1,4 @@
-import { addDays, dayKey } from './week.js';
+import { atNoon, addDays, dayKey } from './week.js';
 
 // One { label, value } per day from `from` to `to` (YYYY-MM-DD, both included), with 0 for days the API left out
 export default function perDay(rows, kind, from, to) {
@@ -6,7 +6,7 @@ export default function perDay(rows, kind, from, to) {
   const out = [];
   for (let day = from; day <= to; day = addDays(day, 1)) {
     out.push({
-      label: new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {
+      label: new Date(atNoon(day)).toLocaleDateString(undefined, {
         day: 'numeric',
         month: 'short',
       }),

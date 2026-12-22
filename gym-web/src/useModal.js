@@ -1,5 +1,21 @@
 import { useEffect, useRef } from 'react';
 import swipeToClose from './sheetSwipe';
+import { closingView } from './useBackView';
+
+// The sheets open now, the newest last, each with the history entry it opened on
+const open = [];
+
+// The back gesture (or button) closes the sheet on top as Escape does, and the page under it stays.
+// Listening from the start: a window runs its listeners in the order they were added, capture or
+// not, and the app's own (which change page) come later. Back has already left the page's history
+// entry, so it goes back in. Not a Back the app made itself to close a view (useBackView.js)
+window.addEventListener('popstate', (e) => {
+  const top = open.at(-1);
+  if (!top || closingView()) return;
+  e.stopImmediatePropagation();
+  window.history.pushState(top.here, '');
+  top.dialog.dispatchEvent(new Event('cancel'));
+});
 
 // Opens a <dialog> as a modal when it mounts and closes it when it unmounts; put the ref on the <dialog>
 export default function useModal() {
@@ -38,7 +54,11 @@ export default function useModal() {
       vv?.addEventListener('scroll', fit);
       // The keyboard may already be up when it opens
       if (vv) fit();
+      // For Back (above)
+      const entry = { dialog, here: window.history.state };
+      open.push(entry);
       return () => {
+        open.splice(open.indexOf(entry), 1);
         vv?.removeEventListener('resize', fit);
         vv?.removeEventListener('scroll', fit);
         stopSwipe();

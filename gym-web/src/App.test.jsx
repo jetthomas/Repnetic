@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import {
@@ -9,11 +9,16 @@ import {
   getMyCoach,
   getProfile,
   getUsers,
+  getWorkout,
+  getWorkouts,
   login,
   logout,
+  putBirthDate,
   refresh,
+  resetPassword,
   seeAnnouncement,
   setOnSessionExpired,
+  updateWorkout,
   verify2fa,
 } from './api';
 import App from './App';
@@ -25,11 +30,13 @@ vi.mock('./api', async () => {
   const answers = (value) => vi.fn(() => Promise.resolve(value));
   return {
     refresh: vi.fn(),
+    eraseAccount: answers(),
     login: vi.fn(),
     verify2fa: vi.fn(),
     logout: answers(),
     setOnSessionExpired: vi.fn(),
     verifyEmail: answers(),
+    resetPassword: answers(),
     confirmEmail: answers(),
     syncBilling: answers(),
     // Has accepted this version of the privacy policy, so the app opens straight away
@@ -41,7 +48,10 @@ vi.mock('./api', async () => {
       privacyAccepted: POLICY_VERSION,
     }),
     acceptPrivacy: answers(),
+    putBirthDate: answers(),
     getWorkouts: answers([]),
+    getWorkout: vi.fn(),
+    updateWorkout: vi.fn(),
     getWorkoutDays: answers([]),
     getHealth: answers(null),
     getFood: answers([]),
@@ -89,6 +99,8 @@ beforeEach(() => {
 
 async function logIn({ stay = true } = {}) {
   render(<App />);
+  // On the website a signed-out visitor starts on the Welcome page
+  fireEvent.click(await screen.findByRole('button', { name: 'Log in' }));
   fireEvent.change(await screen.findByLabelText('Email address'), {
     target: { value: 'ana@x.com' },
   });
@@ -144,6 +156,32 @@ test('the privacy policy comes first until this version is accepted, then the ap
   expect(acceptPrivacy).toHaveBeenCalledWith(tokenFor('7'), POLICY_VERSION);
 });
 
+test('a member who never gave a date of birth is asked once, and under 16 stays out', async () => {
+  getProfile.mockResolvedValueOnce({
+    firstName: 'Ana',
+    email: 'ana@x.com',
+    plus: false,
+    privacyAccepted: POLICY_VERSION,
+    ageChecked: false,
+  });
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  render(<App />);
+  await heading('One more thing');
+  expect(screen.getByText('Hi Ana. When were you born?')).toBeTruthy();
+  const type = (name, value) =>
+    fireEvent.change(screen.getByLabelText(name), { target: { value } });
+  type('Day', '17');
+  type('Month', '5');
+  type('Year', String(new Date().getFullYear() - 10));
+  expect(screen.getByText('You need to be 16 or over to use Repnetic.')).toBeTruthy();
+  tap('Continue');
+  expect(putBirthDate).not.toHaveBeenCalled();
+  type('Year', '1990');
+  tap('Continue');
+  await heading('Dashboard');
+  expect(putBirthDate).toHaveBeenCalledWith(tokenFor('7'), '1990-05-17');
+});
+
 test('logging in with a code: 2FA shows as on, and staying logged in remembers who it was', async () => {
   login.mockResolvedValue({ challenge: 'c1', isAdmin: false, twoFactor: false, failedSince: 0 });
   verify2fa.mockResolvedValue({
@@ -179,7 +217,7 @@ test("each of Account's pages opens, and its back button returns to Account", as
     await heading('Account');
     fireEvent.click(screen.getByRole('button', { name: row }));
     await heading(title);
-    tap('Account'); // the page's back button
+    tap('Back to Account');
     await heading('Account');
   }
 });
@@ -197,7 +235,7 @@ test("Recipes' Back steps back to Calories, as the back gesture would, not addin
   fireEvent.click(screen.getByRole('button', { name: /^Recipes/ }));
   await heading('Recipes');
   const entries = window.history.length;
-  fireEvent.click(document.querySelector('.back-btn')); // "‹ Calories", named like the tab
+  fireEvent.click(document.querySelector('.back-btn'));
   await heading('Calories');
   expect(window.history.length, 'no new entry: the back gesture next leaves Calories').toBe(
     entries,
@@ -241,15 +279,19 @@ test('logging out tells the server and forgets who was signed in on this phone',
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
   await heading('Account');
-  expect(JSON.parse(localStorage.getItem('profile-saved')).firstName, 'kept for next time').toBe(
-    'Ana',
+  await waitFor(() =>
+    expect(JSON.parse(localStorage.getItem('profile-saved'))?.firstName, 'kept for next time').toBe(
+      'Ana',
+    ),
   );
   tap('Log out');
   await heading('Log in');
   expect(logout).toHaveBeenCalled();
   expect(localStorage.getItem('user-id')).toBeNull();
   expect(localStorage.getItem('profile-saved'), 'nor their name and plan').toBeNull();
-  expect(window.history.state, 'a refresh now opens the dashboard, not Account').toBeNull();
+  expect(window.history.state, 'a refresh now opens Log in, not Account').toEqual({
+    page: 'login',
+  });
 });
 
 test("logging out takes the member's foods and exercise list off this phone, but not waiting uploads", async () => {
@@ -271,6 +313,23 @@ test("logging out takes the member's foods and exercise list off this phone, but
   expect(localStorage.getItem('outbox'), 'they upload at the next login').not.toBeNull();
 });
 
+test('deleting the account takes their exercise and food copies off this phone, as a log out does', async () => {
+  localStorage.setItem('user-id', '7');
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  render(<App />);
+  localStorage.setItem('recent-food-7', '[{"name":"Toast"}]');
+  localStorage.setItem('saved-meals-7', '[{"name":"Usual"}]');
+  localStorage.setItem('exercises-7', '[{"name":"My press"}]');
+  fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  tap('Delete');
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
+  tap('Delete account forever');
+  await heading('Log in');
+  for (const key of ['recent-food-7', 'saved-meals-7', 'exercises-7'])
+    expect(localStorage.getItem(key), key).toBeNull();
+});
+
 test("a session that runs out takes the member's foods off this phone too, without Stay logged in", async () => {
   refresh.mockRejectedValue(noCookie);
   login.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
@@ -278,9 +337,42 @@ test("a session that runs out takes the member's foods off this phone too, witho
   await heading('Dashboard');
   localStorage.setItem('recent-food-7', '[{"name":"Toast"}]');
   // The 1-hour token ran out and there's no cookie to renew it
-  await act(() => setOnSessionExpired.mock.calls.at(-1)[0]());
+  await act(() => setOnSessionExpired.mock.calls.at(-1)[0](tokenFor('7')));
   await heading('Log in');
   expect(localStorage.getItem('recent-food-7')).toBeNull();
+});
+
+test('a renewed token checks the profile without downloading the photo again, which stays', async () => {
+  localStorage.setItem('user-id', '7');
+  const renewed = `x.${btoa(JSON.stringify({ sub: '7', n: 2 }))}.z`;
+  refresh
+    .mockResolvedValueOnce({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false })
+    .mockResolvedValue({ accessToken: renewed, isAdmin: false, twoFactor: false });
+  getProfile.mockResolvedValueOnce({
+    email: 'ana@x.com',
+    plus: false,
+    privacyAccepted: POLICY_VERSION,
+    avatar: '/9j/photo',
+  });
+  const { container } = render(<App />);
+  await heading('Dashboard');
+  expect(getProfile).toHaveBeenLastCalledWith(tokenFor('7'), true);
+  await waitFor(() => expect(container.querySelector('img[src$="/9j/photo"]')).toBeTruthy());
+  getProfile.mockResolvedValueOnce({
+    email: 'ana@x.com',
+    plus: true,
+    privacyAccepted: POLICY_VERSION,
+    avatar: null,
+  });
+  // The hour is up: api.js asks App for a new token
+  let answered;
+  await act(async () => {
+    answered = await setOnSessionExpired.mock.calls.at(-1)[0](tokenFor('7'));
+  });
+  expect(answered, 'the request is sent again with it').toBe(renewed);
+  await waitFor(() => expect(getProfile).toHaveBeenLastCalledWith(renewed, false));
+  await act(() => getProfile.mock.results.at(-1).value);
+  expect(container.querySelector('img[src$="/9j/photo"]'), 'the photo stays').toBeTruthy();
 });
 
 test('logging out with an hour-old token still signs out, here and on the server', async () => {
@@ -294,13 +386,84 @@ test('logging out with an hour-old token still signs out, here and on the server
   // The API answers 401, and api.js asks App for a new token, as it does for any request
   const expired = setOnSessionExpired.mock.calls.at(-1)[0];
   logout.mockImplementationOnce(() => {
-    expired();
+    expired(tokenFor('7'));
     return Promise.reject(noCookie);
   });
   tap('Log out');
   await heading('Log in');
   await waitFor(() => expect(logout).toHaveBeenLastCalledWith('fresh'));
   expect(screen.getByRole('heading', { level: 1, name: 'Log in' })).toBeTruthy();
+});
+
+// Logs out with no signal, so the server never hears it and the cookie would still sign them in
+async function logOutOffline() {
+  refresh.mockResolvedValue(signedIn);
+  const { unmount } = render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  logout.mockRejectedValueOnce(new Error("Couldn't connect."));
+  tap('Log out');
+  await heading('Log in');
+  await act(async () => {});
+  logout.mockClear();
+  return unmount;
+}
+
+test('logging out with no signal stays logged out: the next visit ends the session, not reopens it', async () => {
+  const close = await logOutOffline();
+  close();
+  render(<App />);
+  await heading('Log in');
+  expect(logout, 'now the server hears it').toHaveBeenCalledWith(signedIn.accessToken);
+  expect(screen.queryByRole('heading', { level: 1, name: 'Dashboard' })).toBeNull();
+  // Done: the visit after that is an ordinary one
+  cleanup();
+  logout.mockClear();
+  render(<App />);
+  await heading('Dashboard');
+  expect(logout).not.toHaveBeenCalled();
+});
+
+test('a log out still owed is kept while the server is out of reach, and sent once online', async () => {
+  const close = await logOutOffline();
+  close();
+  refresh.mockRejectedValueOnce(new Error("Couldn't connect."));
+  render(<App />);
+  await heading('Log in');
+  expect(logout).not.toHaveBeenCalled();
+  await act(async () => window.dispatchEvent(new Event('online')));
+  expect(logout).toHaveBeenCalledWith(signedIn.accessToken);
+  expect(screen.getByRole('heading', { level: 1, name: 'Log in' })).toBeTruthy();
+});
+
+test('a log out still owed never ends the session of whoever logs in next', async () => {
+  const close = await logOutOffline();
+  close();
+  refresh.mockRejectedValueOnce(new Error("Couldn't connect."));
+  login.mockResolvedValue(signedIn);
+  render(<App />);
+  await heading('Log in');
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'ana@x.com' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
+  tap('Log in');
+  await heading('Dashboard');
+  await act(async () => window.dispatchEvent(new Event('online')));
+  expect(logout).not.toHaveBeenCalled();
+});
+
+test("a cookie that's now another member's never renews this one's session", async () => {
+  localStorage.setItem('user-id', '7');
+  refresh
+    .mockResolvedValueOnce({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false })
+    .mockResolvedValue({ accessToken: tokenFor('8'), isAdmin: false, twoFactor: false });
+  render(<App />);
+  await heading('Dashboard');
+  let answered;
+  await act(async () => {
+    answered = await setOnSessionExpired.mock.calls.at(-1)[0](tokenFor('7'));
+  });
+  expect(answered, "or 7's workout would be saved as 8's").toBeNull();
+  await heading('Log in');
 });
 
 test('a refresh reopens the page the member was on', async () => {
@@ -371,10 +534,36 @@ test('with the server down, a member who stayed logged in can still log a workou
   expect(screen.queryByRole('heading', { name: 'Routines' }), "routines can't load").toBeNull();
 });
 
-test("one who didn't stay logged in gets the login form, as with no signal", async () => {
+test("on the website one who didn't stay logged in gets the Welcome page, as with no signal", async () => {
   refresh.mockRejectedValue(serverDown);
   render(<App />);
+  await heading('Log your lifts and your food in one app.');
+});
+
+test('Sign up on the Welcome page opens Create account, and Back returns to it', async () => {
+  render(<App />);
+  await heading('Log your lifts and your food in one app.');
+  tap('Sign up');
+  await heading('Create account');
+  act(() => window.history.back());
+  await heading('Log your lifts and your food in one app.');
+});
+
+test('leaving Create account (signed up, or Back to login) after Welcome: a refresh opens Log in', async () => {
+  render(<App />);
+  await heading('Log your lifts and your food in one app.');
+  tap('Sign up');
+  await heading('Create account');
+  tap('Back to login');
   await heading('Log in');
+  expect(window.history.state.page).toBe('login');
+});
+
+test("an email link's notice shows on the login form, not the Welcome page", async () => {
+  window.history.replaceState(null, '', '/#verify=abc');
+  render(<App />);
+  await heading('Log in');
+  expect(await screen.findByText('Email confirmed. Log in to continue.')).toBeTruthy();
 });
 
 test('offline mode tries every 30 s to sign in again, and stops once it has', async () => {
@@ -385,6 +574,7 @@ test('offline mode tries every 30 s to sign in again, and stops once it has', as
     render(<App />);
     await screen.findByRole('button', { name: 'Start workout' });
     expect(refresh).toHaveBeenCalledTimes(1);
+    await act(async () => {}); // the 30 s timer starts just after the page shows
     await act(async () => vi.advanceTimersByTime(30_000));
     expect(refresh, 'back: signed in').toHaveBeenCalledTimes(2);
     await act(async () => vi.advanceTimersByTime(90_000));
@@ -402,7 +592,7 @@ test('offline, the Calories tab logs food on the phone, and once signed in it up
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Calories' }));
     const lunch = screen.getByRole('region', { name: 'Lunch' });
-    fireEvent.click(within(lunch).getByRole('button', { name: '+ Add food' }));
+    fireEvent.click(within(lunch).getByRole('button', { name: 'Add food to Lunch' }));
     fireEvent.change(screen.getByLabelText('Food'), { target: { value: 'Oats' } });
     fireEvent.change(screen.getByLabelText('Calories'), { target: { value: '300' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
@@ -511,7 +701,7 @@ test('signed in again while a food is half typed offline: it stays, and Add then
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Calories' }));
     const lunch = screen.getByRole('region', { name: 'Lunch' });
-    fireEvent.click(within(lunch).getByRole('button', { name: '+ Add food' }));
+    fireEvent.click(within(lunch).getByRole('button', { name: 'Add food to Lunch' }));
     fireEvent.change(screen.getByLabelText('Food'), { target: { value: 'Oats' } });
     await act(async () => vi.advanceTimersByTime(30_000));
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
@@ -656,10 +846,16 @@ test('a member with no PT and no invite sees neither tab, and the dashboard asks
 });
 
 test("accepting a PT's invite on the dashboard brings the PT tab at once", async () => {
-  getMyCoach.mockResolvedValueOnce({
-    invites: [{ id: 5, name: 'Pat Lee', since: '2026-12-01T00:00:00Z' }],
-    active: null,
-  });
+  getMyCoach
+    .mockResolvedValueOnce({
+      invites: [{ id: 5, name: 'Pat Lee', since: '2026-12-01T00:00:00Z' }],
+      active: null,
+    })
+    // Asked again once it's accepted: the PT is theirs now
+    .mockResolvedValueOnce({
+      invites: [],
+      active: { id: 5, name: 'Pat Lee', since: '2026-12-21T00:00:00Z' },
+    });
   await signedInWith({ ptInvites: 1 }, { hasPt: true });
   await screen.findByRole('heading', { name: 'Pat Lee wants to be your PT' });
   tap('Accept');
@@ -710,6 +906,7 @@ test("back on the dashboard, a PT's invite sent meanwhile shows", async () => {
   await heading('Calories');
   tap('Dashboard');
   await screen.findByRole('heading', { name: 'Pat Lee wants to be your PT' });
+  expect(getMyCoach, 'the card shows the answer the visit asked for').toHaveBeenCalledTimes(1);
 });
 
 // A profile load answers late: by then member 7 logged out and member 8 is signed in on this phone
@@ -781,4 +978,191 @@ test("What's new shows over the dashboard once, and closing it tells the API it 
   fireEvent.click(within(popUp).getByRole('button', { name: 'Got it' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(seeAnnouncement).toHaveBeenCalledWith(expect.any(String), 4);
+});
+
+const welcome = 'Log your lifts and your food in one app.';
+
+test('Create account opened from Log in: Back returns to Log in, and so does its own Back to login', async () => {
+  render(<App />);
+  await heading(welcome);
+  tap('Log in');
+  await heading('Log in');
+  tap('New here? Create an account');
+  await heading('Create account');
+  act(() => window.history.back());
+  await heading('Log in');
+  tap('New here? Create an account');
+  await heading('Create account');
+  const entries = window.history.length;
+  tap('Back to login');
+  await heading('Log in');
+  expect(window.history.length, 'a step back, not a new one').toBe(entries);
+  act(() => window.history.back());
+  await heading(welcome);
+});
+
+test('on the website the logo over Log in goes back to the Welcome page', async () => {
+  render(<App />);
+  await heading(welcome);
+  tap('Log in');
+  await heading('Log in');
+  tap('Repnetic');
+  await heading(welcome);
+});
+
+test('a new page opens at its top, not where the last one was scrolled to', async () => {
+  const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  render(<App />);
+  await heading(welcome);
+  tap('Sign up');
+  await heading('Create account');
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+});
+
+test('tapping the tab already open adds no step for Back to undo', async () => {
+  refresh.mockResolvedValue(signedIn);
+  render(<App />);
+  await heading('Dashboard');
+  tap('Workout');
+  await heading('Workout');
+  const entries = window.history.length;
+  tap('Workout');
+  expect(window.history.length).toBe(entries);
+  act(() => window.history.back());
+  await heading('Dashboard');
+});
+
+test('a page opened from Account: its Account button steps back, so Back then leaves Account', async () => {
+  refresh.mockResolvedValue(signedIn);
+  render(<App />);
+  await heading('Dashboard');
+  fireEvent.click(screen.getByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  fireEvent.click(screen.getByRole('button', { name: /^Terms/ }));
+  await heading('Terms');
+  const entries = window.history.length;
+  tap('Back to Account');
+  await heading('Account');
+  expect(window.history.length, 'a step back, not a new one').toBe(entries);
+  act(() => window.history.back());
+  await heading('Dashboard');
+});
+
+test("a reload of the new-password form keeps it; once it's left, a reload doesn't bring it back", async () => {
+  window.history.replaceState(null, '', '/#reset=abc');
+  render(<App />);
+  await heading('New password');
+  cleanup(); // a reload
+  render(<App />);
+  await heading('New password');
+  fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'a-long-new-one' } });
+  await act(async () => tap('Save new password'));
+  expect(resetPassword, 'with the link from before the reload').toHaveBeenCalledWith(
+    'abc',
+    'a-long-new-one',
+    undefined,
+  );
+  await heading('Log in');
+  cleanup();
+  render(<App />);
+  await heading('Log in');
+  expect(sessionStorage.getItem('reset')).toBeNull();
+});
+
+// Signed in as member 7 with `n` finished workouts, the newest first: "Workout 1", "Workout 2"...
+function withWorkouts(n) {
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  const list = Array.from({ length: n }, (_, i) => ({
+    id: i + 1,
+    name: `Workout ${i + 1}`,
+    date: '2026-12-10T09:00:00Z',
+    sets: 1,
+    notes: 'Knee sore',
+    durationSec: 60,
+  }));
+  getWorkouts.mockImplementation(() => Promise.resolve([...list]));
+  getWorkout.mockImplementation((_token, id) =>
+    Promise.resolve({
+      ...list.find((w) => w.id === id),
+      exercises: [
+        {
+          exerciseId: 4,
+          name: 'Bench Press',
+          equipment: 'barbell',
+          supersetWithNext: false,
+          notes: null,
+          sets: [{ weightKg: 80, reps: 8, rir: null, side: null, type: null }],
+        },
+      ],
+    }),
+  );
+  onTestFinished(() => {
+    getWorkouts.mockReset().mockResolvedValue([]);
+    getWorkout.mockReset();
+    updateWorkout.mockReset();
+  });
+  return list;
+}
+
+// The last workout, open for editing from the dashboard
+async function editLast() {
+  fireEvent.click(await screen.findByRole('button', { name: /^Workout 1/ }));
+  await screen.findByRole('button', { name: 'Do this again' });
+  fireEvent.click(screen.getByRole('button', { name: /^More|options/i }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+  return screen.findByLabelText('Workout name');
+}
+
+test('Back from a workout keeps History as it was: every workout still showing', async () => {
+  withWorkouts(40);
+  render(<App />);
+  const rows = () =>
+    within(screen.getByRole('region', { name: 'History' })).getAllByRole('button', {
+      name: /^Workout /,
+    });
+  fireEvent.click(await screen.findByRole('button', { name: 'Show all workouts' }));
+  expect(rows()).toHaveLength(40);
+  fireEvent.click(rows()[30]);
+  await screen.findByRole('button', { name: 'Do this again' });
+  act(() => window.history.back());
+  await screen.findByRole('region', { name: 'History' });
+  expect(rows()).toHaveLength(40);
+});
+
+test("Back after someone else logs in doesn't open the last member's workout", async () => {
+  withWorkouts(1);
+  render(<App />);
+  await editLast();
+  expect(JSON.stringify(window.history.state), 'only its id is kept').not.toContain('Knee sore');
+  fireEvent.click(screen.getByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  tap('Log out');
+  await heading('Log in');
+  getWorkouts.mockResolvedValue([]);
+  getWorkout.mockRejectedValue(new Error('Workout not found.'));
+  login.mockResolvedValue({ accessToken: tokenFor('8'), isAdmin: false, twoFactor: false });
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'ben@x.com' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
+  tap('Log in');
+  await waitFor(() => expect(screen.queryByLabelText('Password')).toBeNull());
+  act(() => window.history.back());
+  expect(await screen.findByText('Workout not found.')).toBeTruthy();
+  expect(screen.queryByLabelText('Workout name')).toBeNull();
+});
+
+test('Forward after saving an edit shows the saved workout, not the edit as it was before', async () => {
+  const [workout] = withWorkouts(1);
+  updateWorkout.mockImplementation((_token, _id, body) => {
+    workout.name = body.name;
+    return Promise.resolve({});
+  });
+  render(<App />);
+  fireEvent.change(await editLast(), { target: { value: 'Leg day' } });
+  tap('Save changes');
+  await screen.findByRole('button', { name: 'Do this again' });
+  await waitFor(() => expect(window.history.state.views.dashEdit).toBeUndefined());
+  act(() => window.history.forward());
+  await waitFor(() => expect(window.history.state.views.dashEdit).toBe(1));
+  expect(await heading('Leg day')).toBeTruthy();
+  expect(screen.queryByLabelText('Workout name')).toBeNull();
 });

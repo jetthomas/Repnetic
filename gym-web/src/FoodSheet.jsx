@@ -16,7 +16,7 @@ import Field from './Field';
 import { loadRecentFood, loadSavedMeals } from './foodCache';
 import { Minus, Plus } from './icons';
 import MacroLine from './MacroLine';
-import { forGrams, MEALS, servingsName, servingsOf, total } from './meals';
+import { forGrams, MEALS, mealLabel, servingsName, servingsOf, total } from './meals';
 import { decimal, digits, rangeCheck } from './numberInput';
 import { queueFood } from './outbox';
 import { readyMadeShown, recipesShown, RECIPES, serving } from './recipes';
@@ -242,7 +242,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
               ? 'Edit food'
               : onPick
                 ? 'Add ingredient'
-                : `Add food to ${MEALS.find(([m]) => m === meal)?.[1] ?? 'today'}`}
+                : `Add food to ${MEALS.some(([m]) => m === meal) ? mealLabel(meal) : 'today'}`}
           </h2>
           <Field
             // Not "food-name": iPhones see "name" and offer the member's own contact card

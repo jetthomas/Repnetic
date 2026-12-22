@@ -1,9 +1,10 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { More } from './icons';
 import useModal, { closeOnBackdrop } from './useModal';
 
 // A ⋯ button that lists the less-used actions for one thing in a pop-up, so they don't crowd its
-// name. actions: [label, onClick, danger?, disabled?]; a false entry is left out
+// name. actions: [label, onClick, danger?, disabled?, hint?], the hint at the row's end; an element is
+// shown as it is, and a false entry left out
 export default function MoreMenu({ name, actions }) {
   const [open, setOpen] = useState(false);
   return (
@@ -17,20 +18,22 @@ export default function MoreMenu({ name, actions }) {
       >
         <More />
       </button>
-      {open && (
-        <MenuSheet name={name} actions={actions.filter(Boolean)} onClose={() => setOpen(false)} />
-      )}
+      {open && <MenuSheet name={name} actions={actions} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function MenuSheet({ name, actions, onClose }) {
+// The pop-up itself; `children` go between its title and the actions
+export function MenuSheet({ name, actions, onClose, children }) {
   const ref = useModal();
   const id = useId();
+  // The menu itself, not its first row: a dropdown there would draw its focus ring after a mere tap
+  useEffect(() => ref.current.focus(), [ref]);
   return (
     <dialog
       ref={ref}
       className="sheet"
+      tabIndex={-1}
       aria-labelledby={id}
       // Tapping outside closes it
       closedby="any"
@@ -38,26 +41,32 @@ function MenuSheet({ name, actions, onClose }) {
       onClick={closeOnBackdrop(onClose)}
     >
       <h2 id={id}>{name}</h2>
+      {children}
       <div className="menu-list">
-        {actions.map(([label, run, danger, disabled]) => (
-          <button
-            key={label}
-            className={danger ? 'menu-item danger' : 'menu-item'}
-            type="button"
-            disabled={disabled}
-            // Closed first, so an action that opens its own pop-up isn't stacked on this one
-            onClick={() => {
-              onClose();
-              run();
-            }}
-          >
-            {label}
-          </button>
-        ))}
+        {actions.filter(Boolean).map((action) => {
+          if (!Array.isArray(action)) return action;
+          const [label, run, danger, disabled, hint] = action;
+          return (
+            <button
+              key={label}
+              className={danger ? 'menu-item danger' : 'menu-item'}
+              type="button"
+              disabled={disabled}
+              // Closed first, so an action that opens its own pop-up isn't stacked on this one
+              onClick={() => {
+                onClose();
+                run();
+              }}
+            >
+              {label}
+              {hint && <span className="menu-hint">{hint}</span>}
+            </button>
+          );
+        })}
       </div>
       <div className="sheet-actions">
         <button className="pill-btn" type="button" onClick={onClose}>
-          Cancel
+          Done
         </button>
       </div>
     </dialog>

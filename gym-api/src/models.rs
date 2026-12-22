@@ -13,6 +13,13 @@ pub struct Credentials {
     pub captcha: Option<String>,
 }
 
+// The date of birth asked once of a member who joined without giving one
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BirthDateAnswer {
+    pub birth_date: NaiveDate,
+}
+
 // The privacy policy a member read to its end and accepted: its Last updated date
 #[derive(Deserialize)]
 pub struct PrivacyAcceptance {
@@ -266,6 +273,23 @@ pub struct NewWorkout {
     pub exercises: Vec<NewWorkoutExercise>,
 }
 
+// GET /account?photo=false: everything but the photo
+#[derive(Deserialize)]
+pub struct ProfileQuery {
+    pub photo: Option<bool>,
+}
+
+// POST /workouts/import: workouts from another app's CSV, saved together
+#[derive(Deserialize)]
+pub struct NewWorkouts {
+    pub workouts: Vec<NewWorkout>,
+}
+
+#[derive(Serialize)]
+pub struct Imported {
+    pub saved: usize,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Workout {
@@ -323,6 +347,8 @@ pub struct BestLift {
     pub bodyweight_reps: Option<i32>,
     // Plus only (always None for free members): what last time's sets say about today
     pub next: Option<NextLift>,
+    // Last time's sets, as GET /exercises/{id}/last gives them, so adding an exercise is one request
+    pub previous: Vec<LoggedSet>,
 }
 
 // Plus: last time's heaviest working set, and whether to go up from it. The app adds one step
@@ -492,6 +518,8 @@ pub struct Profile {
     pub logins: Vec<String>,
     // The privacy policy they last accepted (its Last updated date); the app asks again when it changes
     pub privacy_accepted: Option<NaiveDate>,
+    // False until they've given a date of birth, which the app then asks for
+    pub age_checked: bool,
     // PT coaching (KAN-28): this account is a PT; it has a PT now; invites to it waiting for an answer
     pub is_coach: bool,
     pub has_pt: bool,
@@ -604,7 +632,14 @@ pub struct FoodEntry {
     pub food: Food,
 }
 
-// GET /me/export: the member's last 30 days, downloaded from the Account screen
+// GET /me/export?page=…: 0 = the newest page
+#[derive(Deserialize)]
+pub struct ExportQuery {
+    #[serde(default)]
+    pub page: i32,
+}
+
+// GET /me/export: everything the member has logged, a page at a time, for the Account screen's download
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Export {
@@ -613,6 +648,8 @@ pub struct Export {
     pub body_weights: Vec<BodyWeight>,
     pub water: Vec<Water>,
     pub measurements: Vec<Measurement>,
+    // There may be an older page
+    pub more: bool,
 }
 
 #[derive(Serialize)]

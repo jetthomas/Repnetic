@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getExercises, login, refresh, reportError } from './api.js';
+import {
+  createWorkout,
+  getExercises,
+  getExport,
+  login,
+  refresh,
+  reportError,
+  setOnSessionExpired,
+} from './api.js';
 
 // What the next request gets back, and the time limit (ms) each request was sent with
 let answer;
@@ -60,4 +68,69 @@ test('crash reports: each message once, at most 5 a visit, and a failed send is 
   for (const n of [1, 2, 3, 4, 5]) reportError('error', new Error(`e${n}`));
   await new Promise((r) => setTimeout(r));
   assert.deepEqual(sent, ['boom', 'a plain string', 'e1', 'e2', 'e3']);
+});
+
+test('a request whose hour ran out is sent again with the new token, one renewal for them all', async () => {
+  const sent = [];
+  answer = (url, init) => {
+    sent.push([init.headers.Authorization, init.body]);
+    return init.headers.Authorization === 'Bearer new'
+      ? reply(200, '{"id":1}', 'application/json')()
+      : reply(401, 'not logged in', 'text/plain')();
+  };
+  let renewals = 0;
+  setOnSessionExpired(async (old) => {
+    assert.equal(old, 'old');
+    renewals += 1;
+    return 'new';
+  });
+  const saves = await Promise.all([
+    createWorkout('old', { name: 'A' }),
+    createWorkout('old', { name: 'B' }),
+  ]);
+  assert.deepEqual(saves, [{ id: 1 }, { id: 1 }]);
+  assert.equal(renewals, 1);
+  assert.equal(sent.length, 4);
+  assert.equal(sent[2][1], '{"name":"A"}', 'with the same body');
+});
+
+test('a second 401 is the answer: no loop. Logged out, or no signal to renew, is said as it is', async () => {
+  let calls = 0;
+  answer = () => {
+    calls += 1;
+    return reply(401, "That sign-in didn't work.", 'text/plain')();
+  };
+  setOnSessionExpired(async () => 'new');
+  assert.equal((await failure(createWorkout('old', {}))).status, 401);
+  assert.equal(calls, 2);
+  setOnSessionExpired(async () => null);
+  assert.equal((await failure(createWorkout('old', {}))).status, 401);
+  assert.equal(calls, 3, 'not sent again once logged out');
+  setOnSessionExpired(async () => {
+    throw new Error("Couldn't connect.");
+  });
+  const err = await failure(createWorkout('old', {}));
+  assert.equal(err.status, undefined, 'the outbox reads no status as no signal, and tries again');
+});
+
+test('an export asks for every page and puts the oldest first', async () => {
+  const asked = [];
+  const pages = [
+    { workouts: [{ id: 3 }], food: [{ id: 9 }], more: true },
+    { workouts: [{ id: 1 }, { id: 2 }], food: [], more: false },
+  ];
+  answer = (url) => {
+    asked.push(url);
+    return reply(200, JSON.stringify(pages[asked.length - 1]), 'application/json')();
+  };
+  assert.deepEqual(await getExport('t'), {
+    workouts: [{ id: 1 }, { id: 2 }, { id: 3 }],
+    food: [{ id: 9 }],
+  });
+  assert.deepEqual(asked, ['/api/me/export?page=0', '/api/me/export?page=1']);
+  // An API from before pages sends everything it has at once
+  asked.length = 0;
+  pages[0] = { workouts: [], food: [{ id: 9 }] };
+  assert.deepEqual(await getExport('t'), { workouts: [], food: [{ id: 9 }] });
+  assert.equal(asked.length, 1);
 });

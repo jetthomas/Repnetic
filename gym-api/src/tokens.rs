@@ -26,7 +26,7 @@ pub fn sign(
         exp: (Utc::now() + ttl).timestamp() as usize,
         ver,
     };
-    encode(&Header::default(), &claims, &EncodingKey::from_secret(key))
+    encode(&Header::default(), &claims, &EncodingKey::from_secret(key)?)
 }
 
 pub fn make_token(
@@ -177,7 +177,7 @@ pub fn make_email_token(
     encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(&email_key(secret)),
+        &EncodingKey::from_secret(&email_key(secret))?,
     )
 }
 
@@ -185,7 +185,7 @@ pub fn make_email_token(
 pub fn read_email_token(token: &str, secret: &str) -> Option<EmailChange> {
     decode::<EmailChange>(
         token,
-        &DecodingKey::from_secret(&email_key(secret)),
+        &DecodingKey::from_secret(&email_key(secret)).ok()?,
         &Validation::default(),
     )
     .ok()
@@ -196,7 +196,7 @@ pub fn read_email_token(token: &str, secret: &str) -> Option<EmailChange> {
 pub fn read_token(token: &str, key: &[u8]) -> Option<(i32, i32)> {
     let claims = decode::<Claims>(
         token,
-        &DecodingKey::from_secret(key),
+        &DecodingKey::from_secret(key).ok()?,
         &Validation::default(),
     )
     .ok()?
@@ -242,7 +242,7 @@ mod tests {
         let check = |email: &str, hash: &str| {
             decode::<Claims>(
                 &token,
-                &DecodingKey::from_secret(&reset_key("secret", email, hash)),
+                &DecodingKey::from_secret(&reset_key("secret", email, hash)).unwrap(),
                 &Validation::default(),
             )
         };
@@ -259,7 +259,7 @@ mod tests {
         assert!(
             decode::<Claims>(
                 &token,
-                &DecodingKey::from_secret(b"secret"),
+                &DecodingKey::from_secret(b"secret").unwrap(),
                 &Validation::default()
             )
             .is_err()
@@ -290,20 +290,21 @@ mod tests {
         let challenge = make_challenge(7, "secret").unwrap();
         let as_login = decode::<Claims>(
             &challenge,
-            &DecodingKey::from_secret(b"secret"),
+            &DecodingKey::from_secret(b"secret").unwrap(),
             &Validation::default(),
         );
         assert!(as_login.is_err(), "a challenge must not log anyone in");
 
-        let base32 = make_totp(Secret::generate_secret().to_bytes().unwrap(), "a@b.com")
+        let base32 = make_totp(Secret::generate().as_bytes().to_vec(), "a@b.com")
             .unwrap()
-            .get_secret_base32();
+            .secret()
+            .to_base32();
         let totp = make_totp(decode_secret(&base32).unwrap(), "a@b.com").unwrap();
         assert!(
-            totp.check_current(&totp.generate_current().unwrap())
-                .unwrap()
+            totp.check_current(&totp.generate_current().to_string())
+                .is_some()
         );
-        assert!(make_totp(Secret::generate_secret().to_bytes().unwrap(), "a:b@c.com").is_ok());
+        assert!(make_totp(Secret::generate().as_bytes().to_vec(), "a:b@c.com").is_ok());
     }
 
     #[test]
@@ -311,7 +312,7 @@ mod tests {
         let token = make_token(7, 3, "secret").unwrap();
         let claims = decode::<Claims>(
             &token,
-            &DecodingKey::from_secret(b"secret"),
+            &DecodingKey::from_secret(b"secret").unwrap(),
             &Validation::default(),
         )
         .unwrap()
@@ -330,12 +331,12 @@ mod tests {
         let old = encode(
             &Header::default(),
             &old_claims,
-            &EncodingKey::from_secret(b"secret"),
+            &EncodingKey::from_secret(b"secret").unwrap(),
         )
         .unwrap();
         let claims = decode::<Claims>(
             &old,
-            &DecodingKey::from_secret(b"secret"),
+            &DecodingKey::from_secret(b"secret").unwrap(),
             &Validation::default(),
         )
         .unwrap()

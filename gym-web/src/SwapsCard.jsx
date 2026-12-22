@@ -1,17 +1,15 @@
 import { addFoods, updateFood } from './api';
 import ErrorMsg from './ErrorMsg';
-import { MEALS, total } from './meals';
+import { mealLabel, total } from './meals';
 import { lowProteinHighFat, MEAL_IDEAS, swapsFor } from './swaps';
 import useSubmit from './useSubmit';
-
-const mealLabel = (meal) => MEALS.find(([m]) => m === meal)[1];
-const grams = (n) => `${Math.round(n * 10) / 10}\u00a0g`;
+import { roundToTenth } from './utils';
 // "120 kcal  11 g protein  2 g fat", spaced apart, for one food or a whole meal
 const summary = (foods) => (
   <span className="macro-line">
     <span className="macro-kcal">{total(foods, 'kcal')}&nbsp;kcal</span>
-    <span>{grams(total(foods, 'proteinG'))} protein</span>
-    <span>{grams(total(foods, 'fatG'))} fat</span>
+    <span>{roundToTenth(total(foods, 'proteinG'))}&nbsp;g protein</span>
+    <span>{roundToTenth(total(foods, 'fatG'))}&nbsp;g fat</span>
   </span>
 );
 
@@ -36,10 +34,9 @@ export default function SwapsCard({ token, date, entries, onChanged }) {
           {swaps.map(({ food, swap }) => (
             <li className="food-row" key={food.id}>
               <span className="row-text">
-                {food.name} → {swap.name}
-                <span className="row-sub">
-                  {summary([food])} → {summary([swap])}
-                </span>
+                {food.name} to {swap.name}
+                <span className="row-sub">From {summary([food])}</span>
+                <span className="row-sub">To {summary([swap])}</span>
               </span>
               <button
                 className="ghost-btn"

@@ -1,10 +1,8 @@
 // Better swaps for the Calories screen (SwapsCard.jsx): a like-for-like swap for a logged food that's
 // low in protein and high in fat, and high-protein meal ideas. Both come from the popular foods list
 // (commonFoods.js), so their numbers are the USDA's
-import { COMMON_FOODS } from './commonFoods.js';
+import { popularFood } from './commonFoods.js';
 import { forGrams } from './meals.js';
-
-const popular = (name) => COMMON_FOODS.find((f) => f.name === name);
 
 // Under 30% of its calories from protein and over half from fat, in an entry of 100 kcal or more:
 // cheddar, nuts and chocolate are; salmon, eggs and a knob of butter aren't
@@ -31,7 +29,7 @@ export function swapsFor(entries) {
   return entries.filter(lowProteinHighFat).flatMap((food) => {
     const match = SWAPS.find(([pattern]) => pattern.test(food.name));
     if (!match) return [];
-    const swap = popular(match[1]);
+    const swap = popularFood(match[1]);
     return [{ food, swap: forGrams(swap, swap.grams) }];
   });
 }
@@ -80,5 +78,5 @@ const IDEAS = [
 export const MEAL_IDEAS = IDEAS.map(([name, meal, parts]) => ({
   name,
   meal,
-  foods: parts.map(([food, grams]) => forGrams(popular(food), grams)),
+  foods: parts.map(([food, grams]) => forGrams(popularFood(food), grams)),
 }));
