@@ -84,6 +84,8 @@ vi.mock('./api', async () => {
     seeAnnouncement: answers(),
     getRoutines: answers([]),
     getWeights: answers([]),
+    getGoalWeight: answers({ kg: null }),
+    getReminders: answers({ train: null, weigh: null }),
     getWater: vi.fn((_t, date) => Promise.resolve({ date, ml: 0 })),
     getMeasurements: answers([]),
     getRecipes: answers([]),
@@ -119,6 +121,8 @@ beforeEach(() => {
   refresh.mockRejectedValue(noCookie);
   // The plan and name one test saved on the phone would otherwise show in the next
   localStorage.removeItem('profile-saved');
+  // Their first-day set-up is done, so an empty account opens on the dashboard
+  for (const id of ['7', '8']) localStorage.setItem(`first-day-${id}`, '1');
   // jsdom keeps history.state between tests, and the app reopens the page it names
   window.history.replaceState(null, '', '/');
 });
@@ -492,11 +496,18 @@ test("a cookie that's now another member's never renews this one's session", asy
   await heading('Log in');
 });
 
-test('a refresh reopens the page the member was on', async () => {
+test('a refresh reopens the page the member was on, and the browser tab names each page', async () => {
   window.history.replaceState({ page: 'progress' }, '');
   refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
   render(<App />);
   await heading('Progress');
+  expect(document.title).toBe('Progress | Repnetic');
+  fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  expect(document.title).toBe('Account | Repnetic');
+  tap('Log out');
+  await heading('Log in');
+  expect(document.title).toBe('Log in | Repnetic');
 });
 
 test('Progress goes back to where it was opened: the dashboard or Account', async () => {
@@ -1331,6 +1342,24 @@ test('a notification tapped with the app open goes to its chat', async () => {
   expect(within(await chat()).getByRole('heading', { name: 'Sam Lee' })).toBeTruthy();
 });
 
+test('a reminder to weigh in opens Account on the Weight pop-up, on a second tap too', async () => {
+  const { worker } = withPush();
+  signedInAs({});
+  render(<App />);
+  await heading('Dashboard');
+  const tapped = () =>
+    act(async () =>
+      worker.dispatchEvent(new MessageEvent('message', { data: { remind: 'weigh' } })),
+    );
+  await tapped();
+  await heading('Account');
+  const pop = await screen.findByRole('dialog', { name: 'Weight' });
+  fireEvent.click(within(pop).getByRole('button', { name: 'Done' }));
+  expect(screen.queryByRole('dialog', { name: 'Weight' })).toBeNull();
+  await tapped();
+  await screen.findByRole('dialog', { name: 'Weight' });
+});
+
 test('with notifications on, opening the app signs this browser up again and logging out ends it', async () => {
   const { sub } = withPush();
   signedInAs({ hasPt: true });
@@ -1338,7 +1367,10 @@ test('with notifications on, opening the app signs this browser up again and log
   render(<App />);
   await heading('Dashboard');
   await waitFor(() =>
-    expect(savePush).toHaveBeenCalledWith(tokenFor('7'), { endpoint: sub.endpoint }),
+    expect(savePush).toHaveBeenCalledWith(tokenFor('7'), {
+      endpoint: sub.endpoint,
+      messages: true,
+    }),
   );
   expect(sub.unsubscribe).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: /^Account/ }));

@@ -21,7 +21,7 @@ export default function PushCard({ token, who }) {
     setOpen(false);
   };
   const [title, text] = {
-    on: ['Notifications are on', 'You can turn them off in Account, under Preferences.'],
+    on: ['Notifications are on', 'You can turn them off in Account, under App.'],
     blocked: inPhoneApp()
       ? [
           'Your phone is blocking notifications',

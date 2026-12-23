@@ -86,6 +86,8 @@ properties:
             secretRef: stripe-key
           - name: STRIPE_PRICE_ID
             value: '<STRIPE_PRICE_ID>'
+          - name: STRIPE_YEARLY_PRICE_ID # optional
+            value: '<STRIPE_YEARLY_PRICE_ID>'
           - name: STRIPE_WEBHOOK_SECRET
             secretRef: stripe-webhook-secret
           - name: FOOD_USER_AGENT

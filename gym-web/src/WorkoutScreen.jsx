@@ -187,12 +187,12 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
         <div className="page-head">
           <h1 className="page-title">Workout</h1>
           <div className="head-actions">
-            <button className="ghost-btn" type="button" onClick={() => begin(newPastDraft())}>
-              Log a past workout
-            </button>
             <button className="pill-btn filled red" type="button" onClick={() => begin(newDraft())}>
               <Play size={16} />
               Start workout
+            </button>
+            <button className="ghost-btn" type="button" onClick={() => begin(newPastDraft())}>
+              Log a past workout
             </button>
           </div>
         </div>

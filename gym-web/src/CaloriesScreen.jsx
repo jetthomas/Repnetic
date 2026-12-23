@@ -2,6 +2,8 @@ import { forwardRef, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { addFoods, deleteFood, getFood, getHealth, saveMeal } from './api';
 import Brand from './Brand';
+import CalorieSteps from './CalorieSteps';
+import DeleteHealthData from './DeleteHealthData';
 import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
 import { exportCardImage } from './ExportImage';
@@ -302,34 +304,39 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
     );
   }
 
+  // Deleting the health data deletes the food log too, so the day loads again
+  const saved = () => {
+    setEditing(false);
+    reloadProfile();
+    reloadDay();
+  };
   if (!target || editing) {
     return (
       <main className="admin-content calories">
-        <button
-          className="ghost-btn back-btn"
-          type="button"
-          // Editing goes back to the day it came from; a first visit has no day yet, so the page before
-          onClick={() => (target ? setEditing(false) : window.history.back())}
-        >
-          Back
-        </button>
+        {target && (
+          <button className="ghost-btn back-btn" type="button" onClick={() => setEditing(false)}>
+            Back
+          </button>
+        )}
         <div className="page-head">
           <h1 className="page-title">Calories</h1>
         </div>
         {refusedNote}
-        <ProfileForm
-          token={token}
-          profile={profile}
-          today={today}
-          onSaved={() => {
-            setEditing(false);
-            reloadProfile();
-            // Deleting the health data deletes the food log too
-            reloadDay();
-          }}
-          onCancel={() => setEditing(false)}
-        />
-        {!target && recipes}
+        {target ? (
+          <ProfileForm
+            token={token}
+            profile={profile}
+            today={today}
+            onSaved={saved}
+            onCancel={() => setEditing(false)}
+          />
+        ) : (
+          <>
+            <CalorieSteps token={token} profile={profile} today={today} onSaved={saved} />
+            {recipes}
+            {profile && <DeleteHealthData token={token} onDeleted={saved} />}
+          </>
+        )}
       </main>
     );
   }

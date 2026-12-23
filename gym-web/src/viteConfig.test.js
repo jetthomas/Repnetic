@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import config from '../vite.config.js';
 
 test('only the built site answers a tunnel, and it sends the security headers', () => {
@@ -22,4 +24,37 @@ test('only the built site answers a tunnel, and it sends the security headers', 
   assert.match(headers['Strict-Transport-Security'], /max-age=63072000/);
   assert.match(headers['Permissions-Policy'], /camera=\(self\)/);
   assert.match(headers['Permissions-Policy'], /microphone=\(\)/);
+});
+
+test('the calculators and policies are built with a title, description and address of their own', () => {
+  const home = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const files = {};
+  const plugin = config.plugins.flat().find((p) => p.name === 'public-pages');
+  plugin.generateBundle.handler.call(
+    {
+      emitFile: (f) => (files[f.fileName] = f.source),
+      error: (message) => assert.fail(message),
+    },
+    {},
+    { 'index.html': { source: home } },
+  );
+  assert.deepEqual(Object.keys(files), ['tools.html', 'privacy.html', 'terms.html']);
+  assert.match(files['tools.html'], /<title>Free gym calculators: .* \| Repnetic<\/title>/);
+  assert.match(files['tools.html'], /rel="canonical" href="https:\/\/repnetic\.app\/tools"/);
+  const [, homeText] = home.match(/name="description"\s+content="([^"]*)"/);
+  for (const page of Object.values(files)) {
+    assert.ok(
+      !page.includes('Workout and calorie tracker'),
+      'nothing left of the home page’s title',
+    );
+    assert.ok(!page.includes(homeText), 'nor its description');
+  }
+});
+
+test('the script that sets light or dark is the only inline one the policy lets run', () => {
+  const home = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const inline = [...home.matchAll(/<script>([^]*?)<\/script>/g)];
+  assert.equal(inline.length, 1);
+  const hash = createHash('sha256').update(inline[0][1]).digest('base64');
+  assert.ok(config.preview.headers['Content-Security-Policy'].includes(`'sha256-${hash}'`));
 });

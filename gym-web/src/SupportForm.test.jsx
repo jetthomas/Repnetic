@@ -55,3 +55,14 @@ test("the server's reason shows when it refuses, and what was typed stays", asyn
   expect(box().value).toBe('Hello?');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Send' }).disabled).toBe(false));
 });
+
+test('an idea is sent as one, and the box asks for it', async () => {
+  render(<SupportForm token="t" email="jet@example.com" />);
+  fireEvent.click(screen.getByLabelText('An idea'));
+  fireEvent.change(screen.getByLabelText('What would you like to see?'), {
+    target: { value: 'A darker chart.' },
+  });
+  send();
+  await screen.findByText('Sent. We’ll get back to you by email.');
+  expect(sendSupport).toHaveBeenLastCalledWith('t', 'Idea: A darker chart.');
+});

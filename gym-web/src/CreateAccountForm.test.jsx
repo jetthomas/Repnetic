@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { socialLogin, timeApi } from './api';
 import CreateAccountForm from './CreateAccountForm';
 
@@ -80,6 +80,17 @@ test('with the server down it says so and waits; Check again brings the form bac
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Check again' })));
   expect(screen.queryByText('Our server is down right now')).toBeNull();
   expect(create.disabled).toBe(false);
+});
+
+test('with the server down it counts down and checks by itself', async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  timeApi.mockRejectedValueOnce(failed(530));
+  await act(async () => render(<CreateAccountForm />));
+  await act(async () => vi.advanceTimersByTime(10_000));
+  screen.getByText('Trying again in 20 s');
+  await act(async () => vi.advanceTimersByTime(20_000));
+  expect(screen.queryByText('Our server is down right now')).toBeNull();
 });
 
 test("no signal isn't the server being down", async () => {

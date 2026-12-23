@@ -59,6 +59,17 @@ test('a free member with enough weeks is offered Plus, and getting it loads the 
   expect(screen.getByText(/patterns, not proof/)).toBeTruthy();
 });
 
+test('one pattern shows, and the rest behind Show all', async () => {
+  const more = { ...week(2500, 52), foodDays: 7 };
+  const less = { ...week(1900, 41), foodDays: 4 };
+  getInsights.mockResolvedValue(answer([...Array(3).fill(more), ...Array(3).fill(less)]));
+  render(<Card plus />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Show all 2' }));
+  expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+  expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(1);
+});
+
 test('says so when nothing stands out', async () => {
   getInsights.mockResolvedValue(answer(Array(8).fill(week(2000, 40))));
   render(<Card plus />);

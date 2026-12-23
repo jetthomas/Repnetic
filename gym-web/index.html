@@ -6,6 +6,20 @@
     <!-- viewport-fit=cover: iPhones report the notch and home-bar sizes to env(safe-area-inset-*) -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
+    <!-- The page's light or dark (theme.js) before anything is drawn, so neither flashes first. The
+         meta colours the blank page before the CSS is here. The policy that refuses inline scripts
+         allows this one by its hash, which vite.config.js works out -->
+    <meta name="color-scheme" content="dark light" />
+    <script>
+      try {
+        const light = matchMedia('(prefers-color-scheme: light)').matches;
+        const theme = localStorage.getItem('theme') ?? (light ? 'light' : 'dark');
+        document.documentElement.dataset.theme = theme;
+        document.querySelector('meta[name="color-scheme"]').content = theme;
+      } catch {
+        // Storage is blocked: the phone's own setting, from the meta
+      }
+    </script>
     <!-- Installing on a phone's home screen: the app's name, icon and full-screen look -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -20,15 +34,19 @@
       type="font/woff2"
       crossorigin
     />
-    <title>Repnetic</title>
-    <meta name="description" content="Log your workouts and calories, and see your progress." />
+    <title>Workout and calorie tracker | Repnetic</title>
+    <link rel="canonical" href="https://repnetic.app/" />
+    <meta
+      name="description"
+      content="Log your workouts and calories in one app: PRs, a rest timer, ready-made plans and food. Free to start, and it works with no signal."
+    />
     <!-- The card a shared link shows in Messages, WhatsApp and social apps -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://repnetic.app/" />
-    <meta property="og:title" content="Repnetic" />
+    <meta property="og:title" content="Workout and calorie tracker | Repnetic" />
     <meta
       property="og:description"
-      content="Log your workouts and calories, and see your progress."
+      content="Log your workouts and calories in one app: PRs, a rest timer, ready-made plans and food. Free to start, and it works with no signal."
     />
     <meta property="og:image" content="https://repnetic.app/og-image.png" />
     <meta property="og:image:width" content="1200" />
@@ -39,10 +57,10 @@
     />
     <!-- X (Twitter) reads its own tags for the large card, and falls back to og: for the rest -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Repnetic" />
+    <meta name="twitter:title" content="Workout and calorie tracker | Repnetic" />
     <meta
       name="twitter:description"
-      content="Log your workouts and calories, and see your progress."
+      content="Log your workouts and calories in one app: PRs, a rest timer, ready-made plans and food. Free to start, and it works with no signal."
     />
     <meta name="twitter:image" content="https://repnetic.app/og-image.png" />
   </head>

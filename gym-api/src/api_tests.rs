@@ -178,9 +178,10 @@ async fn fake_apple_and_google(calls: Calls) -> String {
         // The Plus price's product (plus_product), and the subscriptions sync_customer reads
         .route(
             "/stripe/prices/{id}",
-            get(|| async {
-                Json(json!({ "product": "prod_plus", "unit_amount": 999, "currency": "aud",
-                    "recurring": { "interval": "month", "interval_count": 1 } }))
+            get(|Path(id): Path<String>| async move {
+                let (amount, every) = if id == "price_year" { (7900, "year") } else { (999, "month") };
+                Json(json!({ "id": id, "product": "prod_plus", "unit_amount": amount, "currency": "aud",
+                    "recurring": { "interval": every, "interval_count": 1 } }))
             }),
         )
         // Two pages: a newer ended one, then the active Plus one, which a sync that read only the
@@ -259,6 +260,21 @@ async fn fake_apple_and_google(calls: Calls) -> String {
                 }
             }),
         )
+        // A checkout: the member's customer, no payment page still open, and a new one
+        .route(
+            "/stripe/customers",
+            post(|| async { Json(json!({ "id": "cus_new" })) }),
+        )
+        .route(
+            "/stripe/checkout/sessions",
+            get(|| async { Json(json!({ "data": [] })) }).post({
+                let calls = calls.clone();
+                move |Form(f): Sent| async move {
+                    calls.lock().unwrap().push(("stripe-checkout", f));
+                    Json(json!({ "url": "https://checkout.stripe.com/pay" }))
+                }
+            }),
+        )
         // Stripe's customer update, as confirm_email sends it
         .route(
             "/stripe/customers/{id}",
@@ -308,6 +324,7 @@ async fn api() -> Api {
         stripe_key: "sk_test_none".into(),
         stripe_url: format!("{fake}/stripe"),
         stripe_price_id: "price_none".into(),
+        stripe_yearly_price_id: Some("price_year".into()),
         stripe_webhook_secret: "whsec_none".into(),
         food_user_agent: "RepneticTests/1.0".into(),
         google: Some(Provider::google(
@@ -2016,8 +2033,26 @@ async fn the_plus_price_comes_from_stripe() {
     assert_eq!(anyone.status(), StatusCode::OK);
     assert_eq!(
         anyone.json::<Value>().await.unwrap(),
-        json!({ "amount": 999, "currency": "aud", "interval": "month", "intervalCount": 1 })
+        json!({ "amount": 999, "currency": "aud", "interval": "month", "intervalCount": 1,
+            "yearly": { "amount": 7900, "currency": "aud", "interval": "year", "intervalCount": 1 } })
     );
+
+    // No body is an app from before yearly: monthly
+    for (body, price) in [
+        (None, "price_none"),
+        (Some(json!({ "yearly": false })), "price_none"),
+        (Some(json!({ "yearly": true })), "price_year"),
+    ] {
+        let m = api.member().await;
+        let (status, page) = api.by(&m, Method::POST, "/billing/checkout", body).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let calls = api.apple_calls.lock().unwrap();
+        let (_, sent) = calls
+            .iter()
+            .rfind(|(k, _)| *k == "stripe-checkout")
+            .unwrap();
+        assert_eq!(sent["line_items[0][price]"], price);
+    }
 }
 
 // Admins list, make and turn off discount codes; Stripe keeps them. Members can't, a code in use is
@@ -2536,8 +2571,13 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
             json!({ "date": today, "part": "waist", "cm": 80.0 }),
         ),
         (Method::POST, "/routines", routine),
-        // As would this
+        // As would these
         (Method::PUT, "/me/draft", draft(&client_id(), 0, "{}")),
+        (
+            Method::PUT,
+            "/me/reminders",
+            json!({ "zone": "UTC", "weigh": { "hour": 7 } }),
+        ),
     ] {
         let (status, text) = api.by(&a, method, path, Some(body)).await;
         assert!(status.is_success(), "{path}: {status} {text}");
@@ -3185,6 +3225,12 @@ async fn an_export_has_everything_200_workouts_a_page() {
     assert!(first["food"][0]["date"].as_str() < first["food"][4999]["date"].as_str());
     assert_eq!(second["workouts"][0]["name"], "Bulk 201");
     assert_eq!(second["more"], false);
+    // Counted only when asked: an app from before it takes everything but `more` for a list
+    assert!(first.get("pages").is_none());
+    let (_, counted) = api
+        .by(&m, Method::GET, "/me/export?page=0&count=true", None)
+        .await;
+    assert_eq!(counted["pages"], 2);
     assert_eq!(page(-1).await.0, StatusCode::BAD_REQUEST);
 }
 
@@ -5970,4 +6016,171 @@ async fn a_workout_in_progress_is_carried_on_on_another_device() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, _) = put(&a, &client_id(), 0, &"x".repeat(100_001)).await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+// A goal weight is its member's own: saving the calorie answers, as an app from before it does, leaves
+// it alone, their PT never sees it, and "Delete my health data" clears it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_goal_weight_is_kept_apart_from_the_calorie_answers() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let goal = async || api.by(&sam, Method::GET, "/me/goal-weight", None).await.1;
+    let set = async |kg: Value| {
+        let body = Some(json!({ "kg": kg }));
+        api.by(&sam, Method::PUT, "/me/goal-weight", body).await.0
+    };
+    assert_eq!(goal().await, json!({ "kg": null }));
+    assert_eq!(set(json!(72.5)).await, StatusCode::NO_CONTENT);
+    for bad in [json!(19), json!(501)] {
+        assert_eq!(set(bad).await, StatusCode::BAD_REQUEST);
+    }
+    let answers = Some(json!({ "goal": "lose", "heightCm": 180.0 }));
+    api.by(&sam, Method::PUT, "/me/health", answers).await;
+    let targets = format!("/coach/clients/{link}/targets");
+    let kcal = Some(json!({ "goal": "lose", "kcalTarget": 2000 }));
+    api.by(&pt, Method::PUT, &targets, kcal).await;
+    assert_eq!(goal().await, json!({ "kg": 72.5 }));
+    let (_, seen) = api.by(&pt, Method::GET, &targets, None).await;
+    assert!(!seen.to_string().contains("72.5"), "{seen}");
+
+    assert_eq!(set(Value::Null).await, StatusCode::NO_CONTENT);
+    assert_eq!(goal().await, json!({ "kg": null }));
+    set(json!(72.5)).await;
+    api.by(&sam, Method::DELETE, "/me/health", None).await;
+    assert_eq!(goal().await, json!({ "kg": null }));
+}
+
+// Makes the member's reminders due now, so send_due sends them
+async fn reminders_due(api: &Api, m: &Member, ago_minutes: i32) {
+    connect(&api.state)
+        .await
+        .unwrap()
+        .execute(
+            "UPDATE dbo.Reminders SET NextAt = DATEADD(MINUTE, -@P2, SYSUTCDATETIME()) WHERE UserId = @P1",
+            &[&m.id, &ago_minutes],
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_reminder_goes_once_and_not_to_someone_who_has_done_it() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let save =
+        async |m: &Member, body: Value| api.by(m, Method::PUT, "/me/reminders", Some(body)).await.0;
+    let both = json!({ "zone": "Australia/Sydney", "lb": true,
+        "train": { "days": "1234567", "hour": 18 }, "weigh": { "hour": 7 } });
+    for (field, bad) in [
+        ("zone", json!("Mars/Olympus")),
+        ("train", json!({ "days": "", "hour": 18 })),
+        ("train", json!({ "days": "531", "hour": 18 })),
+        ("train", json!({ "days": "18", "hour": 18 })),
+        ("weigh", json!({ "hour": 24 })),
+    ] {
+        let mut body = both.clone();
+        body[field] = bad;
+        assert_eq!(save(&a, body).await, StatusCode::BAD_REQUEST, "{field}");
+    }
+    assert_eq!(save(&a, both.clone()).await, StatusCode::NO_CONTENT);
+    assert_eq!(
+        api.by(&a, Method::GET, "/me/reminders", None).await.1,
+        json!({ "train": { "days": "1234567", "hour": 18 }, "weigh": { "hour": 7 } })
+    );
+    let off = json!({ "train": null, "weigh": null });
+    assert_eq!(api.by(&b, Method::GET, "/me/reminders", None).await.1, off);
+
+    let press = api.own_exercise(&a, "Reminded press").await;
+    let pull = Some(routine_of("Pull day", press));
+    api.by(&a, Method::POST, "/routines", pull).await;
+    let yesterday = (chrono::Utc::now() - chrono::Duration::days(2)).date_naive();
+    let kg = Some(json!({ "date": yesterday.to_string(), "kg": 74.2 }));
+    api.by(&a, Method::PUT, "/me/weights", kg).await;
+    let (service, posts) = fake_push_service().await;
+    let own = add_phone(&api, &a, &format!("{service}/a")).await;
+
+    // Three API processes looking at the same moment
+    reminders_due(&api, &a, 1).await;
+    let due = crate::reminders::send_due;
+    let (x, y, z) = tokio::join!(due(&api.state), due(&api.state), due(&api.state));
+    assert!(x.is_ok() && y.is_ok() && z.is_ok());
+    tokio::time::sleep(ANNOUNCED).await;
+    let mut sent = std::mem::take(&mut *posts.lock().unwrap());
+    sent.sort_by_key(|(_, headers, _)| headers["topic"].to_str().unwrap().to_string());
+    let said: Vec<_> = sent.iter().map(|(.., body)| open(&own, body)).collect();
+    assert_eq!(
+        said,
+        [
+            json!({ "title": "Time to train", "body": "Pull day is next. 1 exercise.", "remind": "train" }),
+            json!({ "title": "Time to weigh in", "body": "Your last one was 163.6 lb.", "remind": "weigh" }),
+        ]
+    );
+
+    let quiet = async |why: &str| {
+        due(&api.state).await.unwrap();
+        tokio::time::sleep(ANNOUNCED).await;
+        assert_eq!(posts.lock().unwrap().len(), 0, "{why}");
+    };
+    quiet("each has moved on to its next time").await;
+    reminders_due(&api, &a, 120).await;
+    quiet("two hours late is no use to anyone").await;
+    // Done today, in the member's own time zone
+    let done = Some(workout(&client_id(), press));
+    api.by(&a, Method::POST, "/workouts", done).await;
+    let sydney: chrono_tz::Tz = "Australia/Sydney".parse().unwrap();
+    let today = chrono::Utc::now().with_timezone(&sydney).date_naive();
+    let kg = Some(json!({ "date": today.to_string(), "kg": 74.0 }));
+    api.by(&a, Method::PUT, "/me/weights", kg).await;
+    reminders_due(&api, &a, 1).await;
+    quiet("trained and weighed in already").await;
+
+    assert_eq!(
+        save(&a, json!({ "zone": "UTC", "weigh": { "hour": 7 } })).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        api.by(&a, Method::GET, "/me/reminders", None).await.1,
+        json!({ "train": null, "weigh": { "hour": 7 } })
+    );
+}
+
+// A browser that only wants reminders gets no word of a message
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_phone_that_said_no_to_messages_only_gets_reminders() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let (service, posts) = fake_push_service().await;
+    let own = add_phone(&api, &sam, &format!("{service}/sam")).await;
+    connect(&api.state)
+        .await
+        .unwrap()
+        .execute(
+            "INSERT INTO dbo.PushDevices (UserId, SessionVersion, Endpoint, P256dh, Auth, Messages)
+             SELECT UserId, SessionVersion, CONCAT(Endpoint, '-quiet'), P256dh, Auth, 0
+             FROM dbo.PushDevices WHERE UserId = @P1;
+             DELETE FROM dbo.PushDevices WHERE UserId = @P1 AND Messages = 1;",
+            &[&sam.id],
+        )
+        .await
+        .unwrap();
+    let at = format!("/chats/{link}/messages");
+    api.by(&pt, Method::POST, &at, note("Hello")).await;
+    let weigh = Some(json!({ "zone": "UTC", "weigh": { "hour": 7 } }));
+    api.by(&sam, Method::PUT, "/me/reminders", weigh).await;
+    reminders_due(&api, &sam, 1).await;
+    crate::reminders::send_due(&api.state).await.unwrap();
+    tokio::time::sleep(ANNOUNCED).await;
+    let sent = std::mem::take(&mut *posts.lock().unwrap());
+    let said: Vec<_> = sent.iter().map(|(.., body)| open(&own, body)).collect();
+    assert_eq!(
+        said,
+        [
+            json!({ "title": "Time to weigh in", "body": "Tap to log your weight.", "remind": "weigh" })
+        ]
+    );
 }

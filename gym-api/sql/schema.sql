@@ -271,6 +271,11 @@ IF COL_LENGTH('dbo.Profiles', 'ProteinTargetG') IS NULL
     ALTER TABLE dbo.Profiles ADD ProteinTargetG INT NULL, CarbsTargetG INT NULL, FatTargetG INT NULL;
 GO
 
+-- The body weight a member is aiming for (the Weight card); NULL = none
+IF COL_LENGTH('dbo.Profiles', 'GoalKg') IS NULL
+    ALTER TABLE dbo.Profiles ADD GoalKg FLOAT NULL;
+GO
+
 -- Sign in with Apple or Google. A member who joined that way has no password: PasswordHash is NULL
 -- until they choose one with Forgot password
 IF COLUMNPROPERTY(OBJECT_ID('dbo.Users'), 'PasswordHash', 'AllowsNull') = 0
@@ -318,6 +323,7 @@ BEGIN
     DELETE FROM dbo.WaterIntake WHERE UserId = @UserId;
     DELETE FROM dbo.BodyMeasurements WHERE UserId = @UserId;
     DELETE FROM dbo.PushDevices WHERE UserId = @UserId;
+    DELETE FROM dbo.Reminders WHERE UserId = @UserId;
     DELETE FROM dbo.WorkoutDrafts WHERE UserId = @UserId;
     -- PT coaching: their links either way, and invites sent to their email (KAN-28). By email only
     -- while no client took it: an email can move to another member, whose links and blocks it isn't.
@@ -560,5 +566,25 @@ IF OBJECT_ID('dbo.WorkoutDrafts', 'U') IS NULL
         Version INT NOT NULL,
         Body NVARCHAR(MAX) NULL,
         UpdatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+    );
+GO
+-- 0 = this browser said yes to reminders only, not to messages
+IF COL_LENGTH('dbo.PushDevices', 'Messages') IS NULL
+    ALTER TABLE dbo.PushDevices ADD Messages BIT NOT NULL DEFAULT 1;
+GO
+-- Reminders to train and to weigh in (reminders.rs), one row per member and kind; no row = off. Days:
+-- '135' is Monday, Wednesday and Friday. AtHour is the hour in Zone, the phone's time zone. NextAt is
+-- the next one, in UTC, moved on as each is sent. Lb: the phone shows weights in pounds
+IF OBJECT_ID('dbo.Reminders', 'U') IS NULL
+    CREATE TABLE dbo.Reminders (
+        UserId INT NOT NULL REFERENCES dbo.Users(Id),
+        Kind VARCHAR(5) NOT NULL,  -- train or weigh
+        Days VARCHAR(7) NOT NULL,
+        AtHour INT NOT NULL,
+        Zone VARCHAR(50) NOT NULL,
+        Lb BIT NOT NULL,
+        NextAt DATETIME2 NOT NULL,
+        PRIMARY KEY (UserId, Kind),
+        INDEX IX_Reminders_NextAt (NextAt)
     );
 GO

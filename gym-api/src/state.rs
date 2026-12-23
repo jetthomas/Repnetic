@@ -41,6 +41,8 @@ pub struct AppState {
     // https://api.stripe.com/v1; a fake Stripe in the API tests
     pub stripe_url: String,
     pub stripe_price_id: String,
+    // Plus paid once a year; None = only monthly is offered
+    pub stripe_yearly_price_id: Option<String>,
     pub stripe_webhook_secret: String,
     // Open Food Facts asks every app to name itself: "AppName/Version (ContactEmail)"
     pub food_user_agent: String,

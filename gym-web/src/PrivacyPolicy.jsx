@@ -53,8 +53,8 @@ export default function PrivacyPolicy() {
         </li>
         <li>
           <strong>Your health and nutrition:</strong> body weight, body measurements (waist, chest,
-          hips, arm and thigh), goal, birth date, sex, height, activity level, calorie and macro
-          targets, food log, saved meals, recipes and water intake.
+          hips, arm and thigh), goal, goal weight, birth date, sex, height, activity level, calorie
+          and macro targets, food log, saved meals, recipes and water intake.
         </li>
         <li>
           <strong>Plus membership:</strong> if you join, a customer number from Stripe, your
@@ -92,8 +92,9 @@ export default function PrivacyPolicy() {
           was sent and read, and whether it was edited.
         </li>
         <li>
-          <strong>Message notifications:</strong> if you turn them on, the address your browser
-          gives us to reach that device.
+          <strong>Notifications:</strong> if you turn on messages or reminders, the address your
+          browser gives us to reach that device. For reminders, also the days and times you pick,
+          and your time zone.
         </li>
       </ul>
       <p>
@@ -167,8 +168,9 @@ export default function PrivacyPolicy() {
         </li>
         <li>
           <strong>Apple, Google, Mozilla or Microsoft</strong> (whoever makes your browser) passes
-          message notifications to your device, if you turn them on. They say who wrote, never what
-          they wrote, and are encrypted, so the company passing one on can&apos;t read it.
+          notifications to your device, if you turn them on. One about a message says who wrote,
+          never what they wrote. They&apos;re encrypted, so the company passing one on can&apos;t
+          read it.
         </li>
       </ul>
       <p>
@@ -204,8 +206,8 @@ export default function PrivacyPolicy() {
       <ul>
         <li>While your account is open, we keep your data so you can see your history.</li>
         <li>
-          <strong>Deactivate</strong> (Account, Danger zone) hides your account and signs you out
-          everywhere. Your data is kept so you can come back, until you delete it.
+          <strong>Deactivate</strong> (Account, Deactivate or delete account) hides your account and
+          signs you out everywhere. Your data is kept so you can come back, until you delete it.
         </li>
         <li>
           An account whose email address is never confirmed, and that was never used, is deleted
@@ -242,7 +244,7 @@ export default function PrivacyPolicy() {
           <strong>Correct it:</strong> edit it in the app, or email us.
         </li>
         <li>
-          <strong>Delete it:</strong> Account, Danger zone, Delete account.
+          <strong>Delete it:</strong> Account, Deactivate or delete account, Delete.
         </li>
       </ul>
       <p>We answer requests within 30 days.</p>

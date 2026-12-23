@@ -29,8 +29,7 @@ export default function OfflineCalories({ online, onOnline }) {
         </div>
       </div>
       <p className="hint" role="status">
-        No signal. Foods you add are saved on this phone and will upload when you&apos;re back
-        online.
+        Foods you add are saved on this phone and will upload when you&apos;re back online.
       </p>
 
       <div className="day-list">

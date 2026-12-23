@@ -10,7 +10,7 @@ import {
   updateFood,
 } from './api';
 import BarcodeScanner from './BarcodeScanner';
-import { matchFoods } from './commonFoods';
+import { searchFoods, toLibrary } from './commonFoods';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { loadRecentFood, loadSavedMeals } from './foodCache';
@@ -80,8 +80,18 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
   const [per100, setPer100] = useState(null);
   const [grams, setGrams] = useState('100');
   const gramsRef = useRef(null);
-  // Popular foods like the name typed. None once one fills the form: its name ends "(118 g)"
-  const suggestions = matchFoods(name);
+  // Foods like the name typed, until one is picked: the popular ones at once, and the library's once
+  // its file is here (kept on the phone with the app's own, so it works with no signal)
+  const [searching, setSearching] = useState(false);
+  const { data: library } = useLoad(
+    () => import('../foods.json').then((file) => toLibrary(file.default)),
+    [],
+    'food-library',
+  );
+  // Without the "(118 g)" a food picked before put on the end
+  const found = searching
+    ? searchFoods(name.replace(/ \(\d+ g\)$/, ''), library)
+    : { foods: [], total: 0 };
 
   // A box's new value, for all the servings
   function put(field, value) {
@@ -181,6 +191,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
   // in the box, which keeps anything the member typed
   // That many grams is one serving: the boxes show it times Servings
   function fillGrams(food, g, current) {
+    setSearching(false);
     const f = forGrams(food, g, current);
     setName(f.name);
     const base = { kcal: f.kcal, protein: f.proteinG, carbs: f.carbsG, fat: f.fatG };
@@ -188,7 +199,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
     show(servings, base);
   }
 
-  // Fills the form with a popular food (commonFoods.js) at its usual portion, the grams the member
+  // Fills the form with a food from the search at its usual portion, the grams the member
   // can change, like a scanned packet. From the keyboard, focus moves on to Grams as the list it was
   // in has gone; a tap leaves the phone's keyboard down, so Add is in reach
   function pick(f, event) {
@@ -252,10 +263,14 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
             error={name.trim() ? '' : 'Enter a name for the food.'}
             required
             maxLength={100}
-            // The browser's own list of past entries would cover the popular foods below
+            placeholder={food ? undefined : 'Search foods'}
+            // The browser's own list of past entries would cover the foods found below
             autoComplete="off"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              setSearching(true);
+            }}
           >
             {/* Beside Food, where a member looks to add a food; free members get the upgrade pop-up */}
             {token && (
@@ -295,9 +310,9 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                 )}
               </button>
             )}
-            {suggestions.length > 0 && (
+            {found.total > 0 && (
               <div className="group drop-in">
-                {suggestions.map((f) => (
+                {found.foods.map((f) => (
                   <button className="row" type="button" key={f.name} onClick={(e) => pick(f, e)}>
                     <span className="row-text">
                       {f.name}
@@ -307,6 +322,22 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                     </span>
                   </button>
                 ))}
+                {found.total > found.foods.length && (
+                  <p className="row-sub found-note">
+                    Showing {found.foods.length} of {found.total}. Keep typing to narrow it down.
+                  </p>
+                )}
+              </div>
+            )}
+            {/* Not before the library is here: it may well have it */}
+            {searching && library && !per100 && name.trim().length > 1 && found.total === 0 && (
+              <div className="group drop-in found-note" role="status">
+                <strong>No “{name.trim()}” found</strong>
+                <span className="row-sub">
+                  {!food && token
+                    ? 'Type its calories in below, and tick Save to My foods to have it next time.'
+                    : 'Type its calories in below.'}
+                </span>
               </div>
             )}
           </Field>

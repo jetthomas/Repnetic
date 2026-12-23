@@ -201,3 +201,9 @@ ALTER SECURITY POLICY Security.WorkoutPolicy
     ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.WorkoutDrafts AFTER INSERT,
     ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.WorkoutDrafts AFTER UPDATE;
 GO
+
+-- Reminders. Already set up? Run just this part, after schema.sql has made the table. No row-level
+-- security: the API looks each minute for whichever members' are due (reminders.rs), and its WHERE
+-- clauses keep each member to their own, as for dbo.PushDevices
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Reminders TO gym_app;
+GO

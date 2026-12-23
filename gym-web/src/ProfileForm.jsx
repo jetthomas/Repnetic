@@ -1,18 +1,19 @@
 import { useState } from 'react';
-import { deleteHealth, saveHealth } from './api';
-import ConfirmDialog from './ConfirmDialog';
+import { saveHealth } from './api';
+import DeleteHealthData from './DeleteHealthData';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { decimal, digits, rangeCheck } from './numberInput';
 import TargetNote from './TargetNote';
 import targets, { ACTIVITIES, GOALS } from './targets';
-import { bodyWeightCheck, fromKg, toKg, weightUnit } from './units';
+import { bodyWeightCheck, fromKg, heightCheck, toKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
 
 // '' -> null, '80' -> 80
 const number = (text) => (text === '' ? null : Number(text));
 
-// The questions behind the calorie target. Every one can be left blank
+// The questions behind the calorie target, to change it. Every one can be left blank. Setting it up
+// is in steps (CalorieSteps.jsx)
 export default function ProfileForm({ token, profile, today, onSaved, onCancel }) {
   const [goal, setGoal] = useState(profile?.goal ?? 'maintain');
   const [birthDate, setBirthDate] = useState(profile?.birthDate ?? '');
@@ -29,7 +30,6 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
   const [protein, setProtein] = useState(String(profile?.proteinTargetG ?? ''));
   const [carbs, setCarbs] = useState(String(profile?.carbsTargetG ?? ''));
   const [fat, setFat] = useState(String(profile?.fatTargetG ?? ''));
-  const [deleting, setDeleting] = useState(false);
   const { loading, message, run } = useSubmit();
 
   const answers = {
@@ -98,7 +98,7 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
         <Field
           id="height"
           label="Height (cm)"
-          {...rangeCheck(height, 50, 272, 'Height must be 50 to 272 cm.')}
+          {...heightCheck(height)}
           inputMode="decimal"
           value={height}
           onChange={decimal(setHeight)}
@@ -218,34 +218,7 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
           {loading ? 'Saving…' : 'Save'}
         </button>
       </div>
-      {profile && (
-        <div className="form-danger">
-          <button
-            className="outline-btn danger"
-            type="button"
-            onClick={() => setDeleting(true)}
-            disabled={loading}
-          >
-            Delete my health data
-          </button>
-        </div>
-      )}
-      {deleting && (
-        <ConfirmDialog
-          title="Delete your health data?"
-          body="Your answers, your weight log, your measurements, your water log, your saved meals and every food entry are deleted for good."
-          confirmLabel="Delete"
-          danger
-          onConfirm={() => {
-            setDeleting(false);
-            run(async () => {
-              await deleteHealth(token);
-              onSaved();
-            });
-          }}
-          onCancel={() => setDeleting(false)}
-        />
-      )}
+      {profile && <DeleteHealthData token={token} onDeleted={onSaved} />}
     </form>
   );
 }

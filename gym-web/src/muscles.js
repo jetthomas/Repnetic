@@ -38,10 +38,11 @@ const MAJOR = [
   'abdominals',
 ];
 
-// /me/muscles?days=7 ([{ muscle, sets }]) against WEEKLY_TARGET: [{ muscle, sets, note }], most sets first
-export function weeklySets(rows) {
+// /me/muscles ([{ muscle, sets }] in the last `days`) as sets a week against WEEKLY_TARGET:
+// [{ muscle, sets, note }], most sets first. Averages go to the nearest half set, as sets are counted
+export function weeklySets(rows, days = 7) {
   const sets = new Map(MAJOR.map((m) => [m, 0]));
-  for (const r of rows) sets.set(r.muscle, r.sets);
+  for (const r of rows) sets.set(r.muscle, Math.round((r.sets * 14) / days) / 2);
   const { low, high } = WEEKLY_TARGET;
   return [...sets]
     .map(([muscle, n]) => ({
@@ -52,7 +53,7 @@ export function weeklySets(rows) {
     .sort((a, b) => b.sets - a.sets || a.muscle.localeCompare(b.muscle));
 }
 
-// Sets in a period -> how strongly the body map fills the muscle in. `full` sets or more is the
-// reddest: 40 in a month, which is about 10 in a week
-export const shade = (sets, full = 40) =>
-  sets >= full ? 1 : sets >= full / 2 ? 0.7 : sets > 0 ? 0.4 : 0;
+// Sets in a week -> how strongly the body map fills the muscle in. The low end of WEEKLY_TARGET or
+// more is the reddest
+export const shade = (sets) =>
+  sets >= WEEKLY_TARGET.low ? 1 : sets >= WEEKLY_TARGET.low / 2 ? 0.7 : sets > 0 ? 0.4 : 0;

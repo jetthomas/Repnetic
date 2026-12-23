@@ -62,9 +62,9 @@ test('the service worker keeps this build and the one before it, and drops older
   assert.deepEqual(assets(), [...files('B'), ...files('C')].sort());
 });
 
-// Opening barmetric.app/robots.txt in the browser is a page visit too: keeping that as '/' made
-// the next app open show robots.txt instead of the app
-test('a page visit that is not the app (robots.txt) does not replace the kept app', async () => {
+// Opening /robots.txt or /tools in the browser is a page visit too: keeping that as '/' would make the
+// next app open show robots.txt, or the calculators' title, instead of the app
+test('any page visit keeps a fresh copy of the app itself, and only if it is a web page', async () => {
   const cache = fakeCache();
   cache.kept.set('/', new Response('the app'));
   stubs.cache = cache;
@@ -72,14 +72,16 @@ test('a page visit that is not the app (robots.txt) does not replace the kept ap
     r === '/asset-manifest.json'
       ? manifest('A')
       : new Response('User-agent: *', { headers: { 'content-type': 'text/plain' } });
-  await keepPage('/robots.txt');
+  await keepPage();
   assert.equal(await (await cache.match('/')).text(), 'the app');
 
   stubs.fetch = async (r) =>
     r === '/asset-manifest.json'
       ? manifest('B')
-      : new Response('new app', { headers: { 'content-type': 'text/html; charset=utf-8' } });
-  await keepPage('/');
+      : new Response(r === '/' ? 'new app' : r, {
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        });
+  await keepPage();
   assert.equal(await (await cache.match('/')).text(), 'new app');
 });
 
@@ -106,6 +108,24 @@ test('a new message shows who wrote, one notification a chat, and the number on 
   self.navigator = {};
   await fire('push', { data: { json: () => news } });
   assert.equal(shown.length, 2);
+});
+
+test('a reminder shows its own words, leaves the number alone, and opens its page', async () => {
+  const shown = [];
+  let badge = 2;
+  self.navigator = { setAppBadge: async (n) => (badge = n) };
+  self.registration = { showNotification: async (...args) => shown.push(args) };
+  const text = { title: 'Time to train', body: 'Pull day is next. 5 exercises.', remind: 'train' };
+  await fire('push', { data: { json: () => text } });
+  const [title, { body, tag, data }] = shown[0];
+  assert.deepEqual(
+    [title, body, tag, badge],
+    ['Time to train', 'Pull day is next. 5 exercises.', 'remind-train', 2],
+  );
+  const opened = [];
+  self.clients = { matchAll: async () => [], openWindow: async (address) => opened.push(address) };
+  await fire('notificationclick', { notification: { data, close: () => {} } });
+  assert.deepEqual(opened, ['/?remind=train']);
 });
 
 test('tapping it opens the chat in the app already open, or opens the app at it', async () => {

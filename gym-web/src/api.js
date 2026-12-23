@@ -145,14 +145,19 @@ export const getExerciseRoutines = (token, id) =>
   request(`/admin/exercises/${id}/routines`, { token });
 
 // Everything they've logged, oldest first, for the Account screen's Export: { workouts, food,
-// bodyWeights, water, measurements }. It comes in pages, the newest first, till one has no `more`
-export async function getExport(token) {
+// bodyWeights, water, measurements }. It comes in pages, the newest first, till one has no `more`.
+// onPage(done, pages) after each; pages is undefined from an API that doesn't count them yet
+export async function getExport(token, onPage) {
   let all = {};
+  let total;
   for (let page = 0; ; page += 1) {
-    const { more, ...part } = await request(`/me/export?page=${page}`, { token });
+    const count = page ? '' : '&count=true';
+    const { more, pages, ...part } = await request(`/me/export?page=${page}${count}`, { token });
+    total ??= pages;
     all = Object.fromEntries(
       Object.entries(part).map(([kind, rows]) => [kind, [...rows, ...(all[kind] ?? [])]]),
     );
+    onPage?.(page + 1, total);
     if (!more) return all;
   }
 }
@@ -337,7 +342,8 @@ export const saveHealth = (token, profile) =>
   request('/me/health', { method: 'PUT', token, body: profile });
 // What Plus costs, from Stripe: { amount (cents), currency, interval, intervalCount }
 export const getPlusPrice = (token) => request('/billing/price', { token }); // no token: a visitor
-export const startCheckout = (token) => request('/billing/checkout', { method: 'POST', token });
+export const startCheckout = (token, yearly = false) =>
+  request('/billing/checkout', { method: 'POST', token, body: { yearly } });
 export const syncBilling = (token) => request('/billing/sync', { method: 'POST', token });
 export const updateFood = (token, id, food) =>
   request(`/me/food/${id}`, { method: 'PUT', token, body: food });
@@ -360,6 +366,10 @@ export const deleteRecipe = (token, id) =>
   request(`/me/recipes/${id}`, { method: 'DELETE', token });
 // The last 90 weigh-ins, oldest first: [{ date, kg }]
 export const getWeights = (token) => request('/me/weights', { token });
+// The weight the member is aiming for: { kg }, null for none
+export const getGoalWeight = (token) => request('/me/goal-weight', { token });
+export const putGoalWeight = (token, kg) =>
+  request('/me/goal-weight', { method: 'PUT', token, body: { kg } });
 // One weigh-in; a second on the same day replaces the first
 export const logWeight = (token, date, kg) =>
   request('/me/weights', { method: 'PUT', token, body: { date, kg } });
@@ -433,6 +443,11 @@ export const reportChat = (token, id, why) =>
 export const deleteChat = (token, id) => request(`/chats/${id}`, { method: 'DELETE', token });
 // Phone notifications (push.js). The key a browser signs up with; device: what it answers with
 export const getPushKey = (token) => request('/me/push', { token });
+// Reminders: { train: { days: '135', hour } or null, weigh: { hour } or null }, days 1 (Monday) to 7.
+// Saving sends `zone` (the phone's time zone) and `lb` too
+export const getReminders = (token) => request('/me/reminders', { token });
+export const putReminders = (token, reminders) =>
+  request('/me/reminders', { method: 'PUT', token, body: reminders });
 export const savePush = (token, device) =>
   request('/me/push', { method: 'POST', token, body: device });
 export const deletePush = (token, endpoint) =>

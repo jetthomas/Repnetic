@@ -2,13 +2,19 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { getProgress, getRecords } from './api';
 import RecordsCard from './RecordsCard';
-import { forgetLoads } from './useLoad';
+import useLoad, { forgetLoads } from './useLoad';
 
 vi.mock('./api', () => ({
   getRecords: vi.fn(),
   getProgress: vi.fn(),
   getPlusPrice: vi.fn(() => Promise.resolve()),
 }));
+
+// As ProgressPage loads it
+function Card(props) {
+  const records = useLoad(() => getRecords('t'), [], 'records');
+  return <RecordsCard {...props} records={records} />;
+}
 
 const ago = (days) => new Date(Date.now() - days * 86400e3).toISOString();
 const record = (exerciseId, name, days, more) => ({
@@ -41,7 +47,7 @@ afterEach(() => localStorage.clear());
 
 test('three to start with; New is for a week, and only a record that beat an earlier one', async () => {
   getRecords.mockResolvedValue(four);
-  render(<RecordsCard token="t" plus />);
+  render(<Card token="t" plus />);
   expect((await row('Bench press')).textContent).toMatch(/^Bench pressNew, .*102 kg$/);
   expect((await row('Pull-up')).textContent).toMatch(/New, .*14 reps$/);
   expect((await row('Squat')).textContent, 'a first time').not.toContain('New');
@@ -61,7 +67,7 @@ test('a row opens to its heaviest set and a chart of what its record is in, one 
     { at: ago(5), est1rmKg: 90, reps: 14 },
   ]);
   localStorage.setItem('weight-unit', 'lb');
-  render(<RecordsCard token="t" plus />);
+  render(<Card token="t" plus />);
   const bench = await row('Bench press');
   expect(bench.textContent).toContain('224 lb');
   fireEvent.click(bench);
@@ -80,7 +86,7 @@ test('a row opens to its heaviest set and a chart of what its record is in, one 
 test('without Plus the list and heaviest set show, and the chart is never asked for', async () => {
   getRecords.mockResolvedValue(four);
   getProgress.mockClear();
-  render(<RecordsCard token="t" plus={false} />);
+  render(<Card token="t" plus={false} />);
   fireEvent.click(await row('Bench press'));
   expect(screen.getByText(/^Heaviest set 90 kg × 2 on /)).toBeTruthy();
   expect(screen.getByText('This chart is part of Repnetic Plus.')).toBeTruthy();
@@ -90,7 +96,7 @@ test('without Plus the list and heaviest set show, and the chart is never asked 
 test('too few workouts, nothing logged and a failed load each say what to do', async () => {
   getRecords.mockResolvedValue([pullUp]);
   getProgress.mockResolvedValue([{ at: ago(5), est1rmKg: 90, reps: 14 }]);
-  const first = render(<RecordsCard token="t" plus />);
+  const first = render(<Card token="t" plus />);
   fireEvent.click(await row('Pull-up'));
   expect(await screen.findByText('Log it in 3 workouts to see its chart.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
@@ -98,13 +104,13 @@ test('too few workouts, nothing logged and a failed load each say what to do', a
 
   forgetLoads();
   getRecords.mockResolvedValue([]);
-  const none = render(<RecordsCard token="t" plus />);
+  const none = render(<Card token="t" plus />);
   expect(await screen.findByText(/once you finish a workout/)).toBeTruthy();
   none.unmount();
 
   forgetLoads();
   getRecords.mockRejectedValueOnce(new Error('no')).mockResolvedValue(four);
-  render(<RecordsCard token="t" plus />);
+  render(<Card token="t" plus />);
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
   expect(await row('Bench press')).toBeTruthy();
 });

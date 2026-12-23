@@ -62,7 +62,7 @@ self.addEventListener('fetch', (event) => {
   // Every address is the same one-page app, so there's one copy, under '/': a copy per address
   // (/?membership=done) would only update when that address opens, and point at deleted files
   if (event.request.mode === 'navigate') {
-    const fresh = keepPage(event.request);
+    const fresh = keepPage();
     event.waitUntil(fresh.catch(() => {}));
     event.respondWith(caches.match('/').then((kept) => kept ?? fresh));
     return;
@@ -76,33 +76,34 @@ self.addEventListener('fetch', (event) => {
 });
 
 // A new message (push.rs): who wrote, never what they said. One notification per chat, a newer one
-// taking its place; the tag is also how the app closes it once it's read (push.js)
+// taking its place; the tag is also how the app closes it once it's read (push.js). Or a reminder
+// (reminders.rs): `remind` is 'train' or 'weigh', and it has words of its own
 self.addEventListener('push', (event) => {
-  const { title, chat, page, unread } = event.data.json();
+  const { title, body = 'Tap to read it', chat, page, unread, remind } = event.data.json();
   // The number on the app's icon, where the phone can
-  self.navigator.setAppBadge?.(unread)?.catch(() => {});
+  if (!remind) self.navigator.setAppBadge?.(unread)?.catch(() => {});
   event.waitUntil(
     self.registration.showNotification(title, {
-      body: 'Tap to read it',
+      body,
       icon: '/icon-192.png',
-      tag: `chat-${chat}`,
+      tag: remind ? `remind-${remind}` : `chat-${chat}`,
       renotify: true,
-      data: { chat, page },
+      data: remind ? { remind } : { chat, page },
     }),
   );
 });
 
-// Tapped: that chat, in the app if it's open already
+// Tapped: that chat, or the page a reminder is about, in the app if it's open already
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const { chat, page } = event.notification.data;
+  const about = event.notification.data;
   event.waitUntil(
     (async () => {
       const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       // Not one on /privacy or /tools, which don't have the app in them
       const app = open.find((w) => new URL(w.url).pathname === '/');
-      if (!app) return self.clients.openWindow(`/?chat=${chat}&page=${page}`);
-      app.postMessage({ chat, page });
+      if (!app) return self.clients.openWindow(`/?${new URLSearchParams(about)}`);
+      app.postMessage(about);
       return app.focus();
     })(),
   );
@@ -110,13 +111,14 @@ self.addEventListener('notificationclick', (event) => {
 
 // A new build's page replaces the kept one only once that build's files are kept too:
 // otherwise the next open with no signal would load scripts that aren't here, and show nothing
-async function keepPage(request) {
+async function keepPage() {
   const [page, manifest] = await Promise.all([
-    fetch(request),
+    // Not the address being opened: /tools and the policies have their own title in their HTML, and
+    // /robots.txt isn't the app at all
+    fetch('/'),
     fetch(MANIFEST, { cache: 'no-store' }),
   ]);
-  // Only the app's own page is kept as '/': a visit to /robots.txt or /sitemap.xml would otherwise
-  // make the next open show that file instead of the app
+  // Only a web page is kept: anything else a broken deploy sent would show instead of the app
   if (!page.ok || !manifest.ok || !page.headers.get('content-type')?.includes('text/html'))
     return page;
   const cache = await caches.open(CACHE);

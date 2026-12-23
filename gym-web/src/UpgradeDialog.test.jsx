@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { getPlusPrice, startCheckout } from './api';
 import { priceText } from './plusPrice';
 import UpgradeDialog from './UpgradeDialog';
 
@@ -10,7 +11,7 @@ vi.mock('./api', () => ({
     interval: 'month',
     intervalCount: 1,
   })),
-  startCheckout: vi.fn(),
+  startCheckout: vi.fn(() => new Promise(() => {})), // leaves for Stripe
 }));
 
 describe('priceText', () => {
@@ -30,5 +31,23 @@ describe('UpgradeDialog', () => {
     screen.getByText('Have a discount code? Enter it on the next page.');
     expect(screen.getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe('/terms');
     expect(document.activeElement.textContent).toBe('Not now');
+  });
+
+  it('with a yearly price too, monthly is picked first and the terms follow the pick', async () => {
+    const price = { amount: 999, currency: 'aud', interval: 'month', intervalCount: 1 };
+    getPlusPrice.mockResolvedValueOnce({
+      ...price,
+      yearly: { ...price, amount: 7900, interval: 'year' },
+    });
+    render(<UpgradeDialog token="t" onClose={() => {}} />);
+    const month = await screen.findByRole('radio', { name: /^\$9\.99 a month/ });
+    expect(month.checked).toBe(true);
+    const pay = () =>
+      act(async () => fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' })));
+    screen.getByText('Works out at $6.58 a month');
+    fireEvent.click(screen.getByRole('radio', { name: /^\$79 a year/ }));
+    screen.getByText(/Renews each year until you cancel/);
+    await pay();
+    expect(startCheckout).toHaveBeenCalledWith('t', true);
   });
 });

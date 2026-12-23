@@ -12,6 +12,7 @@ const card = (ml) => {
   return render(<WaterCard token="t" date={today} />);
 };
 const button = (name) => screen.getByRole('button', { name });
+const openOther = () => fireEvent.click(button('Add another amount'));
 // The amount line ("250 of 2,000 ml"): its digits are spans of their own (Odometer.jsx), so the whole line is matched
 const amount = (text) =>
   screen.findByText((_, el) => el.tagName === 'P' && el.textContent === text);
@@ -76,6 +77,8 @@ test('− takes off the last amount added', async () => {
 test('a typed amount is added, then the box clears and − takes it off', async () => {
   card(250);
   await amount('250 of 2,000 ml');
+  expect(screen.queryByLabelText('Other amount (ml)'), 'closed until asked for').toBeNull();
+  openOther();
   const box = screen.getByLabelText('Other amount (ml)');
   expect(button('Add').disabled, 'blank').toBe(true);
   fireEvent.change(box, { target: { value: '330' } });
@@ -89,6 +92,7 @@ test('a typed amount is added, then the box clears and − takes it off', async 
 test('a typed amount over 2,000 ml says so and is not added', async () => {
   card(0);
   await amount('0 of 2,000 ml');
+  openOther();
   fireEvent.change(screen.getByLabelText('Other amount (ml)'), { target: { value: '3000' } });
   expect(screen.getByText('Must be 1 to 2,000 ml.')).toBeTruthy();
   expect(button('Add').disabled).toBe(true);
@@ -100,6 +104,7 @@ test('lb members see fl oz and their own goal', async () => {
   card(473);
   expect(await amount('16 of 101 oz')).toBeTruthy();
   expect(button('+8 oz')).toBeTruthy();
+  openOther();
   expect(screen.getByLabelText('Other amount (oz)')).toBeTruthy();
   fireEvent.click(button('+16 oz'));
   await waitFor(() => expect(setWater).toHaveBeenCalledWith('t', today, 946));

@@ -24,6 +24,15 @@ export function bodyWeightCheck(text, unit) {
   return rangeCheck(text, min, max, `Weight must be ${min} to ${max.toLocaleString()} ${unit}.`);
 }
 
+export const heightCheck = (text) => rangeCheck(text, 50, 272, 'Height must be 50 to 272 cm.');
+
+// A weight and a height typed, and both in range: enough for a calorie target (AboutFields, Steps.jsx)
+export const aboutDone = ({ weight, height }) =>
+  weight !== '' &&
+  height !== '' &&
+  !bodyWeightCheck(weight, weightUnit()).error &&
+  !heightCheck(height).error;
+
 // A weight from the API as a weight box holds it: the number shown, and the exact kg behind it for
 // setKg below. Built only here, so the shown number always matches what setKg compares it with
 export const weightField = (kg, unit) => ({

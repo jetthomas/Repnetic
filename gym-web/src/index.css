@@ -127,10 +127,17 @@
 }
 
 /* Switching theme (theme.js): the new page is wiped open over the old, so no cross-fade between them */
-::view-transition-old(root),
-::view-transition-new(root) {
+.theme-wipe::view-transition-old(root),
+.theme-wipe::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+}
+
+/* A link to a page of its own (/tools, /privacy, /terms): one page fades into the next */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
 }
 
 /* ---------- Base ---------- */
@@ -1844,6 +1851,35 @@ main:focus {
   margin: 0;
 }
 
+/* With a line under the title (Account's settings) */
+.fold hgroup {
+  min-width: 0;
+  padding: 12px 0;
+}
+
+.fold hgroup .row-sub {
+  margin: 0;
+}
+
+/* Rows in a fold run edge to edge, on the card itself: no box in a box */
+.fold .group {
+  margin: 0 -20px;
+  background: none;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+
+.fold-body:has(> .group:last-child) {
+  padding-bottom: 0;
+}
+
+/* The support form under Help's row */
+.fold-body > form.card {
+  padding: 8px 0 0;
+  background: none;
+  border: none;
+}
+
 /* What it says while closed, on the right before Show */
 .fold-note {
   margin-left: auto;
@@ -1991,6 +2027,12 @@ main:focus {
   font-size: 0.8125rem;
   line-height: 1.45;
   color: var(--muted-foreground);
+}
+
+/* On a row that opens a page or a pop-up. Screen readers skip it: the row is a button */
+.open-word {
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 /* A readable line length for a row's description on a wide screen */
@@ -2420,11 +2462,6 @@ button.row:focus-visible {
   font-weight: 600;
 }
 
-/* Account > Help: What's coming up, then the email form */
-.help-links {
-  margin-bottom: 12px;
-}
-
 /* The admin's line breaks, kept */
 .notice-body {
   white-space: pre-line;
@@ -2852,6 +2889,20 @@ button.row:focus-visible {
   gap: 16px;
 }
 
+/* The folds under Settings, closer together than the cards */
+.settings {
+  display: grid;
+  gap: 12px;
+}
+
+.settings .group-title {
+  margin-bottom: 0;
+}
+
+.settings .fold {
+  margin: 0;
+}
+
 .profile-card {
   display: flex;
   flex-direction: column;
@@ -3022,18 +3073,9 @@ button.row:focus-visible {
   }
 }
 
-.card.danger {
-  border-color: color-mix(in oklab, var(--destructive) 40%, transparent);
-}
-
-.card.danger > .row {
-  margin-top: 8px;
-  border-top: none;
-}
-
 /* A phone: Deactivate and Delete go under the text instead of squeezing it */
 @media (max-width: 480px) {
-  .card.danger > .row {
+  .leave > .row {
     grid-auto-flow: row;
     justify-items: start;
   }
@@ -3149,6 +3191,10 @@ html:has(dialog:modal) {
   margin-top: 8px;
 }
 
+.sheet .picks + .upgrade-terms {
+  margin-top: 16px;
+}
+
 .upgrade-terms a {
   font-weight: 600;
   color: var(--foreground);
@@ -3200,6 +3246,17 @@ html:has(dialog:modal) {
 .field.with-scan > .scan-btn {
   grid-row: 2;
   grid-column: 2;
+}
+
+/* Under the foods found on Add food: how many more there are, or that there are none */
+.found-note {
+  margin: 0;
+  padding: 12px 16px;
+}
+
+.found-note .row-sub {
+  display: block;
+  margin-top: 4px;
 }
 
 /* Servings on Add food (FoodSheet.jsx): its word where a box's label goes, the − 2 + on the right */
@@ -4456,6 +4513,82 @@ html:has(dialog:modal) {
 
 /* Finish takes the full width; Discard sits well below it as a quiet text button, so it's never the
    thumb's target at the end of a session (it still asks first) */
+/* Can't connect (Reconnect.jsx) and a finished export (ExportNote.jsx): over any page, above the rest
+   bar and the phone's tabs. In .rest-bar's colours, with its buttons */
+.float-notes {
+  position: fixed;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 5;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+}
+
+.admin-page:has(.rest-bar) .float-notes {
+  bottom: calc(80px + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 999px) {
+  .admin-page:has(> .nav) .float-notes {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+
+  .admin-page:has(> .nav):has(.rest-bar) .float-notes {
+    bottom: calc(152px + env(safe-area-inset-bottom));
+  }
+}
+
+.float-note {
+  display: flex;
+  align-items: center;
+  padding: 8px 8px 8px 20px;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-radius: 24px;
+  box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.7);
+}
+
+.float-note-text {
+  display: grid;
+  flex: 1;
+  margin-right: 12px;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.float-note :focus-visible {
+  outline-color: var(--primary-foreground);
+}
+
+.float-note .rest-btn {
+  flex: none;
+}
+
+/* The seconds change without the words around them moving */
+.retry-in {
+  font-variant-numeric: tabular-nums;
+}
+
+.retry-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.offline-note {
+  margin: 0;
+  padding: 8px var(--gutter) 0;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
 .finish-row.stacked {
   flex-direction: column;
   align-items: center;
@@ -4880,6 +5013,30 @@ html:has(.rest-bar) {
   margin: 0;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* The Progress page before a first workout: the body unshaded, and Start */
+.new-progress .muscle-figure {
+  max-width: 260px;
+}
+
+.new-progress .card-title {
+  margin-top: 16px;
+}
+
+.new-progress .start {
+  margin-top: 16px;
+}
+
+/* Free members: all that Plus adds to Progress, once, at the end */
+.more-plus ul {
+  margin: 12px 0 20px;
+  padding-left: 20px;
+  line-height: 1.5;
+}
+
+.more-plus .pill-btn {
+  width: 100%;
 }
 
 /* ---------- Plate calculator (PlateSheet.jsx) ---------- */
@@ -5323,6 +5480,50 @@ html:has(.rest-bar) {
   display: none;
 }
 
+/* A food's macros show in its menu; beside it on a computer (below), where there's room */
+.meal-foods .macro-line {
+  display: none;
+}
+
+/* A computer: what's left, the target note, swaps and water on the left, the day's meals on the right.
+   Margins, not a row gap: the rows with nothing in them would each add one */
+@media (min-width: 1000px) {
+  .calories.day {
+    grid-template-rows: repeat(7, auto) 1fr;
+    grid-template-columns: 400px minmax(0, 1fr);
+    gap: 0 48px;
+    max-width: calc(1152px + 2 * var(--gutter));
+  }
+
+  .calories.day > * {
+    grid-column: 1;
+    margin-bottom: 24px;
+  }
+
+  .calories.day > .page-head {
+    grid-column: 1 / -1;
+    margin-bottom: 24px;
+  }
+
+  .calories.day > .day-list {
+    grid-row: 2 / -1;
+    grid-column: 2;
+  }
+
+  .calories.day .meal:first-child {
+    padding-top: 0;
+  }
+
+  .meal-foods .macro-line {
+    display: flex;
+    margin-top: 4px;
+  }
+
+  .meal-foods .macro-kcal {
+    display: none;
+  }
+}
+
 .meal {
   padding: 12px 0;
   border-bottom: 1px solid var(--border);
@@ -5531,6 +5732,11 @@ html:has(.rest-bar) {
   padding: 0 12px;
 }
 
+.water .link-btn {
+  min-height: 44px;
+  margin: 4px 0 0 -8px;
+}
+
 /* The list under the trend, to take a wrong weigh-in out of */
 .weigh-ins-title {
   margin: 24px 0 4px;
@@ -5618,6 +5824,217 @@ html:has(.rest-bar) {
 
 .trend-label.bottom {
   top: 100%;
+}
+
+/* ---------- Forms in steps (Steps.jsx): the calorie set-up, a new member's first day ---------- */
+
+.step-bar {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  margin: 0 0 8px;
+}
+
+.step-bar i {
+  height: 4px;
+  background: var(--muted);
+  border-radius: 2px;
+}
+
+.step-bar i.at {
+  background: var(--foreground);
+}
+
+.step-count {
+  margin: 0 0 24px;
+}
+
+.step-title {
+  margin: 0 0 16px;
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* They take focus as their step opens, for a screen reader: nothing to see */
+.step-title:focus,
+.first-day .page-title:focus {
+  outline: none;
+}
+
+.step-lead {
+  margin: -8px 0 16px;
+}
+
+.step-note {
+  margin: 16px 0 0;
+}
+
+/* One choice a row, its whole width to tap (also the ways to pay for Plus) */
+.picks {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  cursor: pointer;
+}
+
+.first-day .pick {
+  background: var(--card);
+}
+
+.pick input {
+  flex: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 2px solid var(--field);
+  border-radius: 50%;
+  outline: none;
+  cursor: pointer;
+}
+
+.pick:has(:checked) {
+  background: var(--accent);
+  border-color: var(--foreground);
+}
+
+.pick input:checked {
+  border: 6px solid var(--foreground);
+}
+
+.pick:has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.pick strong {
+  display: block;
+  font-weight: 600;
+}
+
+.pick .row-sub {
+  display: block;
+  margin: 4px 0 0;
+}
+
+.step-foot {
+  display: flex;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.step-foot > * {
+  flex: 1;
+  min-height: 48px;
+}
+
+/* The daily calories in big, and the macros under them */
+.big-kcal {
+  margin: 8px 0 0;
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.big-kcal small {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted-foreground);
+}
+
+.macro-three {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 16px 0 0;
+}
+
+.macro-three dt {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.macro-three dd {
+  margin: 4px 0 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.macro-three + .target-note {
+  margin-top: 16px;
+}
+
+/* The first day is the whole screen: its own bar, with Do this later, in place of the tabs */
+.admin-page:has(.first-day) > .nav:not(.first-nav) {
+  display: none;
+}
+
+.first-nav .nav-right {
+  grid-column: 3;
+}
+
+.first-day form {
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.first-day .page-title {
+  margin: 0 0 16px;
+}
+
+.first-day .card {
+  margin-top: 24px;
+}
+
+.first-day .card.hero {
+  margin-top: 0;
+}
+
+.first-day .hero + .card {
+  margin-top: 12px;
+}
+
+.first-plan {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 16px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.first-plan strong {
+  display: block;
+  font-weight: 600;
+}
+
+.first-plan .row-sub {
+  display: block;
+  margin: 4px 0 0;
+}
+
+.first-end {
+  margin: 12px 0 0;
+  text-align: center;
 }
 
 /* The target form's Cancel and Save, side by side and the same width */
@@ -6714,6 +7131,10 @@ html:has(.rest-bar) {
   list-style: disc;
 }
 
+.working .hint + .card-actions {
+  padding-top: 16px;
+}
+
 .records .card-actions {
   margin-top: 12px;
 }
@@ -6772,7 +7193,7 @@ html:has(.rest-bar) {
   font-variant-numeric: tabular-nums;
 }
 
-/* "2 to go" under a muscle's name (Sets this week): its own line, in sentence case where dt capitalises */
+/* "2 to go" under a muscle's name (Muscles trained): its own line, in sentence case where dt capitalises */
 .bar-list .bar-note {
   display: block;
   color: var(--muted-foreground);
@@ -6895,7 +7316,7 @@ html:has(.rest-bar) {
   }
 }
 
-/* Sets this week: red bars, with dashed lines at 10 and 20 sets (40% and 80% of the bar) */
+/* Muscles trained: red bars, with dashed lines at 10 and 20 sets (40% and 80% of the bar) */
 .target-band {
   position: relative;
   --macro: var(--plate-red);
@@ -7935,4 +8356,98 @@ a.ghost-btn {
   .nav-links {
     border-top: 1px solid var(--border);
   }
+}
+
+/* The Weight card's goal (GoalWeight.jsx), and its line on the trend */
+.goal-set {
+  width: 100%;
+  margin-block: 16px;
+}
+
+.goal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-block: 16px;
+  padding: 12px 0;
+  border-block: 1px solid var(--border);
+}
+
+.goal-row p {
+  margin: 0;
+}
+
+.goal-row strong {
+  font-weight: 600;
+}
+
+.goal-edit {
+  margin-top: 16px;
+}
+
+.goal-more {
+  display: flex;
+  gap: 16px;
+}
+
+.trend-goal {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dashed var(--muted-foreground);
+}
+
+.trend-goal span {
+  position: absolute;
+  left: 0;
+  bottom: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+/* Reminders (Account, App): what a reminder's own settings are, under its switch */
+.remind {
+  padding: 4px 0 12px;
+}
+
+.remind .row {
+  border: 0;
+}
+
+.day-picks {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  padding: 0 8px;
+}
+
+.day-picks button {
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.day-picks span {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin: auto;
+  border: 1px solid var(--input);
+  border-radius: 50%;
+}
+
+.day-picks [aria-pressed='true'] span {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: transparent;
 }

@@ -92,6 +92,14 @@ pub struct PlusPrice {
     pub currency: String,
     pub interval: String,
     pub interval_count: i64,
+    // The other way to pay for Plus, when there is one (STRIPE_YEARLY_PRICE_ID)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub yearly: Option<Box<PlusPrice>>,
+}
+// POST /billing/checkout. No body (an app from before yearly) = monthly
+#[derive(Deserialize)]
+pub struct CheckoutChoice {
+    pub yearly: bool,
 }
 #[derive(Serialize)]
 pub struct MuscleSets {
@@ -718,6 +726,9 @@ pub struct FoodEntry {
 pub struct ExportQuery {
     #[serde(default)]
     pub page: i32,
+    // Whether to count the pages. Only when asked: an app from before it can't read the answer
+    #[serde(default)]
+    pub count: bool,
 }
 
 // GET /me/export: everything the member has logged, a page at a time, for the Account screen's download
@@ -731,6 +742,9 @@ pub struct Export {
     pub measurements: Vec<Measurement>,
     // There may be an older page
     pub more: bool,
+    // How many pages there are in all, for how far along the download is
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pages: Option<i32>,
 }
 
 #[derive(Serialize)]
@@ -938,6 +952,13 @@ pub struct PushKey {
 pub struct PushDevice {
     pub endpoint: String,
     pub keys: PushDeviceKeys,
+    // False on one that only wants reminders. Missing (an app from before reminders) = messages
+    #[serde(default = "yes")]
+    pub messages: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Deserialize)]
@@ -950,6 +971,35 @@ pub struct PushDeviceKeys {
 #[derive(Deserialize)]
 pub struct PushGone {
     pub endpoint: String,
+}
+
+// GET and PUT /me/reminders: null = off. `zone` is the phone's time zone ("Australia/Sydney"), for the
+// hours, and `lb` whether it shows weights in pounds; both only when saving
+#[derive(Serialize, Deserialize)]
+pub struct Reminders {
+    pub train: Option<TrainReminder>,
+    pub weigh: Option<WeighReminder>,
+    #[serde(default, skip_serializing)]
+    pub zone: String,
+    #[serde(default, skip_serializing)]
+    pub lb: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct TrainReminder {
+    pub days: String, // "135": Monday, Wednesday and Friday
+    pub hour: i32,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct WeighReminder {
+    pub hour: i32,
+}
+
+// GET and PUT /me/goal-weight; null = none
+#[derive(Serialize, Deserialize)]
+pub struct GoalWeight {
+    pub kg: Option<f64>,
 }
 
 // The workout in progress (drafts.rs). `body` is the app's own JSON, kept as it's sent: only the

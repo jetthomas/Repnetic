@@ -5,12 +5,12 @@ const ADJUST = { lose: -500, maintain: 0, lean_bulk: 250, bulk: 500 };
 // The least an estimate gives a day. With no sex given it's the higher one, the safer mistake
 const MIN_KCAL = { female: 1200, male: 1500 };
 
-// The goals ADJUST knows, as the forms name them
+// The goals ADJUST knows, as the forms name them, and what each means
 export const GOALS = [
-  ['lose', 'Lose weight'],
-  ['maintain', 'Maintain'],
-  ['lean_bulk', 'Lean bulk'],
-  ['bulk', 'Bulk'],
+  ['lose', 'Lose weight', '500 kcal a day under what you burn'],
+  ['maintain', 'Maintain', 'Eat what you burn'],
+  ['lean_bulk', 'Lean bulk', '250 kcal a day over, for slow muscle gain'],
+  ['bulk', 'Bulk', '500 kcal a day over'],
 ];
 
 // The activity levels, 1 to 5 as targets() takes them (the forms' choices)

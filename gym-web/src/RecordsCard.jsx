@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getProgress, getRecords } from './api';
+import { getProgress } from './api';
 import ErrorMsg from './ErrorMsg';
 import LiftChart from './LiftChart';
 import PlusLock from './PlusLock';
@@ -15,9 +15,9 @@ const NEW_MS = 7 * 24 * 60 * 60 * 1000; // how long a beaten record says New
 const day = (at) => dateText(at, { day: 'numeric', month: 'short' });
 
 // Everyone's: the best on each exercise they've done, newest first, by the PR alert's rules (the
-// server works them out). One opens to its heaviest set and, with Plus, its chart
-export default function RecordsCard({ token, plus }) {
-  const { data, error, reload } = useLoad(() => getRecords(token), [token], 'records');
+// server works them out). One opens to its heaviest set and, with Plus, its chart. `records`:
+// ProgressPage's useLoad
+export default function RecordsCard({ token, plus, records: { data, error, reload } }) {
   return (
     <section className="card records" aria-labelledby="records-title">
       <h2 id="records-title" className="card-title">

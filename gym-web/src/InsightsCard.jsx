@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Meter } from './CaloriesScreen';
 import ErrorMsg from './ErrorMsg';
 import { Check } from './icons';
@@ -36,6 +37,7 @@ export default function InsightsCard({ token, insights: { data, error, reload } 
 }
 
 function Weeks({ data, token }) {
+  const [all, setAll] = useState(false);
   const good = goodWeeks(data.weeks);
   if (good < WEEKS)
     return (
@@ -78,7 +80,7 @@ function Weeks({ data, token }) {
       {found.length ? (
         <>
           <div className="findings">
-            {found.map((f) => (
+            {found.slice(0, all ? undefined : 1).map((f) => (
               <div className="finding" key={f.title}>
                 <h3>{f.title}</h3>
                 <p className="row-sub">{f.measure}</p>
@@ -102,6 +104,18 @@ function Weeks({ data, token }) {
           <p className="hint">
             These are patterns, not proof. Sleep, stress and your plan change your lifts too.
           </p>
+          {found.length > 1 && (
+            <div className="card-actions">
+              <button
+                className="outline-btn"
+                type="button"
+                aria-expanded={all}
+                onClick={() => setAll(!all)}
+              >
+                {all ? 'Show less' : `Show all ${found.length}`}
+              </button>
+            </div>
+          )}
         </>
       ) : (
         <>

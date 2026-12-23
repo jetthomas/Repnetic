@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Plus } from './icons';
+import MacroLine from './MacroLine';
 import { MACROS, total } from './meals';
 import { MenuSheet } from './MoreMenu';
 import { roundToTenth } from './utils';
@@ -45,7 +46,10 @@ export default function Meal({ label, foods, busy, actions = [], foodActions, on
           {foods.map((f) => (
             <li key={f.id ?? f.clientId}>
               <button type="button" aria-haspopup="dialog" onClick={() => setOpen(f)}>
-                <span>{f.name}</span>
+                <span>
+                  {f.name}
+                  <MacroLine foods={[f]} />
+                </span>
                 <span className="meal-kcal">
                   {f.kcal.toLocaleString()}
                   <span className="visually-hidden"> kcal</span>

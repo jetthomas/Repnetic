@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { deleteAccount, deleteAvatar, eraseAccount, getExport, openPortal, putAvatar } from './api';
+import { deleteAccount, deleteAvatar, eraseAccount, openPortal, putAvatar } from './api';
 import { toAvatar } from './avatar';
 import ChangeEmailForm from './ChangeEmailForm';
 import ChangeNameForm from './ChangeNameForm';
@@ -13,19 +13,20 @@ import {
 } from './Draft';
 import { forgetDraft } from './draftSync';
 import ErrorMsg from './ErrorMsg';
+import Fold from './Fold';
 import Notice from './Notice';
-import toCsv from './exportCsv';
+import { startExport, useExport, watchExport } from './exportJob';
 import UpgradeDialog from './UpgradeDialog';
 import { displayName } from './names';
 import PasswordInput from './PasswordInput';
 import ProfilePhoto from './ProfilePhoto';
+import Reminders from './Reminders';
 import { inPhoneApp, onPhone, pushState, turnOffPush, turnOnPush } from './push';
 import { providerName, signInWith, socialProviders } from './socialSignIn';
 import TwoFactorDisable from './TwoFactorDisable';
 import TwoFactorSetup from './TwoFactorSetup';
 import MeasurementsCard from './MeasurementsCard';
 import { forget, userIdOf, useWaiting } from './outbox';
-import saveFile from './saveFile';
 import SupportForm from './SupportForm';
 import { recipesShown, showRecipes } from './recipes';
 import { saveWeightUnit, weightUnit } from './units';
@@ -38,7 +39,7 @@ import useModal, { closeOnBackdrop, focusOnOpen } from './useModal';
 import WeightCard from './WeightCard';
 import { ComingUp } from './WhatsNew';
 
-// Settings behind the home screen: short labelled groups of rows, with the bigger parts (My exercises,
+// Settings behind the home screen: rows, and the settings themselves folded away, with the bigger parts (My exercises,
 // Import, Progress, Admin) on pages of their own. Its state resets whenever it closes, including on logout.
 export default function AccountScreen({
   token,
@@ -49,6 +50,7 @@ export default function AccountScreen({
   onProfileChanged,
   onTokenChanged,
   onOpen, // opens another page: 'admin', 'progress', 'exercises' or 'import'
+  weigh, // opens with the Weight pop-up: a reminder to weigh in was tapped
   tabs, // { workout, calories }: whether each tab shows
   onTabChanged, // (tab, on)
   onLogOut,
@@ -57,7 +59,7 @@ export default function AccountScreen({
   // 'name', 'email', 'password', '2fa' or null: the row whose form is showing
   const [open, setOpen] = useState(null);
   const [notice, setNotice] = useState('');
-  const [measuring, setMeasuring] = useState(null); // 'weight' or 'body': the card open in a pop-up
+  const [measuring, setMeasuring] = useState(weigh ? 'weight' : null); // 'weight' or 'body': the card open in a pop-up
   const [comingUp, setComingUp] = useState(false); // Help's What's coming up pop-up
   const deleting = useSubmit();
   const billing = useSubmit();
@@ -72,7 +74,8 @@ export default function AccountScreen({
   const confirmWith = linked.find((p) => socialProviders.includes(p)) ?? linked[0];
   // Blank for some who joined with Apple or Google
   const name = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ');
-  const exporting = useSubmit();
+  const exporting = useExport();
+  useEffect(watchExport, []);
   const [showRir, setShowRir] = useState(rirShown);
   const [recipesOn, setRecipesOn] = useState(recipesShown);
   // The same reading and default the workout timer uses
@@ -145,19 +148,6 @@ export default function AccountScreen({
         await deleteAccount(token, confirmation);
         onSignedOut();
       }
-    });
-  }
-
-  // Saves everything they've logged as a CSV file
-  function handleExport() {
-    exporting.run(async () => {
-      const data = await getExport(token);
-      // The byte-order mark tells Excel the file is UTF-8, so names like "Crème brûlée" stay readable
-      await saveFile(
-        `repnetic-export-${dayKey(new Date())}.csv`,
-        'text/csv;charset=utf-8',
-        `\uFEFF${toCsv(data)}`,
-      );
     });
   }
 
@@ -249,12 +239,15 @@ export default function AccountScreen({
     </div>
   );
 
-  // A row that opens a page of its own
+  // A row that opens a page of its own, or a pop-up
   const pageRow = (label, sub, onClick) => (
     <button className="row" type="button" onClick={onClick}>
       <span className="row-text">
         {label}
         <span className="row-sub">{sub}</span>
+      </span>
+      <span className="open-word" aria-hidden="true">
+        Open
       </span>
     </button>
   );
@@ -378,9 +371,12 @@ export default function AccountScreen({
               target still follows the latest weight: Calories loads it again each time it opens */}
           <section aria-labelledby="measure-title">
             <h2 id="measure-title" className="group-title">
-              Measurements
+              Progress and measurements
             </h2>
             <div className="group">
+              {pageRow('Progress', 'Your lifts, muscles trained and sets this week', () =>
+                onOpen('progress'),
+              )}
               {pageRow('Weight', "Today's weigh-in, and your trend", () => setMeasuring('weight'))}
               {pageRow('Body measurements', 'Waist, chest, hips, arm and thigh', () =>
                 setMeasuring('body'),
@@ -391,329 +387,349 @@ export default function AccountScreen({
             <MeasureSheet which={measuring} token={token} onClose={() => setMeasuring(null)} />
           )}
 
-          <section aria-labelledby="details-title">
-            <h2 id="details-title" className="group-title">
-              Name and email
+          {/* Kept on this device, like the workout in progress; name, sign-in and data are the account's */}
+          <section className="settings" aria-labelledby="settings-title">
+            <h2 id="settings-title" className="group-title">
+              Settings
             </h2>
-            <div className="group">
-              <div className="row static">
-                <span className="row-text">
-                  Name
-                  <span className="row-sub">
-                    {profile ? name || 'Not added yet' : wait('Your name')}
-                  </span>
-                </span>
-                <button
-                  className="outline-btn"
-                  type="button"
-                  aria-expanded={open === 'name'}
-                  disabled={!profile}
-                  // "Change name", not one of three "Change"s in a screen reader's list of buttons
-                  aria-label={
-                    open === 'name' ? undefined : `${name || !profile ? 'Change' : 'Add'} name`
-                  }
-                  onClick={() => toggle('name')}
-                >
-                  {open === 'name' ? 'Cancel' : name || !profile ? 'Change' : 'Add'}
-                </button>
+            <Fold
+              name="settings-workouts"
+              title="Workouts"
+              sub="Unit, rest, RIR, my exercises, import"
+            >
+              <div className="group">
+                {selectRow(
+                  'weight-unit',
+                  'Weight unit',
+                  null,
+                  unit,
+                  ['kg', 'lb'].map((u) => [u, u]),
+                  (v) => {
+                    setUnit(v);
+                    saveWeightUnit(v);
+                  },
+                )}
+                {selectRow(
+                  'rest-seconds',
+                  'Default rest',
+                  'Each exercise can have its own in a workout',
+                  restSeconds,
+                  [60, 90, 120, 180, 240, 300].map((s) => [s, clock(s * 1000)]),
+                  (v) => {
+                    setRestSeconds(v);
+                    saveRestSeconds(v);
+                  },
+                )}
+                {switchRow(
+                  'show-rir',
+                  'Show RIR on sets',
+                  'How many more reps you could have done',
+                  showRir,
+                  (on) => {
+                    setShowRir(on);
+                    saveRirShown(on);
+                  },
+                )}
+                {pageRow('My exercises', 'Ones the library is missing', () => onOpen('exercises'))}
+                {pageRow('Import workouts', "From another app's CSV export", () =>
+                  onOpen('import'),
+                )}
+                {switchRow(
+                  'show-workout',
+                  'Workout tab',
+                  'Past workouts stay in History either way',
+                  tabs.workout,
+                  (on) => onTabChanged('workout', on),
+                )}
               </div>
-              {open === 'name' && (
-                <div className="row-panel">
-                  <ChangeNameForm
-                    token={token}
-                    profile={profile}
-                    onChanged={(firstName, lastName) => {
-                      onProfileChanged((p) => ({ ...p, firstName, lastName }));
-                      setOpen(null);
-                      setNotice('Name saved.');
-                    }}
-                  />
-                </div>
-              )}
-              <div className="row static">
-                <span className="row-text">
-                  Email
-                  <span className="row-sub">
-                    {profile ? profile.email : wait('you@example.com')}
-                  </span>
-                </span>
-                <button
-                  className="outline-btn"
-                  type="button"
-                  aria-expanded={open === 'email'}
-                  disabled={!profile}
-                  aria-label={open === 'email' ? undefined : 'Change email'}
-                  onClick={() => toggle('email')}
-                >
-                  {open === 'email' ? 'Cancel' : 'Change'}
-                </button>
+            </Fold>
+            <Fold name="settings-food" title="Food and weight" sub="Weigh-ins, water goal, recipes">
+              <div className="group">
+                {selectRow(
+                  'weigh-in-every',
+                  'Weigh in',
+                  'The Weight card shows when it’s due',
+                  weighIn,
+                  [1, 2, 3, 4, 5, 6, 7].map((days) => [days, everyText(days)]),
+                  (v) => {
+                    setWeighIn(v);
+                    saveWeighInEvery(v);
+                  },
+                )}
+                {selectRow(
+                  'water-goal',
+                  'Water goal',
+                  'The Water card on Calories',
+                  waterGoalMl,
+                  [1500, 2000, 2500, 3000, 3500, 4000].map((ml) => [
+                    ml,
+                    waterText(ml, waterUnit(unit)),
+                  ]),
+                  (v) => {
+                    setWaterGoalMl(v);
+                    saveWaterGoal(v);
+                  },
+                )}
+                {switchRow(
+                  'show-recipes',
+                  'Recipes',
+                  'On Calories and in Add food. Your recipes are kept either way',
+                  recipesOn,
+                  (on) => {
+                    setRecipesOn(on);
+                    showRecipes(on);
+                  },
+                )}
+                {switchRow(
+                  'show-calories',
+                  'Calories tab',
+                  'Your entries are kept either way',
+                  tabs.calories,
+                  (on) => onTabChanged('calories', on),
+                )}
               </div>
-              {open === 'email' && (
-                <div className="row-panel">
-                  <ChangeEmailForm
-                    token={token}
-                    hasPassword={hasPassword}
-                    confirmWith={confirmWith}
-                    onSent={(email) => {
-                      setOpen(null);
-                      setNotice(
-                        `We've sent a link to ${email}. Open it within an hour to finish the change.`,
-                      );
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-          </section>
-
-          <section aria-labelledby="security-title">
-            <h2 id="security-title" className="group-title">
-              Security
-            </h2>
-            <div className="group">
-              {/* Each row's one button opens its form below it, and becomes Cancel */}
-              <div className="row static">
-                <span className="row-text">
-                  Password
-                  {!hasPassword && (
+            </Fold>
+            <Fold
+              name="settings-app"
+              title="App"
+              sub={
+                push && writer
+                  ? 'Message notifications, reminders, dark mode'
+                  : push
+                    ? 'Reminders, dark mode'
+                    : 'Dark mode'
+              }
+            >
+              <div className="group">
+                {push &&
+                  writer &&
+                  switchRow(
+                    'message-push',
+                    'Message notifications',
+                    pushSub ?? `On this ${onPhone() ? 'phone' : 'computer'}, when ${writer} writes`,
+                    push === 'on',
+                    (on) =>
+                      pushing.run(async () => {
+                        setPush(on ? 'wait' : 'off');
+                        if (!on) return turnOffPush(token);
+                        let now = 'off'; // it failed
+                        try {
+                          now = await turnOnPush(token);
+                        } finally {
+                          setPush(now);
+                        }
+                      }),
+                    push === 'blocked' || push === 'install',
+                  )}
+                {pushing.message && (
+                  <div className="row-panel">
+                    <ErrorMsg>{pushing.message}</ErrorMsg>
+                  </div>
+                )}
+                {push && (
+                  <Reminders token={token} unit={unit} push={push} off={pushSub} onPush={setPush} />
+                )}
+                {switchRow(
+                  'dark-mode',
+                  'Dark mode',
+                  "Starts with your phone's setting",
+                  theme === 'dark',
+                  (on) => setTheme(on ? 'dark' : 'light'),
+                )}
+              </div>
+            </Fold>
+            <Fold
+              name="settings-sign-in"
+              title="Name and sign-in"
+              sub="Name, email, password, two-factor"
+            >
+              <div className="group">
+                <div className="row static">
+                  <span className="row-text">
+                    Name
                     <span className="row-sub">
-                      You sign in with {providerName(confirmWith)}. To add a password, use Forgot
-                      password on the login screen.
+                      {profile ? name || 'Not added yet' : wait('Your name')}
                     </span>
-                  )}
-                </span>
-                {hasPassword && (
+                  </span>
                   <button
                     className="outline-btn"
                     type="button"
-                    aria-expanded={open === 'password'}
-                    aria-label={open === 'password' ? undefined : 'Change password'}
-                    onClick={() => toggle('password')}
+                    aria-expanded={open === 'name'}
+                    disabled={!profile}
+                    // "Change name", not one of three "Change"s in a screen reader's list of buttons
+                    aria-label={
+                      open === 'name' ? undefined : `${name || !profile ? 'Change' : 'Add'} name`
+                    }
+                    onClick={() => toggle('name')}
                   >
-                    {open === 'password' ? 'Cancel' : 'Change'}
+                    {open === 'name' ? 'Cancel' : name || !profile ? 'Change' : 'Add'}
                   </button>
-                )}
-              </div>
-              {open === 'password' && (
-                <div className="row-panel">
-                  <ChangePasswordForm
-                    token={token}
-                    onChanged={(t) => {
-                      onTokenChanged(t);
-                      setOpen(null);
-                      setNotice('Password changed. Other devices have been logged out.');
-                    }}
-                  />
                 </div>
-              )}
-              <div className="row static">
-                <span className="row-text">
-                  Two-factor authentication
-                  <span className="row-sub">
-                    {hasPassword || has2fa
-                      ? 'A code from an authenticator app each time you log in'
-                      : 'Add a password first: it turns on with your password'}
+                {open === 'name' && (
+                  <div className="row-panel">
+                    <ChangeNameForm
+                      token={token}
+                      profile={profile}
+                      onChanged={(firstName, lastName) => {
+                        onProfileChanged((p) => ({ ...p, firstName, lastName }));
+                        setOpen(null);
+                        setNotice('Name saved.');
+                      }}
+                    />
+                  </div>
+                )}
+                <div className="row static">
+                  <span className="row-text">
+                    Email
+                    <span className="row-sub">
+                      {profile ? profile.email : wait('you@example.com')}
+                    </span>
                   </span>
-                </span>
-                <span className={`status${has2fa ? ' on' : ''}`}>{has2fa ? 'On' : 'Off'}</span>
-                {(hasPassword || has2fa) && (
                   <button
                     className="outline-btn"
                     type="button"
-                    aria-expanded={open === '2fa'}
-                    onClick={() => toggle('2fa')}
+                    aria-expanded={open === 'email'}
+                    disabled={!profile}
+                    aria-label={open === 'email' ? undefined : 'Change email'}
+                    onClick={() => toggle('email')}
                   >
-                    {open === '2fa' ? 'Cancel' : has2fa ? 'Turn off' : 'Turn on'}
+                    {open === 'email' ? 'Cancel' : 'Change'}
                   </button>
+                </div>
+                {open === 'email' && (
+                  <div className="row-panel">
+                    <ChangeEmailForm
+                      token={token}
+                      hasPassword={hasPassword}
+                      confirmWith={confirmWith}
+                      onSent={(email) => {
+                        setOpen(null);
+                        setNotice(
+                          `We've sent a link to ${email}. Open it within an hour to finish the change.`,
+                        );
+                      }}
+                    />
+                  </div>
                 )}
-              </div>
-              {open === '2fa' && (
-                <div className="row-panel">
-                  {has2fa ? (
-                    <TwoFactorDisable
-                      token={token}
-                      // Turning 2FA off signs out every session, this one included
-                      onDisabled={() => onSignedOut('Two-factor is off. Log in again.')}
-                    />
-                  ) : (
-                    <TwoFactorSetup
-                      token={token}
-                      onTokenChanged={onTokenChanged}
-                      // Turning 2FA on signs out every session, this one included
-                      onEnabled={() =>
-                        onSignedOut('Two-factor is on. Log in again with your code.')
-                      }
-                    />
+                {/* Each row's one button opens its form below it, and becomes Cancel */}
+                <div className="row static">
+                  <span className="row-text">
+                    Password
+                    {!hasPassword && (
+                      <span className="row-sub">
+                        You sign in with {providerName(confirmWith)}. To add a password, use Forgot
+                        password on the login screen.
+                      </span>
+                    )}
+                  </span>
+                  {hasPassword && (
+                    <button
+                      className="outline-btn"
+                      type="button"
+                      aria-expanded={open === 'password'}
+                      aria-label={open === 'password' ? undefined : 'Change password'}
+                      onClick={() => toggle('password')}
+                    >
+                      {open === 'password' ? 'Cancel' : 'Change'}
+                    </button>
                   )}
                 </div>
-              )}
-            </div>
-          </section>
-
-          <section aria-labelledby="prefs-title">
-            <h2 id="prefs-title" className="group-title">
-              Preferences
-            </h2>
-            {/* Kept on this device, like the workout in progress */}
-            <div className="group">
-              {push &&
-                writer &&
-                switchRow(
-                  'message-push',
-                  'Message notifications',
-                  pushSub ?? `On this ${onPhone() ? 'phone' : 'computer'}, when ${writer} writes`,
-                  push === 'on',
-                  (on) =>
-                    pushing.run(async () => {
-                      setPush(on ? 'wait' : 'off');
-                      if (!on) return turnOffPush(token);
-                      let now = 'off'; // it failed
-                      try {
-                        now = await turnOnPush(token);
-                      } finally {
-                        setPush(now);
-                      }
-                    }),
-                  push === 'blocked' || push === 'install',
+                {open === 'password' && (
+                  <div className="row-panel">
+                    <ChangePasswordForm
+                      token={token}
+                      onChanged={(t) => {
+                        onTokenChanged(t);
+                        setOpen(null);
+                        setNotice('Password changed. Other devices have been logged out.');
+                      }}
+                    />
+                  </div>
                 )}
-              {pushing.message && (
-                <div className="row-panel">
-                  <ErrorMsg>{pushing.message}</ErrorMsg>
-                </div>
-              )}
-              {selectRow(
-                'weight-unit',
-                'Weight unit',
-                null,
-                unit,
-                ['kg', 'lb'].map((u) => [u, u]),
-                (v) => {
-                  setUnit(v);
-                  saveWeightUnit(v);
-                },
-              )}
-              {selectRow(
-                'rest-seconds',
-                'Default rest',
-                'Each exercise can have its own in a workout',
-                restSeconds,
-                [60, 90, 120, 180, 240, 300].map((s) => [s, clock(s * 1000)]),
-                (v) => {
-                  setRestSeconds(v);
-                  saveRestSeconds(v);
-                },
-              )}
-              {selectRow(
-                'weigh-in-every',
-                'Weigh in',
-                'The Weight card shows when it’s due',
-                weighIn,
-                [1, 2, 3, 4, 5, 6, 7].map((days) => [days, everyText(days)]),
-                (v) => {
-                  setWeighIn(v);
-                  saveWeighInEvery(v);
-                },
-              )}
-              {selectRow(
-                'water-goal',
-                'Water goal',
-                'The Water card on Calories',
-                waterGoalMl,
-                [1500, 2000, 2500, 3000, 3500, 4000].map((ml) => [
-                  ml,
-                  waterText(ml, waterUnit(unit)),
-                ]),
-                (v) => {
-                  setWaterGoalMl(v);
-                  saveWaterGoal(v);
-                },
-              )}
-              {switchRow(
-                'dark-mode',
-                'Dark mode',
-                "Starts with your phone's setting",
-                theme === 'dark',
-                (on) => setTheme(on ? 'dark' : 'light'),
-              )}
-              {switchRow(
-                'show-rir',
-                'Show RIR on sets',
-                'How many more reps you could have done',
-                showRir,
-                (on) => {
-                  setShowRir(on);
-                  saveRirShown(on);
-                },
-              )}
-              {switchRow(
-                'show-workout',
-                'Workout tab',
-                'Past workouts stay in History either way',
-                tabs.workout,
-                (on) => onTabChanged('workout', on),
-              )}
-              {switchRow(
-                'show-calories',
-                'Calories tab',
-                'Your entries are kept either way',
-                tabs.calories,
-                (on) => onTabChanged('calories', on),
-              )}
-              {switchRow(
-                'show-recipes',
-                'Recipes',
-                'On Calories and in Add food. Your recipes are kept either way',
-                recipesOn,
-                (on) => {
-                  setRecipesOn(on);
-                  showRecipes(on);
-                },
-              )}
-            </div>
-          </section>
-
-          <section aria-labelledby="data-title">
-            <h2 id="data-title" className="group-title">
-              Your data
-            </h2>
-            <div className="group">
-              {pageRow('My exercises', 'Ones the library is missing', () => onOpen('exercises'))}
-              {pageRow('Progress', "What's working, muscles trained and sets this week", () =>
-                onOpen('progress'),
-              )}
-              {pageRow('Import workouts', "From another app's CSV export", () => onOpen('import'))}
-              <div className="row static">
-                <span className="row-text">
-                  Export data
-                  <span className="row-sub">
-                    All your workouts, food, weigh-ins, water and measurements, as a spreadsheet
+                <div className="row static">
+                  <span className="row-text">
+                    Two-factor authentication
+                    <span className="row-sub">
+                      {hasPassword || has2fa
+                        ? 'A code from an authenticator app each time you log in'
+                        : 'Add a password first: it turns on with your password'}
+                    </span>
                   </span>
-                </span>
-                <button
-                  className="outline-btn"
-                  type="button"
-                  disabled={exporting.loading}
-                  onClick={handleExport}
-                >
-                  {exporting.loading ? 'Exporting…' : 'Export'}
-                </button>
+                  <span className={`status${has2fa ? ' on' : ''}`}>{has2fa ? 'On' : 'Off'}</span>
+                  {(hasPassword || has2fa) && (
+                    <button
+                      className="outline-btn"
+                      type="button"
+                      aria-expanded={open === '2fa'}
+                      onClick={() => toggle('2fa')}
+                    >
+                      {open === '2fa' ? 'Cancel' : has2fa ? 'Turn off' : 'Turn on'}
+                    </button>
+                  )}
+                </div>
+                {open === '2fa' && (
+                  <div className="row-panel">
+                    {has2fa ? (
+                      <TwoFactorDisable
+                        token={token}
+                        // Turning 2FA off signs out every session, this one included
+                        onDisabled={() => onSignedOut('Two-factor is off. Log in again.')}
+                      />
+                    ) : (
+                      <TwoFactorSetup
+                        token={token}
+                        onTokenChanged={onTokenChanged}
+                        // Turning 2FA on signs out every session, this one included
+                        onEnabled={() =>
+                          onSignedOut('Two-factor is on. Log in again with your code.')
+                        }
+                      />
+                    )}
+                  </div>
+                )}
               </div>
-              {pageRow('Privacy policy', 'What Repnetic keeps and who sees it', () =>
-                onOpen('privacy'),
-              )}
-              {pageRow('Terms', 'Plus, refunds, and training safely', () => onOpen('terms'))}
-            </div>
-            <ErrorMsg>{exporting.message}</ErrorMsg>
-          </section>
-
-          <section aria-labelledby="help-title">
-            <h2 id="help-title" className="group-title">
-              Help
-            </h2>
-            <div className="group help-links">
-              {pageRow('What’s coming up', 'What we’re working on next', () => setComingUp(true))}
-            </div>
-            <SupportForm token={token} email={profile?.email} />
+            </Fold>
+            <Fold name="settings-data" title="Your data" sub="Export, privacy policy, terms">
+              <div className="group">
+                <div className="row static">
+                  <span className="row-text">
+                    Export data
+                    <span className="row-sub">
+                      {exporting?.state === 'working'
+                        ? 'You can leave this page. We’ll tell you when it’s ready.'
+                        : 'All your workouts, food, weigh-ins, water and measurements, as a spreadsheet'}
+                    </span>
+                  </span>
+                  <button
+                    className="outline-btn"
+                    type="button"
+                    disabled={exporting?.state === 'working'}
+                    onClick={() => startExport(token)}
+                  >
+                    {exporting?.state !== 'working'
+                      ? 'Export'
+                      : exporting.percent === null
+                        ? 'Exporting…'
+                        : `Exporting ${exporting.percent}%`}
+                  </button>
+                </div>
+                {pageRow('Privacy policy', 'What Repnetic keeps and who sees it', () =>
+                  onOpen('privacy'),
+                )}
+                {pageRow('Terms', 'Plus, refunds, and training safely', () => onOpen('terms'))}
+              </div>
+              <ErrorMsg>{exporting?.state === 'failed' && exporting.message}</ErrorMsg>
+            </Fold>
+            <Fold
+              name="settings-help"
+              title="Help"
+              sub="What’s coming up, report a problem, send an idea"
+            >
+              <div className="group">
+                {pageRow('What’s coming up', 'What we’re working on next', () => setComingUp(true))}
+              </div>
+              <SupportForm token={token} email={profile?.email} />
+            </Fold>
           </section>
           {comingUp && <ComingUp token={token} onClose={() => setComingUp(false)} />}
 
@@ -742,77 +758,76 @@ export default function AccountScreen({
             </button>
           </div>
 
-          <section className="card danger" aria-labelledby="danger-title">
-            <h2 id="danger-title" className="section-title">
-              Danger zone
-            </h2>
-            <div className="row static">
-              <span className="row-text">
-                Deactivate or delete account
-                <span className="row-sub">
-                  Deactivating can be undone. Deleting removes your account and all its data for
-                  good.
+          <Fold name="settings-leave" title="Deactivate or delete account">
+            <div className="group leave">
+              <div className="row static">
+                <span className="row-text">
+                  <span className="row-sub">
+                    Deactivating can be undone. Deleting removes your account and all its data for
+                    good.
+                  </span>
                 </span>
-              </span>
-              <div className="head-actions">
-                <button
-                  className="outline-btn danger"
-                  type="button"
-                  aria-expanded={confirming === 'deactivate'}
-                  onClick={() => setConfirming('deactivate')}
-                >
-                  Deactivate
-                </button>
-                <button
-                  className="outline-btn danger"
-                  type="button"
-                  aria-expanded={confirming === 'delete'}
-                  onClick={() => setConfirming('delete')}
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-            {confirming && (
-              <div className="row-panel">
-                <form onSubmit={handleDelete}>
-                  <p className="hint">
-                    {confirming === 'delete'
-                      ? 'This deletes your account, workouts, food log and weigh-ins for good. It can’t be undone, so export your data first if you want a copy.'
-                      : 'This deactivates your account. You can reactivate it from the login screen.'}
-                    {!hasPassword && ` ${providerName(confirmWith)} asks you to confirm it's you.`}
-                  </p>
-                  {hasPassword && (
-                    <div className="field">
-                      <label htmlFor="delete-password">Password</label>
-                      <PasswordInput
-                        id="delete-password"
-                        autoComplete="current-password"
-                        value={deletePassword}
-                        onChange={(e) => setDeletePassword(e.target.value)}
-                      />
-                    </div>
-                  )}
-                  <ErrorMsg>{deleting.message}</ErrorMsg>
-                  <button className="login-btn danger" type="submit" disabled={deleting.loading}>
-                    {confirming === 'delete' ? 'Delete account forever' : 'Deactivate account'}
+                <div className="head-actions">
+                  <button
+                    className="outline-btn danger"
+                    type="button"
+                    aria-expanded={confirming === 'deactivate'}
+                    onClick={() => setConfirming('deactivate')}
+                  >
+                    Deactivate
                   </button>
                   <button
-                    className="link-btn"
+                    className="outline-btn danger"
                     type="button"
-                    disabled={deleting.loading}
-                    onClick={() => {
-                      setConfirming(null);
-                      setDeletePassword('');
-                      deleting.setMessage('');
-                    }}
+                    aria-expanded={confirming === 'delete'}
+                    onClick={() => setConfirming('delete')}
                   >
-                    Cancel
+                    Delete
                   </button>
-                </form>
+                </div>
               </div>
-            )}
-          </section>
+              {confirming && (
+                <div className="row-panel">
+                  <form onSubmit={handleDelete}>
+                    <p className="hint">
+                      {confirming === 'delete'
+                        ? 'This deletes your account, workouts, food log and weigh-ins for good. It can’t be undone, so export your data first if you want a copy.'
+                        : 'This deactivates your account. You can reactivate it from the login screen.'}
+                      {!hasPassword &&
+                        ` ${providerName(confirmWith)} asks you to confirm it's you.`}
+                    </p>
+                    {hasPassword && (
+                      <div className="field">
+                        <label htmlFor="delete-password">Password</label>
+                        <PasswordInput
+                          id="delete-password"
+                          autoComplete="current-password"
+                          value={deletePassword}
+                          onChange={(e) => setDeletePassword(e.target.value)}
+                        />
+                      </div>
+                    )}
+                    <ErrorMsg>{deleting.message}</ErrorMsg>
+                    <button className="login-btn danger" type="submit" disabled={deleting.loading}>
+                      {confirming === 'delete' ? 'Delete account forever' : 'Deactivate account'}
+                    </button>
+                    <button
+                      className="link-btn"
+                      type="button"
+                      disabled={deleting.loading}
+                      onClick={() => {
+                        setConfirming(null);
+                        setDeletePassword('');
+                        deleting.setMessage('');
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
+          </Fold>
         </div>
       </div>
     </main>

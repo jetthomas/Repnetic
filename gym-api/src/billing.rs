@@ -14,9 +14,10 @@ use tiberius::Row;
 use tokio::sync::OnceCell;
 
 use crate::extractors::{AuthUser, PLUS_STATUSES};
-use crate::models::{PlusPrice, RedirectUrl};
+use crate::models::{CheckoutChoice, PlusPrice, RedirectUrl};
 use crate::state::{
-    ApiResult, AppState, Db, allow, col, connect, internal, one_row, send_mail_reply_to,
+    ApiResult, AppState, Db, allow, bad_request, col, connect, internal, one_row,
+    send_mail_reply_to,
 };
 use crate::stripe;
 
@@ -89,8 +90,18 @@ async fn stripe_customer(
 pub async fn create_checkout(
     State(state): State<Arc<AppState>>,
     AuthUser(user_id, mut db): AuthUser,
+    choice: Option<Json<CheckoutChoice>>,
 ) -> ApiResult<Json<RedirectUrl>> {
     billing_limit(&mut db, user_id).await?;
+    // The price comes from .env, never from the request, so nobody can choose their own
+    let price = if choice.is_some_and(|c| c.yearly) {
+        yearly_price(&state)
+            .await
+            .and_then(|p| p["id"].as_str())
+            .ok_or_else(|| bad_request("Plus can't be paid yearly right now. Pick monthly."))?
+    } else {
+        &state.stripe_price_id
+    };
     let row = one_row(
         &mut db,
         "SELECT Email, IsAdmin, StripeCustomerId, MembershipStatus FROM dbo.Users WHERE Id = @P1",
@@ -128,8 +139,7 @@ pub async fn create_checkout(
         &[
             ("mode", "subscription"),
             ("customer", &customer),
-            // The price comes from .env, never from the request, so nobody can choose their own
-            ("line_items[0][price]", &state.stripe_price_id),
+            ("line_items[0][price]", price),
             ("line_items[0][quantity]", "1"),
             ("success_url", &success_url),
             ("cancel_url", &cancel_url),
@@ -362,6 +372,25 @@ async fn plus_price(state: &AppState) -> ApiResult<&'static Value> {
         .await
 }
 
+// The same Plus, paid once a year: STRIPE_YEARLY_PRICE_ID, once it's set and Stripe has answered. A
+// wrong one is only logged and not offered, so monthly still sells. It must be a price of the Plus
+// product, or whoever paid it would get nothing
+async fn yearly_price(state: &AppState) -> Option<&'static Value> {
+    static PRICE: OnceCell<Value> = OnceCell::const_new();
+    let id = state.stripe_yearly_price_id.as_ref()?;
+    let price = PRICE
+        .get_or_try_init(|| async { stripe::get(state, &format!("prices/{id}"), &[]).await })
+        .await
+        .ok()?;
+    let fits = price["recurring"]["interval"] == "year"
+        && price["recurring"]["interval_count"] == 1
+        && price["product"] == plus_product(state).await.ok()?;
+    if !fits {
+        eprintln!("STRIPE_YEARLY_PRICE_ID isn't a yearly price of the Plus product: not offered");
+    }
+    fits.then_some(price)
+}
+
 // The Plus product: the one STRIPE_PRICE_ID is a price of. Any of its prices gives Plus, so members on
 // an older price keep it after a price change; a subscription to anything else on this Stripe account
 // (or switched to in the Customer Portal) doesn't
@@ -375,9 +404,10 @@ async fn plus_product(state: &AppState) -> ApiResult<&'static str> {
 // so it can't drift from what Checkout charges. No login: the website's home page shows it to visitors,
 // who can't make it call Stripe much, as plus_price asks once, one request at a time until it answers
 pub async fn get_price(State(state): State<Arc<AppState>>) -> ApiResult<Json<PlusPrice>> {
-    price_of(plus_price(&state).await?)
-        .map(Json)
-        .ok_or_else(|| internal("STRIPE_PRICE_ID isn't a recurring price with a fixed amount"))
+    let monthly = price_of(plus_price(&state).await?)
+        .ok_or_else(|| internal("STRIPE_PRICE_ID isn't a recurring price with a fixed amount"))?;
+    let yearly = yearly_price(&state).await.and_then(price_of).map(Box::new);
+    Ok(Json(PlusPrice { yearly, ..monthly }))
 }
 
 // None of these is missing on a recurring price with a fixed amount, which is what Plus is sold at
@@ -388,6 +418,7 @@ fn price_of(price: &Value) -> Option<PlusPrice> {
         currency: price["currency"].as_str()?.to_string(),
         interval: recurring["interval"].as_str()?.to_string(),
         interval_count: recurring["interval_count"].as_i64()?,
+        yearly: None,
     })
 }
 

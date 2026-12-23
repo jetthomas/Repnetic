@@ -13,6 +13,8 @@ import CaloriesScreen from './CaloriesScreen';
 import ClientsScreen from './ClientsScreen';
 import CoachScreen from './CoachScreen';
 import ExerciseLibrary from './ExerciseLibrary';
+import { dropExport } from './exportJob';
+import ExportNote from './ExportNote';
 import HomeScreen from './HomeScreen';
 import ImportCard from './ImportCard';
 import NavBar from './NavBar';
@@ -23,8 +25,10 @@ import PrivacyPolicy, { POLICY_VERSION } from './PrivacyPolicy';
 import Terms from './Terms';
 import Tools from './Tools';
 import ProgressPage from './ProgressPage';
+import Reconnect from './Reconnect';
 import RecipesScreen from './RecipesScreen';
 import ResetPasswordForm from './ResetPasswordForm';
+import RetryIn from './RetryIn';
 import SegmentedNav from './SegmentedNav';
 import Skeleton from './Skeleton';
 import ThemeButton from './ThemeButton';
@@ -43,8 +47,9 @@ import { forgetChats } from './messages';
 import { forgetExercises } from './exerciseCache';
 import { forgetFoods } from './foodCache';
 import { endSession, flush, rememberUser, userIdOf } from './outbox';
-import { chatTapped, forgetPush, pushState, subscribe } from './push';
+import { forgetPush, resubscribe, tappedFrom } from './push';
 import { forgetLoads } from './useLoad';
+import usePageTitle from './usePageTitle';
 import useUnread from './useUnread';
 import WhatsNew from './WhatsNew';
 import Welcome from './Welcome';
@@ -55,6 +60,29 @@ import { Dumbbell, Utensils } from './icons';
 const AdminScreen = lazy(() => import('./AdminScreen'));
 // The iPhone or Android app, not the website: it opens on Log in, never the Welcome page
 const native = Capacitor.isNativePlatform();
+
+// Each page's name in the browser's tab. Any other page shows the dashboard. '/privacy', '/terms' and
+// '/tools' name themselves
+const TITLES = {
+  login: 'Log in',
+  create: 'Create account',
+  forgot: 'Forgot password',
+  reset: 'New password',
+  reactivate: 'Reactivate account',
+  workout: 'Workout',
+  calories: 'Calories',
+  recipes: 'Recipes',
+  progress: 'Progress',
+  account: 'Account',
+  exercises: 'My exercises',
+  import: 'Import workouts',
+  clients: 'Clients',
+  coach: 'PT',
+  admin: 'Admin',
+  privacy: 'Privacy policy',
+  terms: 'Terms',
+};
+const SIGNED_OUT = ['login', 'create', 'forgot', 'reset', 'reactivate'];
 
 // A new email's link works once, and StrictMode runs effects twice in development: both runs share
 // the one answer, or the second would show "invalid" over the first one's "Email changed"
@@ -126,10 +154,10 @@ export default function App() {
   const [membership] = useState(() =>
     new URLSearchParams(window.location.search).get('membership'),
   );
-  // A notification that was tapped: { id, page } of its chat, until that's closed or left. With the
-  // app closed the service worker opens it at /?chat=9&page=coach
+  // A notification that was tapped (tappedFrom): { id, page } of its chat, until that's closed or left,
+  // or a reminder's page. With the app closed the service worker opens it at /?chat=9&page=coach
   const [tapped, setTapped] = useState(() =>
-    chatTapped(Object.fromEntries(new URLSearchParams(window.location.search))),
+    tappedFrom(Object.fromEntries(new URLSearchParams(window.location.search))),
   );
   // A refresh keeps history.state (set by go() below), so it reopens the page the member was on.
   // Otherwise 'home': on the website a signed-out visitor gets the Welcome page there. The phone apps,
@@ -203,6 +231,16 @@ export default function App() {
   const [coach, setCoach] = useState(null);
   // A profile checked without its photo keeps the one shown
   const withPhotoKept = (p) => (old) => ({ ...p, avatar: old?.avatar ?? null });
+
+  usePageTitle(
+    window.location.pathname.length > 1
+      ? null
+      : token
+        ? (!SIGNED_OUT.includes(page) && TITLES[page]) || 'Dashboard'
+        : page === 'home' && !native
+          ? 'Workout and calorie tracker'
+          : TITLES[SIGNED_OUT.includes(page) ? page : 'login'],
+  );
 
   // The Workout and Calories tabs: each on unless the member turned it off in Account. The
   // nav, the dashboard's cards and the pages themselves all read them
@@ -349,26 +387,16 @@ export default function App() {
     };
   }, [token, membership]);
 
-  // Offline mode: sign in properly as soon as there's signal again. Every 30 s as well: slow signal
-  // never fires 'online', and nor does a server coming back. Stops once signed in
-  useEffect(() => {
-    if (!offline || token) return;
-    const retry = () =>
-      refresh()
-        .then((r) => {
-          // Another member's cookie (signed in on another tab meanwhile): close this one's offline
-          // screens in the same render, so their workout is never saved as the new member's
-          if (userIdOf(r.accessToken) !== offlineOwner.current) setOffline(false);
-          signedInWithCookie(r);
-        })
-        .catch(() => {});
-    window.addEventListener('online', retry);
-    const timer = setInterval(retry, 30_000);
-    return () => {
-      window.removeEventListener('online', retry);
-      clearInterval(timer);
-    };
-  }, [offline, token]);
+  // Offline mode: sign in properly as soon as there's signal again (RetryIn, below)
+  const signInAgain = () =>
+    refresh()
+      .then((r) => {
+        // Another member's cookie (signed in on another tab meanwhile): close this one's offline
+        // screens in the same render, so their workout is never saved as the new member's
+        if (userIdOf(r.accessToken) !== offlineOwner.current) setOffline(false);
+        signedInWithCookie(r);
+      })
+      .catch(() => {});
 
   // Offline mode's Calories tab once signed in again: the whole page, with the day and the target.
   // Foods added since signing in missed that upload, so send them now
@@ -460,23 +488,22 @@ export default function App() {
     setVisit((v) => v + 1);
   }
 
-  // A notification tapped with the app open: public/sw.js sends its chat here
+  // A notification tapped with the app open: public/sw.js sends what it's about here
   useEffect(() => {
     const onTap = (e) => {
-      const chat = chatTapped(e.data);
-      if (!chat) return;
-      go(chat.page);
-      setTapped(chat);
+      const about = tappedFrom(e.data);
+      if (!about) return;
+      go(about.page);
+      setTapped(about);
     };
     navigator.serviceWorker?.addEventListener('message', onTap);
     return () => navigator.serviceWorker?.removeEventListener('message', onTap);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- go() reads only the page
   }, [page]);
 
-  // Notifications on for this member here: signs this browser up again, in case its address changed or
-  // a new password stopped the old one
+  // Notifications on for this member here: signs this browser up again
   useEffect(() => {
-    if (token && pushState(userIdOf(token)) === 'on') subscribe(token).catch(() => {});
+    if (token) resubscribe(token).catch(() => {});
   }, [token]);
 
   useEffect(() => {
@@ -536,6 +563,7 @@ export default function App() {
     rememberUser(null);
     // The next member mustn't see this one's screens while theirs load
     forgetLoads();
+    dropExport();
     localStorage.removeItem(SAVED_PROFILE);
     setSession(null);
     setProfile(null);
@@ -602,6 +630,8 @@ export default function App() {
       case 'account':
         return (
           <AccountScreen
+            key={tapped?.weigh ? `weigh-${visit}` : 'account'}
+            weigh={tapped?.weigh}
             token={token}
             isAdmin={session.isAdmin}
             has2fa={session.twoFactor}
@@ -622,7 +652,12 @@ export default function App() {
       case 'progress':
         return fromAccount(
           'Progress',
-          <ProgressPage token={token} plus={plus} tabs={tabs} />,
+          <ProgressPage
+            token={token}
+            plus={plus}
+            tabs={tabs}
+            onOpenWorkout={() => go('workout')}
+          />,
           // Only Account and the dashboard open it, and the dashboard can be under another page's name
           // (login, right after logging in)
           (window.history.state?.from ?? 'account') !== 'account',
@@ -767,14 +802,23 @@ export default function App() {
             />
           </header>
         )}
+        {/* Its height held once signed in, so the page under it stays put */}
+        <p className="offline-note">
+          {token ? (
+            'Back online'
+          ) : (
+            <>
+              No signal. <RetryIn onTry={signInAgain} />
+            </>
+          )}
+        </p>
         {offlineTab === 'calories' && <OfflineCalories online={!!token} onOnline={openCalories} />}
         {/* Kept mounted behind Calories, so a rest keeps counting down and its alert stays set */}
         <div hidden={offlineTab === 'calories'}>
           {offlineDone ? (
             <main className="admin-content">
               <p className="hint" role="status">
-                No signal. Your workout is saved on this phone and will upload when you&apos;re back
-                online.
+                Your workout is saved on this phone and will upload when you&apos;re back online.
               </p>
             </main>
           ) : (
@@ -884,6 +928,10 @@ export default function App() {
       />
       {signedInPage()}
       <DraftAsk onCarryOn={() => go('workout')} />
+      <div className="float-notes">
+        <Reconnect />
+        <ExportNote token={token} onAccount={page === 'account'} />
+      </div>
       {profile?.announcement && (
         <WhatsNew notice={profile.announcement} onClose={closeAnnouncement} />
       )}

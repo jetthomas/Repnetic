@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import RetryIn from './RetryIn';
 import useSubmit from './useSubmit';
 
 // On Log in and Sign up while the server is down (useServerDown.js)
@@ -8,7 +9,7 @@ export default function ServerDown({ onCheck }) {
     <div className="server-down" role="status">
       <strong>Our server is down right now</strong>
       <p className="row-sub">
-        You can&apos;t sign up or log in until it&apos;s back. Try again in a few minutes.
+        You can&apos;t sign up or log in until it&apos;s back.
         {/* The phone apps have no page for them */}
         {!Capacitor.isNativePlatform() && (
           <>
@@ -17,9 +18,17 @@ export default function ServerDown({ onCheck }) {
           </>
         )}
       </p>
-      <button className="outline-btn" type="button" onClick={() => run(onCheck)} disabled={loading}>
-        {loading ? 'Checking…' : 'Check again'}
-      </button>
+      <div className="retry-row">
+        <button
+          className="outline-btn"
+          type="button"
+          onClick={() => run(onCheck)}
+          disabled={loading}
+        >
+          {loading ? 'Checking…' : 'Check again'}
+        </button>
+        <RetryIn onTry={onCheck} />
+      </div>
     </div>
   );
 }

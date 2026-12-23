@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 
 use crate::extractors::{AuthUser, PlusUser};
 use crate::models::{
-    BodyWeight, DayQuery, Food, FoodEntry, HealthProfile, Measurement, NewFood, NewFoods,
-    NewRecipe, NewSavedMeal, RecentFoodQuery, SavedMeal, Water,
+    BodyWeight, DayQuery, Food, FoodEntry, GoalWeight, HealthProfile, Measurement, NewFood,
+    NewFoods, NewRecipe, NewSavedMeal, RecentFoodQuery, SavedMeal, Water,
 };
 use crate::passwords::{fits, plain};
 use crate::state::{
@@ -347,6 +347,43 @@ pub async fn weights_of(db: &mut Db, user_id: i32) -> ApiResult<Vec<BodyWeight>>
         });
     }
     Ok(out)
+}
+
+// The weight the member is aiming for, for the Weight card. A route of its own, not part of
+// HealthProfile: an app from before it saves that whole, which would clear it, and a PT sees that
+pub async fn get_goal_weight(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<GoalWeight>> {
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    let row = one_row(
+        &mut db,
+        "SELECT GoalKg FROM dbo.Profiles WHERE UserId = @P1",
+        &[&user_id],
+    )
+    .await?;
+    Ok(Json(GoalWeight {
+        kg: row.and_then(|r| r.get("GoalKg")),
+    }))
+}
+
+pub async fn put_goal_weight(
+    AuthUser(user_id, mut db): AuthUser,
+    Json(goal): Json<GoalWeight>,
+) -> ApiResult<StatusCode> {
+    if goal.kg.is_some_and(|kg| !WEIGHT_KG.contains(&kg)) {
+        return Err(bad_request(BAD_WEIGHT));
+    }
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    // Locked like put_health's row
+    db.execute(
+        "BEGIN TRANSACTION;
+         UPDATE dbo.Profiles WITH (UPDLOCK, HOLDLOCK) SET GoalKg = @P2 WHERE UserId = @P1;
+         IF @@ROWCOUNT = 0
+            INSERT INTO dbo.Profiles (UserId, GoalKg) VALUES (@P1, @P2);
+         COMMIT;",
+        &[&user_id, &goal.kg],
+    )
+    .await
+    .map_err(internal)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 const WATER_ML: std::ops::RangeInclusive<i32> = 0..=10_000;

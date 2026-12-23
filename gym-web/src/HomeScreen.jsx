@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { getFood, getHealth, getRoutines, getWorkout, getWorkoutDays, getWorkouts } from './api';
 import CaloriesCard from './CaloriesCard';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, saveDraft } from './Draft';
 import { startedElsewhere, useDraftNews } from './draftSync';
 import ErrorMsg from './ErrorMsg';
+import FirstDay from './FirstDay';
 import FoodSheet from './FoodSheet';
 import { nextRoutine } from './nextRoutine';
 import NextUp, { NextUpWaiting } from './NextUp';
@@ -14,6 +15,7 @@ import ReadySplits from './ReadySplits';
 import RecapCard from './RecapCard';
 import { FREE_ROUTINES } from './RoutineList';
 import Skeleton from './Skeleton';
+import targets from './targets';
 import { dayKey, duration, shortDate } from './week';
 import WeekCard from './WeekCard';
 import WorkoutCalendar from './WorkoutCalendar';
@@ -21,6 +23,7 @@ import WorkoutCard from './WorkoutCard';
 import WorkoutDetail from './WorkoutDetail';
 import useBackView from './useBackView';
 import useLoad, { prefetch } from './useLoad';
+import useSubmit from './useSubmit';
 import useToday from './useToday';
 import WorkoutScreen from './WorkoutScreen';
 
@@ -52,7 +55,8 @@ export default function HomeScreen({
   const [editId, setEditId, closeEditing] = useBackView('dashEdit', null);
   const [saved, setSaved] = useState(null);
   const [repeat, setRepeat] = useState(null); // a new workout laid out: "Do this again", or Start on the next routine
-  const [error, setError] = useState(''); // from Show older, or reopening a refused workout
+  const [error, setError] = useState(''); // from reopening a refused workout
+  const older = useSubmit();
   const waiting = useWaiting(token, 'workout');
   const refused = useRefused(token, 'workout');
   const [discarding, setDiscarding] = useState(false);
@@ -61,6 +65,9 @@ export default function HomeScreen({
   const [planning, setPlanning] = useState(false); // the ready-made plans sheet is open
   const [all, setAll] = useState(false); // History shows every workout loaded, not just the latest
   const [logging, setLogging] = useState(null); // the meal the food sheet is open for
+  // The set-up for a member with nothing here yet, answered or put off on this device
+  const firstKey = `first-day-${userIdOf(token)}`;
+  const [firstDone, setFirstDone] = useState(() => localStorage.getItem(firstKey) !== null);
 
   // Loads again when the member comes back to this screen.
   // list: History, a page of 200 at a time; more: there may be older ones. days: when every
@@ -120,13 +127,13 @@ export default function HomeScreen({
   // Another view, or back home; a message about the last one doesn't follow
   function show(next, options) {
     setError('');
+    older.setMessage('');
     if (next === 'home') closeView();
     else openView(next, options);
   }
 
-  async function showOlder() {
-    setError('');
-    try {
+  const showOlder = () =>
+    older.run(async () => {
       const page = await getWorkouts(token, workouts.length);
       // Merged by id: a workout saved meanwhile shifts the pages, which would repeat one
       history.setData((h) => ({
@@ -134,10 +141,7 @@ export default function HomeScreen({
         list: [...h.list, ...page.filter((p) => !h.list.some((w) => w.id === p.id))],
         more: page.length === 200,
       }));
-    } catch (err) {
-      setError(err.message);
-    }
-  }
+    });
 
   // A refused workout back on the workout screen, to fix (e.g. take out an exercise that was
   // deleted while it waited) and finish again, instead of losing every set in it
@@ -169,6 +173,20 @@ export default function HomeScreen({
   const onDay = calendar && picked;
   const listed = onDay ? workouts?.filter((w) => dayKey(new Date(w.date)) === picked) : workouts;
   const shown = onDay || all ? listed : listed?.slice(0, 5);
+  // Older workouts load by themselves before the end of the list is reached, or while the day picked
+  // is still further back. Show older workouts stays, for when that fails
+  const nearEnd = useRef(null);
+  const wantsOlder = onDay ? shown?.length === 0 : all;
+  const loadedSoFar = workouts?.length;
+  const loadOlder = useEffectEvent(showOlder);
+  useEffect(() => {
+    if (!wantsOlder || !nearEnd.current) return;
+    const seen = new IntersectionObserver(([end]) => end.isIntersecting && loadOlder(), {
+      rootMargin: '1000px',
+    });
+    seen.observe(nearEnd.current);
+    return () => seen.disconnect();
+  }, [wantsOlder, loadedSoFar, view]);
 
   if (editId && saved?.id === editId) {
     const done = () => {
@@ -209,6 +227,34 @@ export default function HomeScreen({
       />
     );
   }
+
+  // Nothing here yet, and no PT's invite to answer first: the set-up, in the empty dashboard's place
+  if (
+    !firstDone &&
+    training &&
+    calories &&
+    checked &&
+    !draft &&
+    !waiting &&
+    !(invites ? invites.length : ptInvites) &&
+    workouts?.length === 0 &&
+    routines?.length === 0 &&
+    profile !== undefined &&
+    !(profile && targets(profile))
+  )
+    return (
+      <FirstDay
+        token={token}
+        profile={profile}
+        onDone={(changed) => {
+          localStorage.setItem(firstKey, '1');
+          setFirstDone(true);
+          if (!changed) return;
+          routineList.reload();
+          reloadProfile();
+        }}
+      />
+    );
 
   return (
     <main className="admin-content dashboard">
@@ -311,7 +357,7 @@ export default function HomeScreen({
           onClose={() => setLogging(null)}
         />
       )}
-      <ErrorMsg>{error || history.error}</ErrorMsg>
+      <ErrorMsg>{error || older.message || history.error}</ErrorMsg>
       {/* The cards' places held while History loads, so they come in where they'll stay */}
       {workouts === undefined && !history.error && (
         <div className="dash">
@@ -340,7 +386,12 @@ export default function HomeScreen({
           )}
           {/* Nothing to show a new member yet, and left out with the Workout tab */}
           {showWorkout && workouts.length > 0 && (
-            <RecapCard token={token} workouts={workouts} onOpenProgress={onOpenProgress} />
+            <RecapCard
+              token={token}
+              plus={plus}
+              workouts={workouts}
+              onOpenProgress={onOpenProgress}
+            />
           )}
         </div>
       )}
@@ -367,9 +418,7 @@ export default function HomeScreen({
             />
           )}
           {onDay && shown.length === 0 && (
-            <p className="hint">
-              That day is further back than History has loaded. Tap Show older workouts.
-            </p>
+            <p className="hint">That day is further back than History has loaded.</p>
           )}
           <div className="list history">
             {shown.map((w) => (
@@ -404,8 +453,8 @@ export default function HomeScreen({
           )}
           {(onDay || all) && history.data.more && (
             <div className="card-actions">
-              <button className="outline-btn" type="button" onClick={showOlder}>
-                Show older workouts
+              <button className="outline-btn" type="button" ref={nearEnd} onClick={showOlder}>
+                {older.loading ? 'Loading…' : 'Show older workouts'}
               </button>
             </div>
           )}

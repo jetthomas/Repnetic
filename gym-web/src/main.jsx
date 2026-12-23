@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { StrictMode } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import './theme.js';
@@ -22,10 +23,14 @@ window.addEventListener('unhandledrejection', (e) => reportError('rejection', e.
 // has logged out since in a later page: load it afresh, which asks the server who is signed in
 window.addEventListener('pageshow', (e) => e.persisted && window.location.reload());
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <CrashScreen>
-      <App />
-    </CrashScreen>
-  </StrictMode>,
+// Drawn before this script ends, not a moment after: the browser waits for the script before it shows the
+// page (vite.config.js), so the fade from the last one never starts on a blank page
+flushSync(() =>
+  createRoot(document.getElementById('root')).render(
+    <StrictMode>
+      <CrashScreen>
+        <App />
+      </CrashScreen>
+    </StrictMode>,
+  ),
 );

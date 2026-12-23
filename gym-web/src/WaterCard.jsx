@@ -22,6 +22,7 @@ export default function WaterCard({ token, date }) {
   // The last amount added, in ml, which − takes off. Forgotten on leaving the screen: one glass till then
   const [last, setLast] = useState(glass);
   const [custom, setCustom] = useState('');
+  const [other, setOther] = useState(false); // the box for another amount is open
   const [message, setMessage] = useState('');
   // Saves wait their turn, so the totals reach the server in the order tapped. A day's `round` goes
   // up when one of its saves fails: that day's taps queued behind it are dropped with it, other days' not
@@ -100,19 +101,27 @@ export default function WaterCard({ token, date }) {
           −{waterText(last, unit)}
         </button>
       </div>
-      <form className="water-custom" onSubmit={addCustom}>
-        <Field
-          id="water-custom"
-          label={`Other amount (${unit})`}
-          {...rangeCheck(custom, 1, most, `Must be 1 to ${waterText(MOST, unit)}.`)}
-          inputMode="numeric"
-          value={custom}
-          onChange={digits(setCustom)}
-        />
-        <button className="outline-btn" type="submit" disabled={ml == null || !customValid}>
-          Add
+      {!other && (
+        <button className="link-btn" type="button" onClick={() => setOther(true)}>
+          Add another amount
         </button>
-      </form>
+      )}
+      {other && (
+        <form className="water-custom" onSubmit={addCustom}>
+          <Field
+            id="water-custom"
+            label={`Other amount (${unit})`}
+            {...rangeCheck(custom, 1, most, `Must be 1 to ${waterText(MOST, unit)}.`)}
+            autoFocus
+            inputMode="numeric"
+            value={custom}
+            onChange={digits(setCustom)}
+          />
+          <button className="outline-btn" type="submit" disabled={ml == null || !customValid}>
+            Add
+          </button>
+        </form>
+      )}
       <ErrorMsg>{message || error}</ErrorMsg>
     </section>
   );

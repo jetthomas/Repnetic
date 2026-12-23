@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { deleteWeight, getWeights, logWeight } from './api';
+import { deleteWeight, getGoalWeight, getWeights, logWeight, putGoalWeight } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
+import GoalWeight from './GoalWeight';
 import { decimal } from './numberInput';
 import pulse from './pulse';
 import { bodyWeightCheck, fromKg, toKg, weightUnit } from './units';
@@ -33,6 +34,13 @@ export default function WeightCard({ token, date, isToday, children }) {
     setData,
     reload,
   } = useLoad(() => getWeights(token), [token], 'weights');
+
+  // { kg }, null for none; undefined while it loads, and with an API from before it
+  const { data: goal, setData: setGoal } = useLoad(
+    () => getGoalWeight(token),
+    [token],
+    'goal-weight',
+  );
 
   const logged = weights?.find((w) => w.date === date);
   // Not blank or 0
@@ -117,7 +125,18 @@ export default function WeightCard({ token, date, isToday, children }) {
         </button>
       </form>
       <ErrorMsg>{message || error}</ErrorMsg>
-      {weights?.length >= 2 && <WeightChange weights={weights} unit={unit} />}
+      {goal && (
+        <GoalWeight
+          kg={goal.kg}
+          latest={weights?.at(-1)?.kg}
+          unit={unit}
+          onSave={async (kg) => {
+            await putGoalWeight(token, kg);
+            setGoal({ kg });
+          }}
+        />
+      )}
+      {weights?.length >= 2 && <WeightChange weights={weights} unit={unit} goal={goal?.kg} />}
       {weights?.length < 2 && (
         <p className="hint">Log your weight on two different days to see your trend.</p>
       )}
@@ -172,7 +191,7 @@ export default function WeightCard({ token, date, isToday, children }) {
 }
 
 // How far two or more weigh-ins moved, over their chart. A PT sees a client's too (ClientOverview.jsx)
-export function WeightChange({ weights, unit }) {
+export function WeightChange({ weights, unit, goal }) {
   const change = roundToTenth(fromKg(weights.at(-1).kg - weights[0].kg, unit));
   const since = dateText(atNoon(weights[0].date), { day: 'numeric', month: 'short' });
   return (
@@ -182,15 +201,16 @@ export function WeightChange({ weights, unit }) {
           ? `No change since ${since}`
           : `${change < 0 ? 'Down' : 'Up'} ${Math.abs(change)} ${unit} since ${since}`}
       </p>
-      <WeightTrend weights={weights} unit={unit} />
+      <WeightTrend weights={weights} unit={unit} goal={goal} />
     </>
   );
 }
 
 // shortcut: hand-drawn SVG line, like BarChart's CSS bars; use a chart library if it needs zoom or ranges
 // The weigh-ins over time, oldest at the left and spaced by date. Pointing at it (or dragging a
-// finger across it) reads out the nearest weigh-in; otherwise the readout is the latest
-function WeightTrend({ weights, unit }) {
+// finger across it) reads out the nearest weigh-in; otherwise the readout is the latest. `goal` (kg) is
+// a dashed line, and the plot reaches it however far off it is
+function WeightTrend({ weights, unit, goal }) {
   const [pointedAt, setAt] = useState(null); // index of the weigh-in pointed at; null = none
   // A failed save can take a weigh-in back off the list while the last one is pointed at
   const at = pointedAt !== null && pointedAt < weights.length ? pointedAt : null;
@@ -198,8 +218,9 @@ function WeightTrend({ weights, unit }) {
   const start = time(weights[0]);
   const span = time(weights.at(-1)) - start; // > 0: two weigh-ins are on two different days
   const values = weights.map((w) => fromKg(w.kg, unit));
-  const low = Math.min(...values);
-  const high = Math.max(...values);
+  const target = goal ? [fromKg(goal, unit)] : [];
+  const low = Math.min(...values, ...target);
+  const high = Math.max(...values, ...target);
   // At least 1 kg (or lb) top to bottom, so a day's water weight doesn't look like a cliff
   const pad = Math.max(0, 1 - (high - low)) / 2;
   const lo = Math.floor(low - pad);
@@ -238,6 +259,15 @@ function WeightTrend({ weights, unit }) {
       >
         <span className="trend-label top">{hi}</span>
         <span className="trend-label bottom">{lo}</span>
+        {target.map((at) => (
+          <span
+            className="trend-goal"
+            key="goal"
+            style={{ top: `${((hi - at) / (hi - lo)) * 100}%` }}
+          >
+            <span>Goal</span>
+          </span>
+        ))}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">
           {at !== null && (
             <line className="trend-cursor" x1={points[at].x} x2={points[at].x} y1="0" y2="100" />

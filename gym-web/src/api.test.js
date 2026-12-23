@@ -116,18 +116,27 @@ test('a second 401 is the answer: no loop. Logged out, or no signal to renew, is
 test('an export asks for every page and puts the oldest first', async () => {
   const asked = [];
   const pages = [
-    { workouts: [{ id: 3 }], food: [{ id: 9 }], more: true },
+    { workouts: [{ id: 3 }], food: [{ id: 9 }], more: true, pages: 2 },
     { workouts: [{ id: 1 }, { id: 2 }], food: [], more: false },
   ];
   answer = (url) => {
     asked.push(url);
     return reply(200, JSON.stringify(pages[asked.length - 1]), 'application/json')();
   };
-  assert.deepEqual(await getExport('t'), {
+  const sofar = [];
+  assert.deepEqual(await getExport('t', (...at) => sofar.push(at)), {
     workouts: [{ id: 1 }, { id: 2 }, { id: 3 }],
     food: [{ id: 9 }],
   });
-  assert.deepEqual(asked, ['/api/me/export?page=0', '/api/me/export?page=1']);
+  assert.deepEqual(asked, ['/api/me/export?page=0&count=true', '/api/me/export?page=1']);
+  assert.deepEqual(
+    sofar,
+    [
+      [1, 2],
+      [2, 2],
+    ],
+    'how far along, for its percentage',
+  );
   // An API from before pages sends everything it has at once
   asked.length = 0;
   pages[0] = { workouts: [], food: [{ id: 9 }] };

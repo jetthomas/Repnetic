@@ -180,6 +180,30 @@ test('typing a popular food suggests it, and a tap fills in its usual portion', 
   });
 });
 
+test('the food library finds dishes in 100 g, says how many more there are, and says when it has none', async () => {
+  render(
+    <FoodSheet token={token} date="2026-11-30" meal="lunch" onAdded={vi.fn()} onClose={vi.fn()} />,
+  );
+  type('Food', 'lasagne');
+  fireEvent.click(
+    await screen.findByRole('button', { name: /^Lasagna with meat ?139 kcal in 100 g$/ }),
+  );
+  expect(value('Food')).toBe('Lasagna with meat (100 g)');
+  type('Grams eaten', '300');
+  expect(value('Calories')).toBe('417');
+  type('Food', 'pizza');
+  expect(screen.getByText(/^Showing 5 of \d+\. Keep typing to narrow it down\.$/)).toBeTruthy();
+});
+
+test('a food nobody has heard of says how to keep it for next time', async () => {
+  render(
+    <FoodSheet token={token} date="2026-11-30" meal="lunch" onAdded={vi.fn()} onClose={vi.fn()} />,
+  );
+  type('Food', 'qwerty stew');
+  expect(await screen.findByText('No “qwerty stew” found')).toBeTruthy();
+  expect(screen.getByText(/tick Save to My foods/)).toBeTruthy();
+});
+
 test('a food typed by hand is left alone: nothing fills in without a tap', () => {
   render(
     <FoodSheet token={token} date="2026-11-30" meal="lunch" onAdded={vi.fn()} onClose={vi.fn()} />,

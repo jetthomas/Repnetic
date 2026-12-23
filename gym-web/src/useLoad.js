@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 // Each named load's last answer, for as long as the app is open: a screen opened again shows it at
 // once while the fresh one loads. Per member, so App.jsx forgets them all on log out
@@ -9,6 +9,25 @@ export const forgetLoads = () => {
   kept.clear();
   member += 1;
 };
+
+// The reload of each load on the page that failed because nothing answered: no signal (no status), or
+// something in front of the API saying it's down. Reconnect.jsx loads them again. A 500 is the API's own
+// fault, which trying again won't fix
+const failed = new Set();
+const onFailed = new Set();
+const unanswered = (err) => !err.status || err.status > 500;
+function setFailed(reload, down) {
+  if (failed.has(reload) === down) return;
+  if (down) failed.add(reload);
+  else failed.delete(reload);
+  for (const tell of onFailed) tell();
+}
+const listen = (tell) => {
+  onFailed.add(tell);
+  return () => onFailed.delete(tell);
+};
+export const useFailedLoads = () => useSyncExternalStore(listen, () => failed.size > 0);
+export const reloadFailed = () => failed.forEach((reload) => reload());
 
 // Loads `name` ahead of time (a tab hovered with the mouse), so its screen opens full. Not if it's
 // kept already: the screen loads it afresh anyway. A failure is left for the screen to show
@@ -39,13 +58,16 @@ export default function useLoad(load, deps, name) {
   const [edits] = useState(() => new Map());
   // The name whose answer `data` is: a new name (another day) shows the last one until its own arrives
   const showing = useRef(name);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  useEffect(() => () => setFailed(reload, false), [reload]);
   useEffect(() => {
     const loading = load();
-    if (!loading) return;
+    if (!loading) return setFailed(reload, false);
     let stale = false;
     const editsAtStart = edits.get(name);
     loading.then(
       (answer) => {
+        if (!stale) setFailed(reload, false);
         if (stale || edits.get(name) !== editsAtStart) return;
         if (name) kept.set(name, answer);
         showing.current = name;
@@ -53,7 +75,9 @@ export default function useLoad(load, deps, name) {
         setError('');
       },
       (err) => {
-        if (!stale) setError(err.message);
+        if (stale) return;
+        setError(err.message);
+        setFailed(reload, unanswered(err));
       },
     );
     return () => {
@@ -61,7 +85,6 @@ export default function useLoad(load, deps, name) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- each caller's deps are checked instead (additionalHooks in eslint.config.js)
   }, [...deps, name, version]);
-  const reload = useCallback(() => setVersion((v) => v + 1), []);
   // Kept too, so the screen opened again shows the edit. Always this name's answer: one from a day
   // since left (a failed delete putting a food back) changes that day's kept copy, not the day showing
   const setData = useCallback(

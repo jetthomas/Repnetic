@@ -28,3 +28,8 @@ test('a big muscle shows even when skipped; a small one only once trained', () =
   assert.ok(rows.some((r) => r.muscle === 'forearms'));
   assert.ok(!rows.some((r) => r.muscle === 'neck'));
 });
+
+test('a longer period is a week on average, to the nearest half set', () => {
+  const rows = weeklySets([{ muscle: 'chest', sets: 50 }], 30);
+  assert.deepEqual(rows[0], { muscle: 'chest', sets: 11.5, note: 'On target' });
+});

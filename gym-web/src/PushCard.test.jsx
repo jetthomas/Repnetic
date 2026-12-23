@@ -70,7 +70,7 @@ test('Turn on asks the phone, signs it up and says so; once done the card stays 
     userVisibleOnly: true,
     applicationServerKey: new Uint8Array([4, 8]),
   });
-  expect(savePush).toHaveBeenCalledWith(token, sub.toJSON());
+  expect(savePush).toHaveBeenCalledWith(token, { ...sub.toJSON(), messages: true });
   await tap('Done');
   expect(card()).toBeUndefined();
   unmount();

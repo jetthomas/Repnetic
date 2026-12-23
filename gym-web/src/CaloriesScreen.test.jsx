@@ -85,7 +85,10 @@ test("Save as meal is in the meal's menu, and keeps the meal's foods", async () 
 test("a meal shows its calories, and its menu and a food's show the macros to one decimal place", async () => {
   getFood.mockResolvedValueOnce([food(1, 'breakfast', 'Toast'), food(4, 'breakfast', 'Jam')]);
   render(<CaloriesScreen token="t" />);
-  expect((await screen.findByText('Toast')).closest('button').textContent).toBe('Toast200 kcal');
+  // Its macros too, which only a computer shows (index.css)
+  expect(
+    (await screen.findByText('Toast')).closest('button').textContent.replace(/\u00a0/g, ' '),
+  ).toBe('Toast200 kcalP 2.5gC 30gF 5g200 kcal');
   expect(meal('Breakfast').getByText('400 kcal')).toBeTruthy();
   const facts = () => screen.getByRole('dialog').querySelector('dl').textContent;
   openMenu('Breakfast');
@@ -208,11 +211,11 @@ test('Recipes opens from the Calories page, after the meals', async () => {
   expect(onOpenRecipes).toHaveBeenCalled();
 });
 
-test('before a calorie target is set, Recipes is still there under the form', async () => {
+test('before a calorie target is set, Recipes is still there under the set-up', async () => {
   getHealth.mockResolvedValueOnce(null);
   const onOpenRecipes = vi.fn();
   render(<CaloriesScreen token="t" plus onOpenRecipes={onOpenRecipes} />);
-  expect(await screen.findByLabelText('Height (cm)'), 'the target form shows').toBeTruthy();
+  expect(await screen.findByText('What’s your goal?'), 'the set-up shows').toBeTruthy();
   const recipes = screen.getByRole('button', { name: /^Recipes/ });
   expect(recipes.textContent).toContain('Your own and high-protein ones');
   fireEvent.click(recipes);
@@ -235,7 +238,7 @@ test('before a target is set, a food the server refused still shows, and can be 
     JSON.stringify([{ userId: '7', food: refused, error: 'That day is full.' }]),
   );
   render(<CaloriesScreen token={token} />);
-  expect(await screen.findByLabelText('Height (cm)'), 'the target form shows').toBeTruthy();
+  expect(await screen.findByText('What’s your goal?'), 'the set-up shows').toBeTruthy();
   expect(screen.getByText(/couldn't be saved: That day is full\./)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Discard it' }));
   expect(JSON.parse(localStorage.getItem('outbox'))).toEqual([]);

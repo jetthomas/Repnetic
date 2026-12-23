@@ -13,6 +13,7 @@ mod notices;
 mod nutrition;
 mod passwords;
 mod push;
+mod reminders;
 mod routines;
 mod social;
 mod state;
@@ -71,12 +72,14 @@ use crate::notices::{
 };
 use crate::nutrition::{
     add_food, add_foods, barcode_food, create_recipe, create_saved_meal, delete_food,
-    delete_health, delete_measurement, delete_recipe, delete_saved_meal, delete_weight, get_health,
-    get_water, list_food, list_measurements, list_recipes, list_saved_meals, list_weights,
-    put_health, put_measurement, put_water, put_weight, recent_food, update_food, update_recipe,
+    delete_health, delete_measurement, delete_recipe, delete_saved_meal, delete_weight,
+    get_goal_weight, get_health, get_water, list_food, list_measurements, list_recipes,
+    list_saved_meals, list_weights, put_goal_weight, put_health, put_measurement, put_water,
+    put_weight, recent_food, update_food, update_recipe,
 };
 use crate::passwords::totp_key;
 use crate::push::{add_push, push_key, remove_push};
+use crate::reminders::{get_reminders, put_reminders, send_due};
 use crate::routines::{create_routine, delete_routine, list_routines, update_routine};
 use crate::social::{Apple, GOOGLE_KEYS, Provider, social_login};
 use crate::state::{
@@ -211,9 +214,17 @@ async fn init_db(state: &AppState) {
         .await
         .expect("dbo.Messages is missing, out of date, or gym_app can't use it: run the PT messages parts of sql/schema.sql and sql/security.sql");
     // Every message sent looks there for the other one's phones
-    batch(&mut db, "SELECT TOP 0 Id FROM dbo.PushDevices")
+    batch(&mut db, "SELECT TOP 0 Messages FROM dbo.PushDevices")
         .await
-        .expect("dbo.PushDevices is missing or gym_app can't use it: run the phone notifications parts of sql/schema.sql and sql/security.sql");
+        .expect("dbo.PushDevices is missing, out of date, or gym_app can't use it: run the phone notifications and reminders parts of sql/schema.sql and sql/security.sql");
+    // Looked in every minute, so without it no reminder would ever go
+    batch(&mut db, "SELECT TOP 0 NextAt FROM dbo.Reminders")
+        .await
+        .expect("dbo.Reminders is missing or gym_app can't use it: run the reminders parts of sql/schema.sql and sql/security.sql");
+    // The Weight card asks for it, and leaves the goal out without it, so nobody would notice
+    batch(&mut db, "SELECT TOP 0 GoalKg FROM dbo.Profiles")
+        .await
+        .expect("dbo.Profiles has no GoalKg: run its part of sql/schema.sql");
     // The apps ask for it each time they open, and carry on without it, so nobody would notice
     batch(&mut db, "SELECT TOP 0 Version FROM dbo.WorkoutDrafts")
         .await
@@ -435,6 +446,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/me/recipes/{id}", put(update_recipe).delete(delete_recipe))
         .route("/me/weights", get(list_weights).put(put_weight))
         .route("/me/weights/{date}", delete(delete_weight))
+        .route("/me/goal-weight", get(get_goal_weight).put(put_goal_weight))
         .route("/me/food/{id}", put(update_food).delete(delete_food))
         .route("/billing/price", get(get_price))
         .route("/billing/checkout", post(create_checkout))
@@ -491,8 +503,9 @@ fn routes(state: Arc<AppState>) -> Router {
         // The workout in progress, for the member's other devices
         .route("/me/draft", get(get_draft).put(put_draft))
         .route("/me/draft/{client_id}", delete(delete_draft))
-        // The browser's notifications of new messages
+        // The browser's notifications: of new messages, and reminders to train and weigh in
         .route("/me/push", get(push_key).post(add_push).delete(remove_push))
+        .route("/me/reminders", get(get_reminders).put(put_reminders))
         .merge(limited)
         // Outermost, so a request turned away never opens a database connection
         .layer(middleware::from_fn_with_state(
@@ -577,6 +590,9 @@ async fn main() {
         stripe_key: env_required("STRIPE_KEY"),
         stripe_url: "https://api.stripe.com/v1".into(),
         stripe_price_id: env_required("STRIPE_PRICE_ID"),
+        stripe_yearly_price_id: env::var("STRIPE_YEARLY_PRICE_ID")
+            .ok()
+            .filter(|id| !id.is_empty()),
         stripe_webhook_secret: env_required("STRIPE_WEBHOOK_SECRET"),
         food_user_agent: env_required("FOOD_USER_AGENT"),
         google: env::var("GOOGLE_CLIENT_IDS")
@@ -615,6 +631,17 @@ async fn main() {
                 let _ = batch(&mut db, "EXEC dbo.PruneEvents").await;
                 let _ = batch(&mut db, "EXEC dbo.ExpireSignUps").await;
             }
+        }
+    });
+    // Reminders to train and to weigh in. Every process looks each minute; send_due makes sure only one
+    // of them sends each
+    let reminder_state = state.clone();
+    tokio::spawn(async move {
+        let mut every_minute = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            every_minute.tick().await;
+            // Logged where it failed (internal); the next minute tries again
+            let _ = send_due(&reminder_state).await;
         }
     });
     // Under /api, the address members use, so the tunnel can pass requests through unchanged

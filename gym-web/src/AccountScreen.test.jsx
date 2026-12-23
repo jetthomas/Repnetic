@@ -14,6 +14,8 @@ vi.mock('./api', () => ({
   changeEmail: vi.fn(() => Promise.resolve()),
   // The Measurements section's cards
   getWeights: vi.fn(() => Promise.resolve([])),
+  getGoalWeight: vi.fn(() => Promise.resolve({ kg: null })),
+  getReminders: vi.fn(() => Promise.resolve({ train: null, weigh: null })),
   getMeasurements: vi.fn(() => Promise.resolve([])),
 }));
 
@@ -56,7 +58,7 @@ test('while the profile loads, the page holds its shape', () => {
   renderAccount({ profile: null });
   const plusCard = screen.getByRole('heading', { name: 'Repnetic Plus' }).closest('section');
   expect(plusCard.classList.contains('plus')).toBe(false);
-  screen.getByRole('heading', { name: 'Name and email' });
+  screen.getByRole('heading', { name: 'Name and sign-in' });
   expect(button('Change name').disabled).toBe(true);
   expect(button('Change email').disabled).toBe(true);
 });
@@ -170,7 +172,7 @@ test('deleting the account takes the workout in progress and the waiting uploads
 test('a member changes their name, and App gets the trimmed new one', async () => {
   const onProfileChanged = vi.fn();
   renderAccount({ onProfileChanged });
-  const row = screen.getByRole('region', { name: 'Name and email' });
+  const row = screen.getByRole('region', { name: 'Settings' });
   fireEvent.click(within(row).getByRole('button', { name: 'Change name' }));
   expect(screen.getByLabelText('Last name').value).toBe('Lima');
   fireEvent.change(screen.getByLabelText('First name'), { target: { value: ' Bo ' } });
@@ -192,7 +194,7 @@ test('a member with no name is offered Add', () => {
 
 test('changing email only sends a link, and says why when it is refused', async () => {
   renderAccount();
-  const row = screen.getByRole('region', { name: 'Name and email' });
+  const row = screen.getByRole('region', { name: 'Settings' });
   fireEvent.click(within(row).getByRole('button', { name: 'Change email' }));
   changeEmail.mockRejectedValueOnce(new Error('Another account already uses that email.'));
   fireEvent.change(screen.getByLabelText('New email address'), { target: { value: 'bo@x.com' } });
@@ -216,7 +218,7 @@ test.each([
 
 test('Weight and Body measurements open from a section of their own, each in a pop-up for today', async () => {
   renderAccount();
-  const section = screen.getByRole('region', { name: 'Measurements' });
+  const section = screen.getByRole('region', { name: 'Progress and measurements' });
   fireEvent.click(within(section).getByRole('button', { name: /^Weight/ }));
   const sheet = screen.getByRole('dialog', { name: 'Weight' });
   expect(await within(sheet).findByLabelText("Today's weight (kg)")).toBeTruthy();
@@ -275,5 +277,6 @@ test('a no to the browser leaves the switch off, and says where to change it', a
   renderAccount({ profile: profile({ hasPt: true }) });
   await act(async () => fireEvent.click(pushSwitch()));
   expect([pushSwitch().checked, pushSwitch().disabled]).toEqual([false, true]);
-  screen.getByText('Blocked in your browser’s settings for this site');
+  // On the messages row, and once for the reminders
+  expect(screen.getAllByText('Blocked in your browser’s settings for this site')).toHaveLength(2);
 });

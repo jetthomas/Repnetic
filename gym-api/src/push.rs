@@ -1,4 +1,4 @@
-// Phone notifications for new messages (KAN-28): web push, for the website and the home-screen app.
+// Phone notifications, for new messages (KAN-28) and reminders (reminders.rs): web push, for the website and the home-screen app.
 // A browser that said yes gives an address at its maker's push service (Apple, Google, Mozilla or
 // Microsoft) and a key; a notification is sealed with that key and posted there, so the service passes
 // it on without being able to read it
@@ -25,7 +25,7 @@ use crate::extractors::AuthUser;
 use crate::messages::unread_of;
 use crate::models::{PushDevice, PushGone, PushKey};
 use crate::state::{
-    ApiResult, AppState, all_rows, bad_request, col, connect, count_rows, internal, one_row,
+    ApiResult, AppState, Db, all_rows, bad_request, col, connect, count_rows, internal, one_row,
 };
 
 // The API's own key, which every push service checks its notifications against. Made from JWT_SECRET,
@@ -100,9 +100,15 @@ pub async fn add_push(
              DELETE FROM dbo.PushDevices WHERE UserId = @P1
                AND (SessionVersion <> (SELECT SessionVersion FROM dbo.Users WHERE Id = @P1)
                  OR Id NOT IN (SELECT TOP 9 Id FROM dbo.PushDevices WHERE UserId = @P1 ORDER BY Id DESC));
-             INSERT INTO dbo.PushDevices (UserId, SessionVersion, Endpoint, P256dh, Auth)
-             SELECT Id, SessionVersion, @P2, @P3, @P4 FROM dbo.Users WHERE Id = @P1;",
-            &[&user_id, &d.endpoint, &d.keys.p256dh, &d.keys.auth],
+             INSERT INTO dbo.PushDevices (UserId, SessionVersion, Endpoint, P256dh, Auth, Messages)
+             SELECT Id, SessionVersion, @P2, @P3, @P4, @P5 FROM dbo.Users WHERE Id = @P1;",
+            &[
+                &user_id,
+                &d.endpoint,
+                &d.keys.p256dh,
+                &d.keys.auth,
+                &d.messages,
+            ],
         )
         .await;
     match saved {
@@ -187,7 +193,7 @@ fn signed(key: &SecretKey, to: &Url, about: &str) -> String {
     )
 }
 
-struct Device {
+pub struct Device {
     id: i32,
     endpoint: String,
     p256dh: String,
@@ -195,7 +201,7 @@ struct Device {
 }
 
 // Posts one notification. False when that browser is gone for good: permission taken back, say
-async fn post(state: &AppState, device: &Device, chat: i32, text: &[u8]) -> ApiResult<bool> {
+async fn post(state: &AppState, device: &Device, topic: &str, text: &[u8]) -> ApiResult<bool> {
     let (browser, auth) =
         browser_keys(&device.p256dh, &device.auth).ok_or_else(|| internal("bad push keys"))?;
     let (mut once, mut salt) = ([0; 32], [0; 16]);
@@ -214,9 +220,9 @@ async fn post(state: &AppState, device: &Device, chat: i32, text: &[u8]) -> ApiR
             signed(&key, &to, &state.frontend_url),
         )
         .header(header::CONTENT_ENCODING, "aes128gcm")
-        // For a phone that's off: kept a day, and only the chat's newest one
+        // For a phone that's off: kept a day, and only the topic's newest one
         .header("TTL", "86400")
-        .header("Topic", format!("chat-{chat}"))
+        .header("Topic", topic)
         .header("Urgency", "high")
         .body(body)
         .send()
@@ -242,7 +248,7 @@ async fn post(state: &AppState, device: &Device, chat: i32, text: &[u8]) -> ApiR
 const PAUSE: Duration = Duration::from_secs(3);
 
 // Notifications going out at once, each with a database connection of its own
-static SENDING: Semaphore = Semaphore::const_new(10);
+pub static SENDING: Semaphore = Semaphore::const_new(10);
 
 // Tells the other one's phones about a message, unless they've read it by then. It names who wrote,
 // never what. The sender doesn't wait for it, and a failure is only logged.
@@ -259,14 +265,15 @@ pub fn announce(state: Arc<AppState>, chat: i32, message: i32, to: i32) {
     });
 }
 
-async fn tell_phones(state: &Arc<AppState>, chat: i32, message: i32, to: i32) -> ApiResult<()> {
-    let mut db = connect(state).await.map_err(internal)?;
-    let devices = all_rows(
-        &mut db,
+// The browsers a member is still logged in on and gets notifications on: every one, or only those
+// that said yes to messages
+pub async fn devices_of(db: &mut Db, user_id: i32, messages: bool) -> ApiResult<Vec<Device>> {
+    all_rows(
+        db,
         "SELECT d.Id, d.Endpoint, d.P256dh, d.Auth FROM dbo.PushDevices d
          JOIN dbo.Users u ON u.Id = d.UserId AND u.Active = 1 AND u.SessionVersion = d.SessionVersion
-         WHERE d.UserId = @P1",
-        &[&to],
+         WHERE d.UserId = @P1 AND (@P2 = 0 OR d.Messages = 1)",
+        &[&user_id, &messages],
     )
     .await?
     .iter()
@@ -278,7 +285,36 @@ async fn tell_phones(state: &Arc<AppState>, chat: i32, message: i32, to: i32) ->
             auth: col::<&str>(r, "Auth")?.to_string(),
         })
     })
-    .collect::<ApiResult<Vec<_>>>()?;
+    .collect()
+}
+
+// Posts one notification to each of them, and forgets the browsers that are gone. public/sw.js shows it
+pub async fn send(
+    state: &Arc<AppState>,
+    db: &mut Db,
+    devices: Vec<Device>,
+    topic: &str,
+    text: &serde_json::Value,
+) -> ApiResult<()> {
+    let mut posts = tokio::task::JoinSet::new();
+    for device in devices {
+        let (state, topic, text) = (state.clone(), topic.to_string(), text.to_string());
+        posts.spawn(async move {
+            let there = post(&state, &device, &topic, text.as_bytes()).await;
+            matches!(there, Ok(false)).then_some(device.id)
+        });
+    }
+    for gone in posts.join_all().await.into_iter().flatten() {
+        db.execute("DELETE FROM dbo.PushDevices WHERE Id = @P1", &[&gone])
+            .await
+            .map_err(internal)?;
+    }
+    Ok(())
+}
+
+async fn tell_phones(state: &Arc<AppState>, chat: i32, message: i32, to: i32) -> ApiResult<()> {
+    let mut db = connect(state).await.map_err(internal)?;
+    let devices = devices_of(&mut db, to, true).await?;
     if devices.is_empty() {
         return Ok(());
     }
@@ -319,22 +355,8 @@ async fn tell_phones(state: &Arc<AppState>, chat: i32, message: i32, to: i32) ->
         "page": if here.coach { "clients" } else { "coach" },
         // On the app's icon: every chat's
         "unread": unread.iter().map(|u| u.count).sum::<i32>(),
-    })
-    .to_string();
-    let mut posts = tokio::task::JoinSet::new();
-    for device in devices {
-        let (state, text) = (state.clone(), text.clone());
-        posts.spawn(async move {
-            let there = post(&state, &device, chat, text.as_bytes()).await;
-            matches!(there, Ok(false)).then_some(device.id)
-        });
-    }
-    for gone in posts.join_all().await.into_iter().flatten() {
-        db.execute("DELETE FROM dbo.PushDevices WHERE Id = @P1", &[&gone])
-            .await
-            .map_err(internal)?;
-    }
-    Ok(())
+    });
+    send(state, &mut db, devices, &format!("chat-{chat}"), &text).await
 }
 
 #[cfg(test)]

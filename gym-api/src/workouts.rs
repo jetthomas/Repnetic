@@ -565,6 +565,30 @@ pub async fn export_data(
     let _slot = EXPORTS.acquire().await.map_err(internal)?;
     set_user(&mut db, user_id).await.map_err(internal)?;
     let (skip, skip_rows) = (q.page * EXPORT_WORKOUTS, q.page * EXPORT_ROWS);
+    let pages = if q.count {
+        let counts = all_rows(
+            &mut db,
+            &format!(
+                "SELECT CAST(MAX(p.Pages) AS int) AS Pages FROM (
+                   SELECT CEILING(COUNT(*) / {EXPORT_WORKOUTS}.0) AS Pages
+                   FROM dbo.Workouts WHERE UserId = @P1
+                   UNION ALL SELECT CEILING(COUNT(*) / {EXPORT_ROWS}.0)
+                   FROM dbo.FoodEntries WHERE UserId = @P1
+                   UNION ALL SELECT CEILING(COUNT(*) / {EXPORT_ROWS}.0)
+                   FROM dbo.BodyWeights WHERE UserId = @P1
+                   UNION ALL SELECT CEILING(COUNT(*) / {EXPORT_ROWS}.0)
+                   FROM dbo.WaterIntake WHERE UserId = @P1 AND Ml > 0
+                   UNION ALL SELECT CEILING(COUNT(*) / {EXPORT_ROWS}.0)
+                   FROM dbo.BodyMeasurements WHERE UserId = @P1
+                 ) p"
+            ),
+            &[&user_id],
+        )
+        .await?;
+        Some(col::<i32>(&counts[0], "Pages")?.max(1))
+    } else {
+        None
+    };
     // Two queries however many there are: the workouts, then every set of them
     let page = format!(
         "SELECT Id FROM dbo.Workouts WHERE UserId = @P1
@@ -693,6 +717,7 @@ pub async fn export_data(
         .contains(&(EXPORT_ROWS as usize));
     Ok(Json(Export {
         more,
+        pages,
         workouts,
         food,
         body_weights,
