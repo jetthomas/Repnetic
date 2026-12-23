@@ -42,12 +42,17 @@ beforeEach(async () => {
 });
 
 const tap = (name) => fireEvent.click(screen.getByRole('button', { name }));
+// Greyed out until the list has loaded, when a click would do nothing
+const newRoutine = async () => {
+  await screen.findByText(/^None yet\./);
+  tap('New routine');
+};
 const type = (label, value) => fireEvent.change(label, { target: { value } });
 const row = (name) => screen.getByText(name, { selector: '.routine-item .row-text' }).parentElement;
 
 test('a new routine saves every exercise added, with its targets, then shows in the list', async () => {
   render(<RoutineList token={token} plus onStart={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'New routine' }));
+  await newRoutine();
   type(screen.getByLabelText('Name'), 'Push A');
   for (const name of ['Barbell Bench Press - Medium Grip', 'Triceps Pushdown']) {
     tap('+ Add exercise');
@@ -118,7 +123,7 @@ test('editing keeps every target as it was, an exact weight included', async () 
 
 test('a bench press brings push day suggestions; tapping one adds it, and the next takes its place', async () => {
   render(<RoutineList token={token} plus onStart={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'New routine' }));
+  await newRoutine();
   expect(screen.queryByText(/^Suggested/)).toBeNull(); // nothing to go on yet
   tap('+ Add exercise');
   fireEvent.click(
@@ -263,7 +268,7 @@ test("a failed delete doesn't put the routine back twice when the list has loade
 
 test('Back from the routine editor returns to the list, and the editor opens again on Forward', async () => {
   render(<RoutineList token={token} plus onStart={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'New routine' }));
+  await newRoutine();
   expect(screen.getByLabelText('Name')).toBeTruthy();
   act(() => window.history.back());
   await screen.findByRole('button', { name: 'New routine' });

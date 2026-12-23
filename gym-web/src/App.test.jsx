@@ -113,8 +113,10 @@ const heading = (name) => screen.findByRole('heading', { level: 1, name });
 const tap = (name) => fireEvent.click(screen.getByRole('button', { name }));
 
 beforeEach(() => {
-  // mockReset, not just the clear after each test: it also drops a once-answer a test left unused
-  refresh.mockReset().mockRejectedValue(noCookie);
+  // Every fake back to its answer in vi.mock above, not just the clear after each test: a once-answer
+  // left by a test that failed would go to the next one, and fail that too
+  vi.resetAllMocks();
+  refresh.mockRejectedValue(noCookie);
   // The plan and name one test saved on the phone would otherwise show in the next
   localStorage.removeItem('profile-saved');
   // jsdom keeps history.state between tests, and the app reopens the page it names
@@ -921,7 +923,7 @@ test("accepting a PT's invite on the dashboard brings the PT tab at once", async
 });
 
 test('ending it from the PT tab asks first, then the tab goes and the dashboard shows', async () => {
-  getMyCoach.mockResolvedValueOnce({
+  getMyCoach.mockResolvedValue({
     invites: [],
     active: { id: 3, name: 'Pat Lee', since: '2026-12-01T00:00:00Z' },
   });
@@ -937,7 +939,7 @@ test('ending it from the PT tab asks first, then the tab goes and the dashboard 
 });
 
 test('ending it shows the dashboard even when the profile then fails to load', async () => {
-  getMyCoach.mockResolvedValueOnce({
+  getMyCoach.mockResolvedValue({
     invites: [],
     active: { id: 3, name: 'Pat Lee', since: '2026-12-01T00:00:00Z' },
   });
@@ -980,7 +982,7 @@ test('the bottom bar counts new messages, a PT’s on Clients and a client’s o
 test('after ending it the PT tab stays while messages are kept, and goes when they are deleted', async () => {
   const last = { mine: false, text: 'See you', sentAt: '2026-12-01T00:00:00Z' };
   const pat = { id: 3, name: 'Pat Lee', since: '2026-12-01T00:00:00Z', last };
-  getMyCoach.mockResolvedValueOnce({ invites: [], active: pat, past: [] });
+  getMyCoach.mockResolvedValue({ invites: [], active: pat, past: [] });
   await signedInWith({ hasPt: true }, { hasPt: false, pastPt: true });
   tap('PT');
   await heading('Pat Lee');
@@ -1035,7 +1037,7 @@ test("the last member's profile, loading as they log out, never shows for the ne
 
 test('a profile reloaded after ending a PT, landing after log out, never shows for the next member', async () => {
   await lateProfileFor7(async (late) => {
-    getMyCoach.mockResolvedValueOnce({
+    getMyCoach.mockResolvedValue({
       invites: [],
       active: { id: 3, name: 'Pat Lee', since: '2026-12-01T00:00:00Z' },
     });
