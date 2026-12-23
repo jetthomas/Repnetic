@@ -128,7 +128,7 @@ test('a History row says its sets and time as a phrase; the page title is for sc
   ]);
   renderHome();
   const history = await screen.findByRole('region', { name: 'History' });
-  expect(within(history).getByText('18 sets in 66 min')).toBeTruthy();
+  expect(within(history).getByText('18 sets in 1 h 6 min')).toBeTruthy();
   expect(within(history).getByText('1 set')).toBeTruthy();
   expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' }).className).toBe(
     'visually-hidden',

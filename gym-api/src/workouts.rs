@@ -934,7 +934,7 @@ pub async fn insights(
         &mut db,
         &format!(
             "WITH Lifts AS (
-                SELECT TOP 3 we.ExerciseId, COUNT(DISTINCT w.Id) AS Workouts
+                SELECT TOP 5 we.ExerciseId, COUNT(DISTINCT w.Id) AS Workouts
                 FROM dbo.Workouts w
                 JOIN dbo.WorkoutExercises we ON we.WorkoutId = w.Id
                 JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id

@@ -12,6 +12,8 @@ const FOOD_DAYS = 4;
 export const WEEKS = 6;
 // Each side of a comparison needs this many weeks, or one odd week decides it
 const EACH_SIDE = 3;
+// How many of the exercises they do most are looked at; Your lifts shows more (YourLifts.jsx)
+const LIFTS = 3;
 // The smallest difference worth saying: kg a week on a one-rep max, and a share of the sets
 const LIFT_GAP_KG = 0.25;
 const SETS_GAP = 0.05;
@@ -83,7 +85,7 @@ export function patterns({ weeks, lifts, profile }, unit) {
       good.map((w) => w.avgProteinG),
       5,
     );
-  for (const { name, est1rmKg: best } of lifts) {
+  for (const { name, est1rmKg: best } of lifts.slice(0, LIFTS)) {
     // How much the lift moved since the last week that had it, a week
     const moved = good.flatMap((w) => {
       const before = best.findLastIndex((kg, i) => i < w.i && kg != null);

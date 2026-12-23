@@ -35,7 +35,7 @@ A full-stack workout tracker. Members log workouts set by set (even with no sign
 
 **Members**
 
-- Sign up with email confirmation, log in, "Stay logged in" for 30 days
+- Sign up with Google or Apple, or with email confirmation; log in, "Stay logged in" for 30 days
 - Two-factor authentication with an authenticator app, plus 10 one-time recovery codes
 - Forgot password by email; change password; delete (deactivate) and reactivate your account
 - Log a workout: search the exercise library, see last time's numbers for each exercise, tick sets as you go, optional RIR (reps in reserve), left/right sets for one-sided (unilateral) exercises, and notes
@@ -52,6 +52,7 @@ A full-stack workout tracker. Members log workouts set by set (even with no sign
 
 - Barcode scanning for food, set to the grams eaten (Open Food Facts gives it per 100 g)
 - A progress chart of estimated one-rep max for every exercise
+- Your lifts: the 5 exercises done most, week by week over 12 weeks (Progress page, from Account or the dashboard)
 - Sets per muscle in the last 7 days, against the 10 to 20 a week most lifters grow best on (Progress page)
 - What's working: food next to strength, from 6 or more weeks with both logged (Progress page). Free members can count their weeks up to it
 - Up to a year of muscle history, not just 30 days
@@ -486,7 +487,7 @@ sequenceDiagram
 
 ### Account flows
 
-**Sign up.** `POST /auth/register` checks the names, email and password strength, hashes the password, and emails a 24-hour confirmation link. It answers 200 even if the email is taken (the owner gets a warning email instead), so sign-up can't reveal who's a member. Logging in before confirming answers 409 and sends a new link.
+**Sign up.** `POST /auth/register` checks the names, email and password strength, hashes the password, and emails a 24-hour confirmation link. It answers 200 even if the email is taken (the owner gets a warning email instead), so sign-up can't reveal who's a member. Continue with Google or Apple there is the login form's own sign-in, which makes the account; one that already exists and needs a password or a code goes to Log in. Logging in before confirming answers 409 and sends a new link.
 
 **Forgot password.** `POST /auth/forgot` always answers 200; if the account exists, it emails a 15-minute link. `POST /auth/reset` sets the new password. On a 2FA account, a member's own reset also needs a current code (the first attempt answers 401 and the form asks for it), so access to someone's inbox isn't enough to get around 2FA. A reset signs out every session, marks the email as confirmed (the link proves the member reads that inbox) and emails the member.
 
@@ -600,7 +601,7 @@ Logging and finishing a workout work with no signal. Everything else needs a con
 
 **Muscle map.** `GET /me/muscles?days=30` adds up sets per muscle: 1 for a primary muscle, 0.5 for a secondary one. One side of a unilateral set counts half, so a left and a right count as one set. `musclemap.jsx` draws a front and back figure from polygons (each defined for one half and mirrored) and shades each muscle by its count. A list beside it gives the same numbers as text.
 
-**What's working.** `GET /me/insights` gives the last 16 weeks, a row each: days with food, workouts, average calories and protein over the days logged, working sets, and the best estimated one-rep max for the 3 exercises done most. `insights.js` turns them into up to three sentences. A week counts with food on 4 days and a workout, once it's over; each side of a comparison needs 3 weeks. It says "in weeks you…", never "because", and only shows a pattern where eating or logging more went with better training. Free members get only the food days and workouts.
+**What's working.** `GET /me/insights` gives the last 16 weeks, a row each: days with food, workouts, average calories and protein over the days logged, working sets, and the best estimated one-rep max for the 5 exercises done most, which Your lifts draws (`YourLifts.jsx`). `insights.js` turns the weeks into up to three sentences, from the first 3 of those exercises. A week counts with food on 4 days and a workout, once it's over; each side of a comparison needs 3 weeks. It says "in weeks you…", never "because", and only shows a pattern where eating or logging more went with better training. Free members get only the food days and workouts.
 
 **Plate calculator.** `plates.js` finds the fewest plates per side for a target weight, using dynamic programming over 1.25 kg steps so decimals add up exactly. Taking the heaviest plate first isn't always right (with only 25s and 20s, 40 kg per side needs two 20s). If the exact weight can't be made, it gives the nearest lower one. The bar weight and largest plate to use can be changed.
 
@@ -770,6 +771,8 @@ gymapp/
         ├── WorkoutScreen.jsx  Logging a workout
         ├── AccountScreen.jsx  Profile, security, training settings
         ├── AdminScreen.jsx    Admin users and charts
+        ├── ProgressPage.jsx   Lifts, food next to strength, muscles
+        ├── Welcome.jsx        The website's home page, signed out
         ├── plates.js          Plate calculator (tested)
         ├── setLimits.js       Which sets can be ticked (tested)
         ├── perDay.js          Chart data (tested)

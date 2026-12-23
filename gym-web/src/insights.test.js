@@ -156,3 +156,12 @@ test('never says they trained more on less food, or on a tiny difference', () =>
   assert.equal(patterns(data(rows(42, 40)), 'kg').length, 0, '5% is not over 5%');
   assert.equal(patterns(data(rows(43, 40)), 'kg').length, 1);
 });
+
+test('only the 3 lifts done most are looked at, though Your lifts gets 5', () => {
+  const none = lift('Flat', [0, 0, 0, 0, 0, 0]);
+  const up = lift('Curl', [1, 0.2, 0.8, 0.2, 0.6, 0.2]);
+  const rows = [high, low, high, low, high, low];
+  const titles = (lifts) => patterns(data(rows, { lifts }), 'kg').map((p) => p.title);
+  assert.match(titles([none, none, up])[0], /^Curl/);
+  assert.doesNotMatch(titles([none, none, none, up]).join(), /Curl/);
+});

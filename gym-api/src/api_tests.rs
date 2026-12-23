@@ -2001,25 +2001,23 @@ async fn a_member_still_billed_cant_leave_even_if_the_webhook_was_missed() {
     assert_eq!(profile["plus"], true, "and Stripe's answer was saved");
 }
 
-// The upgrade pop-up shows the price Stripe will charge, read from Stripe, to members only
+// The upgrade pop-up and the website's home page show the price Stripe will charge, read from Stripe
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn the_plus_price_comes_from_stripe() {
     let api = api().await;
-    let m = api.member().await;
-    let (status, price) = api.by(&m, Method::GET, "/billing/price", None).await;
-    assert_eq!(status, StatusCode::OK, "{price}");
-    assert_eq!(
-        price,
-        json!({ "amount": 999, "currency": "aud", "interval": "month", "intervalCount": 1 })
-    );
+    // No login: a visitor to the home page sees it too
     let anyone = api
         .http
         .get(format!("{}/billing/price", api.base))
         .send()
         .await
         .unwrap();
-    assert_eq!(anyone.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(anyone.status(), StatusCode::OK);
+    assert_eq!(
+        anyone.json::<Value>().await.unwrap(),
+        json!({ "amount": 999, "currency": "aud", "interval": "month", "intervalCount": 1 })
+    );
 }
 
 // Admins list, make and turn off discount codes; Stripe keeps them. Members can't, a code in use is

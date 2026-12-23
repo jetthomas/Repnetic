@@ -23,7 +23,7 @@ export default function NewPasswordField({ id, label, ...props }) {
         {...props}
       />
       <p className="hint" id={`${id}-hint`}>
-        At least 10 characters, including a symbol like ! @ # $
+        At least 10 characters, including a symbol like !&nbsp;@&nbsp;#&nbsp;$
       </p>
     </div>
   );

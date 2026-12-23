@@ -14,7 +14,8 @@ import {
 test('a workout under half a minute says so instead of "0 min"', () => {
   assert.equal(duration(20), 'under 1 min');
   assert.equal(duration(30), '1 min');
-  assert.equal(duration(3720), '62 min');
+  assert.equal(duration(3570), '1 h'); // 59.5 min rounds up
+  assert.equal(duration(3720), '1 h 2 min');
 });
 
 // When a workout at 6 pm on day `d` of November 2026 started, as /me/workout-days sends it
@@ -89,7 +90,7 @@ test('a month is laid out Monday first, padded to whole weeks', () => {
 
 test("a workout's stats: its length, sets and volume in the member's unit", () => {
   assert.deepEqual(workoutStats({ durationSec: 3720, sets: 18 }, 4250, 'kg'), [
-    ['Duration', '62 min'],
+    ['Duration', '1 h 2 min'],
     ['Sets', 18],
     ['Volume', `${(4250).toLocaleString()} kg`],
   ]);

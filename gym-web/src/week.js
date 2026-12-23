@@ -36,8 +36,13 @@ export function dateText(date, options) {
 export const shortDate = (date) =>
   dateText(date, { weekday: 'short', day: 'numeric', month: 'short' });
 
-// A workout's length. Under half a minute would round to "0 min"
-export const duration = (sec) => (sec < 30 ? 'under 1 min' : `${Math.round(sec / 60)} min`);
+// A length of time: "52 min", "2 h 55 min", "3 h". Under half a minute would round to "0 min"
+export function duration(sec) {
+  if (sec < 30) return 'under 1 min';
+  const min = Math.round(sec / 60);
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
+}
 
 // Total weight moved, in kg: weight × reps over every working set (with the body weight on a
 // bodyweight set); warm-ups don't count

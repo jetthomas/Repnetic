@@ -332,7 +332,7 @@ export const openPortal = (token) => request('/billing/portal', { method: 'POST'
 export const saveHealth = (token, profile) =>
   request('/me/health', { method: 'PUT', token, body: profile });
 // What Plus costs, from Stripe: { amount (cents), currency, interval, intervalCount }
-export const getPlusPrice = (token) => request('/billing/price', { token });
+export const getPlusPrice = (token) => request('/billing/price', { token }); // no token: a visitor
 export const startCheckout = (token) => request('/billing/checkout', { method: 'POST', token });
 export const syncBilling = (token) => request('/billing/sync', { method: 'POST', token });
 export const updateFood = (token, id, food) =>

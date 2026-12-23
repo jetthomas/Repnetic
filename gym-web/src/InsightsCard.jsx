@@ -1,4 +1,3 @@
-import { getInsights } from './api';
 import { Meter } from './CaloriesScreen';
 import ErrorMsg from './ErrorMsg';
 import { Check } from './icons';
@@ -6,14 +5,11 @@ import { WEEKS, goodWeeks, patterns, thisWeek } from './insights';
 import PlusLock from './PlusLock';
 import Skeleton from './Skeleton';
 import { weightUnit } from './units';
-import useLoad from './useLoad';
 
 // Food next to strength, on the Progress page (insights.js). Anyone can count their weeks up to
-// enough; the patterns are Plus, and the server leaves them out for everyone else
-export default function InsightsCard({ token, plus }) {
-  // Named by plus too, so it loads again when they get it: the free answer has no patterns in it
-  const { data, error, reload } = useLoad(() => getInsights(token), [token], `insights-${plus}`);
-
+// enough; the patterns are Plus, and the server leaves them out for everyone else. `insights`: its
+// useLoad, shared with Your lifts (ProgressPage.jsx)
+export default function InsightsCard({ token, insights: { data, error, reload } }) {
   return (
     <section className="card working" aria-labelledby="working-title">
       <h2 id="working-title" className="card-title">

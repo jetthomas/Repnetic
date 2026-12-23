@@ -34,6 +34,7 @@ export default function HomeScreen({
   showWorkout,
   onOpenCalories,
   onOpenWorkout,
+  onOpenProgress,
   plus,
   ptInvites = 0,
   invites,
@@ -338,7 +339,9 @@ export default function HomeScreen({
             />
           )}
           {/* Nothing to show a new member yet, and left out with the Workout tab */}
-          {showWorkout && workouts.length > 0 && <RecapCard token={token} workouts={workouts} />}
+          {showWorkout && workouts.length > 0 && (
+            <RecapCard token={token} workouts={workouts} onOpenProgress={onOpenProgress} />
+          )}
         </div>
       )}
       {workouts?.length > 0 && (

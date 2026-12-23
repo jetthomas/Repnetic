@@ -2,9 +2,15 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { getInsights } from './api';
 import InsightsCard from './InsightsCard';
-import { forgetLoads } from './useLoad';
+import useLoad, { forgetLoads } from './useLoad';
 
 vi.mock('./api', () => ({ getInsights: vi.fn(), getPlusPrice: vi.fn(() => Promise.resolve()) }));
+
+// As ProgressPage loads it
+function Card({ plus }) {
+  const insights = useLoad(() => getInsights('t'), [], `insights-${plus}`);
+  return <InsightsCard token="t" insights={insights} />;
+}
 
 const none = { foodDays: 0, workouts: 0, avgKcal: null, avgProteinG: null, sets: null };
 const week = (avgKcal, sets) => ({ foodDays: 5, workouts: 3, avgKcal, avgProteinG: 120, sets });
@@ -22,7 +28,7 @@ beforeEach(() => {
 test('counts the weeks up to enough, for a free member too', async () => {
   const last = { ...none, foodDays: 2, workouts: 1 };
   getInsights.mockResolvedValue(answer(Array(3).fill(week(null, null)), last, FREE));
-  render(<InsightsCard token="t" plus={false} />);
+  render(<Card plus={false} />);
   expect(await screen.findByText('3 of 6 weeks so far')).toBeTruthy();
   expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
     'done',
@@ -38,12 +44,12 @@ test('counts the weeks up to enough, for a free member too', async () => {
 
 test('a free member with enough weeks is offered Plus, and getting it loads the patterns', async () => {
   getInsights.mockResolvedValue(answer(Array(6).fill(week(null, null)), none, FREE));
-  const card = render(<InsightsCard token="t" plus={false} />);
+  const card = render(<Card plus={false} />);
   expect(await screen.findByText("What's working is part of Repnetic Plus.")).toBeTruthy();
   getInsights.mockResolvedValue(
     answer([...Array(3).fill(week(2500, 52)), ...Array(3).fill(week(1900, 41))]),
   );
-  card.rerender(<InsightsCard token="t" plus />);
+  card.rerender(<Card plus />);
   const title = await screen.findByRole('heading', { level: 3 });
   expect(title.textContent).toMatch(/^You did more sets in weeks you averaged 2.200 kcal or more$/);
   const rows = within(title.parentElement)
@@ -55,7 +61,7 @@ test('a free member with enough weeks is offered Plus, and getting it loads the 
 
 test('says so when nothing stands out', async () => {
   getInsights.mockResolvedValue(answer(Array(8).fill(week(2000, 40))));
-  render(<InsightsCard token="t" plus />);
+  render(<Card plus />);
   expect(await screen.findByText('Nothing stands out yet')).toBeTruthy();
   expect(screen.getByText(/from the 8 weeks you logged both/)).toBeTruthy();
 });
@@ -63,7 +69,7 @@ test('says so when nothing stands out', async () => {
 test('a failed load can be tried again', async () => {
   getInsights.mockRejectedValueOnce(new Error('500'));
   getInsights.mockResolvedValue(answer([]));
-  render(<InsightsCard token="t" plus />);
+  render(<Card plus />);
   expect((await screen.findByRole('alert')).textContent).toBe(
     "Couldn't load what's working. Check your signal and try again.",
   );

@@ -943,7 +943,8 @@ form > .hint:first-child {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .theme-btn:hover {
+  .theme-btn:hover,
+  .theme-foot:hover {
     background: var(--accent);
   }
 }
@@ -1184,6 +1185,15 @@ form > .hint:first-child {
   color: var(--muted-foreground);
 }
 
+/* On Create account it's above the fields */
+.social-login.first {
+  margin: 24px 0;
+}
+
+.social-login.first .or {
+  margin-top: 12px;
+}
+
 /* A line either side of "or" */
 .social-login .or::before,
 .social-login .or::after {
@@ -1194,6 +1204,22 @@ form > .hint:first-child {
 
 .social-login .login-btn {
   margin-top: 0;
+}
+
+/* The server is down, over the fields of Log in and Create account (ServerDown.jsx) */
+.server-down {
+  margin: 20px 0;
+  padding: 16px;
+  background: var(--accent);
+  border-radius: 12px;
+}
+
+.server-down .row-sub {
+  margin: 4px 0 16px;
+}
+
+.server-down a {
+  color: var(--foreground);
 }
 
 /* ---------- Two-factor ---------- */
@@ -5757,30 +5783,8 @@ html:has(.rest-bar) {
   gap: 16px;
 }
 
-.welcome-preview .share-stats {
-  margin: 16px 0;
-  padding: 12px 0;
-}
-
-.welcome-preview .share-stats div + div {
-  padding-left: 16px;
-}
-
-.welcome-preview .share-stats dd {
-  font-size: 1.375rem;
-}
-
-.welcome-preview .badge {
-  margin-left: 4px;
-}
-
-/* Smaller set chips, so each exercise's sets stay on one line on a phone */
-.welcome-preview .share-sets {
-  font-size: 0.875rem;
-}
-
-.welcome-preview .share-sets li {
-  padding: 4px 8px;
+.welcome-preview .finding h3 {
+  font-size: 1.125rem;
 }
 
 .welcome-preview .outline-btn {
@@ -5845,6 +5849,65 @@ html:has(.rest-bar) {
   gap: 16px;
 }
 
+/* Free next to Plus: the price, what's in it, then its button or line level at the bottom */
+.plans {
+  display: grid;
+  gap: 16px;
+}
+
+.plans .card {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.plans h3 {
+  margin: 0;
+}
+
+/* Its height is kept while the price loads, so nothing under it moves */
+.plan-price {
+  min-height: 2.5rem;
+  margin: 4px 0 0;
+  color: var(--muted-foreground);
+}
+
+.plan-price strong {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 2.5rem;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.plans ul {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.plans li {
+  display: flex;
+  gap: 12px;
+  line-height: 1.35;
+}
+
+.plans li svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--muted-foreground);
+}
+
+.plans ul + * {
+  margin: auto 0 0;
+}
+
+.plans .pill-btn {
+  min-height: 48px;
+}
+
 .welcome-end {
   display: grid;
   justify-items: center;
@@ -5867,6 +5930,7 @@ html:has(.rest-bar) {
 .welcome-foot {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 20px;
   font-size: 0.875rem;
 }
@@ -5875,7 +5939,41 @@ html:has(.rest-bar) {
   color: var(--muted-foreground);
 }
 
+.theme-foot {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  padding: 0;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
 @media (min-width: 768px) {
+  .plans {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  /* Two cards beside the pitch are enough */
+  .welcome-cals {
+    display: none;
+  }
+
+  /* Half the page wide, so the bar goes under the routine's name, not beside it */
+  .welcome-preview .next-up:has(.barbell) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .welcome-preview .next-up .barbell {
+    grid-row: auto;
+    grid-column: 1;
+    margin: 12px -24px;
+  }
+
   .welcome-hero,
   .welcome-grid.two {
     grid-template-columns: 1fr 1fr;
@@ -5926,11 +6024,6 @@ html:has(.rest-bar) {
     scroll-snap-type: x mandatory;
     scroll-padding-inline: var(--gutter);
     scrollbar-width: none;
-  }
-
-  /* A thousands-of-kg volume fits its third */
-  .welcome-preview .share-stats {
-    grid-template-columns: auto auto auto;
   }
 
   .welcome-preview > * {
@@ -6128,13 +6221,14 @@ html:has(.rest-bar) {
   display: none;
 }
 
-.recap > .hint:last-child {
-  margin-bottom: 0;
-}
-
 .recap > .outline-btn {
   align-self: start;
   margin-bottom: 20px;
+}
+
+.recap > .outline-btn.wide {
+  align-self: stretch;
+  margin: 20px 0 0;
 }
 
 .recap > .stat-row {
@@ -6426,6 +6520,154 @@ html:has(.rest-bar) {
   }
 }
 
+/* Your lifts (YourLifts.jsx): one lift's line over 12 weeks, then the lifts to pick from */
+.lifts h3 {
+  margin: 20px 0 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.lift-now {
+  margin: 4px 0 0;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.lift-now strong {
+  margin-right: 4px;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.lift-chart {
+  display: block;
+  width: 100%;
+  height: 120px;
+  margin-top: 16px;
+  /* The dots at the ends reach past its edges */
+  overflow: visible;
+  cursor: pointer;
+  /* A sideways swipe is the chart's; up and down still scrolls the page */
+  touch-action: pan-y;
+}
+
+.lift-chart path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.lift-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.lift-line {
+  stroke: var(--foreground);
+  stroke-width: 2;
+}
+
+.lift-ring {
+  stroke: var(--card);
+  stroke-width: 14;
+}
+
+.lift-dot {
+  stroke: var(--foreground);
+  stroke-width: 10;
+}
+
+.lift-dot.best {
+  stroke: var(--plate-red);
+}
+
+.lift-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.lift-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.lift-key::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: var(--plate-red);
+  border-radius: 50%;
+}
+
+.lift-rows {
+  margin: 20px -12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lift-rows button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  font: inherit;
+  text-align: left;
+  color: var(--foreground);
+  background: none;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.lift-rows button[aria-pressed='true'] {
+  background: var(--accent);
+}
+
+.lift-rows .row-sub {
+  display: block;
+  margin: 0;
+}
+
+.lift-rows strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lift-rows button:hover {
+    background: var(--accent);
+  }
+}
+
+@media (min-width: 900px) {
+  .lifts-in {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: 40px;
+    align-items: start;
+  }
+
+  .lift-chart {
+    height: 180px;
+  }
+}
+
 /* Progress: name, bar and count per muscle */
 .bar-list {
   display: grid;
@@ -6523,14 +6765,17 @@ html:has(.rest-bar) {
   white-space: nowrap;
 }
 
+.lifts > .hint,
 .working > .hint {
   margin: 20px 0 0;
 }
 
+.lifts > .hint p,
 .working > .hint p {
   margin: 0 0 12px;
 }
 
+.lifts .msg,
 .working .msg {
   margin: 12px 0 0;
 }

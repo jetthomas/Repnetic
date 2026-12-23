@@ -15,8 +15,6 @@ import CoachScreen from './CoachScreen';
 import ExerciseLibrary from './ExerciseLibrary';
 import HomeScreen from './HomeScreen';
 import ImportCard from './ImportCard';
-import InsightsCard from './InsightsCard';
-import MuscleMap from './musclemap';
 import NavBar from './NavBar';
 import OfflineCalories from './OfflineCalories';
 import NotFound from './NotFound';
@@ -24,6 +22,7 @@ import PrivacyGate from './PrivacyGate';
 import PrivacyPolicy, { POLICY_VERSION } from './PrivacyPolicy';
 import Terms from './Terms';
 import Tools from './Tools';
+import ProgressPage from './ProgressPage';
 import RecipesScreen from './RecipesScreen';
 import ResetPasswordForm from './ResetPasswordForm';
 import SegmentedNav from './SegmentedNav';
@@ -47,7 +46,6 @@ import { endSession, flush, rememberUser, userIdOf } from './outbox';
 import { chatTapped, forgetPush, pushState, subscribe } from './push';
 import { forgetLoads } from './useLoad';
 import useUnread from './useUnread';
-import WeeklySets from './WeeklySets';
 import WhatsNew from './WhatsNew';
 import Welcome from './Welcome';
 import WorkoutScreen from './WorkoutScreen';
@@ -561,18 +559,19 @@ export default function App() {
 
   // The page for `page` once signed in; a hidden tab, and the login and reset pages, show the dashboard
   function signedInPage() {
-    // A page opened from the Account screen's rows, so the back gesture and its button return there
-    const fromAccount = (title, children) => (
+    // A page opened from the Account screen's rows, so the back gesture and its button return there,
+    // or to the dashboard, which opens Progress too (`home`)
+    const fromAccount = (title, children, home = false) => (
       <main className="admin-content">
         <button
           className="ghost-btn back-btn"
           type="button"
           // Back, when it came from there: a new step would bring this page back on the next Back
           onClick={() =>
-            window.history.state?.from === 'account' ? window.history.back() : go('account')
+            home || window.history.state?.from === 'account' ? window.history.back() : go('account')
           }
         >
-          Back to Account
+          Back to {home ? 'Dashboard' : 'Account'}
         </button>
         <div className="page-head">
           <h1 className="page-title">{title}</h1>
@@ -623,12 +622,10 @@ export default function App() {
       case 'progress':
         return fromAccount(
           'Progress',
-          <>
-            {/* It needs both, so it goes with either tab */}
-            {tabs.calories && tabs.workout && <InsightsCard token={token} plus={plus} />}
-            <MuscleMap token={token} plus={plus} />
-            <WeeklySets token={token} plus={plus} />
-          </>,
+          <ProgressPage token={token} plus={plus} tabs={tabs} />,
+          // Only Account and the dashboard open it, and the dashboard can be under another page's name
+          // (login, right after logging in)
+          (window.history.state?.from ?? 'account') !== 'account',
         );
       case 'exercises':
         return fromAccount('My exercises', <ExerciseLibrary token={token} mine plus={plus} />);
@@ -699,6 +696,7 @@ export default function App() {
         showWorkout={tabs.workout}
         onOpenCalories={() => go('calories')}
         onOpenWorkout={() => go('workout')}
+        onOpenProgress={() => go('progress')}
         plus={plus}
         ptInvites={profile?.ptInvites ?? 0}
         invites={coach?.invites}
@@ -798,8 +796,19 @@ export default function App() {
       <ThemeButton />
     </>
   );
+  const loggedIn = ({ remember, ...login }) => {
+    // Not staying logged in also forgets whoever did before on this phone, as the API drops
+    // their cookie: offline mode would otherwise open as them
+    rememberUser(remember ? login.accessToken : null);
+    // The login replaced or cleared the last member's cookie, so there's none left to end
+    localStorage.removeItem(LOG_OUT_OWED);
+    setNotice('');
+    setSession(login);
+  };
   if (!token && page === 'create') {
-    return signedOut(<CreateAccountForm initialEmail={email} onBack={backToLogin} />);
+    return signedOut(
+      <CreateAccountForm initialEmail={email} onBack={backToLogin} onLoggedIn={loggedIn} />,
+    );
   }
   if (!token && page === 'reactivate') {
     return signedOut(<ReactivateAccountForm initialEmail={email} onBack={backToLogin} />);
@@ -810,9 +819,10 @@ export default function App() {
   if (!token && page === 'reset') {
     return signedOut(<ResetPasswordForm token={resetToken} onBack={backToLogin} />);
   }
-  // go(), so the browser's Back button returns here from Sign up or Log in
+  // go(), so the browser's Back button returns here from Sign up or Log in. Its light or dark button
+  // is in its own footer
   if (!token && page === 'home' && !native) {
-    return signedOut(<Welcome onCreateAccount={() => go('create')} onLogIn={() => go('login')} />);
+    return <Welcome onCreateAccount={() => go('create')} onLogIn={() => go('login')} />;
   }
   if (!token) {
     return signedOut(
@@ -821,15 +831,7 @@ export default function App() {
         // On the website the logo leads back to the Welcome page; the apps have none
         onHome={native ? undefined : () => go('home')}
         notice={notice}
-        onLoggedIn={({ remember, ...login }) => {
-          // Not staying logged in also forgets whoever did before on this phone, as the API drops
-          // their cookie: offline mode would otherwise open as them
-          rememberUser(remember ? login.accessToken : null);
-          // The login replaced or cleared the last member's cookie, so there's none left to end
-          localStorage.removeItem(LOG_OUT_OWED);
-          setNotice('');
-          setSession(login);
-        }}
+        onLoggedIn={loggedIn}
         onCreateAccount={(e) => openPage('create', e)}
         onReactivateAccount={(e) => openPage('reactivate', e)}
         onForgotPassword={(e) => openPage('forgot', e)}
@@ -867,9 +869,10 @@ export default function App() {
       <NavBar
         token={token}
         profile={known}
-        // Signed in, the login and reset pages show the dashboard, and so does the PT tab once it's gone
+        // Signed in, the login, sign-up and reset pages show the dashboard, and so does the PT tab once
+        // it's gone
         page={
-          page === 'login' || page === 'reset' || (page === 'coach' && known && !ptTab)
+          ['login', 'create', 'reset'].includes(page) || (page === 'coach' && known && !ptTab)
             ? 'home'
             : page
         }

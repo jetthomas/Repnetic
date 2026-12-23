@@ -372,11 +372,9 @@ async fn plus_product(state: &AppState) -> ApiResult<&'static str> {
 }
 
 // What Plus costs and how often, for the upgrade pop-up to show before the member pays. From Stripe,
-// so it can't drift from what Checkout charges
-pub async fn get_price(
-    State(state): State<Arc<AppState>>,
-    AuthUser(..): AuthUser,
-) -> ApiResult<Json<PlusPrice>> {
+// so it can't drift from what Checkout charges. No login: the website's home page shows it to visitors,
+// who can't make it call Stripe much, as plus_price asks once, one request at a time until it answers
+pub async fn get_price(State(state): State<Arc<AppState>>) -> ApiResult<Json<PlusPrice>> {
     price_of(plus_price(&state).await?)
         .map(Json)
         .ok_or_else(|| internal("STRIPE_PRICE_ID isn't a recurring price with a fixed amount"))

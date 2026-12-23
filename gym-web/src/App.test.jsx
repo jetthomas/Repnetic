@@ -23,6 +23,7 @@ import {
   savePush,
   seeAnnouncement,
   setOnSessionExpired,
+  socialLogin,
   updateWorkout,
   verify2fa,
 } from './api';
@@ -30,6 +31,11 @@ import App from './App';
 import CrashScreen from './CrashScreen';
 import { POLICY_VERSION } from './PrivacyPolicy';
 
+vi.mock('./socialSignIn', () => ({
+  socialProviders: ['google'],
+  providerName: () => 'Google',
+  signInWith: vi.fn(() => Promise.resolve({ provider: 'google', idToken: 'id' })),
+}));
 vi.mock('./api', async () => {
   const { POLICY_VERSION } = await import('./PrivacyPolicy');
   const answers = (value) => vi.fn(() => Promise.resolve(value));
@@ -37,6 +43,7 @@ vi.mock('./api', async () => {
     refresh: vi.fn(),
     eraseAccount: answers(),
     login: vi.fn(),
+    socialLogin: vi.fn(),
     verify2fa: vi.fn(),
     logout: answers(),
     setOnSessionExpired: vi.fn(),
@@ -65,6 +72,7 @@ vi.mock('./api', async () => {
     getExercises: answers([]),
     getUsers: answers([]),
     getStats: answers([]),
+    getPlusPrice: answers(null),
     // Admin's Status card
     timeApi: answers(84),
     getDbHealth: answers({ queryMs: 1, usedMb: 41, maxMb: null }),
@@ -488,6 +496,24 @@ test('a refresh reopens the page the member was on', async () => {
   await heading('Progress');
 });
 
+test('Progress goes back to where it was opened: the dashboard or Account', async () => {
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  const recent = { id: 1, name: 'Push day', date: new Date().toISOString(), sets: 3 };
+  getWorkouts.mockResolvedValue([recent]);
+  onTestFinished(() => getWorkouts.mockResolvedValue([]));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'See progress' }));
+  await heading('Progress');
+  tap('Back to Dashboard');
+  await heading('Dashboard');
+  fireEvent.click(screen.getByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  fireEvent.click(screen.getByRole('button', { name: /^Progress/ }));
+  await heading('Progress');
+  tap('Back to Account');
+  await heading('Account');
+});
+
 test('turning a tab off in Account hides it, and it stays off next time', async () => {
   refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
   render(<App />);
@@ -562,6 +588,20 @@ test('Sign up on the Welcome page opens Create account, and Back returns to it',
   await heading('Create account');
   act(() => window.history.back());
   await heading('Log your lifts and your food in one app.');
+});
+
+test('signing up with Google opens the dashboard, with its tab lit', async () => {
+  socialLogin.mockResolvedValue(signedIn);
+  render(<App />);
+  await heading('Log your lifts and your food in one app.');
+  tap('Sign up');
+  await heading('Create account');
+  tap('Continue with Google');
+  await heading('Dashboard');
+  expect(screen.getByRole('button', { name: 'Dashboard' }).getAttribute('aria-current')).toBe(
+    'page',
+  );
+  expect(localStorage.getItem('user-id'), 'stays logged in').toBe('7');
 });
 
 test('leaving Create account (signed up, or Back to login) after Welcome: a refresh opens Log in', async () => {

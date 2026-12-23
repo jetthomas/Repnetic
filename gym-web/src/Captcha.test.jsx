@@ -7,6 +7,7 @@ vi.mock('./api', () => ({
   login: vi.fn(),
   reactivateAccount: vi.fn(),
   register: vi.fn(),
+  timeApi: vi.fn(() => Promise.resolve(80)),
 }));
 vi.mock('./socialSignIn', () => ({ socialProviders: [], providerName: () => '' }));
 

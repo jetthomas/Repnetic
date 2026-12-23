@@ -8,7 +8,7 @@ import { duration } from './week';
 // The last 7 days at a glance: the muscles trained on a body map, then how much. The figures come from
 // the workouts History already loaded. A line, not three zeros, for a quiet week; "–" for time when
 // none was recorded (workouts logged afterwards). The Progress page has every muscle's number
-export default function RecapCard({ token, workouts }) {
+export default function RecapCard({ token, workouts, onOpenProgress }) {
   const week = lastWeek(workouts);
   const quiet = week.workouts === 0;
   const {
@@ -62,6 +62,9 @@ export default function RecapCard({ token, workouts }) {
           </div>
         </dl>
       )}
+      <button className="outline-btn wide" type="button" onClick={onOpenProgress}>
+        See progress
+      </button>
     </section>
   );
 }
