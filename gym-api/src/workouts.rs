@@ -13,10 +13,10 @@ use tokio::sync::Semaphore;
 
 use crate::extractors::{AuthUser, Member, PlusUser};
 use crate::models::{
-    BestLift, BestQuery, BodyWeight, DatedFood, DaysQuery, Export, ExportQuery, ImportQuery,
-    Imported, Insights, InsightsQuery, LiftWeeks, LoggedExercise, LoggedSet, Measurement,
-    MuscleSets, NewWorkout, NewWorkouts, NextLift, PageQuery, ProgressPoint, Water, WeekInsight,
-    Workout, WorkoutDetail,
+    BestLift, BestQuery, BodyWeight, DatedFood, DaysQuery, Export, ExportQuery, HeaviestSet,
+    ImportQuery, Imported, Insights, InsightsQuery, LiftWeeks, LoggedExercise, LoggedSet,
+    Measurement, MuscleSets, NewWorkout, NewWorkouts, NextLift, PageQuery, ProgressPoint, Record,
+    Water, WeekInsight, Workout, WorkoutDetail,
 };
 use crate::nutrition::{health_of, to_food};
 use crate::passwords::{fits, plain};
@@ -992,7 +992,8 @@ pub async fn exercise_progress(
         &format!(
             "SELECT TOP 50 w.[Date] AS At,
                 CONVERT(char(10), CAST(w.[Date] AT TIME ZONE 'UTC' AT TIME ZONE '{GYM_TZ}' AS date), 23) AS Day,
-                MAX({EST_1RM}) AS Est1rm
+                MAX({EST_1RM}) AS Est1rm,
+                MAX(CASE WHEN s.WeightKg = 0 THEN s.Reps END) AS Reps
          FROM dbo.Workouts w
          JOIN dbo.WorkoutExercises we ON we.WorkoutId = w.Id
          JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id
@@ -1010,8 +1011,89 @@ pub async fn exercise_progress(
             at: col::<NaiveDateTime>(r, "At")?.and_utc(),
             day: col::<&str>(r, "Day")?.to_string(),
             est_1rm_kg: col(r, "Est1rm")?,
+            reps: r.get("Reps"),
         });
     }
+    Ok(Json(out))
+}
+
+// The member's best on every exercise they've done, newest first. Free: only its chart
+// (exercise_progress) is Plus. Each exercise's working sets are ranked three ways, and the first of
+// each is kept: by one-rep max, by reps with no weight added, by weight. A record repeated later
+// keeps the day it was first done, as only beating it is a PR
+pub async fn records(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<Record>>> {
+    set_user(&mut db, user_id).await.map_err(internal)?;
+    let rows = all_rows(
+        &mut db,
+        &format!(
+            "WITH Ranked AS (
+                SELECT we.ExerciseId, w.[Date] AS At, s.WeightKg, s.Reps, {EST_1RM} AS Est1rm,
+                    MIN(w.[Date]) OVER (PARTITION BY we.ExerciseId) AS FirstAt,
+                    ROW_NUMBER() OVER (PARTITION BY we.ExerciseId
+                        ORDER BY {EST_1RM} DESC, s.Reps DESC, w.[Date]) AS ByEst,
+                    ROW_NUMBER() OVER (PARTITION BY we.ExerciseId
+                        ORDER BY CASE WHEN s.WeightKg = 0 THEN s.Reps END DESC, w.[Date]) AS ByReps,
+                    ROW_NUMBER() OVER (PARTITION BY we.ExerciseId
+                        ORDER BY s.WeightKg DESC, s.Reps DESC, w.[Date]) AS ByWeight
+                FROM dbo.Workouts w
+                JOIN dbo.WorkoutExercises we ON we.WorkoutId = w.Id
+                JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id
+                WHERE w.UserId = @P1 AND {WORKING_SET}
+             )
+             SELECT r.ExerciseId, e.Name, e.Equipment, MIN(r.FirstAt) AS FirstAt,
+                MAX(CASE WHEN r.ByEst = 1 THEN r.WeightKg END) AS BestKg,
+                MAX(CASE WHEN r.ByEst = 1 THEN r.Est1rm END) AS Est1rm,
+                MAX(CASE WHEN r.ByEst = 1 THEN r.At END) AS BestAt,
+                MAX(CASE WHEN r.ByReps = 1 THEN r.Reps END) AS MostReps,
+                MAX(CASE WHEN r.ByReps = 1 THEN r.At END) AS RepsAt,
+                MAX(CASE WHEN r.ByWeight = 1 THEN r.WeightKg END) AS HeavyKg,
+                MAX(CASE WHEN r.ByWeight = 1 THEN r.Reps END) AS HeavyReps,
+                MAX(CASE WHEN r.ByWeight = 1 THEN r.At END) AS HeavyAt
+             FROM Ranked r
+             JOIN dbo.Exercises e ON e.Id = r.ExerciseId
+             WHERE 1 IN (r.ByEst, r.ByReps, r.ByWeight)
+             GROUP BY r.ExerciseId, e.Name, e.Equipment
+             ORDER BY e.Name"
+        ),
+        &[&user_id],
+    )
+    .await?;
+    let at = |r: &Row, name: &str| Ok(col::<NaiveDateTime>(r, name)?.and_utc());
+    let mut out = Vec::new();
+    for r in &rows {
+        // The best set was the member alone: its record is its reps
+        let by_reps = col::<f64>(r, "BestKg")? == 0.0;
+        let record_at = at(r, if by_reps { "RepsAt" } else { "BestAt" })?;
+        let weight_kg: f64 = col(r, "HeavyKg")?;
+        out.push(Record {
+            exercise_id: col(r, "ExerciseId")?,
+            name: col::<&str>(r, "Name")?.to_string(),
+            equipment: r.get::<&str, _>("Equipment").map(String::from),
+            at: record_at,
+            est_1rm_kg: if by_reps {
+                None
+            } else {
+                Some(col(r, "Est1rm")?)
+            },
+            reps: if by_reps {
+                Some(col(r, "MostReps")?)
+            } else {
+                None
+            },
+            beat_earlier: at(r, "FirstAt")? < record_at,
+            heaviest: if weight_kg > 0.0 {
+                Some(HeaviestSet {
+                    weight_kg,
+                    reps: col(r, "HeavyReps")?,
+                    at: at(r, "HeavyAt")?,
+                })
+            } else {
+                None
+            },
+        });
+    }
+    // By name within a day's workout, as sorting keeps the order of equals
+    out.sort_by_key(|r| std::cmp::Reverse(r.at));
     Ok(Json(out))
 }
 

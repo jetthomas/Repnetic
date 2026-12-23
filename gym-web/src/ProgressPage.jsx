@@ -1,6 +1,7 @@
 import { getInsights } from './api';
 import InsightsCard from './InsightsCard';
 import MuscleMap from './musclemap';
+import RecordsCard from './RecordsCard';
 import useLoad from './useLoad';
 import WeeklySets from './WeeklySets';
 import YourLifts from './YourLifts';
@@ -16,6 +17,7 @@ export default function ProgressPage({ token, plus, tabs }) {
   return (
     <>
       {tabs.workout && <YourLifts token={token} plus={plus} insights={insights} />}
+      {tabs.workout && <RecordsCard token={token} plus={plus} />}
       {/* It needs both, so it goes with either tab */}
       {tabs.calories && tabs.workout && <InsightsCard token={token} insights={insights} />}
       <MuscleMap token={token} plus={plus} />

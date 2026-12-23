@@ -195,6 +195,10 @@ export const getMuscles = (token, days = 30) => request(`/me/muscles?days=${days
 export const getInsights = (token) =>
   request(`/me/insights?offset=${-new Date().getTimezoneOffset()}`, { token });
 
+// The best on every exercise ever done, newest first (RecordsCard.jsx): [{ exerciseId, name,
+// equipment, at, est1rmKg or reps, beatEarlier, heaviest: { weightKg, reps, at } or null }]
+export const getRecords = (token) => request('/me/records', { token });
+
 // photo false: all but the photo (avatar null), for a check while the one shown stays
 export const getProfile = (token, photo = true) =>
   request(photo ? '/account' : '/account?photo=false', { token });
@@ -320,7 +324,7 @@ export const deleteFood = (token, id) => request(`/me/food/${id}`, { method: 'DE
 export const deleteHealth = (token) => request('/me/health', { method: 'DELETE', token });
 export const getFood = (token, date) => request(`/me/food?date=${date}`, { token });
 export const getHealth = (token) => request('/me/health', { token });
-// Plus only: [{ day, est1rmKg }] for an exercise, oldest first
+// Plus only: [{ at, est1rmKg, reps }] for an exercise, one per workout, oldest first
 export const getProgress = (token, exerciseId) =>
   request(`/exercises/${exerciseId}/progress`, { token });
 export const getRecentFood = (token, meal = '') =>

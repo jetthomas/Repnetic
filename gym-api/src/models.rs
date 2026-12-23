@@ -611,6 +611,35 @@ pub struct ProgressPoint {
     // build for one open after a deploy); drop it the release after
     pub day: String,
     pub est_1rm_kg: f64,
+    // Most reps in a set with no added weight, None with none: what a pull-up's chart draws
+    pub reps: Option<i32>,
+}
+
+// GET /me/records: the member's best on one exercise, over every workout they've logged
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Record {
+    pub exercise_id: i32,
+    pub name: String,
+    pub equipment: Option<String>,
+    // When the workout it was first done in began (UTC)
+    pub at: DateTime<Utc>,
+    // One of the two: the best estimated one-rep max or, when that set had no weight added (a
+    // pull-up, a push-up), the most reps in a set like it
+    pub est_1rm_kg: Option<f64>,
+    pub reps: Option<i32>,
+    // There was an earlier workout to beat: a first time is no PR (isPr in progression.js)
+    pub beat_earlier: bool,
+    // None when nothing was ever lifted but the member themselves
+    pub heaviest: Option<HeaviestSet>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeaviestSet {
+    pub weight_kg: f64, // on a bodyweight exercise, what was added
+    pub reps: i32,
+    pub at: DateTime<Utc>,
 }
 
 // How many minutes the member's clock is ahead of UTC, so a week starts at their own midnight

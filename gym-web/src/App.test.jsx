@@ -69,6 +69,7 @@ vi.mock('./api', async () => {
     getFood: answers([]),
     getMuscles: answers([]),
     getInsights: answers({ weeks: Array(16).fill({ foodDays: 0, workouts: 0 }), lifts: null }),
+    getRecords: answers([]),
     getExercises: answers([]),
     getUsers: answers([]),
     getStats: answers([]),

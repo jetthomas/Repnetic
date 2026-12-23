@@ -6617,7 +6617,7 @@ html:has(.rest-bar) {
   list-style: none;
 }
 
-.lift-rows button {
+.lift-rows li > button {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6634,7 +6634,7 @@ html:has(.rest-bar) {
   cursor: pointer;
 }
 
-.lift-rows button[aria-pressed='true'] {
+.lift-rows li > button[aria-pressed='true'] {
   background: var(--accent);
 }
 
@@ -6650,7 +6650,7 @@ html:has(.rest-bar) {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .lift-rows button:hover {
+  .lift-rows li > button:hover {
     background: var(--accent);
   }
 }
@@ -6665,6 +6665,75 @@ html:has(.rest-bar) {
 
   .lift-chart {
     height: 180px;
+  }
+}
+
+/* Personal records (RecordsCard.jsx): Your lifts' rows, one opening to its chart in the same block */
+.record-new {
+  color: var(--plate-red-text);
+}
+
+.records li.open {
+  background: var(--accent);
+  border-radius: 12px;
+}
+
+.record-more {
+  padding: 4px 12px 16px;
+}
+
+.record-more .lift-chart {
+  height: 96px;
+  margin-top: 8px;
+  cursor: default;
+}
+
+.record-more .lift-ring {
+  stroke: var(--accent);
+}
+
+.record-more .row-sub {
+  margin: 12px 0 0;
+}
+
+.record-more .row-sub:first-child {
+  margin: 0 0 12px;
+}
+
+.record-more .hint {
+  margin: 0;
+}
+
+.record-more .hint > p {
+  margin: 0 0 12px;
+}
+
+/* The Upgrade pop-up's list, opened from inside this one: browsers style a list in a list otherwise */
+.record-more dialog ul {
+  margin-block: 1em;
+  list-style: disc;
+}
+
+.records .card-actions {
+  margin-top: 12px;
+}
+
+@media (min-width: 900px) {
+  .records li > button > span {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+  }
+
+  /* As wide on every row, so the dates line up */
+  .records li > button > strong {
+    min-width: 5rem;
+    text-align: right;
+  }
+
+  .record-more .lift-chart {
+    height: 140px;
   }
 }
 
@@ -6776,6 +6845,7 @@ html:has(.rest-bar) {
 }
 
 .lifts .msg,
+.records .msg,
 .working .msg {
   margin: 12px 0 0;
 }

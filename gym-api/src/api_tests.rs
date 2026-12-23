@@ -2327,6 +2327,125 @@ async fn insights_put_a_weeks_food_next_to_its_training() {
     }
 }
 
+// Personal records (/me/records), on the free plan: the best of every exercise, newest first, by
+// the same rules as a PR alert. Warm-ups and other members' sets never count, a record done again
+// keeps its first day, and a pull-up goes by reps until one with weight added beats it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn records_are_each_exercises_best_by_the_pr_rules() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let (status, none) = api.by(&a, Method::GET, "/me/records", None).await;
+    assert_eq!((status, none), (StatusCode::OK, json!([])));
+    let press = api.own_exercise(&a, "Record press").await;
+    let pull_up = api.own_exercise(&a, "Record pull-up").await;
+    let push_up = api.own_exercise(&a, "Record push-up").await;
+    let theirs = api.own_exercise(&b, "Their press").await;
+    let log = async |m: &Member, day: &str, exercise: i32, sets: Value| {
+        let mut w = workout(&client_id(), exercise);
+        w["date"] = json!(format!("2026-06-{day}T09:00:00Z"));
+        w["exercises"][0]["sets"] = sets;
+        let (status, text) = api.by(m, Method::POST, "/workouts", Some(w)).await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+    };
+    // 90 kg × 6 (108 kg) beats the heavier 100 kg × 1 (103.3), and is done again on the 9th
+    log(
+        &a,
+        "01",
+        press,
+        json!([{ "weightKg": 100.0, "reps": 1 }, { "weightKg": 100.0, "reps": 1 }]),
+    )
+    .await;
+    log(
+        &a,
+        "05",
+        press,
+        json!([
+            { "weightKg": 140.0, "reps": 5, "type": "warmup" },
+            { "weightKg": 90.0, "reps": 6 }
+        ]),
+    )
+    .await;
+    log(&a, "09", press, json!([{ "weightKg": 90.0, "reps": 6 }])).await;
+    // 12 reps at 80 kg (112) beats 5 kg added for 6 (102)
+    log(
+        &a,
+        "03",
+        pull_up,
+        json!([
+            { "weightKg": 5.0, "reps": 6, "bodyWeightKg": 80.0 },
+            { "weightKg": 0.0, "reps": 10, "bodyWeightKg": 80.0 }
+        ]),
+    )
+    .await;
+    log(
+        &a,
+        "07",
+        pull_up,
+        json!([{ "weightKg": 0.0, "reps": 12, "bodyWeightKg": 80.0 }]),
+    )
+    .await;
+    // No body weight saved: its one-rep max is 0, so only reps tell
+    log(
+        &a,
+        "02",
+        push_up,
+        json!([{ "weightKg": 0.0, "reps": 20 }, { "weightKg": 0.0, "reps": 25 }]),
+    )
+    .await;
+    log(&b, "08", theirs, json!([{ "weightKg": 200.0, "reps": 5 }])).await;
+
+    let (status, list) = api.by(&a, Method::GET, "/me/records", None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let ids: Vec<_> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["exerciseId"].as_i64().unwrap() as i32)
+        .collect();
+    assert_eq!(ids, [pull_up, press, push_up], "{list}");
+    assert_eq!(list[0]["reps"], 12);
+    assert_eq!(list[0]["est1rmKg"], Value::Null);
+    assert_eq!(list[0]["at"], "2026-06-07T09:00:00Z");
+    assert_eq!(list[0]["beatEarlier"], true);
+    assert_eq!(
+        list[0]["heaviest"],
+        json!({ "weightKg": 5.0, "reps": 6, "at": "2026-06-03T09:00:00Z" })
+    );
+    assert_eq!(list[1]["name"], "Record press");
+    assert!(
+        (list[1]["est1rmKg"].as_f64().unwrap() - 108.0).abs() < 1e-9,
+        "{list}"
+    );
+    assert_eq!(list[1]["reps"], Value::Null);
+    assert_eq!(list[1]["at"], "2026-06-05T09:00:00Z", "the first time");
+    assert_eq!(
+        list[1]["heaviest"],
+        json!({ "weightKg": 100.0, "reps": 1, "at": "2026-06-01T09:00:00Z" })
+    );
+    assert_eq!(list[2]["reps"], 25);
+    assert_eq!(list[2]["beatEarlier"], false, "a first time is no PR");
+    assert_eq!(list[2]["heaviest"], Value::Null);
+
+    // The one-rep max is the very number the PR alert has to beat
+    let (_, best) = api
+        .by(&a, Method::GET, &format!("/exercises/{press}/best"), None)
+        .await;
+    assert_eq!(best["e1rmKg"], list[1]["est1rmKg"]);
+
+    // 20 kg added for 8 (126.7) beats 12 reps: from then on it's a weight
+    log(
+        &a,
+        "10",
+        pull_up,
+        json!([{ "weightKg": 20.0, "reps": 8, "bodyWeightKg": 80.0 }]),
+    )
+    .await;
+    let (_, list) = api.by(&a, Method::GET, "/me/records", None).await;
+    assert_eq!(list[0]["reps"], Value::Null);
+    assert!((list[0]["est1rmKg"].as_f64().unwrap() - 100.0 * 38.0 / 30.0).abs() < 1e-9);
+}
+
 // The Plus progress chart has a point per workout and when it began, so the app labels each in the
 // member's own time zone. Two workouts on one Sydney day stay two points, not one
 #[tokio::test]
@@ -2379,6 +2498,7 @@ async fn progress_has_a_point_per_workout_with_its_start_time() {
     // Oldest first, and still the gym's day for apps from before `at`
     assert!(points[0]["est1rmKg"].as_f64() < points[1]["est1rmKg"].as_f64());
     assert_eq!(points[0]["day"], "2026-06-01");
+    assert_eq!(points[0]["reps"], Value::Null, "every set had a weight");
 }
 
 #[tokio::test]

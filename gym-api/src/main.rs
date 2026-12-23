@@ -86,7 +86,7 @@ use crate::state::{
 use crate::two_factor::{seal_old_secrets, totp_confirm, totp_disable, totp_setup, totp_verify};
 use crate::workouts::{
     best_lift, create_workout, delete_workout, exercise_progress, export_data, get_workout,
-    import_workouts, insights, last_sets, list_workouts, muscle_sets, recent_exercises,
+    import_workouts, insights, last_sets, list_workouts, muscle_sets, recent_exercises, records,
     update_workout, workout_days,
 };
 
@@ -400,6 +400,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/workouts/import", post(import_workouts))
         .route("/me/muscles", get(muscle_sets))
         .route("/me/insights", get(insights))
+        .route("/me/records", get(records))
         .route("/me/export", get(export_data))
         .route("/me/workout-days", get(workout_days))
         .route("/me/exercises", post(create_my_exercise))
