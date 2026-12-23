@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import listeners from './listeners';
 
 // Each named load's last answer, for as long as the app is open: a screen opened again shows it at
 // once while the fresh one loads. Per member, so App.jsx forgets them all on log out
@@ -14,18 +15,14 @@ export const forgetLoads = () => {
 // something in front of the API saying it's down. Reconnect.jsx loads them again. A 500 is the API's own
 // fault, which trying again won't fix
 const failed = new Set();
-const onFailed = new Set();
+const { listen, tell } = listeners();
 const unanswered = (err) => !err.status || err.status > 500;
 function setFailed(reload, down) {
   if (failed.has(reload) === down) return;
   if (down) failed.add(reload);
   else failed.delete(reload);
-  for (const tell of onFailed) tell();
+  tell();
 }
-const listen = (tell) => {
-  onFailed.add(tell);
-  return () => onFailed.delete(tell);
-};
 export const useFailedLoads = () => useSyncExternalStore(listen, () => failed.size > 0);
 export const reloadFailed = () => failed.forEach((reload) => reload());
 

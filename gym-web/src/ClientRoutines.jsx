@@ -9,6 +9,7 @@ import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
 import RoutineEditor from './RoutineEditor';
+import RoutineText from './RoutineText';
 import { SkeletonRows } from './Skeleton';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
@@ -119,13 +120,7 @@ export default function ClientRoutines({ token, id, ask, first, editId, onEdit, 
       )}
       {routines?.map((r) => (
         <div className="row static" key={r.id}>
-          <span className="row-text">
-            {r.name}
-            <span className="row-sub">
-              {r.exercises.map((e) => e.name).join(', ') || 'Its exercises were deleted.'}
-            </span>
-            {r.fromPt && <span className="row-sub from-pt">From you</span>}
-          </span>
+          <RoutineText routine={r} from="From you" />
           <button
             className="outline-btn"
             type="button"

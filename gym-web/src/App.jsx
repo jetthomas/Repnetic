@@ -156,9 +156,10 @@ export default function App() {
   );
   // A notification that was tapped (tappedFrom): { id, page } of its chat, until that's closed or left,
   // or a reminder's page. With the app closed the service worker opens it at /?chat=9&page=coach
-  const [tapped, setTapped] = useState(() =>
+  const [openedBy] = useState(() =>
     tappedFrom(Object.fromEntries(new URLSearchParams(window.location.search))),
   );
+  const [tapped, setTapped] = useState(openedBy);
   // A refresh keeps history.state (set by go() below), so it reopens the page the member was on.
   // Otherwise 'home': on the website a signed-out visitor gets the Welcome page there. The phone apps,
   // and the email links whose notice shows on the login form, open on Log in
@@ -276,10 +277,11 @@ export default function App() {
       verifyToken ||
       emailToken ||
       membership ||
-      window.location.search.includes('chat=')
+      /[?&](chat|remind)=/.test(window.location.search)
     )
+      // A tapped notification's page stays open at a refresh; what it was about is opened only once
       window.history.replaceState(
-        resetToken ? { page: 'reset' } : null,
+        resetToken ? { page: 'reset' } : openedBy && { page: openedBy.page },
         '',
         window.location.pathname,
       );
@@ -337,7 +339,7 @@ export default function App() {
       setNotice('Your session expired. Log in again.');
       return null;
     });
-  }, [resetToken, verifyToken, emailToken, membership]);
+  }, [resetToken, verifyToken, emailToken, membership, openedBy]);
   // A log out made with no signal reaches the server as soon as there is some
   useEffect(() => {
     const onOnline = () => localStorage.getItem(LOG_OUT_OWED) && endOnServer();

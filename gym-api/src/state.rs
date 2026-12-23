@@ -277,13 +277,13 @@ pub async fn test_db() -> Db {
     Client::connect(config, tcp.compat_write()).await.unwrap()
 }
 
-// Tags the connection so row-level security knows which user it belongs to
+// Tags the connection as member @P1, so row-level security knows whose rows it may see. read_only: a
+// connection takes one tag for good, and a second one is an error
+pub const TAG: &str = "EXEC sp_set_session_context @key = N'UserId', @value = @P1, @read_only = 1";
+
+// For a connection that didn't come from authenticate(), which tags a member's own
 pub async fn set_user(db: &mut Db, user_id: i32) -> Result<(), tiberius::error::Error> {
-    db.execute(
-        "EXEC sp_set_session_context @key = N'UserId', @value = @P1, @read_only = 1",
-        &[&user_id],
-    )
-    .await?;
+    db.execute(TAG, &[&user_id]).await?;
     Ok(())
 }
 
@@ -497,6 +497,19 @@ pub async fn may_mail(db: &mut Db, kind: &str, email: &str, ip: IpAddr) -> ApiRe
         // 100 from everyone, then 1 every 5 minutes: under 400 a day
         && allow(db, "mail-anon", 5 * 60, 100).await?,
     )
+}
+
+// Refuses a member's message to support, or a report, past its limit. `bucket`: whose, and which.
+// The same Gmail sends members' password resets, so: 3 a member, then 1 an hour, and 20 from
+// everyone, then 1 every 30 minutes (under 70 a day). Narrowest first, as in may_mail
+pub async fn may_write_in(db: &mut Db, bucket: &str) -> ApiResult<()> {
+    if !(allow(db, bucket, 3600, 3).await? && allow(db, "support", 30 * 60, 20).await?) {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            "You've sent a few already. Try again in an hour.".into(),
+        ));
+    }
+    Ok(())
 }
 
 // The same confirmation email for a new sign-up and for a login before the address is confirmed

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { saveHealth } from './api';
+import { BirthField, KcalField } from './CalorieFields';
 import ErrorMsg from './ErrorMsg';
-import Field from './Field';
-import { digits, rangeCheck } from './numberInput';
+import { numberOrNull } from './numberInput';
 import { AboutFields, Picks, StepBar, StepFoot, StepTitle, TargetNumbers } from './Steps';
 import TargetNote from './TargetNote';
-import targets, { ACTIVITIES, GOALS } from './targets';
+import targets, { ACTIVITIES, GOALS, kcalCheck } from './targets';
 import { aboutDone, fromKg, toKg, weightUnit } from './units';
 import useSteps from './useSteps';
 import useSubmit from './useSubmit';
@@ -20,7 +20,7 @@ const LEVELS = ACTIVITIES.map((level, i) => {
 // Changing it later is one page (ProfileForm.jsx). `profile`: what's known already, a date of birth
 // at least, or null
 export default function CalorieSteps({ token, profile, today, onSaved }) {
-  const { step, goTo, back } = useSteps('calorieStep');
+  const { step, goTo, back, leaveSteps } = useSteps('calorieStep');
   const unit = weightUnit();
   const [goal, setGoal] = useState(profile?.goal ?? null);
   const [birthDate, setBirthDate] = useState(profile?.birthDate ?? '');
@@ -39,7 +39,7 @@ export default function CalorieSteps({ token, profile, today, onSaved }) {
     goal,
     birthDate: birthDate || null,
     sex: about.sex || null,
-    heightCm: about.height === '' ? null : Number(about.height),
+    heightCm: numberOrNull(about.height),
     weightKg: about.weight === '' ? null : toKg(Number(about.weight), unit),
     activity,
     kcalTarget: null,
@@ -48,12 +48,11 @@ export default function CalorieSteps({ token, profile, today, onSaved }) {
     fatTargetG: null,
   };
   const estimate = targets(answers);
-  const ownCheck = rangeCheck(own ?? '', 800, 10_000, 'A calorie target must be 800 to 10,000.');
   const ready = {
     1: goal,
     2: aboutDone(about) && birthDate,
     3: activity,
-    4: own === null ? estimate : own !== '' && !ownCheck.error,
+    4: own === null ? estimate : own !== '' && !kcalCheck(own).error,
   }[step];
 
   function handleSubmit(event) {
@@ -66,8 +65,7 @@ export default function CalorieSteps({ token, profile, today, onSaved }) {
         // Only a weight typed here is a weigh-in, as in ProfileForm.jsx
         today: about.weight !== shownWeight ? today : null,
       });
-      // Off the steps' place in history, so Back leaves the page
-      if (step > 1) window.history.go(1 - step);
+      leaveSteps();
       onSaved();
     });
   }
@@ -98,19 +96,11 @@ export default function CalorieSteps({ token, profile, today, onSaved }) {
           {title('About you')}
           <p className="row-sub step-lead">Admins can&apos;t see any of your answers.</p>
           <AboutFields about={about} onChange={setAbout}>
-            <div className="field">
-              <label htmlFor="birth-date">Date of birth</label>
-              <input
-                id="birth-date"
-                type="date"
-                max={today}
-                value={birthDate}
-                onChange={(e) => setBirthDate(e.target.value)}
-              />
+            <BirthField id="birth-date" today={today} value={birthDate} onChange={setBirthDate}>
               {birthDate !== '' && birthDate === profile?.birthDate && (
                 <p className="row-sub">From when you signed up.</p>
               )}
-            </div>
+            </BirthField>
           </AboutFields>
         </>
       )}
@@ -138,14 +128,7 @@ export default function CalorieSteps({ token, profile, today, onSaved }) {
               </p>
             </>
           ) : (
-            <Field
-              id="own-target"
-              label="Daily calories"
-              {...ownCheck}
-              inputMode="numeric"
-              value={own ?? ''}
-              onChange={digits(setOwn)}
-            />
+            <KcalField id="own-target" label="Daily calories" value={own ?? ''} onChange={setOwn} />
           )}
         </>
       )}

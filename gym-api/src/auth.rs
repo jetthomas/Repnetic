@@ -12,6 +12,7 @@ use axum::{
 use jsonwebtoken::dangerous::insecure_decode_claims;
 
 use crate::billing::{can_join, current_status};
+use crate::captcha::check_captcha;
 use crate::extractors::{Account, AuthUser, has_plus, verify_credentials};
 use crate::models::{
     BirthDateAnswer, Claims, Confirmation, Credentials, EmailChangeRequest, ForgotRequest,
@@ -25,9 +26,9 @@ use crate::passwords::{
 };
 use crate::social::{confirm_member, revoke_apple};
 use crate::state::{
-    ApiResult, AppState, Conn, Db, all_rows, allow, bad_request, batch, client_ip, col, connect,
-    count_rows, internal, last_visit, may_mail, one_row, record, send_mail, send_mail_reply_to,
-    send_security_notice, send_verify_mail, set_user,
+    ApiResult, AppState, Conn, Db, all_rows, bad_request, batch, client_ip, col, connect,
+    count_rows, internal, last_visit, may_mail, may_write_in, one_row, record, send_mail,
+    send_mail_reply_to, send_security_notice, send_verify_mail, set_user,
 };
 use crate::tokens::{
     CLEAR_REFRESH, cookie, make_challenge, make_email_token, make_self_reset_token, make_token,
@@ -44,17 +45,11 @@ pub async fn register(
     Json(c): Json<NewUser>,
 ) -> ApiResult<StatusCode> {
     let ip = client_ip(peer.ip(), &headers);
-    if let Some(t) = &state.turnstile {
-        t.check(&state.http, c.captcha.as_deref(), ip).await?;
-    }
+    check_captcha(&state, c.captcha.as_deref(), ip).await?;
     let first_name = c.first_name.trim();
     let last_name = c.last_name.trim();
     check_names(first_name, last_name)?;
-    // shortcut: a missing date is let through for one release, as phones still on the old build
-    // send none (the service worker serves it first); make it required in the release after this
-    if let Some(d) = c.birth_date {
-        check_age(d).map_err(bad_request)?;
-    }
+    check_age(c.birth_date).map_err(bad_request)?;
     if !valid_email(&c.email) || !fits(&c.email, 256) {
         return Err(bad_request("Invalid email address."));
     }
@@ -136,9 +131,7 @@ pub async fn login(
     Json(c): Json<Credentials>,
 ) -> ApiResult<Response> {
     let ip = client_ip(peer.ip(), &headers);
-    if let Some(t) = &state.turnstile {
-        t.check(&state.http, c.captcha.as_deref(), ip).await?;
-    }
+    check_captcha(&state, c.captcha.as_deref(), ip).await?;
     let account = verify_credentials(&mut db, &c, ip).await?;
     // Checked after the password so a stranger can't probe which emails are deactivated
     if !account.active {
@@ -217,9 +210,7 @@ pub async fn forgot_password(
     Json(r): Json<ForgotRequest>,
 ) -> ApiResult<StatusCode> {
     let ip = client_ip(peer.ip(), &headers);
-    if let Some(t) = &state.turnstile {
-        t.check(&state.http, r.captcha.as_deref(), ip).await?;
-    }
+    check_captcha(&state, r.captcha.as_deref(), ip).await?;
     let email = r.email.to_lowercase();
     let row = one_row(
         &mut db,
@@ -379,9 +370,7 @@ pub async fn reactivate_account(
 ) -> ApiResult<StatusCode> {
     let ip = client_ip(peer.ip(), &headers);
     // Like login: it checks the password too, so a bot stopped at login would guess here instead
-    if let Some(t) = &state.turnstile {
-        t.check(&state.http, c.captcha.as_deref(), ip).await?;
-    }
+    check_captcha(&state, c.captcha.as_deref(), ip).await?;
     let account = verify_credentials(&mut db, &c, ip).await?;
     // Bump SessionVersion so tokens from before the deactivation don't come back to life.
     // Active = 0 means an already-active account isn't touched, so this can't sign anyone out.
@@ -460,9 +449,8 @@ pub async fn get_profile(
 }
 
 // Whether a member not marked yet has a date of birth on their profile (from sign-up, or the calorie
-// form), and marks them. Row-level security hides Profiles until the connection is tagged
+// form), and marks them
 async fn age_known(db: &mut Db, user_id: i32) -> ApiResult<bool> {
-    set_user(db, user_id).await.map_err(internal)?;
     let marked = db
         .execute(
             "UPDATE dbo.Users SET AgeChecked = 1 WHERE Id = @P1
@@ -481,7 +469,6 @@ pub async fn put_birth_date(
     Json(b): Json<BirthDateAnswer>,
 ) -> ApiResult<StatusCode> {
     check_age(b.birth_date).map_err(bad_request)?;
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // An early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     db.execute(
@@ -700,16 +687,7 @@ pub async fn send_support(
     if !plain(message, true) {
         return Err(bad_request("The message can't contain hidden characters."));
     }
-    // The same Gmail sends members' password resets, so: 3 a member, then 1 an hour, and 20 from
-    // everyone, then 1 every 30 minutes (under 70 a day). Narrowest first, as in may_mail
-    if !(allow(&mut db, &format!("support:{user_id}"), 3600, 3).await?
-        && allow(&mut db, "support", 30 * 60, 20).await?)
-    {
-        return Err((
-            StatusCode::TOO_MANY_REQUESTS,
-            "You've sent a few already. Try again in an hour.".into(),
-        ));
-    }
+    may_write_in(&mut db, &format!("support:{user_id}")).await?;
     let row = member_row(&mut db, user_id).await?;
     let email = col::<&str>(&row, "Email")?;
     let name = [row.get::<&str, _>("FirstName"), row.get("LastName")]
@@ -761,7 +739,7 @@ async fn check_can_leave(
             format!("Cancel Plus in Manage membership first, then {verb}."),
         ));
     }
-    // set_admin keeps one admin by refusing to remove your own access; leaving mustn't get round that
+    // set_role keeps one admin by refusing to remove your own access; leaving mustn't get round that
     if row.get::<bool, _>("IsAdmin") == Some(true)
         && count_rows(
             db,
@@ -817,7 +795,6 @@ pub async fn erase_account(
     )
     .await?;
     // DeleteMember deletes whoever the connection is tagged with, so it can only ever be this member
-    set_user(&mut db, user_id).await.map_err(internal)?;
     db.execute("EXEC dbo.DeleteMember", &[])
         .await
         .map_err(internal)?;

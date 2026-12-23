@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { getExport } from './api';
 import toCsv from './exportCsv';
+import listeners from './listeners';
 import saveFile from './saveFile';
 import { dayKey } from './week';
 
@@ -8,15 +9,11 @@ import { dayKey } from './week';
 // on when they leave that page: null, { state: 'working', percent }, { state: 'ready', csv, name } or
 // { state: 'failed', message }. percent: null when there's only one page, or an API that doesn't count
 let job = null;
-const listeners = new Set();
+const { listen, tell } = listeners();
 function set(next) {
   job = next;
-  for (const tell of listeners) tell();
+  tell();
 }
-const listen = (tell) => {
-  listeners.add(tell);
-  return () => listeners.delete(tell);
-};
 export const useExport = () => useSyncExternalStore(listen, () => job);
 
 // Whether Account is showing, for its effect: the file then saves as soon as it's ready

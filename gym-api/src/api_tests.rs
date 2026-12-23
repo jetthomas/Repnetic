@@ -482,12 +482,22 @@ impl Api {
     async fn signed_up(&self) -> (i32, String, String) {
         let ip = new_ip();
         let email = format!("member-{}@test.invalid", unique());
-        let body = json!({ "firstName": "Test", "lastName": "Member", "email": email, "password": PASSWORD });
+        let body = json!({ "firstName": "Test", "lastName": "Member", "email": email, "password": PASSWORD, "birthDate": "1990-05-17" });
         let (status, text) = self
             .call(Method::POST, "/auth/register", None, &ip, Some(body))
             .await;
         assert_eq!(status, StatusCode::OK, "{text}");
         let id = self.user_id(&email).await.expect("the new member's row");
+        // So each test starts with no health profile
+        connect(&self.state)
+            .await
+            .unwrap()
+            .execute(
+                "UPDATE dbo.Users SET PendingBirthDate = NULL WHERE Id = @P1",
+                &[&id],
+            )
+            .await
+            .unwrap();
         let token = make_verify_token(id, &self.state.jwt_secret).unwrap();
         let (status, text) = self
             .call(
@@ -632,8 +642,7 @@ async fn a_new_member_confirms_their_email_then_logs_in() {
     let api = api().await;
     let ip = new_ip();
     let email = format!("member-{}@test.invalid", unique());
-    let body =
-        json!({ "firstName": "New", "lastName": "Member", "email": email, "password": PASSWORD });
+    let body = json!({ "firstName": "New", "lastName": "Member", "email": email, "password": PASSWORD, "birthDate": "1990-05-17" });
     assert_eq!(
         api.call(
             Method::POST,
@@ -1228,6 +1237,15 @@ async fn a_birth_date_given_at_sign_up_is_saved_once_the_email_is_confirmed() {
     let email = format!("member-{}@test.invalid", unique());
     let body = |d: &str| json!({ "firstName": "New", "lastName": "Member", "email": email, "password": PASSWORD, "birthDate": d });
     let register = |d: String| api.call(Method::POST, "/auth/register", None, &ip, Some(body(&d)));
+    let mut none = body("");
+    none.as_object_mut().unwrap().remove("birthDate");
+    assert_eq!(
+        api.call(Method::POST, "/auth/register", None, &ip, Some(none))
+            .await
+            .0,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "no date at all"
+    );
     let ten = (chrono::Utc::now().date_naive() - chrono::Months::new(120)).to_string();
     for (date, why) in [
         ("2999-01-01".to_string(), "not born yet"),
@@ -2481,6 +2499,85 @@ async fn records_are_each_exercises_best_by_the_pr_rules() {
     assert!((list[0]["est1rmKg"].as_f64().unwrap() - 100.0 * 38.0 / 30.0).abs() < 1e-9);
 }
 
+// The year in one picture (/me/year), on the free plan: only this member's working sets, only the
+// year asked for, and a PR by the alert's rules, which look back past New Year
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_year_counts_its_own_working_sets_and_prs() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let press = api.own_exercise(&a, "Year press").await;
+    let pull_up = api.own_exercise(&a, "Year pull-up").await;
+    let push_up = api.own_exercise(&a, "Year push-up").await;
+    let theirs = api.own_exercise(&b, "Year theirs").await;
+    let log = async |m: &Member, at: &str, exercise: i32, sets: Value| {
+        let mut w = workout(&client_id(), exercise);
+        w["date"] = json!(at);
+        w["exercises"][0]["sets"] = sets;
+        let (status, text) = api.by(m, Method::POST, "/workouts", Some(w)).await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+    };
+    // The year before, in Sydney (UTC+11): 23:30 on 31 December
+    let before = json!([{ "weightKg": 90.0, "reps": 6 }]);
+    log(&a, "2024-12-31T12:30:00Z", press, before).await;
+    // 00:30 on 1 January there: no better than last year's, and its warm-up is
+    log(
+        &a,
+        "2024-12-31T13:30:00Z",
+        press,
+        json!([
+            { "weightKg": 200.0, "reps": 5, "type": "warmup" },
+            { "weightKg": 90.0, "reps": 6 }
+        ]),
+    )
+    .await;
+    let beats = json!([{ "weightKg": 100.0, "reps": 6 }]);
+    log(&a, "2025-03-05T09:00:00Z", press, beats).await;
+    // 80 kg of the member and nothing added: volume, but no weight to show as a best lift
+    let pull_ups = json!([{ "weightKg": 0.0, "reps": 10, "bodyWeightKg": 80.0 }]);
+    log(&a, "2025-04-05T09:00:00Z", pull_up, pull_ups).await;
+    // No body weight saved: a PR by its reps
+    for (at, reps) in [("2025-05-05T09:00:00Z", 20), ("2025-05-07T09:00:00Z", 25)] {
+        let sets = json!([{ "weightKg": 0.0, "reps": reps }]);
+        log(&a, at, push_up, sets).await;
+    }
+    // The next year, and someone else's
+    let heavy = json!([{ "weightKg": 150.0, "reps": 5 }]);
+    log(&a, "2025-12-31T13:30:00Z", press, heavy.clone()).await;
+    log(&b, "2025-06-01T09:00:00Z", theirs, heavy).await;
+
+    let path = "/me/year?from=2024-12-31T13:00:00.000Z&to=2025-12-31T13:00:00.000Z";
+    let (status, year) = api.by(&a, Method::GET, path, None).await;
+    assert_eq!(status, StatusCode::OK, "{year}");
+    assert_eq!(year["workouts"].as_array().unwrap().len(), 5, "{year}");
+    let mut records = year["records"].as_array().unwrap().clone();
+    records.sort_by_key(|at| at.to_string());
+    assert_eq!(
+        records,
+        ["2025-03-05T09:00:00Z", "2025-05-07T09:00:00Z"],
+        "a first time, an equal and a warm-up are none"
+    );
+    assert_eq!(year["durationSec"], 5 * 3600);
+    assert_eq!(year["volumeKg"], 90.0 * 6.0 + 100.0 * 6.0 + 80.0 * 10.0);
+    assert_eq!(
+        year["lifts"],
+        json!([{ "name": "Year press", "est1rmKg": 120.0 }])
+    );
+    assert_eq!(year["muscle"], "chest");
+
+    // Nothing logged, and more than a year asked for
+    let path = "/me/year?from=2020-01-01T00:00:00Z&to=2021-01-01T00:00:00Z";
+    let (_, none) = api.by(&a, Method::GET, path, None).await;
+    assert_eq!(
+        none,
+        json!({ "workouts": [], "records": [], "durationSec": 0, "volumeKg": 0.0,
+            "lifts": [], "muscle": null })
+    );
+    let path = "/me/year?from=2020-01-01T00:00:00Z&to=2025-01-01T00:00:00Z";
+    let (status, _) = api.by(&a, Method::GET, path, None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
 // The Plus progress chart has a point per workout and when it began, so the app labels each in the
 // member's own time zone. Two workouts on one Sydney day stay two points, not one
 #[tokio::test]
@@ -2530,9 +2627,8 @@ async fn progress_has_a_point_per_workout_with_its_start_time() {
         ],
         "{points}"
     );
-    // Oldest first, and still the gym's day for apps from before `at`
+    // Oldest first
     assert!(points[0]["est1rmKg"].as_f64() < points[1]["est1rmKg"].as_f64());
-    assert_eq!(points[0]["day"], "2026-06-01");
     assert_eq!(points[0]["reps"], Value::Null, "every set had a weight");
 }
 
@@ -5032,11 +5128,10 @@ async fn a_client_who_ended_it_stays_blocked_at_a_new_email() {
     assert_eq!(clients().await.1, json!([]), "Sam's block didn't");
 }
 
-// The Admin screen from before roles, kept a release: making a PT an admin ends their PT role and
-// links, as the role menu does
+// Making a PT an admin ends their PT role and their links to clients
 #[tokio::test]
 #[ignore = "needs SQL Server"]
-async fn the_old_admin_switch_keeps_one_role_each() {
+async fn a_pt_made_an_admin_loses_their_clients() {
     let api = api().await;
     let (admin, pt, sam) = (api.member().await, api.member().await, api.member().await);
     api.grant(&admin, "IsAdmin").await;
@@ -5052,9 +5147,9 @@ async fn the_old_admin_switch_keeps_one_role_each() {
     api.by(&sam, Method::POST, &format!("/me/coach/{id}/accept"), None)
         .await;
 
-    let switch = async |m: &Member, on: bool| {
-        let path = format!("/admin/users/{}/admin", m.id);
-        api.by(&admin, Method::PUT, &path, Some(json!({ "isAdmin": on })))
+    let give = async |m: &Member, role: &str| {
+        let path = format!("/admin/users/{}/role", m.id);
+        api.by(&admin, Method::PUT, &path, Some(json!({ "role": role })))
             .await
     };
     let roles = async || {
@@ -5068,17 +5163,17 @@ async fn the_old_admin_switch_keeps_one_role_each() {
             .clone();
         (row["isAdmin"].clone(), row["isCoach"].clone())
     };
-    assert_eq!(switch(&pt, true).await.0, StatusCode::OK);
+    assert_eq!(give(&pt, "admin").await.0, StatusCode::OK);
     assert_eq!(roles().await, (json!(true), json!(false)));
     assert_eq!(
         api.by(&sam, Method::GET, "/me/coach", None).await.1["active"],
         Value::Null,
         "their client's link ended"
     );
-    assert_eq!(switch(&pt, false).await.0, StatusCode::OK);
+    assert_eq!(give(&pt, "member").await.0, StatusCode::OK);
     assert_eq!(roles().await, (json!(false), json!(false)));
     assert_eq!(
-        switch(&admin, false).await.0,
+        give(&admin, "member").await.0,
         StatusCode::BAD_REQUEST,
         "not your own"
     );
@@ -6118,6 +6213,12 @@ async fn a_reminder_goes_once_and_not_to_someone_who_has_done_it() {
             json!({ "title": "Time to weigh in", "body": "Your last one was 163.6 lb.", "remind": "weigh" }),
         ]
     );
+    for (_, headers, _) in &sent {
+        assert_eq!(
+            headers["ttl"], "3600",
+            "no use to a phone switched on tomorrow"
+        );
+    }
 
     let quiet = async |why: &str| {
         due(&api.state).await.unwrap();
@@ -6145,6 +6246,47 @@ async fn a_reminder_goes_once_and_not_to_someone_who_has_done_it() {
         api.by(&a, Method::GET, "/me/reminders", None).await.1,
         json!({ "train": null, "weigh": { "hour": 7 } })
     );
+}
+
+// A time zone this version doesn't know (its name dropped in an update, say), or days nothing falls on:
+// the member behind it still gets theirs, and the broken one is out of the way until tomorrow
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_reminder_that_cannot_be_read_does_not_stop_the_others() {
+    let api = api().await;
+    let (a, b, c) = (api.member().await, api.member().await, api.member().await);
+    let (service, posts) = fake_push_service().await;
+    let weigh = json!({ "zone": "UTC", "weigh": { "hour": 7 } });
+    // The broken ones came due first, so they're looked at first
+    for (m, minutes) in [(&a, 30), (&b, 20), (&c, 1)] {
+        let body = Some(weigh.clone());
+        api.by(m, Method::PUT, "/me/reminders", body).await;
+        add_phone(&api, m, &service).await;
+        reminders_due(&api, m, minutes).await;
+    }
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "UPDATE dbo.Reminders SET Zone = 'Mars/Olympus' WHERE UserId = @P1;
+         UPDATE dbo.Reminders SET Days = '' WHERE UserId = @P2;",
+        &[&a.id, &b.id],
+    )
+    .await
+    .unwrap();
+    crate::reminders::send_due(&api.state).await.unwrap();
+    tokio::time::sleep(ANNOUNCED).await;
+    let to: Vec<_> = posts.lock().unwrap().iter().map(|p| p.0.clone()).collect();
+    assert_eq!(to, [format!("/{}", c.id)]);
+    for m in [&a, &b] {
+        let tomorrow = count_rows(
+            &mut db,
+            "SELECT COUNT(*) FROM dbo.Reminders WHERE UserId = @P1
+             AND NextAt BETWEEN DATEADD(HOUR, 23, SYSUTCDATETIME()) AND DATEADD(HOUR, 25, SYSUTCDATETIME())",
+            &[&m.id],
+        )
+        .await
+        .unwrap();
+        assert_eq!(tomorrow, 1, "tried again then");
+    }
 }
 
 // A browser that only wants reminders gets no word of a message

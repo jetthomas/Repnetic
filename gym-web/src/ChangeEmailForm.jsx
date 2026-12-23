@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { changeEmail } from './api';
+import confirmation from './confirmation';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
 import PasswordInput from './PasswordInput';
-import { providerName, signInWith } from './socialSignIn';
+import { providerName } from './socialSignIn';
 import useSubmit from './useSubmit';
 
 // The Account screen's Email row opens it. It only mails a link to the new address: the email
@@ -17,13 +18,9 @@ export default function ChangeEmailForm({ token, hasPassword, confirmWith, onSen
   function handleSubmit(event) {
     event.preventDefault();
     run(async () => {
-      let confirmation = { password };
-      if (!hasPassword) {
-        const proof = await signInWith(confirmWith);
-        if (!proof) return; // they closed the sheet
-        confirmation = { provider: proof.provider, idToken: proof.idToken };
-      }
-      await changeEmail(token, email, confirmation);
+      const proof = await confirmation(hasPassword, password, confirmWith);
+      if (!proof) return; // they closed the sheet
+      await changeEmail(token, email, proof);
       onSent(email.trim());
     });
   }

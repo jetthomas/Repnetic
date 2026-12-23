@@ -9,6 +9,7 @@ import { digits, rangeCheck } from './numberInput';
 import Skeleton from './Skeleton';
 import useLoad from './useLoad';
 import useModal, { closeOnBackdrop } from './useModal';
+import Segmented from './Segmented';
 import useSubmit from './useSubmit';
 import { dayKey } from './week';
 
@@ -268,23 +269,13 @@ function DiscountForm({ token, onMade, onCancel }) {
         value={percent}
         onChange={digits(setPercent)}
       />
-      <fieldset className="field">
-        <legend>For how long</legend>
-        <div className="segmented">
-          {DURATIONS.map(([value, label]) => (
-            <label key={value}>
-              <input
-                type="radio"
-                name="discount-duration"
-                value={value}
-                checked={duration === value}
-                onChange={() => setDuration(value)}
-              />
-              {label}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <Segmented
+        legend="For how long"
+        name="discount-duration"
+        options={DURATIONS}
+        value={duration}
+        onChange={setDuration}
+      />
       {duration === 'repeating' && (
         <Field
           id="discount-months"

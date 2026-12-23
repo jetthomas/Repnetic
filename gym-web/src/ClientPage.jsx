@@ -8,7 +8,7 @@ import ErrorMsg from './ErrorMsg';
 import SegmentedNav from './SegmentedNav';
 import Skeleton from './Skeleton';
 import useBackView from './useBackView';
-import { dateText } from './week';
+import { dayMonth } from './week';
 
 const TABS = [
   { value: 'overview', label: 'Overview' },
@@ -95,9 +95,7 @@ export default function ClientPage({
       {backButton}
       <div className="page-head">
         <div>
-          <p className="eyebrow">
-            Your client since {dateText(client.since, { day: 'numeric', month: 'short' })}
-          </p>
+          <p className="eyebrow">Your client since {dayMonth(client.since)}</p>
           <h1 className="page-title">{client.name}</h1>
         </div>
         <button className="pill-btn" type="button" onClick={() => onChat(client)}>

@@ -8,9 +8,8 @@ use crate::models::{NewRoutine, Routine, RoutineExercise};
 use crate::passwords::{fits, plain};
 use crate::state::{
     ApiResult, Db, all_rows, bad_request, batch, change_own, col, insert_id, internal, one_row,
-    set_user,
 };
-use crate::workouts::check_exercises;
+use crate::workouts::{REPS, RIR, SET_KG, check_exercises};
 
 // Free members keep this many; Plus members up to MAX_ROUTINES, a cap so one account can't fill the disk
 const FREE_ROUTINES: i32 = 3;
@@ -32,14 +31,14 @@ pub fn check_routine(r: &NewRoutine) -> Result<&str, String> {
         if !(1..=20).contains(&e.sets) {
             return Err("Sets must be 1 to 20.".into());
         }
-        if e.reps.is_some_and(|n| !(1..=1000).contains(&n)) {
+        if e.reps.is_some_and(|n| !REPS.contains(&n)) {
             return Err("Reps must be 1 to 1000.".into());
         }
         // NaN fails every comparison, so this rejects it too
-        if e.weight_kg.is_some_and(|w| !(0.0..=1000.0).contains(&w)) {
+        if e.weight_kg.is_some_and(|w| !SET_KG.contains(&w)) {
             return Err("Weight must be 0 to 1000 kg.".into());
         }
-        if e.rir.is_some_and(|n| !(0..=10).contains(&n)) {
+        if e.rir.is_some_and(|n| !RIR.contains(&n)) {
             return Err("RIR must be 0 to 10.".into());
         }
     }
@@ -47,7 +46,6 @@ pub fn check_routine(r: &NewRoutine) -> Result<&str, String> {
 }
 
 pub async fn list_routines(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<Routine>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     routines_of(&mut db, user_id).await.map(Json)
 }
 
@@ -128,7 +126,6 @@ pub async fn create_routine(
     Member(user_id, plus, mut db): Member,
     Json(r): Json<NewRoutine>,
 ) -> ApiResult<StatusCode> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let own_limit = if plus { MAX_ROUTINES } else { FREE_ROUTINES };
     add_routine(&mut db, user_id, &r, Some(own_limit)).await?;
     Ok(StatusCode::CREATED)
@@ -181,7 +178,6 @@ pub async fn update_routine(
     Path(id): Path<i32>,
     Json(r): Json<NewRoutine>, // Json must be the last argument
 ) -> ApiResult<StatusCode> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     edit_routine(&mut db, user_id, id, &r).await?;
     Ok(StatusCode::OK)
 }
@@ -212,7 +208,6 @@ pub async fn delete_routine(
     AuthUser(user_id, mut db): AuthUser,
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     remove_routine(&mut db, user_id, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

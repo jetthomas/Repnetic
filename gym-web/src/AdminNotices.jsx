@@ -16,7 +16,7 @@ import useFieldError from './useFieldError';
 import useLoad from './useLoad';
 import useModal, { closeOnBackdrop } from './useModal';
 import useSubmit from './useSubmit';
-import { dateText } from './week';
+import { dayMonth } from './week';
 
 // Overview's What's new and What's coming up cards (notices.rs). Like Discount codes, each looks like
 // a closed fold and opens in a pop-up. Posting needs no redeploy: members get them from the API
@@ -158,9 +158,7 @@ function AnnouncementSheet({ token, data: live, error, setData, onClose }) {
                     <span className="badge success">Live</span>
                   </span>
                   <span className="row-sub notice-body">{live.body}</span>
-                  <span className="row-sub">
-                    Posted {dateText(live.postedAt, { day: 'numeric', month: 'short' })}
-                  </span>
+                  <span className="row-sub">Posted {dayMonth(live.postedAt)}</span>
                 </span>
                 <button
                   className="pill-btn danger"

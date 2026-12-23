@@ -87,3 +87,53 @@ test('where notifications are blocked it says so, and one already on can still b
   await tap('switch', /^Remind me to train/);
   expect(saved().train).toBeNull();
 });
+
+// A save that waits until it's told to end
+const slowSave = () => {
+  let end;
+  putReminders.mockReturnValueOnce(new Promise((resolve, reject) => (end = { resolve, reject })));
+  return (how = 'resolve') => act(async () => end[how](new Error('No connection.')));
+};
+const trainOn = { train: { days: '1', hour: 18 }, weigh: null };
+const trainSwitch = () => screen.getByRole('switch', { name: /^Remind me to train/ });
+
+test('turned off and on again before it has saved, this phone still gets them', async () => {
+  getReminders.mockResolvedValue(trainOn);
+  await card();
+  // What this phone is left with: the last of the two calls
+  const calls = [];
+  turnOnPush.mockImplementation(async () => calls.push('on'));
+  turnOffReminders.mockImplementation(async () => calls.push('off'));
+  const saves = slowSave();
+  await tap('switch', /^Remind me to train/);
+  await tap('switch', /^Remind me to train/);
+  expect(trainSwitch().checked).toBe(true);
+  await saves();
+  expect(saved().train).toEqual({ days: '135', hour: 18 });
+  expect(calls.at(-1)).toBe('on');
+  expect(trainSwitch().checked).toBe(true);
+});
+
+test('turned on and off again before it has saved, it ends off', async () => {
+  await card();
+  const saves = slowSave();
+  await tap('switch', /^Remind me to train/);
+  await tap('switch', /^Remind me to train/);
+  await saves();
+  expect(saved().train).toBeNull();
+  expect(turnOffReminders).toHaveBeenCalledTimes(1);
+  expect(trainSwitch().checked).toBe(false);
+});
+
+test('off saved, then on again fails: it shows off, as the server has it', async () => {
+  getReminders.mockResolvedValue(trainOn);
+  await card();
+  const saves = slowSave();
+  turnOnPush.mockRejectedValueOnce(new Error('Notifications didn’t turn on.'));
+  await tap('switch', /^Remind me to train/);
+  await tap('switch', /^Remind me to train/);
+  await saves();
+  screen.getByText('Notifications didn’t turn on.');
+  expect(saved().train).toBeNull();
+  expect(trainSwitch().checked).toBe(false);
+});

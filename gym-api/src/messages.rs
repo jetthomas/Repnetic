@@ -25,7 +25,7 @@ use crate::passwords::{fits, plain};
 use crate::push::announce;
 use crate::state::{
     ApiResult, AppState, Db, IN_FLIGHT, PerClient, all_rows, allow, bad_request, change_own, col,
-    internal, one_row, send_mail_reply_to,
+    internal, may_write_in, one_row, send_mail_reply_to,
 };
 
 const PAGE: usize = 50;
@@ -88,7 +88,7 @@ pub async fn wait_for_news(
                 "The server is busy. Try again in a moment.".into(),
             ));
         };
-        authenticate(&parts, &state).await?.0
+        authenticate(&parts, &state, true).await?.0
     };
     // Starts at the time in ms, so a number from before the API restarted is never mistaken for this one
     let mut news = news()
@@ -373,15 +373,7 @@ pub async fn report_chat(
         ));
     }
     let me = side(&mut db, user_id, link).await?;
-    // As for messages to support, and out of the same allowance for everyone (send_support)
-    if !(allow(&mut db, &format!("report:{user_id}"), 3600, 3).await?
-        && allow(&mut db, "support", 30 * 60, 20).await?)
-    {
-        return Err((
-            StatusCode::TOO_MANY_REQUESTS,
-            "You've sent a few already. Try again in an hour.".into(),
-        ));
-    }
+    may_write_in(&mut db, &format!("report:{user_id}")).await?;
     let ends = one_row(
         &mut db,
         "SELECT CoachId, ClientId FROM dbo.Coaching WHERE Id = @P1",

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { createRoutine, deleteWorkout, getWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, plannedDraft } from './Draft';
@@ -11,12 +11,13 @@ import MoreMenu from './MoreMenu';
 import { userIdOf } from './outbox';
 import PlusLock from './PlusLock';
 import ProgressChart from './ProgressChart';
-import SetList from './SetList';
-import SupersetLink from './SupersetLink';
+import StatRow from './StatRow';
 import { weightUnit } from './units';
+import useLeft from './useLeft';
 import useSubmit from './useSubmit';
 import { dateText, volumeOf, workoutStats } from './week';
 import useLoad from './useLoad';
+import WorkoutCards from './WorkoutCards';
 import WorkoutShareCard from './WorkoutShareCard';
 
 // One finished workout: its totals, then every set. Edit opens it on the workout screen;
@@ -34,14 +35,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
   // opens only within a few seconds of the tap. With no signal and no copy kept, no body
   const { data: library } = useLoad(() => loadLibrary(token), [token], 'library');
   const unit = weightUnit();
-  // Back tapped while a repeat loads: it's dropped, or it would replace a workout started since
-  const left = useRef(false);
-  useEffect(() => {
-    left.current = false; // StrictMode mounts twice
-    return () => {
-      left.current = true;
-    };
-  }, []);
+  const left = useLeft();
 
   // The same exercises with the same sets (warm-ups and sides too); last time's numbers fill in
   function repeat() {
@@ -132,16 +126,15 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
               </p>
             </div>
           </div>
-          <dl className="stat-grid stat-row" aria-hidden="true">
-            {['Duration', 'Sets', 'Volume'].map((label) => (
-              <div key={label} className="stat">
-                <dt>{label}</dt>
-                <dd>
-                  <span className="skeleton-text">00 min</span>
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <StatRow
+            aria-hidden="true"
+            stats={['Duration', 'Sets', 'Volume'].map((label) => [
+              label,
+              <span key={label} className="skeleton-text">
+                00 min
+              </span>,
+            ])}
+          />
           <Skeleton cards={2} lines={4} />
         </>
       )}
@@ -181,53 +174,34 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
               {saving.loading ? 'Saving the routine…' : 'Preparing the image…'}
             </p>
           )}
-          <dl className="stat-grid stat-row">
-            {workoutStats(workout, volume, unit).map(([label, value]) => (
-              <div key={label} className="stat">
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="account-cards">
-            {workout.notes && (
-              <section className="card" aria-labelledby="notes-title">
-                <h2 id="notes-title" className="eyebrow">
-                  Notes
-                </h2>
-                <p className="notes-text">{workout.notes}</p>
-              </section>
-            )}
-            {workout.exercises.map((e, i) => (
-              <Fragment key={i}>
-                <section className="card">
-                  <div className="section-head">
-                    <h2 className="card-title">{e.name}</h2>
-                    <button
-                      className="pill-btn"
-                      type="button"
-                      aria-expanded={charting === i}
-                      onClick={() => setCharting(charting === i ? null : i)}
-                    >
-                      Progress
-                    </button>
+          <StatRow stats={workoutStats(workout, volume, unit)} />
+          <WorkoutCards
+            workout={workout}
+            head={(e, i) => (
+              <>
+                <div className="section-head">
+                  <h2 className="card-title">{e.name}</h2>
+                  <button
+                    className="pill-btn"
+                    type="button"
+                    aria-expanded={charting === i}
+                    onClick={() => setCharting(charting === i ? null : i)}
+                  >
+                    Progress
+                  </button>
+                </div>
+                {charting === i && (
+                  <div className="drop-in">
+                    {plus ? (
+                      <ProgressChart token={token} exerciseId={e.exerciseId} />
+                    ) : (
+                      <PlusLock token={token} feature="Progress charts" />
+                    )}
                   </div>
-                  {charting === i && (
-                    <div className="drop-in">
-                      {plus ? (
-                        <ProgressChart token={token} exerciseId={e.exerciseId} />
-                      ) : (
-                        <PlusLock token={token} feature="Progress charts" />
-                      )}
-                    </div>
-                  )}
-                  <SetList sets={e.sets} />
-                  {e.notes && <p className="notes-text">{e.notes}</p>}
-                </section>
-                {e.supersetWithNext && i < workout.exercises.length - 1 && <SupersetLink on />}
-              </Fragment>
-            ))}
-          </div>
+                )}
+              </>
+            )}
+          />
           {/* Never seen: off to the side, only here so the export can turn it into an image */}
           <div style={{ position: 'fixed', left: -99999, top: 0 }} aria-hidden="true">
             <WorkoutShareCard

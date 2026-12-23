@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
-import Field from './Field';
-import { decimal } from './numberInput';
-import { bodyWeightCheck, heightCheck, weightUnit } from './units';
+import { HeightField, SexField, WeightField } from './CalorieFields';
+import { weightUnit } from './units';
 
 // The parts of a form in steps (useSteps.js): the calorie set-up and a new member's first day
 
@@ -58,46 +57,25 @@ export function Picks({ name, labelledBy, options, value, onPick }) {
 // Weight, height and sex, as typed; `children` go between. aboutDone (units.js)
 // says when they'll do
 export function AboutFields({ about, onChange, children }) {
-  const unit = weightUnit();
   const set = (field) => (value) => onChange({ ...about, [field]: value });
   return (
     <>
       <div className="field-pair">
-        <Field
+        <WeightField
           id="about-weight"
-          label={`Weight (${unit})`}
-          {...bodyWeightCheck(about.weight, unit)}
-          inputMode="decimal"
+          unit={weightUnit()}
           value={about.weight}
-          onChange={decimal(set('weight'))}
+          onChange={set('weight')}
         />
-        <Field
-          id="about-height"
-          label="Height (cm)"
-          {...heightCheck(about.height)}
-          inputMode="decimal"
-          value={about.height}
-          onChange={decimal(set('height'))}
-        />
+        <HeightField id="about-height" value={about.height} onChange={set('height')} />
       </div>
       {children}
-      <div className="field">
-        <label htmlFor="about-sex">Sex</label>
-        <select
-          id="about-sex"
-          className="role-select"
-          aria-describedby="about-sex-note"
-          value={about.sex}
-          onChange={(e) => set('sex')(e.target.value)}
-        >
-          <option value="">Prefer not to say</option>
-          <option value="female">Female</option>
-          <option value="male">Male</option>
-        </select>
-        <p className="row-sub" id="about-sex-note">
-          Only used in the calorie sum.
-        </p>
-      </div>
+      <SexField
+        id="about-sex"
+        note="Only used in the calorie sum."
+        value={about.sex}
+        onChange={set('sex')}
+      />
     </>
   );
 }

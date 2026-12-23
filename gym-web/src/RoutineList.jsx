@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { deleteRoutine, getRoutines } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import { plannedDraft, routinePlan } from './Draft';
@@ -6,8 +6,10 @@ import ErrorMsg from './ErrorMsg';
 import PlusLock from './PlusLock';
 import ReadySplits from './ReadySplits';
 import RoutineEditor from './RoutineEditor';
+import RoutineText from './RoutineText';
 import { SkeletonRows } from './Skeleton';
 import useBackView from './useBackView';
+import useLeft from './useLeft';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 
@@ -35,15 +37,7 @@ export default function RoutineList({ token, plus, onStart }) {
   // undefined for another member's routine left in history: the list shows instead
   const editing = editId === 'new' ? {} : routines?.find((r) => r.id === editId);
 
-  // The list left while a start loads (a workout started, or a past one opened): it's dropped, or
-  // it would replace whatever was started since
-  const left = useRef(false);
-  useEffect(() => {
-    left.current = false; // StrictMode mounts twice
-    return () => {
-      left.current = true;
-    };
-  }, []);
+  const left = useLeft();
 
   async function start(routine) {
     setStarting(routine.id);
@@ -100,7 +94,7 @@ export default function RoutineList({ token, plus, onStart }) {
     );
   }
 
-  // A PT's come on top of a free member's own 3, as in the API
+  // A PT's come on top of a free member's own, as in the API
   const own = routines?.filter((r) => !r.fromPt).length;
   const full = plus === false && own >= FREE_ROUTINES;
   return (
@@ -139,13 +133,7 @@ export default function RoutineList({ token, plus, onStart }) {
       )}
       {routines?.map((r) => (
         <div className="row static" key={r.id}>
-          <span className="row-text">
-            {r.name}
-            <span className="row-sub">
-              {r.exercises.map((e) => e.name).join(', ') || 'Its exercises were deleted.'}
-            </span>
-            {r.fromPt && <span className="row-sub from-pt">From your PT</span>}
-          </span>
+          <RoutineText routine={r} from="From your PT" />
           <button
             className="ghost-btn"
             type="button"
@@ -164,7 +152,7 @@ export default function RoutineList({ token, plus, onStart }) {
           </button>
         </div>
       ))}
-      {full && <PlusLock token={token} feature="Keeping more than 3 routines" />}
+      {full && <PlusLock token={token} feature={`Keeping more than ${FREE_ROUTINES} routines`} />}
       {(routines || !loadError) && (
         <button
           className="add-btn"

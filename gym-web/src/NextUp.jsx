@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { getBest } from './api';
 import Barbell from './Barbell';
 import { plannedDraft, routinePlan } from './Draft';
@@ -6,6 +6,7 @@ import { Play } from './icons';
 import { sideFor } from './plates';
 import { stepKg, suggest } from './progression';
 import { fromKg, weightUnit } from './units';
+import useLeft from './useLeft';
 import useLoad from './useLoad';
 import { shortDate } from './week';
 
@@ -39,15 +40,7 @@ export default function NextUp({ token, plus, next, onStart, onPickOther }) {
   const weight = kg > 0 ? fromKg(kg, unit) : 0;
   const [starting, setStarting] = useState(false);
 
-  // Left while it lays the workout out (a past workout opened, or one started): it's dropped, as on
-  // the routine list, or it would replace what's open now
-  const left = useRef(false);
-  useEffect(() => {
-    left.current = false; // StrictMode mounts twice
-    return () => {
-      left.current = true;
-    };
-  }, []);
+  const left = useLeft();
 
   async function start() {
     setStarting(true);

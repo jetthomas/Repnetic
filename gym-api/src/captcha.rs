@@ -3,7 +3,7 @@ use std::net::IpAddr;
 use axum::http::StatusCode;
 use serde::Deserialize;
 
-use crate::state::{ApiResult, bad_request};
+use crate::state::{ApiResult, AppState, bad_request};
 
 pub const VERIFY_URL: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
@@ -11,6 +11,14 @@ pub const VERIFY_URL: &str = "https://challenges.cloudflare.com/turnstile/v0/sit
 pub struct Turnstile {
     pub secret: String,
     pub verify_url: String,
+}
+
+// Checks a form's captcha token, once .env has set the captcha up
+pub async fn check_captcha(state: &AppState, token: Option<&str>, ip: IpAddr) -> ApiResult<()> {
+    match &state.turnstile {
+        Some(t) => t.check(&state.http, token, ip).await,
+        None => Ok(()),
+    }
 }
 
 #[derive(Deserialize)]

@@ -55,6 +55,7 @@ A full-stack workout tracker. Members log workouts set by set (even with no sign
 - Your lifts: the 5 exercises done most, week by week over 12 weeks (Progress page, from Account or the dashboard)
 - Sets per muscle in the last 7 days, against the 10 to 20 a week most lifters grow best on (Progress page)
 - What's working: food next to strength, from 6 or more weeks with both logged (Progress page). Free members can count their weeks up to it
+- Year in review: the year in one picture to share, with every training day as a dot (Progress page; on the dashboard in December and January)
 - Up to a year of muscle history, not just 30 days
 - Suggested weights for each exercise, from last time's sets
 - Up to 100 routines and 200 exercises of their own
@@ -429,10 +430,9 @@ Loading your workout history (`GET /workouts`) shows the path almost every reque
 1. **`HomeScreen.jsx`** calls `getWorkouts(token)` in `api.js`.
 2. **`request()`** adds `Authorization: Bearer <token>` and calls `fetch('/api/workouts')`.
 3. **axum** matches `.route("/workouts", get(list_workouts)...)` in `main.rs`.
-4. **The `AuthUser` extractor** runs before the handler. `authenticate()` checks the token's signature and expiry, opens a database connection, and checks the account is active and the token's session version is current. Any failure answers 401 and the handler never runs.
-5. **`set_user`** tags the connection with the member's id (`sp_set_session_context`), which row-level security uses to filter `dbo.Workouts`.
-6. **The handler** queries the newest 200 workouts and returns them as JSON (camelCase field names).
-7. **Back in `request()`**, success returns the parsed JSON. An error throws with the server's message and `.status`. A 401 first tries to renew the session with the refresh cookie.
+4. **The `AuthUser` extractor** runs before the handler. `authenticate()` checks the token's signature and expiry, opens a database connection, and checks the account is active and the token's session version is current. Any failure answers 401 and the handler never runs. In the same query it tags the connection with the member's id (`sp_set_session_context`), which row-level security uses to filter `dbo.Workouts`, so no handler has to.
+5. **The handler** queries the newest 200 workouts and returns them as JSON (camelCase field names).
+6. **Back in `request()`**, success returns the parsed JSON. An error throws with the server's message and `.status`. A 401 first tries to renew the session with the refresh cookie.
 
 The user id always comes from the token, never from the request body or URL, so a member can't ask for someone else's data by changing a number.
 
@@ -545,7 +545,7 @@ The API works on at most 100 requests at once, and at most 20 from one client IP
 **Database**
 
 - The API connects as `gym_app`, which can't change table structure or delete users.
-- Row-level security on `dbo.Workouts` filters every query to the member set by `set_user`, so a missing `WHERE` clause still can't leak another member's workouts. Because that tag is read-only for the connection's life, the API opens a new connection per request rather than pooling.
+- Row-level security on `dbo.Workouts` filters every query to the member `authenticate()` tagged the connection with, so a missing `WHERE` clause still can't leak another member's workouts. Because that tag is read-only for the connection's life, the API opens a new connection per request rather than pooling.
 - All SQL uses parameters (`@P1`, `@P2`), never values pasted into strings.
 
 ### Data model
@@ -580,7 +580,7 @@ erDiagram
 ### Logging a workout
 
 1. **Start** creates a draft with a random `clientId` (`crypto.randomUUID()`) and saves it to `localStorage` on every change, so a refresh or a flat battery doesn't lose it.
-2. **Add an exercise.** The picker loads the whole library once (`GET /exercises`) and searches it on the phone as you type. Picking one fetches `GET /exercises/{id}/last`, the sets from last time, which fill the grey "previous" column.
+2. **Add an exercise.** The picker loads the whole library once (`GET /exercises`) and searches it on the phone as you type. Picking one fetches `GET /exercises/{id}/best`: the member's bests, and the sets from last time, which fill the grey "previous" column.
 3. **Tick a set.** Blank fields take last time's numbers. The rest timer starts from the member's default (set in Account).
 4. **Finish** puts the workout in the outbox (see below), clears the draft, and starts an upload.
    Until then the draft is also kept on the server (`draftSync.js`, `PUT /me/draft`): sent 2 s after a change and when the app is put away, fetched on opening the app or coming back to it. Sets ticked on two devices are merged by the time each was ticked. The app runs on its own copy, so none of this is needed offline.
@@ -605,6 +605,8 @@ Logging and finishing a workout work with no signal. Everything else needs a con
 **What's working.** `GET /me/insights` gives the last 16 weeks, a row each: days with food, workouts, average calories and protein over the days logged, working sets, and the best estimated one-rep max for the 5 exercises done most, which Your lifts draws (`YourLifts.jsx`). `insights.js` turns the weeks into up to three sentences, from the first 3 of those exercises. A week counts with food on 4 days and a workout, once it's over; each side of a comparison needs 3 weeks. It says "in weeks you…", never "because", and only shows a pattern where eating or logging more went with better training. Free members get only the food days and workouts.
 
 **Personal records.** `GET /me/records` gives the member's best on every exercise, newest first, for the card on the Progress page (`RecordsCard.jsx`). It follows the PR alert's rules (`isPr` in `progression.js`): the best estimated one-rep max from working sets, with the body weight counted in; when that best set had no weight added, the most reps instead. A record done again keeps its first day, and one that beat an earlier workout says New for 7 days. The list is free; opening an exercise shows its heaviest set and, with Plus, its chart.
+
+**Year in review.** `GET /me/year` gives one year's workouts, hours, weight lifted, PRs, best lifts and most-trained muscle for the full-screen view and its picture (`YearReview.jsx`). The app sends the start and end of the year, so the days are the member's own. It shows on the Progress page all year and on the dashboard in December and January (January: the year just ended), once the year has 5 workouts. Free, and nothing new is stored.
 
 **Plate calculator.** `plates.js` finds the fewest plates per side for a target weight, using dynamic programming over 1.25 kg steps so decimals add up exactly. Taking the heaviest plate first isn't always right (with only 25s and 20s, 40 kg per side needs two 20s). If the exact weight can't be made, it gives the nearest lower one. The bar weight and largest plate to use can be changed.
 
@@ -689,6 +691,7 @@ Routes are shown without the `/api` prefix every one of them has. Bodies are JSO
 | GET    | `/me/muscles`              | Auth | `?days=` (1–365 with Plus, default 30; free members always get 30)                                                             | `[{ muscle, sets }]`                                                                                                                                                                                                                             |
 | GET    | `/me/insights`             | Auth | `?offset=` (minutes the member's clock is ahead of UTC)                                                                        | 16 weeks, this one last: `{ weeks, lifts, profile }`; without Plus, only each week's `foodDays` and `workouts`                                                                                                                                   |
 | GET    | `/me/records`              | Auth |                                                                                                                                | `[{ exerciseId, name, equipment, at, est1rmKg, reps, beatEarlier, heaviest }]`, one per exercise done, newest first; either `est1rmKg` or `reps`, the other null; `heaviest` is `{ weightKg, reps, at }` or null                                 |
+| GET    | `/me/year`                 | Auth | `?from=&to=`, the start and end of the member's own year as ISO times                                                          | `{ workouts, records, durationSec, volumeKg, lifts, muscle }`: when each workout, and each one with a PR, started; `lifts` is the best 3                                                                                                         |
 | GET    | `/exercises/{id}/progress` | Plus |                                                                                                                                | `[{ at, day, est1rmKg, reps }]`, one per workout, the last 50 with it, oldest first; `reps` is the most in a set with no weight added (null with none); `at` is when it began (the app shows its local day); `day` (the gym's) is for older apps |
 | GET    | `/exercises/{id}/best`     | Auth | `?reps=` (the routine's target; optional)                                                                                      | `{ e1rmKg, bodyweightReps, next, previous }`: best one-rep max and most reps with no weight (null if never done); `next` (Plus): `{ topKg, up }` or null; `previous`: what `/last` gives                                                         |
 | GET    | `/routines`                | Auth |                                                                                                                                | `[{ id, name, exercises: [{ exerciseId, name, equipment, sets, reps, weightKg, rir }] }]`                                                                                                                                                        |
@@ -724,7 +727,7 @@ Routes are shown without the `/api` prefix every one of them has. Bodies are JSO
 | GET    | `/admin/users`                   |                                                           | Every user with join date, login and workout counts                                  |
 | GET    | `/admin/stats`                   | `?from=&to=` (YYYY-MM-DD, up to a year apart)             | `[{ day, kind, n }]` event counts per day, in Sydney time                            |
 | GET    | `/admin/health`                  |                                                           | `{ queryMs, usedMb, maxMb }` one query's time, data space, Azure SQL's limit or null |
-| PUT    | `/admin/users/{id}/admin`        | `isAdmin`                                                 | 200                                                                                  |
+| PUT    | `/admin/users/{id}/role`         | `role`: `admin`, `pt` or `member`                         | 200                                                                                  |
 | POST   | `/admin/users/{id}/reset-link`   |                                                           | 200; emails the member a link (valid 15 minutes; turns 2FA off), or 403 for an admin |
 | POST   | `/admin/users/{id}/reactivate`   |                                                           | 200                                                                                  |
 | POST   | `/admin/exercises`               | `name`, `equipment`, `primaryMuscles`, `secondaryMuscles` | 201                                                                                  |

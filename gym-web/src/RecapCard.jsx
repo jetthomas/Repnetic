@@ -1,9 +1,9 @@
 import { getInsights, getMuscles, getRecords } from './api';
-import lastWeek from './lastWeek';
+import lastWeek, { weekStats } from './lastWeek';
 import { Body } from './musclemap';
 import { shade } from './muscles';
+import StatRow from './StatRow';
 import useLoad, { prefetch } from './useLoad';
-import { duration } from './week';
 
 // The last 7 days at a glance: the muscles trained on a body map, then how much. The figures come from
 // the workouts History already loaded. A line, not three zeros, for a quiet week; "–" for time when
@@ -46,22 +46,7 @@ export default function RecapCard({ token, plus, workouts, onOpenProgress }) {
           )}
         </>
       )}
-      {!quiet && (
-        <dl className="stat-grid stat-row">
-          <div className="stat">
-            <dt>Workouts</dt>
-            <dd>{week.workouts}</dd>
-          </div>
-          <div className="stat">
-            <dt>Sets</dt>
-            <dd>{week.sets}</dd>
-          </div>
-          <div className="stat">
-            <dt>Time</dt>
-            <dd>{week.durationSec ? duration(week.durationSec) : '–'}</dd>
-          </div>
-        </dl>
-      )}
+      {!quiet && <StatRow stats={weekStats(week)} />}
       <button
         className="outline-btn wide"
         type="button"

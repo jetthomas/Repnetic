@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Meter } from './CaloriesScreen';
-import ErrorMsg from './ErrorMsg';
 import { Check } from './icons';
 import { WEEKS, goodWeeks, patterns, thisWeek } from './insights';
+import LoadFailed from './LoadFailed';
 import PlusLock from './PlusLock';
 import Skeleton from './Skeleton';
 import { weightUnit } from './units';
@@ -19,16 +19,7 @@ export default function InsightsCard({ token, insights: { data, error, reload } 
       {data ? (
         <Weeks data={data} token={token} />
       ) : error ? (
-        <>
-          <ErrorMsg>
-            Couldn&apos;t load what&apos;s working. Check your signal and try again.
-          </ErrorMsg>
-          <div className="card-actions">
-            <button className="outline-btn" type="button" onClick={reload}>
-              Try again
-            </button>
-          </div>
-        </>
+        <LoadFailed what="what's working" onRetry={reload} />
       ) : (
         <Skeleton lines={4} />
       )}

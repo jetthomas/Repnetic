@@ -9,3 +9,15 @@ export default function Brand() {
     </span>
   );
 }
+
+// The four plate colours over the sign-in forms
+export function PlateDots() {
+  return (
+    <div className="plate-dots" aria-hidden="true">
+      <i />
+      <i />
+      <i />
+      <i />
+    </div>
+  );
+}

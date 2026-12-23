@@ -13,12 +13,12 @@ import ErrorMsg from './ErrorMsg';
 import MoreMenu from './MoreMenu';
 import { displayName, initials } from './names';
 import { userIdOf } from './outbox';
-import perDay, { lastDays, total } from './perDay';
+import perDay, { busiest, chartTop, lastDays, total } from './perDay';
 import SegmentedNav from './SegmentedNav';
 import Skeleton, { SkeletonRows } from './Skeleton';
 import useBackView from './useBackView';
 import useLoad from './useLoad';
-import { addDays, dateText } from './week';
+import { addDays, dayMonth } from './week';
 
 const TABS = [
   { value: 'overview', label: 'Overview' },
@@ -300,9 +300,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
           },
         ]
       : [];
-  // Shared, so the two charts' bars compare; rounded up to even, so the middle gridline is whole
-  const chartMax =
-    2 * Math.ceil(Math.max(1, ...charts.flatMap((c) => c.data.map((d) => d.value))) / 2);
+  const chartMax = chartTop(charts);
 
   // The Overview's parts: side by side on a wide screen, each in its own fold on a phone
   const attentionBody = (
@@ -371,7 +369,6 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   );
   const kindAt = chartKind === 'login' ? 0 : 1;
   const chart = ({ title, data }) => {
-    const peak = data.reduce((a, b) => (b.value > a.value ? b : a));
     return (
       <BarChart
         key={title}
@@ -380,9 +377,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
         max={chartMax}
         total={total(data)}
         totalLabel="in 14 days"
-        summary={
-          peak.value ? `Busiest day: ${peak.label}, with ${peak.value}.` : 'None in these days.'
-        }
+        summary={busiest(data)}
       />
     );
   };
@@ -590,7 +585,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
                           {u.lastLogin ? (
                             <>
                               <span className="cell-unit">Last login </span>
-                              {dateText(u.lastLogin, { day: 'numeric', month: 'short' })}
+                              {dayMonth(u.lastLogin)}
                             </>
                           ) : (
                             'Never logged in'

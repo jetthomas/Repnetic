@@ -4,6 +4,7 @@ import ErrorMsg from './ErrorMsg';
 import FieldError from './FieldError';
 import Notice from './Notice';
 import useFieldError from './useFieldError';
+import Segmented from './Segmented';
 import useSubmit from './useSubmit';
 
 // What the message is about: the label over the box, and what to write in it. An idea's email starts
@@ -58,23 +59,13 @@ export default function SupportForm({ token, email }) {
 
   return (
     <form className="card" onSubmit={send}>
-      <fieldset className="field">
-        <legend>What’s it about?</legend>
-        <div className="segmented">
-          {Object.entries(KINDS).map(([value, { name }]) => (
-            <label key={value}>
-              <input
-                type="radio"
-                name="support-kind"
-                value={value}
-                checked={kind === value}
-                onChange={() => setKind(value)}
-              />
-              {name}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <Segmented
+        legend="What’s it about?"
+        name="support-kind"
+        options={Object.entries(KINDS).map(([value, { name }]) => [value, name])}
+        value={kind}
+        onChange={setKind}
+      />
       <div className="field">
         <label htmlFor="support-text">{about.label}</label>
         <textarea

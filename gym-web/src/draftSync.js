@@ -26,6 +26,9 @@ const syncedFor = (userId, id) => {
   const synced = read(syncedKey(userId));
   return synced?.id === id ? synced : null;
 };
+// Whether two drafts, as text, are the same workout: parseDraft can put its fields in another order
+const alike = (a, b) =>
+  a === b || (!!a && JSON.stringify(parseDraft(a)) === JSON.stringify(parseDraft(b)));
 export const startedElsewhere = (userId, draft) => !!syncedFor(userId, draft.clientId)?.from;
 
 const say = (n) => `${n} ${n === 1 ? 'set' : 'sets'}`;
@@ -113,7 +116,7 @@ async function send(token, userId, keepalive) {
   if (!body) return;
   const id = JSON.parse(body).clientId;
   const synced = syncedFor(userId, id);
-  if (synced?.body === body) return;
+  if (alike(synced?.body, body)) return;
   const draft = { clientId: id, version: synced?.version ?? 0, body };
   const { version } = await putDraft(token, draft, keepalive);
   // Finished or discarded while it was on its way
@@ -191,7 +194,7 @@ async function fetchAndSettle(token) {
   }
   if (what === 'replace') await deleteDraft(token, theirs.clientId);
   if (what === 'same' && synced?.version !== found.draft.version) {
-    const untouched = synced?.body === draftText(userId);
+    const untouched = alike(synced?.body, draftText(userId));
     const next = untouched ? theirs : merge(mine, theirs, base);
     const more = ticked(next).length - ticked(mine).length;
     const toast =

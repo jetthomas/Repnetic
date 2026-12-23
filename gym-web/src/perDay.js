@@ -36,3 +36,14 @@ export const loginCharts = (stats, { from, to }) => [
     alertAt: 20,
   },
 ];
+
+// The top of the scale for charts drawn side by side, so their bars compare. Rounded up to even, so the
+// middle gridline is a whole number
+export const chartTop = (charts) =>
+  2 * Math.ceil(Math.max(1, ...charts.flatMap((c) => c.data.map((d) => d.value))) / 2);
+
+// The line under a chart
+export function busiest(data) {
+  const peak = data.reduce((a, b) => (b.value > a.value ? b : a));
+  return peak.value ? `Busiest day: ${peak.label}, with ${peak.value}.` : 'None in these days.';
+}

@@ -16,8 +16,9 @@ use crate::models::{
 use crate::passwords::{fits, plain};
 use crate::state::{
     ApiResult, AppState, Db, all_rows, allow, bad_request, batch, change_own, col, count_rows,
-    insert_id, internal, one_row, set_user,
+    insert_id, internal, one_row,
 };
+use crate::workouts::is_client_id;
 use tiberius::Row;
 
 // Everything here is health information: every query is tied to the member's own id from the token,
@@ -26,7 +27,10 @@ use tiberius::Row;
 const GOALS: [&str; 4] = ["lose", "maintain", "lean_bulk", "bulk"];
 const MEALS: [&str; 4] = ["breakfast", "lunch", "dinner", "snacks"];
 const NO_MEAL: &str = "Pick a meal from the list.";
-const WEIGHT_KG: std::ops::RangeInclusive<f64> = 20.0..=500.0;
+pub const WEIGHT_KG: std::ops::RangeInclusive<f64> = 20.0..=500.0;
+const HEIGHT_CM: std::ops::RangeInclusive<f64> = 50.0..=272.0;
+const KCAL_TARGET: std::ops::RangeInclusive<i32> = 800..=10_000;
+const MACRO_TARGET_G: std::ops::RangeInclusive<i32> = 0..=1000;
 const BAD_WEIGHT: &str = "Weight must be 20 to 500 kg.";
 const BAD_DATE: &str = "That date is out of range.";
 const NO_ENTRY: &str = "Entry not found.";
@@ -69,7 +73,7 @@ pub fn check_profile(p: &HealthProfile) -> Result<(), &'static str> {
     if p.today.is_some_and(|d| !recent(d)) {
         return Err(NOT_RECENT);
     }
-    if p.height_cm.is_some_and(|h| !(50.0..=272.0).contains(&h)) {
+    if p.height_cm.is_some_and(|h| !HEIGHT_CM.contains(&h)) {
         return Err("Height must be 50 to 272 cm.");
     }
     if p.weight_kg.is_some_and(|w| !WEIGHT_KG.contains(&w)) {
@@ -78,7 +82,7 @@ pub fn check_profile(p: &HealthProfile) -> Result<(), &'static str> {
     if p.activity.is_some_and(|a| !(1..=5).contains(&a)) {
         return Err("Pick an activity level from the list.");
     }
-    if p.kcal_target.is_some_and(|k| !(800..=10_000).contains(&k)) {
+    if p.kcal_target.is_some_and(|k| !KCAL_TARGET.contains(&k)) {
         return Err("A calorie target must be 800 to 10,000.");
     }
     // Own macros: all three or none, and the calories they make in the same range as kcal_target
@@ -87,11 +91,11 @@ pub fn check_profile(p: &HealthProfile) -> Result<(), &'static str> {
         (Some(protein), Some(carbs), Some(fat)) => {
             if [protein, carbs, fat]
                 .iter()
-                .any(|g| !(0..=1000).contains(g))
+                .any(|g| !MACRO_TARGET_G.contains(g))
             {
                 return Err("Each macro must be 0 to 1,000 g.");
             }
-            if !(800..=10_000).contains(&(4 * protein + 4 * carbs + 9 * fat)) {
+            if !KCAL_TARGET.contains(&(4 * protein + 4 * carbs + 9 * fat)) {
                 return Err("Your macros must come to 800 to 10,000 calories.");
             }
         }
@@ -128,11 +132,7 @@ pub fn check_food(f: &NewFood) -> Result<&str, &'static str> {
     if !sane(f.date) {
         return Err(BAD_DATE);
     }
-    // crypto.randomUUID() in the browser: 36 characters of hex and dashes
-    if f.client_id
-        .as_deref()
-        .is_some_and(|c| c.len() != 36 || !c.chars().all(|ch| ch.is_ascii_hexdigit() || ch == '-'))
-    {
+    if f.client_id.as_deref().is_some_and(|c| !is_client_id(c)) {
         return Err("clientId must be a UUID");
     }
     Ok(name)
@@ -203,7 +203,6 @@ pub fn to_food(r: &Row) -> ApiResult<Food> {
 pub async fn get_health(
     AuthUser(user_id, mut db): AuthUser,
 ) -> ApiResult<Json<Option<HealthProfile>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     health_of(&mut db, user_id).await.map(Json)
 }
 
@@ -271,7 +270,6 @@ pub async fn put_health(
     Json(p): Json<HealthProfile>,
 ) -> ApiResult<StatusCode> {
     check_profile(&p).map_err(bad_request)?;
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // Update the member's row, or make it the first time. UPDLOCK + HOLDLOCK lock the row,
     // or the gap where it would go, so two first saves at once can't both INSERT (a duplicate key, 500)
     db.execute(
@@ -326,7 +324,6 @@ async fn log_weight(db: &mut Db, user_id: i32, day: NaiveDate, kg: f64) -> ApiRe
 
 // The member's last 90 weigh-ins, oldest first, for the weight trend on the Calories screen
 pub async fn list_weights(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<BodyWeight>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     weights_of(&mut db, user_id).await.map(Json)
 }
 
@@ -352,7 +349,6 @@ pub async fn weights_of(db: &mut Db, user_id: i32) -> ApiResult<Vec<BodyWeight>>
 // The weight the member is aiming for, for the Weight card. A route of its own, not part of
 // HealthProfile: an app from before it saves that whole, which would clear it, and a PT sees that
 pub async fn get_goal_weight(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<GoalWeight>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let row = one_row(
         &mut db,
         "SELECT GoalKg FROM dbo.Profiles WHERE UserId = @P1",
@@ -371,7 +367,6 @@ pub async fn put_goal_weight(
     if goal.kg.is_some_and(|kg| !WEIGHT_KG.contains(&kg)) {
         return Err(bad_request(BAD_WEIGHT));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // Locked like put_health's row
     db.execute(
         "BEGIN TRANSACTION;
@@ -395,7 +390,6 @@ pub async fn get_water(
     if !sane(q.date) {
         return Err(bad_request(BAD_DATE));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let row = one_row(
         &mut db,
         "SELECT Ml FROM dbo.WaterIntake WHERE UserId = @P1 AND [Date] = @P2",
@@ -419,7 +413,6 @@ pub async fn put_water(
     if !WATER_ML.contains(&w.ml) {
         return Err(bad_request("Water must be 0 to 10,000 ml."));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // The same update-or-insert as log_weight (line 237), like Rails' upsert
     db.execute(
         "BEGIN TRANSACTION;
@@ -447,7 +440,6 @@ pub async fn put_weight(
     if !WEIGHT_KG.contains(&w.kg) {
         return Err(bad_request(BAD_WEIGHT));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     log_weight(&mut db, user_id, w.date, w.kg).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -460,7 +452,6 @@ pub async fn delete_weight(
     if !sane(date) {
         return Err(bad_request(BAD_DATE));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     change_own(
         &mut db,
         "DELETE FROM dbo.BodyWeights WHERE UserId = @P1 AND [Date] = @P2",
@@ -481,7 +472,6 @@ const NO_MEASUREMENT: &str = "Measurement not found.";
 pub async fn list_measurements(
     AuthUser(user_id, mut db): AuthUser,
 ) -> ApiResult<Json<Vec<Measurement>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
         &mut db,
         "SELECT [Date], Part, Cm FROM (
@@ -517,7 +507,6 @@ pub async fn put_measurement(
     if !MEASUREMENT_CM.contains(&m.cm) {
         return Err(bad_request("A measurement must be 10 to 300 cm."));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // The same update-or-insert as log_weight
     db.execute(
         "BEGIN TRANSACTION;
@@ -540,7 +529,6 @@ pub async fn delete_measurement(
     if !sane(date) {
         return Err(bad_request(BAD_DATE));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     change_own(
         &mut db,
         "DELETE FROM dbo.BodyMeasurements WHERE UserId = @P1 AND [Date] = @P2 AND Part = @P3",
@@ -553,7 +541,6 @@ pub async fn delete_measurement(
 
 // Removes everything this file stores about the member, for good
 pub async fn delete_health(AuthUser(user_id, mut db): AuthUser) -> ApiResult<StatusCode> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     db.execute(
         "DELETE FROM dbo.FoodEntries WHERE UserId = @P1;
          DELETE FROM dbo.SavedMeals WHERE UserId = @P1;
@@ -572,7 +559,6 @@ pub async fn list_food(
     AuthUser(user_id, mut db): AuthUser,
     Query(q): Query<DayQuery>,
 ) -> ApiResult<Json<Vec<FoodEntry>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     food_of(&mut db, user_id, q.date).await.map(Json)
 }
 
@@ -607,7 +593,6 @@ pub async fn recent_food(
     if !q.meal.is_empty() && !MEALS.contains(&q.meal.as_str()) {
         return Err(bad_request(NO_MEAL));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
         &mut db,
         "SELECT TOP 20 Name, Kcal, ProteinG, CarbsG, FatG FROM dbo.FoodEntries
@@ -629,7 +614,6 @@ pub async fn add_food(
     if !recent(f.date) {
         return Err(bad_request(NOT_RECENT));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // A phone that never heard our answer sends the food again: it's stored already.
     // Two copies arriving in the same instant: the unique index fails the second (insert_food)
     if let Some(c) = &f.client_id {
@@ -711,7 +695,6 @@ pub async fn add_foods(
     if !recent(f.date) {
         return Err(bad_request(NOT_RECENT));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // At most 30 foods, so the cast can't wrap
     if day_count(&mut db, user_id, f.date).await? + names.len() as i32 > DAY_LIMIT {
         return Err(bad_request(DAY_FULL));
@@ -811,7 +794,6 @@ async fn insert_foods(db: &mut Db, id: i32, names: &[&str], foods: &[Food]) -> A
 pub async fn list_saved_meals(
     AuthUser(user_id, mut db): AuthUser,
 ) -> ApiResult<Json<Vec<SavedMeal>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     Ok(Json(saved(&mut db, user_id, false).await?))
 }
 
@@ -820,7 +802,6 @@ pub async fn create_saved_meal(
     Json(m): Json<NewSavedMeal>,
 ) -> ApiResult<StatusCode> {
     let (name, names) = check_saved_meal(&m).map_err(bad_request)?;
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // Same as add_foods: an early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Counted inside it and locked, like create_recipe, so two at once can't both take the last place
@@ -849,7 +830,6 @@ pub async fn delete_saved_meal(
     AuthUser(user_id, mut db): AuthUser,
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // Its foods cascade. Not a recipe: those go through delete_recipe, which needs Plus
     change_own(
         &mut db,
@@ -863,7 +843,6 @@ pub async fn delete_saved_meal(
 
 // The member's recipes (Plus), by name
 pub async fn list_recipes(PlusUser(user_id, mut db): PlusUser) -> ApiResult<Json<Vec<SavedMeal>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     Ok(Json(saved(&mut db, user_id, true).await?))
 }
 
@@ -872,7 +851,6 @@ pub async fn create_recipe(
     Json(r): Json<NewRecipe>,
 ) -> ApiResult<StatusCode> {
     let (name, method, names) = check_recipe(&r).map_err(bad_request)?;
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // Same as add_foods: an early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Counted inside it and locked like put_health's row, so two at once can't both take the last place
@@ -905,7 +883,6 @@ pub async fn update_recipe(
     Json(r): Json<NewRecipe>, // Json must be the last argument
 ) -> ApiResult<StatusCode> {
     let (name, method, names) = check_recipe(&r).map_err(bad_request)?;
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // Same as update_routine: an early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Only the member's own, and only a recipe: a plain saved meal can't be turned into one here
@@ -932,7 +909,6 @@ pub async fn delete_recipe(
     PlusUser(user_id, mut db): PlusUser,
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // Its foods cascade
     change_own(
         &mut db,
@@ -948,7 +924,6 @@ pub async fn delete_food(
     AuthUser(user_id, mut db): AuthUser,
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     change_own(
         &mut db,
         "DELETE FROM dbo.FoodEntries WHERE Id = @P1 AND UserId = @P2",
@@ -966,7 +941,6 @@ pub async fn update_food(
     Json(f): Json<NewFood>,
 ) -> ApiResult<StatusCode> {
     let name = check_food(&f).map_err(bad_request)?;
-    set_user(&mut db, user_id).await.map_err(internal)?;
     change_own(
         &mut db,
         "UPDATE dbo.FoodEntries SET Name = @P1, Kcal = @P2, ProteinG = @P3, CarbsG = @P4, FatG = @P5
@@ -989,7 +963,7 @@ pub async fn barcode_food(
     if !(8..=14).contains(&code.len()) || !code.bytes().all(|b| b.is_ascii_digit()) {
         return Err(bad_request("That isn't a food barcode."));
     }
-    // Not member data, so no set_user: every member shares one cache
+    // Not member data: every member shares one cache
     if let Some(r) = one_row(
         &mut db,
         "SELECT Name, Kcal, ProteinG, CarbsG, FatG FROM dbo.BarcodeFoods WHERE Code = @P1",

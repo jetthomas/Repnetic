@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { register, socialLogin } from './api';
+import { PlateDots } from './Brand';
 import birthDateCheck from './birthDate';
 import BirthDateField from './BirthDateField';
-import Captcha from './Captcha';
+import LoginFoot from './LoginFoot';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
-import Field from './Field';
+import NameFields from './NameFields';
 import { Mail } from './icons';
 import NewPasswordField from './NewPasswordField';
 import PolicyLink from './PolicyLink';
@@ -71,12 +72,7 @@ export default function CreateAccountForm({ onBack, onLoggedIn, initialEmail = '
     return (
       <main className="login-page">
         <div className="login-card inbox">
-          <div className="plate-dots" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-          </div>
+          <PlateDots />
           {/* The form has gone, so a screen reader goes on from here */}
           <h1 tabIndex={-1} ref={(h1) => h1?.focus({ preventScroll: true })}>
             Check your email
@@ -113,12 +109,7 @@ export default function CreateAccountForm({ onBack, onLoggedIn, initialEmail = '
   return (
     <main className="login-page">
       <form className="login-card" onSubmit={handleSubmit}>
-        <div className="plate-dots" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-          <i />
-        </div>
+        <PlateDots />
         <h1>Create account</h1>
         {down && <ServerDown onCheck={checkServer} />}
 
@@ -130,28 +121,11 @@ export default function CreateAccountForm({ onBack, onLoggedIn, initialEmail = '
         )}
 
         <div className="field-pair">
-          <Field
-            id="firstName"
-            label="First name"
-            error={firstName.trim() ? '' : 'Enter your first name.'}
-            name="firstName"
-            autoComplete="given-name"
-            value={firstName}
-            maxLength={100}
-            onChange={(e) => setFirstName(e.target.value)}
-            required
-          />
-
-          <Field
-            id="lastName"
-            label="Last name"
-            error={lastName.trim() ? '' : 'Enter your last name.'}
-            name="lastName"
-            autoComplete="family-name"
-            value={lastName}
-            maxLength={100}
-            onChange={(e) => setLastName(e.target.value)}
-            required
+          <NameFields
+            first={firstName}
+            last={lastName}
+            onFirst={setFirstName}
+            onLast={setLastName}
           />
         </div>
 
@@ -177,11 +151,7 @@ export default function CreateAccountForm({ onBack, onLoggedIn, initialEmail = '
           <PolicyLink page="privacy">Privacy policy</PolicyLink>.
         </p>
 
-        <button className="link-btn" type="button" onClick={() => onBack()} disabled={loading}>
-          Back to login
-        </button>
-
-        <Captcha key={captcha.tries} onToken={captcha.setToken} message={message} />
+        <LoginFoot onBack={onBack} loading={loading} captcha={captcha} message={message} />
       </form>
     </main>
   );

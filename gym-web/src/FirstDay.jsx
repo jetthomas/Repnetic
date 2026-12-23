@@ -5,6 +5,7 @@ import ErrorMsg from './ErrorMsg';
 import { keptExercises, loadLibrary } from './exerciseCache';
 import { userIdOf } from './outbox';
 import { routineExercises } from './routineBody';
+import Segmented from './Segmented';
 import Skeleton from './Skeleton';
 import { DAYS, EQUIPMENT, GOALS, splitFor } from './splits';
 import { AboutFields, Picks, StepBar, StepFoot, StepTitle, TargetNumbers } from './Steps';
@@ -36,7 +37,7 @@ function setsText([, , [sets, reps], [otherSets, otherReps]]) {
 // `profile`: from the API, with the date of birth given at sign-up. onDone(changed): finished, or left for
 // later; whether anything was saved
 export default function FirstDay({ token, profile, onDone }) {
-  const { step, goTo, back } = useSteps('firstDay');
+  const { step, goTo, back, leaveSteps } = useSteps('firstDay');
   const unit = weightUnit();
   const today = useToday();
   const [goal, setGoal] = useState(null);
@@ -73,8 +74,7 @@ export default function FirstDay({ token, profile, onDone }) {
   const ready = { 1: goal, 2: true, 3: target, 4: plan.length > 0 }[step];
 
   function leave(changed) {
-    // Off the steps' place in history, so Back doesn't go through them again
-    if (step > 1) window.history.go(1 - step);
+    leaveSteps();
     onDone(changed);
   }
 
@@ -103,25 +103,6 @@ export default function FirstDay({ token, profile, onDone }) {
     <StepTitle tag="h1" className="page-title" id="first-step" key={step} focus={step > 1}>
       {text}
     </StepTitle>
-  );
-  const segmented = (legend, name, options, value, set) => (
-    <fieldset className="field">
-      <legend>{legend}</legend>
-      <div className="segmented">
-        {options.map(([id, label]) => (
-          <label key={id}>
-            <input
-              type="radio"
-              name={name}
-              value={id}
-              checked={value === id}
-              onChange={() => set(id)}
-            />
-            {label}
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 
   return (
@@ -152,14 +133,20 @@ export default function FirstDay({ token, profile, onDone }) {
           {step === 2 && (
             <>
               {title('How do you train?')}
-              {segmented(
-                'Days a week',
-                'first-days',
-                DAYS.map(([id]) => [id, id.replace('-', '–')]),
-                days,
-                setDays,
-              )}
-              {segmented('Where', 'first-equipment', EQUIPMENT, equipment, setEquipment)}
+              <Segmented
+                legend="Days a week"
+                name="first-days"
+                options={DAYS.map(([id]) => [id, id.replace('-', '–')])}
+                value={days}
+                onChange={setDays}
+              />
+              <Segmented
+                legend="Where"
+                name="first-equipment"
+                options={EQUIPMENT}
+                value={equipment}
+                onChange={setEquipment}
+              />
               <section className="card" role="status">
                 <h2 className="card-title">{splitName}</h2>
                 <p className="row-sub">{plan.map((r) => r.name).join(', ')}</p>

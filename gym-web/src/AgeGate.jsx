@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { putBirthDate } from './api';
+import { PlateDots } from './Brand';
 import birthDateCheck from './birthDate';
 import BirthDateField from './BirthDateField';
 import ErrorMsg from './ErrorMsg';
@@ -22,12 +23,7 @@ export default function AgeGate({ token, name, onSaved, onLogOut }) {
   return (
     <main className="login-page">
       <form className="login-card" onSubmit={handleSubmit}>
-        <div className="plate-dots" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-          <i />
-        </div>
+        <PlateDots />
         <h1>One more thing</h1>
         <p className="age-lead">{name ? `Hi ${name}. ` : ''}When were you born?</p>
         <BirthDateField value={born} onChange={setBorn} />

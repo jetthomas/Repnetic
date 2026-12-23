@@ -36,6 +36,9 @@ export function dateText(date, options) {
 export const shortDate = (date) =>
   dateText(date, { weekday: 'short', day: 'numeric', month: 'short' });
 
+// "24 Nov"
+export const dayMonth = (date) => dateText(date, { day: 'numeric', month: 'short' });
+
 // A length of time: "52 min", "2 h 55 min", "3 h". Under half a minute would round to "0 min"
 export function duration(sec) {
   if (sec < 30) return 'under 1 min';
@@ -72,6 +75,20 @@ export function streak(days, today = new Date()) {
     monday.setDate(monday.getDate() - 7);
   }
   return n;
+}
+
+// The most weeks in a row with at least one of these days in them
+export function longestStreak(days) {
+  const mondays = new Set([...days].map((day) => dayKey(weekDays(new Date(atNoon(day)))[0])));
+  let best = 0;
+  let run = 0;
+  let last = null;
+  for (const monday of [...mondays].sort()) {
+    run = last && addDays(last, 7) === monday ? run + 1 : 1;
+    best = Math.max(best, run);
+    last = monday;
+  }
+  return best;
 }
 
 // A month as a calendar shows it: its days at noon in rows of 7, Monday first, with null in the

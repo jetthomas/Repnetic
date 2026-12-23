@@ -16,13 +16,13 @@ use crate::models::{
     BestLift, BestQuery, BodyWeight, DatedFood, DaysQuery, Export, ExportQuery, HeaviestSet,
     ImportQuery, Imported, Insights, InsightsQuery, LiftWeeks, LoggedExercise, LoggedSet,
     Measurement, MuscleSets, NewWorkout, NewWorkouts, NextLift, PageQuery, ProgressPoint, Record,
-    Water, WeekInsight, Workout, WorkoutDetail,
+    Water, WeekInsight, Workout, WorkoutDetail, YearLift, YearQuery, YearReview,
 };
-use crate::nutrition::{health_of, to_food};
+use crate::nutrition::{WEIGHT_KG, health_of, to_food};
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, Db, GYM_TZ, all_rows, allow, bad_request, batch, change_own, col, count_rows,
-    insert_id, internal, one_row, record, set_user,
+    ApiResult, Db, all_rows, allow, bad_request, batch, change_own, col, count_rows, insert_id,
+    internal, one_row, record,
 };
 
 // The user ID comes from the token (AuthUser), never from the request body
@@ -37,6 +37,8 @@ const WORKOUT_COLS: &str = "w.Id, w.[Date], w.Name, w.Notes, w.DurationSec,
 // chart. 30e0 is a FLOAT literal, so Reps / 30e0 isn't integer division (8 / 30 would be 0).
 // A bodyweight set's weight is the body weight plus the added weight
 const EST_1RM: &str = "(s.WeightKg + ISNULL(s.BodyWeightKg, 0)) * (1 + s.Reps / 30e0)";
+// A set's reps when nothing at all was lifted: no weight added and no body weight saved
+const UNLOADED_REPS: &str = "CASE WHEN s.WeightKg + ISNULL(s.BodyWeightKg, 0) = 0 THEN s.Reps END";
 // A working set: warm-ups don't count toward one-rep maxes or the muscle map
 const WORKING_SET: &str = "(s.Type IS NULL OR s.Type <> 'warmup')";
 // Sets in one workout, all exercises together (check_workout)
@@ -79,6 +81,12 @@ fn to_set(r: &Row) -> ApiResult<LoggedSet> {
 pub fn is_client_id(c: &str) -> bool {
     c.len() == 36 && c.chars().all(|ch| ch.is_ascii_hexdigit() || ch == '-')
 }
+
+// What a set may hold, logged here or planned in a routine (check_routine)
+pub const SET_KG: std::ops::RangeInclusive<f64> = 0.0..=1000.0;
+pub const REPS: std::ops::RangeInclusive<i32> = 1..=1000;
+pub const RIR: std::ops::RangeInclusive<i32> = 0..=10;
+const SET_TYPES: [&str; 3] = ["warmup", "drop", "failure"]; // no type = a working set
 
 // Checks a workout before it is saved; returns the trimmed name
 pub fn check_workout(w: &NewWorkout) -> Result<&str, String> {
@@ -134,19 +142,17 @@ pub fn check_workout(w: &NewWorkout) -> Result<&str, String> {
     }
     for s in w.exercises.iter().flat_map(|e| &e.sets) {
         // NaN fails every comparison, so this rejects it too
-        if !(0.0..=1000.0).contains(&s.weight_kg) {
+        if !SET_KG.contains(&s.weight_kg) {
             return Err("weight must be 0 to 1000 kg".into());
         }
-        if !(1..=1000).contains(&s.reps) {
+        if !REPS.contains(&s.reps) {
             return Err("reps must be 1 to 1000".into());
         }
-        if s.rir.is_some_and(|r| !(0..=10).contains(&r)) {
+        if s.rir.is_some_and(|r| !RIR.contains(&r)) {
             return Err("RIR must be 0 to 10".into());
         }
         // The same range as a weigh-in (PUT /me/weights)
-        if s.body_weight_kg
-            .is_some_and(|b| !(20.0..=500.0).contains(&b))
-        {
+        if s.body_weight_kg.is_some_and(|b| !WEIGHT_KG.contains(&b)) {
             return Err("body weight must be 20 to 500 kg".into());
         }
         if s.side.as_deref().is_some_and(|x| x != "L" && x != "R") {
@@ -154,7 +160,7 @@ pub fn check_workout(w: &NewWorkout) -> Result<&str, String> {
         }
         if s.set_type
             .as_deref()
-            .is_some_and(|t| !["warmup", "drop", "failure"].contains(&t))
+            .is_some_and(|t| !SET_TYPES.contains(&t))
         {
             return Err("set type must be warmup, drop or failure".into());
         }
@@ -168,7 +174,6 @@ pub async fn list_workouts(
     AuthUser(user_id, mut db): AuthUser,
     Query(q): Query<PageQuery>,
 ) -> ApiResult<Json<Vec<Workout>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     workouts_of(&mut db, user_id, q.offset).await.map(Json)
 }
 
@@ -196,7 +201,6 @@ pub async fn workouts_of(
 pub async fn workout_days(
     AuthUser(user_id, mut db): AuthUser,
 ) -> ApiResult<Json<Vec<DateTime<Utc>>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
         &mut db,
         "SELECT [Date] FROM dbo.Workouts WHERE UserId = @P1",
@@ -317,7 +321,6 @@ pub async fn create_workout(
     Query(q): Query<ImportQuery>,
     Json(w): Json<NewWorkout>, // Json must be the last argument
 ) -> ApiResult<(StatusCode, Json<Workout>)> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let (status, saved) = save_workout(&mut db, user_id, w, q.import == Some(true)).await?;
     Ok((status, Json(saved)))
 }
@@ -334,7 +337,6 @@ pub async fn import_workouts(
             "Up to {IMPORT_BATCH} workouts at a time."
         )));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let mut saved = 0;
     for w in batch_of.workouts {
         save_workout(&mut db, user_id, w, true).await?;
@@ -345,7 +347,7 @@ pub async fn import_workouts(
 
 pub const IMPORT_BATCH: usize = 25;
 
-// Checks and saves one workout on a connection already tagged (set_user): 201 with it, or 200 with
+// Checks and saves one workout on a connection already tagged (authenticate): 201 with it, or 200 with
 // the one saved before under its clientId
 async fn save_workout(
     db: &mut Db,
@@ -427,7 +429,6 @@ pub async fn update_workout(
     Json(w): Json<NewWorkout>, // Json must be the last argument
 ) -> ApiResult<Json<Workout>> {
     let name = check_workout(&w).map_err(bad_request)?;
-    set_user(&mut db, user_id).await.map_err(internal)?;
     check_exercises(&mut db, user_id, w.exercises.iter().map(|e| e.exercise_id)).await?;
     // Same as create: an early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
@@ -471,7 +472,6 @@ pub async fn delete_workout(
     AuthUser(user_id, mut db): AuthUser,
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Its exercises and sets cascade
@@ -493,7 +493,6 @@ pub async fn get_workout(
     AuthUser(user_id, mut db): AuthUser,
     Path(id): Path<i32>,
 ) -> ApiResult<Json<WorkoutDetail>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     Ok(Json(workout_detail(&mut db, user_id, id).await?))
 }
 
@@ -563,7 +562,6 @@ pub async fn export_data(
         return Err(bad_request("No such page."));
     }
     let _slot = EXPORTS.acquire().await.map_err(internal)?;
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let (skip, skip_rows) = (q.page * EXPORT_WORKOUTS, q.page * EXPORT_ROWS);
     let pages = if q.count {
         let counts = all_rows(
@@ -731,7 +729,6 @@ pub async fn export_data(
 // The 10 exercises the member logged most recently, newest first, each once: the exercise picker
 // lists them above A to Z, as most people repeat the same few
 pub async fn recent_exercises(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<i32>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
         &mut db,
         "SELECT TOP 10 we.ExerciseId FROM dbo.WorkoutExercises we
@@ -749,16 +746,16 @@ pub async fn recent_exercises(AuthUser(user_id, mut db): AuthUser) -> ApiResult<
     ))
 }
 
-// The sets from the last time this member did an exercise: the grey "previous" column
+// The sets from the last time this member did an exercise: the grey "previous" column. Only for phone
+// apps from before best_lift sent them too
 pub async fn last_sets(
     AuthUser(user_id, mut db): AuthUser,
     Path(exercise_id): Path<i32>,
 ) -> ApiResult<Json<Vec<LoggedSet>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     Ok(Json(previous_sets(&mut db, user_id, exercise_id).await?))
 }
 
-// last_sets' sets, which best_lift also reads for Plus. The connection must be tagged (set_user)
+// last_sets' sets, which best_lift also reads for Plus. The connection must be tagged (authenticate)
 async fn previous_sets(db: &mut Db, user_id: i32, exercise_id: i32) -> ApiResult<Vec<LoggedSet>> {
     let rows = all_rows(
         db,
@@ -803,12 +800,11 @@ pub async fn best_lift(
     Path(exercise_id): Path<i32>,
     Query(q): Query<BestQuery>,
 ) -> ApiResult<Json<BestLift>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let row = one_row(
         &mut db,
         &format!(
             "SELECT MAX({EST_1RM}) AS Best,
-                MAX(CASE WHEN s.WeightKg + ISNULL(s.BodyWeightKg, 0) = 0 THEN s.Reps END) AS BodyweightReps
+                MAX({UNLOADED_REPS}) AS BodyweightReps
          FROM dbo.Workouts w
          JOIN dbo.WorkoutExercises we ON we.WorkoutId = w.Id
          JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id
@@ -843,9 +839,21 @@ pub async fn muscle_sets(
     } else {
         30
     };
-    set_user(&mut db, user_id).await.map_err(internal)?;
+    let since = Utc::now().naive_utc() - Duration::days(days.into());
+    sets_by_muscle(&mut db, user_id, since, None)
+        .await
+        .map(Json)
+}
+
+// Working sets for each muscle, from `from` until `to` (None = up to now), most first
+async fn sets_by_muscle(
+    db: &mut Db,
+    user_id: i32,
+    from: NaiveDateTime,
+    to: Option<NaiveDateTime>,
+) -> ApiResult<Vec<MuscleSets>> {
     let rows = all_rows(
-        &mut db,
+        db,
         // 1e0 and 5e-1 are FLOAT literals, so the sum comes back as a float, not a DECIMAL.
         // One side of a unilateral set is half a set, so L + R counts once
         &format!(
@@ -855,21 +863,22 @@ pub async fn muscle_sets(
          JOIN dbo.WorkoutExercises we ON we.WorkoutId = w.Id
          JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id
          JOIN dbo.ExerciseMuscles m ON m.ExerciseId = we.ExerciseId
-         WHERE w.UserId = @P1 AND w.[Date] >= DATEADD(day, -@P2, SYSUTCDATETIME())
+         WHERE w.UserId = @P1 AND w.[Date] >= @P2 AND (@P3 IS NULL OR w.[Date] < @P3)
            AND {WORKING_SET}
-         GROUP BY m.Muscle"
+         GROUP BY m.Muscle
+         ORDER BY Sets DESC, m.Muscle"
         ),
-        &[&user_id, &days],
+        &[&user_id, &from, &to],
     )
     .await?;
-    let mut out = Vec::new();
-    for r in &rows {
-        out.push(MuscleSets {
-            muscle: col::<&str>(r, "Muscle")?.to_string(),
-            sets: col(r, "Sets")?,
-        });
-    }
-    Ok(Json(out))
+    rows.iter()
+        .map(|r| {
+            Ok(MuscleSets {
+                muscle: col::<&str>(r, "Muscle")?.to_string(),
+                sets: col(r, "Sets")?,
+            })
+        })
+        .collect()
 }
 
 // Weeks of food and training the What's working card looks back over
@@ -900,7 +909,6 @@ pub async fn insights(
         })
         .collect();
 
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let food = all_rows(
         &mut db,
         "SELECT DATEDIFF(day, @P2, [Date]) / 7 AS Wk, COUNT(DISTINCT [Date]) AS Days,
@@ -1009,14 +1017,11 @@ pub async fn exercise_progress(
     PlusUser(user_id, mut db): PlusUser,
     Path(exercise_id): Path<i32>,
 ) -> ApiResult<Json<Vec<ProgressPoint>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
         &mut db,
-        // One point per workout, with when it began: the app labels its day in the member's own time
-        // zone. Day (the gym's) is only for apps from before that (ProgressPoint)
+        // One point per workout, with when it began: the app labels its day in the member's own time zone
         &format!(
             "SELECT TOP 50 w.[Date] AS At,
-                CONVERT(char(10), CAST(w.[Date] AT TIME ZONE 'UTC' AT TIME ZONE '{GYM_TZ}' AS date), 23) AS Day,
                 MAX({EST_1RM}) AS Est1rm,
                 MAX(CASE WHEN s.WeightKg = 0 THEN s.Reps END) AS Reps
          FROM dbo.Workouts w
@@ -1034,7 +1039,6 @@ pub async fn exercise_progress(
     for r in rows.iter().rev() {
         out.push(ProgressPoint {
             at: col::<NaiveDateTime>(r, "At")?.and_utc(),
-            day: col::<&str>(r, "Day")?.to_string(),
             est_1rm_kg: col(r, "Est1rm")?,
             reps: r.get("Reps"),
         });
@@ -1047,7 +1051,6 @@ pub async fn exercise_progress(
 // each is kept: by one-rep max, by reps with no weight added, by weight. A record repeated later
 // keeps the day it was first done, as only beating it is a PR
 pub async fn records(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<Record>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
         &mut db,
         &format!(
@@ -1120,6 +1123,113 @@ pub async fn records(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<
     // By name within a day's workout, as sorting keeps the order of equals
     out.sort_by_key(|r| std::cmp::Reverse(r.at));
     Ok(Json(out))
+}
+
+// The member's year in one picture. Free. The app sends when its year starts and ends on the member's
+// own clock, and gets back when each workout began, to put on their own days. Warm-ups never count
+pub async fn year_review(
+    AuthUser(user_id, mut db): AuthUser,
+    Query(q): Query<YearQuery>,
+) -> ApiResult<Json<YearReview>> {
+    // A leap year, and a day for the clocks
+    if q.to <= q.from || q.to - q.from > Duration::days(367) {
+        return Err(bad_request("Pick one year."));
+    }
+    let (from, to) = (q.from.naive_utc(), q.to.naive_utc());
+    let workouts = all_rows(
+        &mut db,
+        "SELECT [Date], DurationSec FROM dbo.Workouts
+         WHERE UserId = @P1 AND [Date] >= @P2 AND [Date] < @P3",
+        &[&user_id, &from, &to],
+    )
+    .await?;
+    let volume = one_row(
+        &mut db,
+        &format!(
+            "SELECT SUM((s.WeightKg + ISNULL(s.BodyWeightKg, 0)) * s.Reps) AS VolumeKg
+             FROM dbo.Workouts w
+             JOIN dbo.WorkoutExercises we ON we.WorkoutId = w.Id
+             JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id
+             WHERE w.UserId = @P1 AND w.[Date] >= @P2 AND w.[Date] < @P3 AND {WORKING_SET}"
+        ),
+        &[&user_id, &from, &to],
+    )
+    .await?;
+    // The workouts with a PR, by the alert's rules (isPr in progression.js): it beat every workout
+    // before it, this year's or not, so a first time is none
+    let records = all_rows(
+        &mut db,
+        &format!(
+            "WITH Bests AS (
+                SELECT we.ExerciseId, w.Id, w.[Date] AS At, MAX({EST_1RM}) AS Est,
+                    MAX({UNLOADED_REPS}) AS Reps
+                FROM dbo.Workouts w
+                JOIN dbo.WorkoutExercises we ON we.WorkoutId = w.Id
+                JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id
+                WHERE w.UserId = @P1 AND w.[Date] < @P3 AND {WORKING_SET}
+                GROUP BY we.ExerciseId, w.Id, w.[Date]
+             ), Beaten AS (
+                SELECT At, Est, Reps,
+                    MAX(Est) OVER (PARTITION BY ExerciseId ORDER BY At, Id
+                        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS EstBefore,
+                    MAX(Reps) OVER (PARTITION BY ExerciseId ORDER BY At, Id
+                        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS RepsBefore
+                FROM Bests
+             )
+             SELECT DISTINCT At FROM Beaten
+             WHERE At >= @P2 AND (Est > EstBefore OR Reps > RepsBefore)"
+        ),
+        &[&user_id, &from, &to],
+    )
+    .await?;
+    // As on the Personal records card: an exercise whose best set was the member alone goes by its
+    // reps there, so it has no weight to show here
+    let lifts = all_rows(
+        &mut db,
+        &format!(
+            "WITH Ranked AS (
+                SELECT we.ExerciseId, s.WeightKg, {EST_1RM} AS Est1rm,
+                    ROW_NUMBER() OVER (PARTITION BY we.ExerciseId
+                        ORDER BY {EST_1RM} DESC, s.Reps DESC, w.[Date]) AS ByEst
+                FROM dbo.Workouts w
+                JOIN dbo.WorkoutExercises we ON we.WorkoutId = w.Id
+                JOIN dbo.Sets s ON s.WorkoutExerciseId = we.Id
+                WHERE w.UserId = @P1 AND w.[Date] >= @P2 AND w.[Date] < @P3 AND {WORKING_SET}
+             )
+             SELECT TOP 3 e.Name, r.Est1rm FROM Ranked r
+             JOIN dbo.Exercises e ON e.Id = r.ExerciseId
+             WHERE r.ByEst = 1 AND r.WeightKg > 0
+             ORDER BY r.Est1rm DESC, e.Name"
+        ),
+        &[&user_id, &from, &to],
+    )
+    .await?;
+    let muscles = sets_by_muscle(&mut db, user_id, from, Some(to)).await?;
+    let times = |rows: &[Row], name: &str| {
+        rows.iter()
+            .map(|r| Ok(col::<NaiveDateTime>(r, name)?.and_utc()))
+            .collect::<ApiResult<Vec<_>>>()
+    };
+    Ok(Json(YearReview {
+        workouts: times(&workouts, "Date")?,
+        records: times(&records, "At")?,
+        duration_sec: workouts
+            .iter()
+            .filter_map(|r| r.get::<i32, _>("DurationSec"))
+            .map(i64::from)
+            .sum(),
+        volume_kg: volume.and_then(|r| r.get("VolumeKg")).unwrap_or(0.0),
+        lifts: lifts
+            .iter()
+            .map(|r| {
+                Ok(YearLift {
+                    name: col::<&str>(r, "Name")?.to_string(),
+                    est_1rm_kg: col(r, "Est1rm")?,
+                })
+            })
+            .collect::<ApiResult<_>>()?,
+        muscle: muscles.into_iter().next().map(|m| m.muscle),
+    }))
 }
 
 #[cfg(test)]

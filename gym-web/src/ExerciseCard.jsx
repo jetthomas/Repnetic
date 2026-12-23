@@ -6,12 +6,12 @@ import FieldError from './FieldError';
 import Field from './Field';
 import { Check } from './icons';
 import MoreMenu, { MenuSheet } from './MoreMenu';
-import { decimal, digits, rangeCheck } from './numberInput';
+import { decimal, digits } from './numberInput';
 import { isOneSided } from './oneSided';
 import { KIT, sideFor } from './plates';
-import { validSet } from './setLimits';
+import { repsCheck, setWeightCheck, validSet } from './setLimits';
 import { LETTER, SET_TYPES, setLabel, typeName } from './setTypes';
-import { bodyWeightCheck, fromKg, maxWeight, toKg } from './units';
+import { bodyWeightCheck, fromKg, toKg } from './units';
 import useFieldError from './useFieldError';
 import useSubmit from './useSubmit';
 import warmups from './warmups';
@@ -394,21 +394,14 @@ function SetRow({
   const [menu, setMenu] = useState(false);
   // As typed, like validSet; a blank box is fine, as ticking fills it from its hint
   const id = useId();
-  const max = maxWeight(unit);
-  const weightCheck = rangeCheck(
-    s.weight,
-    0,
-    max,
-    `Weight must be 0 to ${max.toLocaleString()} ${unit}.`,
-  );
-  const repsCheck = rangeCheck(s.reps, 1, 1000, 'Reps must be 1 to 1,000.');
+  const checks = { weight: setWeightCheck(s.weight, unit), reps: repsCheck(s.reps) };
   const weight = useFieldError({
-    ...weightCheck,
+    ...checks.weight,
     errorId: `${id}-weight`,
     onChange: decimal((v) => onChange({ weight: v })),
   });
   const reps = useFieldError({
-    ...repsCheck,
+    ...checks.reps,
     errorId: `${id}-reps`,
     onChange: digits((v) => onChange({ reps: v })),
   });
@@ -508,10 +501,10 @@ function SetRow({
         <tr className="set-error">
           <td colSpan={showRir ? 7 : 6}>
             <FieldError id={`${id}-weight`} shown={weight.shown}>
-              {weightCheck.error}
+              {checks.weight.error}
             </FieldError>
             <FieldError id={`${id}-reps`} shown={reps.shown}>
-              {repsCheck.error}
+              {checks.reps.error}
             </FieldError>
           </td>
         </tr>

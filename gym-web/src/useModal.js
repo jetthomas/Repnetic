@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import swipeToClose from './sheetSwipe';
 import { closingView } from './useBackView';
+import { onTouch } from './usePhone';
 
 // The sheets open now, the newest last, each with the history entry it opened on
 const open = [];
@@ -32,7 +33,7 @@ export default function useModal() {
       );
       // On a touch screen, showModal would focus the first box and throw the keyboard up over a sheet
       // still rising; the dialog takes focus instead, and the keyboard waits for a tap on a box
-      dialog.autofocus = !!window.matchMedia?.('(pointer: coarse)').matches;
+      dialog.autofocus = onTouch();
       dialog.showModal();
       // On a phone, swiping it down closes it
       const stopSwipe = swipeToClose(dialog);

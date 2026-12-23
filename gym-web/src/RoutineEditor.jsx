@@ -6,13 +6,15 @@ import Field from './Field';
 import { loadLibrary } from './exerciseCache';
 import ExercisePicker from './ExercisePicker';
 import MoreMenu from './MoreMenu';
-import { decimal, rangeCheck } from './numberInput';
+import { decimal, digits, rangeCheck } from './numberInput';
 import { rirShown } from './Draft';
-import { routineExercises } from './routineBody';
+import { routineExercises, setsAndReps } from './routineBody';
+import RowErrors from './RowErrors';
 import { suggestFor } from './routineSuggestions';
+import { setWeightCheck } from './setLimits';
 import SupersetLink from './SupersetLink';
 import { moveExercise, withoutExercise } from './supersets';
-import { maxWeight, weightField, weightUnit } from './units';
+import { weightField, weightUnit } from './units';
 import useFieldError from './useFieldError';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
@@ -187,26 +189,20 @@ export default function RoutineEditor({
 // too narrow to hold them
 function RoutineItem({ item: it, unit, showRir, onChange, actions }) {
   const id = useId();
-  // Whole numbers only, up to `max` digits
-  const digits = (field, max) => (e) =>
-    new RegExp(`^\\d{0,${max}}$`).test(e.target.value) && onChange({ [field]: e.target.value });
-  const max = maxWeight(unit);
   const checks = {
-    // Blank sets save as 1, and blank reps, weight and RIR as no target
-    sets: rangeCheck(it.sets, 1, 20, 'Sets must be 1 to 20.'),
-    reps: rangeCheck(it.reps, 1, 1000, 'Reps must be 1 to 1,000.'),
-    weight: rangeCheck(it.weight, 0, max, `Weight must be 0 to ${max.toLocaleString()} ${unit}.`),
+    ...setsAndReps(it),
+    // Blank is no target for these too
+    weight: setWeightCheck(it.weight, unit),
     rir: rangeCheck(it.rir, 0, 10, 'RIR must be 0 to 10.'),
   };
   const box = (field) => ({ ...checks[field], errorId: `${id}-${field}` });
   const boxes = {
-    sets: useFieldError({ ...box('sets'), onChange: digits('sets', 2) }),
-    reps: useFieldError({ ...box('reps'), onChange: digits('reps', 4) }),
+    sets: useFieldError({ ...box('sets'), onChange: digits((sets) => onChange({ sets }), 2) }),
+    reps: useFieldError({ ...box('reps'), onChange: digits((reps) => onChange({ reps }), 4) }),
     weight: useFieldError({ ...box('weight'), onChange: decimal((v) => onChange({ weight: v })) }),
     // Its box is only there with Show RIR on
-    rir: useFieldError({ ...box('rir'), onChange: digits('rir', 2) }),
+    rir: useFieldError({ ...box('rir'), onChange: digits((rir) => onChange({ rir }), 2) }),
   };
-  const shown = Object.keys(boxes).filter((field) => boxes[field].shown);
   return (
     <>
       <div className="row static routine-item">
@@ -231,15 +227,7 @@ function RoutineItem({ item: it, unit, showRir, onChange, actions }) {
         )}
         <MoreMenu name={it.name} actions={actions} />
       </div>
-      {shown.length > 0 && (
-        <div className="routine-errors">
-          {shown.map((field) => (
-            <p key={field} id={`${id}-${field}`} className="field-error">
-              {checks[field].error}
-            </p>
-          ))}
-        </div>
-      )}
+      <RowErrors id={id} checks={checks} boxes={boxes} className="routine-errors" />
     </>
   );
 }

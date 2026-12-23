@@ -172,14 +172,10 @@ export const getExercises = (token, timeout) => request('/exercises', { token, t
 // The ids of the 10 exercises the member logged most recently, newest first: the picker's Recent
 export const getRecentExercises = (token) => request('/me/exercises/recent', { token });
 
-// The sets from the last time the member did this exercise. A short wait: adding an exercise waits
-// on it, and the workout carries on without it
-export const getLastSets = (token, exerciseId) =>
-  request(`/exercises/${exerciseId}/last`, { token, timeout: 4000 });
-
-// { e1rmKg, bodyweightReps, next }: the member's bests on it so far (null if never done), for PRs.
+// { e1rmKg, bodyweightReps, next, previous }: the member's bests on it so far (null if never done), for PRs.
 // Plus members also get `next` ({ topKg, up }, or null): what last time's sets say about today, against
-// `reps`, the routine's target (none = last time's first set's). The same short wait as getLastSets
+// `reps`, the routine's target (none = last time's first set's). `previous`:
+// last time's sets. A short wait: adding an exercise waits on it, and the workout carries on without it
 export const getBest = (token, exerciseId, reps) =>
   request(`/exercises/${exerciseId}/best${reps ? `?reps=${reps}` : ''}`, { token, timeout: 4000 });
 
@@ -203,6 +199,13 @@ export const getInsights = (token) =>
 // The best on every exercise ever done, newest first (RecordsCard.jsx): [{ exerciseId, name,
 // equipment, at, est1rmKg or reps, beatEarlier, heaviest: { weightKg, reps, at } or null }]
 export const getRecords = (token) => request('/me/records', { token });
+
+// One year of training (YearReview.jsx), from its first midnight here to its last: { workouts and
+// records: when each one, and each with a PR, began; durationSec, volumeKg, lifts, muscle }
+export const getYear = (token, year) => {
+  const starts = (y) => new Date(y, 0, 1).toISOString();
+  return request(`/me/year?from=${starts(year)}&to=${starts(year + 1)}`, { token });
+};
 
 // photo false: all but the photo (avatar null), for a check while the one shown stays
 export const getProfile = (token, photo = true) =>

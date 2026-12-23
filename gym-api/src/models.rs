@@ -124,9 +124,8 @@ pub struct NewUser {
     pub password: String,
     #[serde(default)]
     pub captcha: Option<String>,
-    // Optional, for the calorie target; saved to the member's health profile
-    #[serde(default)]
-    pub birth_date: Option<NaiveDate>,
+    // For the calorie target; saved to the member's health profile
+    pub birth_date: NaiveDate,
 }
 
 #[derive(Serialize, Default)]
@@ -499,12 +498,6 @@ pub struct Claims {
     pub ver: i32,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AdminFlag {
-    pub is_admin: bool,
-}
-
 // The Admin screen's role menu (KAN-28): "admin", "pt" or "member"
 #[derive(Deserialize)]
 pub struct RoleChange {
@@ -615,9 +608,6 @@ pub struct RecentFoodQuery {
 pub struct ProgressPoint {
     // When the workout began (UTC); the app shows its day in the member's own time zone
     pub at: DateTime<Utc>,
-    // That day in the gym's time zone, for apps from before `at` (a phone can run the previous
-    // build for one open after a deploy); drop it the release after
-    pub day: String,
     pub est_1rm_kg: f64,
     // Most reps in a set with no added weight, None with none: what a pull-up's chart draws
     pub reps: Option<i32>,
@@ -648,6 +638,32 @@ pub struct HeaviestSet {
     pub weight_kg: f64, // on a bodyweight exercise, what was added
     pub reps: i32,
     pub at: DateTime<Utc>,
+}
+
+// GET /me/year: when the member's year starts and ends (the next one's start), on their own clock
+#[derive(Deserialize)]
+pub struct YearQuery {
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YearReview {
+    // When each workout of the year began, and of those, each with a PR
+    pub workouts: Vec<DateTime<Utc>>,
+    pub records: Vec<DateTime<Utc>>,
+    pub duration_sec: i64,
+    pub volume_kg: f64,
+    pub lifts: Vec<YearLift>,   // the 3 best, by estimated one-rep max
+    pub muscle: Option<String>, // the one with the most sets
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YearLift {
+    pub name: String,
+    pub est_1rm_kg: f64,
 }
 
 // How many minutes the member's clock is ahead of UTC, so a week starts at their own midnight

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { getClientTargets, getClientWeights, saveClientTargets } from './api';
+import { GoalField, KcalField, MacroFields } from './CalorieFields';
 import ErrorMsg from './ErrorMsg';
-import Field from './Field';
 import Notice from './Notice';
-import { digits, rangeCheck } from './numberInput';
+import { numberOrNull } from './numberInput';
 import Skeleton from './Skeleton';
-import targets, { GOALS } from './targets';
+import targets, { kcalCheck, ownMacros } from './targets';
 import { fromKg, weightUnit } from './units';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
@@ -23,7 +23,6 @@ export default function ClientTargets({ token, id, ask, first }) {
 }
 
 const text = (n) => String(n ?? '');
-const number = (typed) => (typed === '' ? null : Number(typed));
 
 function Form({ token, id, ask, first, saved }) {
   const [form, setForm] = useState({
@@ -50,20 +49,14 @@ function Form({ token, id, ask, first, saved }) {
   };
   const body = {
     goal: form.goal,
-    kcalTarget: number(form.kcalTarget),
-    proteinTargetG: number(form.proteinTargetG),
-    carbsTargetG: number(form.carbsTargetG),
-    fatTargetG: number(form.fatTargetG),
+    kcalTarget: numberOrNull(form.kcalTarget),
+    proteinTargetG: numberOrNull(form.proteinTargetG),
+    carbsTargetG: numberOrNull(form.carbsTargetG),
+    fatTargetG: numberOrNull(form.fatTargetG),
   };
-  const macros = [body.proteinTargetG, body.carbsTargetG, body.fatTargetG];
-  const ownMacros = macros.every((g) => g !== null);
-  // One or two of them: the API takes all three or none
-  const someMacros = !ownMacros && macros.some((g) => g !== null);
+  const macros = ownMacros(body);
   const target = targets(body);
-  const outOfRange = (kcal) => kcal != null && !(kcal >= 800 && kcal <= 10_000);
-  // All three, but making too few or too many calories for the API
-  const macroKcal = ownMacros && outOfRange(target.kcal);
-  const badKcal = outOfRange(body.kcalTarget); // its box says so
+  const badKcal = !!kcalCheck(form.kcalTarget).error; // its box says so
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -82,66 +75,36 @@ function Form({ token, id, ask, first, saved }) {
         answers stay private to {first}.
       </p>
       <div className="form-grid">
-        <fieldset className="field span-2">
-          <legend>Goal</legend>
-          <div className="segmented">
-            {GOALS.map(([value, label]) => (
-              <label key={value}>
-                <input
-                  type="radio"
-                  name="goal"
-                  value={value}
-                  checked={form.goal === value}
-                  onChange={() => set('goal')(value)}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <Field
+        <GoalField value={form.goal} onChange={set('goal')} />
+        <KcalField
           id="client-kcal"
           className="field span-2"
           label="Daily calories"
-          {...rangeCheck(form.kcalTarget, 800, 10_000, 'A calorie target must be 800 to 10,000.')}
-          inputMode="numeric"
           value={form.kcalTarget}
-          onChange={digits(set('kcalTarget'))}
+          onChange={set('kcalTarget')}
         />
-        <fieldset className="field span-2">
-          <legend>Or set macros</legend>
-          <div className="field-pair">
-            {[
-              ['proteinTargetG', 'Protein (g)'],
-              ['carbsTargetG', 'Carbs (g)'],
-              ['fatTargetG', 'Fat (g)'],
-            ].map(([field, label]) => (
-              <Field
-                key={field}
-                id={`client-${field}`}
-                label={label}
-                {...rangeCheck(form[field], 0, 1000, 'Must be 1,000 g or less.')}
-                inputMode="numeric"
-                value={form[field]}
-                onChange={digits(set(field))}
-              />
-            ))}
-          </div>
-        </fieldset>
+        <MacroFields
+          legend="Or set macros"
+          macros={[
+            ['proteinTargetG', 'Protein (g)'],
+            ['carbsTargetG', 'Carbs (g)'],
+            ['fatTargetG', 'Fat (g)'],
+          ].map(([field, label]) => [`client-${field}`, label, form[field], set(field)])}
+        />
       </div>
       <div className="estimate" role="status">
-        {someMacros ? (
+        {macros.some ? (
           <p className="row-sub">Fill in protein, carbs and fat, or leave all three blank.</p>
-        ) : macroKcal ? (
+        ) : macros.bad ? (
           <p className="field-error">The macros must come to 800 to 10,000 calories.</p>
-        ) : target && (ownMacros || !badKcal) ? (
+        ) : target && (macros.all || !badKcal) ? (
           <>
             <p className="eyebrow">{first}’s target</p>
             <p className="estimate-value">
               {target.kcal.toLocaleString()} <span>kcal a day.</span>
             </p>
             <p className="row-sub">
-              {ownMacros
+              {macros.all
                 ? 'From the macros: 4 kcal a gram of protein or carbs, 9 of fat.'
                 : 'Your number for them.'}
             </p>
@@ -162,7 +125,7 @@ function Form({ token, id, ask, first, saved }) {
       <button
         className="login-btn"
         type="submit"
-        disabled={loading || someMacros || macroKcal || badKcal}
+        disabled={loading || macros.some || macros.bad || badKcal}
       >
         {loading ? 'Saving…' : 'Save'}
       </button>

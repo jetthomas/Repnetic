@@ -2,17 +2,16 @@ import { useState } from 'react';
 import { getProgress } from './api';
 import ErrorMsg from './ErrorMsg';
 import LiftChart from './LiftChart';
+import LoadFailed from './LoadFailed';
 import PlusLock from './PlusLock';
 import Skeleton from './Skeleton';
 import { fromKg, weightUnit } from './units';
 import useLoad from './useLoad';
-import { dateText } from './week';
+import { dayMonth } from './week';
 import { isBodyweight } from './workout';
 
 const FIRST = 3; // shown before Show all
 const NEW_MS = 7 * 24 * 60 * 60 * 1000; // how long a beaten record says New
-
-const day = (at) => dateText(at, { day: 'numeric', month: 'short' });
 
 // Everyone's: the best on each exercise they've done, newest first, by the PR alert's rules (the
 // server works them out). One opens to its heaviest set and, with Plus, its chart. `records`:
@@ -26,14 +25,7 @@ export default function RecordsCard({ token, plus, records: { data, error, reloa
       {data ? (
         <Records records={data} token={token} plus={plus} />
       ) : error ? (
-        <>
-          <ErrorMsg>Couldn&apos;t load your records. Check your signal and try again.</ErrorMsg>
-          <div className="card-actions">
-            <button className="outline-btn" type="button" onClick={reload}>
-              Try again
-            </button>
-          </div>
-        </>
+        <LoadFailed what="your records" onRetry={reload} />
       ) : (
         <Skeleton lines={4} />
       )}
@@ -70,7 +62,7 @@ function Records({ records, token, plus }) {
                   {r.name}
                   <span className={`row-sub ${isNew ? 'record-new' : ''}`}>
                     {isNew && 'New, '}
-                    {day(r.at)}
+                    {dayMonth(r.at)}
                   </span>
                 </span>
                 <strong>
@@ -99,7 +91,7 @@ function Opened({ record: { exerciseId, equipment, heaviest, reps }, token, plus
   const heavy = heaviest && (
     <p className="row-sub">
       Heaviest set {isBodyweight(equipment) && '+'}
-      {fromKg(heaviest.weightKg, unit)} {unit} × {heaviest.reps} on {day(heaviest.at)}
+      {fromKg(heaviest.weightKg, unit)} {unit} × {heaviest.reps} on {dayMonth(heaviest.at)}
     </p>
   );
   return (
@@ -154,12 +146,12 @@ function RecordChart({ token, exerciseId, byReps, unit, children }) {
     <>
       <LiftChart points={points} length={points.length} />
       <div className="lift-axis" aria-hidden="true">
-        <span>{day(points[0].at)}</span>
-        <span>{day(points.at(-1).at)}</span>
+        <span>{dayMonth(points[0].at)}</span>
+        <span>{dayMonth(points.at(-1).at)}</span>
       </div>
       {/* The line is a picture; a screen reader gets its numbers */}
       <p className="visually-hidden">
-        Best each workout: {points.map((p) => `${day(p.at)}, ${p.value} ${of}`).join('; ')}.
+        Best each workout: {points.map((p) => `${dayMonth(p.at)}, ${p.value} ${of}`).join('; ')}.
       </p>
       {children}
     </>

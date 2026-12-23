@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::extractors::AuthUser;
 use crate::models::{Reminders, TrainReminder, WeighReminder};
-use crate::push::{SENDING, devices_of, send};
+use crate::push::{REMINDER_KEPT, SENDING, devices_of, send};
 use crate::state::{
     ApiResult, AppState, Db, all_rows, bad_request, col, connect, count_rows, internal, one_row,
     set_user,
@@ -137,29 +137,44 @@ pub async fn send_due(state: &Arc<AppState>) -> ApiResult<()> {
         )
         .await?;
         for r in &rows {
-            let due = Due {
-                user_id: col(r, "UserId")?,
-                kind: col::<&str>(r, "Kind")?.to_string(),
-                zone: col::<&str>(r, "Zone")?.parse().map_err(internal)?,
-                lb: col(r, "Lb")?,
-            };
+            let (user_id, kind): (i32, &str) = (col(r, "UserId")?, col(r, "Kind")?);
+            let (zone, days): (&str, &str) = (col(r, "Zone")?, col(r, "Days")?);
+            let hour = col(r, "AtHour")?;
             let was: NaiveDateTime = col(r, "NextAt")?;
             let now = Utc::now();
-            let next = next_at(due.zone, col(r, "Days")?, col(r, "AtHour")?, now)
-                .ok_or_else(|| internal("a reminder with no next time"))?
+            let readable = zone
+                .parse::<Tz>()
+                .ok()
+                .and_then(|zone| Some((zone, next_at(zone, days, hour, now)?)));
+            // One that can't be read (a time zone dropped in an update, say) is put off a day, or it
+            // would be first in line each minute and nobody after it would get theirs
+            let next = readable
+                .map_or(now + Duration::days(1), |(_, next)| next)
                 .naive_utc();
             let claimed = db
                 .execute(
                     "UPDATE dbo.Reminders SET NextAt = @P4
                      WHERE UserId = @P1 AND Kind = @P2 AND NextAt = @P3",
-                    &[&due.user_id, &due.kind.as_str(), &was, &next],
+                    &[&user_id, &kind, &was, &next],
                 )
                 .await
                 .map_err(internal)?
                 .total();
+            let Some((zone, _)) = readable else {
+                internal(format!(
+                    "a {kind} reminder can't be read: {zone:?}, days {days:?}"
+                ));
+                continue;
+            };
             // An hour late, after the API was down, is no use to them: wait for the next one
             if claimed == 1 && now.naive_utc() - was < Duration::hours(1) {
                 let state = state.clone();
+                let due = Due {
+                    user_id,
+                    kind: kind.to_string(),
+                    zone,
+                    lb: col(r, "Lb")?,
+                };
                 tokio::spawn(async move {
                     if let Ok(_place) = SENDING.acquire().await {
                         // Logged where it failed (internal)
@@ -189,7 +204,7 @@ async fn remind(state: &Arc<AppState>, due: &Due) -> ApiResult<()> {
         weigh_text(&mut db, due, today).await?
     };
     match text {
-        Some(text) => send(state, &mut db, devices, &due.kind, &text).await,
+        Some(text) => send(state, &mut db, devices, &due.kind, REMINDER_KEPT, &text).await,
         None => Ok(()), // done already
     }
 }

@@ -16,7 +16,8 @@ import RecapCard from './RecapCard';
 import { FREE_ROUTINES } from './RoutineList';
 import Skeleton from './Skeleton';
 import targets from './targets';
-import { dayKey, duration, shortDate } from './week';
+import { dayKey } from './week';
+import WorkoutRow from './WorkoutRow';
 import WeekCard from './WeekCard';
 import WorkoutCalendar from './WorkoutCalendar';
 import WorkoutCard from './WorkoutCard';
@@ -26,6 +27,7 @@ import useLoad, { prefetch } from './useLoad';
 import useSubmit from './useSubmit';
 import useToday from './useToday';
 import WorkoutScreen from './WorkoutScreen';
+import YearReview from './YearReview';
 
 // The member's home screen: this week, the routine to do next, today's calories, the last 7 days, and
 // every workout done.
@@ -259,6 +261,7 @@ export default function HomeScreen({
   return (
     <main className="admin-content dashboard">
       <h1 className="visually-hidden">Dashboard</h1>
+      {training && <YearReview token={token} seasonal />}
       <WeekCard
         dates={workouts ? (days ?? workouts.map((w) => w.date)) : history.error ? null : undefined}
         any={workouts?.length > 0}
@@ -422,26 +425,16 @@ export default function HomeScreen({
           )}
           <div className="list history">
             {shown.map((w) => (
-              <button
-                className="row"
-                type="button"
+              <WorkoutRow
                 key={w.id}
+                workout={w}
                 onClick={() => show(w.id)}
                 // A mouse resting on it: the workout loads before the click
                 onPointerEnter={(e) =>
                   e.pointerType === 'mouse' &&
                   prefetch(`workout-${w.id}`, () => getWorkout(token, w.id))
                 }
-              >
-                <span className="row-text">
-                  {w.name}
-                  <span className="row-sub">{shortDate(w.date)}</span>
-                </span>
-                <span className="row-end">
-                  {w.sets} {w.sets === 1 ? 'set' : 'sets'}
-                  {w.durationSec ? ` in ${duration(w.durationSec)}` : ''}
-                </span>
-              </button>
+              />
             ))}
           </div>
           {listed.length > shown.length && (

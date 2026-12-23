@@ -1,3 +1,5 @@
+import { rangeCheck } from './numberInput.js';
+
 // What each activity level multiplies resting energy by, from 1 (sedentary) to 5 (very active)
 const ACTIVITY = [1.2, 1.375, 1.55, 1.725, 1.9];
 // Calories added to or taken off a day for each goal
@@ -22,6 +24,31 @@ export const ACTIVITIES = [
   'Very active: physical job plus training',
 ];
 
+// The calories and macros a member, or their PT, may set (check_profile in nutrition.rs)
+const MIN_TARGET = 800;
+const MAX_TARGET = 10_000;
+const MAX_GRAMS = 1000;
+const kcalOk = (kcal) => kcal >= MIN_TARGET && kcal <= MAX_TARGET;
+// { error, wait } for each as typed (rangeCheck)
+export const kcalCheck = (text) =>
+  rangeCheck(text, MIN_TARGET, MAX_TARGET, 'A calorie target must be 800 to 10,000.');
+export const gramsCheck = (text) => rangeCheck(text, 0, MAX_GRAMS, 'Must be 1,000 g or less.');
+
+// How far their own macros are along, as the API takes them: `all` three or none; `some`: one or two
+// of them; `bad`: all three, but making too few or too many calories
+export function ownMacros(p) {
+  const grams = [p.proteinTargetG, p.carbsTargetG, p.fatTargetG];
+  const all = grams.every((g) => g !== null);
+  return {
+    all,
+    some: !all && grams.some((g) => g !== null),
+    bad: all && !kcalOk(targets(p).kcal),
+  };
+}
+
+// Calories from grams: 4 in one of protein or carbs, 9 in one of fat
+export const macroKcal = (protein, carbs, fat) => 4 * protein + 4 * carbs + 9 * fat;
+
 // Whole years between a YYYY-MM-DD birth date and today
 export function age(birthDate, today = new Date()) {
   const [y, m, d] = birthDate.split('-').map(Number);
@@ -37,7 +64,7 @@ export function age(birthDate, today = new Date()) {
 export default function targets(p, today = new Date()) {
   const { proteinTargetG: protein, carbsTargetG: carbs, fatTargetG: fat } = p;
   if (protein != null && carbs != null && fat != null)
-    return { kcal: 4 * protein + 4 * carbs + 9 * fat, proteinG: protein, carbsG: carbs, fatG: fat };
+    return { kcal: macroKcal(protein, carbs, fat), proteinG: protein, carbsG: carbs, fatG: fat };
   let kcal = p.kcalTarget;
   let raised;
   if (!kcal) {

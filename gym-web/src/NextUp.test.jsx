@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest';
 import { getBest } from './api';
 import NextUp from './NextUp';
 
-vi.mock('./api', () => ({ getBest: vi.fn(), getLastSets: vi.fn() }));
+vi.mock('./api', () => ({ getBest: vi.fn() }));
 const bench = { exerciseId: 4, name: 'Bench Press', equipment: 'barbell', sets: 3, reps: 5 };
 const squat = { exerciseId: 6, name: 'Barbell Squat', equipment: 'barbell', sets: 5, reps: 5 };
 const next = (first) => ({ routine: { id: 1, name: 'Day A', exercises: [first] }, last: null });

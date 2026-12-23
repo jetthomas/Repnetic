@@ -5,6 +5,7 @@ import MuscleMap, { Body } from './musclemap';
 import RecordsCard from './RecordsCard';
 import UpgradeDialog from './UpgradeDialog';
 import useLoad from './useLoad';
+import YearReview from './YearReview';
 import YourLifts from './YourLifts';
 
 // The Progress page's cards. `tabs`: which of Workout and Calories the member has on (App.jsx).
@@ -44,6 +45,7 @@ export default function ProgressPage({ token, plus, tabs, onOpenWorkout }) {
     );
   return (
     <>
+      {tabs.workout && <YearReview token={token} />}
       {tabs.workout && !free && <YourLifts token={token} plus={plus} insights={insights} />}
       {tabs.workout && <RecordsCard token={token} plus={plus} records={records} />}
       {/* It needs both, so it goes with either tab */}

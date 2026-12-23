@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   addDays,
   duration,
+  longestStreak,
   monthDays,
   shortDate,
   streak,
@@ -69,6 +70,13 @@ test('a date from another year shows its year; this year it goes without', () =>
   const year = String(new Date().getFullYear());
   assert.match(shortDate('2020-03-01T12:00:00'), /2020/);
   assert.doesNotMatch(shortDate(new Date().toISOString()), new RegExp(year));
+});
+
+test('the longest run of weeks with a workout, wherever it was', () => {
+  // Weeks of 2, 9 and 16 March, then a gap, then two in June
+  const days = ['2026-03-08', '2026-03-09', '2026-03-10', '2026-03-22', '2026-06-01', '2026-06-08'];
+  assert.equal(longestStreak(new Set(days)), 3);
+  assert.equal(longestStreak(new Set()), 0);
 });
 
 test('a month is laid out Monday first, padded to whole weeks', () => {

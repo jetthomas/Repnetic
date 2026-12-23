@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { login, socialLogin, verify2fa } from './api';
-import Brand from './Brand';
+import Brand, { PlateDots } from './Brand';
 import Captcha from './Captcha';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
@@ -154,12 +154,7 @@ export default function LoginForm({
         )}
         {/* A visitor from a shared link learns what the app is before being asked to log in */}
         <p className="login-pitch">Log your workouts and calories, and see your progress.</p>
-        <div className="plate-dots" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-          <i />
-        </div>
+        <PlateDots />
         <h1>Log in</h1>
         {down && <ServerDown onCheck={checkServer} />}
         <EmailField value={email} onChange={(e) => setEmail(e.target.value)} />

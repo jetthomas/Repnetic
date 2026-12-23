@@ -1,16 +1,16 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { createWorkout, getLastSets, getWorkouts } from './api';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { createWorkout, getBest, getWorkouts, updateWorkout } from './api';
 import WorkoutScreen from './WorkoutScreen';
 
 vi.mock('./api', () => ({
   addFood: vi.fn(), // the outbox sends waiting foods with it
   createWorkout: vi.fn(() => Promise.resolve({})),
-  getLastSets: vi.fn(),
-  getBest: vi.fn(() => Promise.resolve({ e1rmKg: 120 })),
+  getBest: vi.fn(() => Promise.resolve({ e1rmKg: 120, previous: [] })),
   getWeights: vi.fn(() => Promise.resolve([{ date: '2026-11-29', kg: 80 }])),
   getWorkouts: vi.fn(),
   logWeight: vi.fn(),
+  updateWorkout: vi.fn(() => Promise.resolve({})),
 }));
 // Their own tests cover them; here the detail is just its Back and Do this again
 vi.mock('./RoutineList', () => ({ default: () => null }));
@@ -127,6 +127,34 @@ test('Finish sends the ticked sets, timed to the last tick, and leaves the worko
   });
 });
 
+// 80 kg shows as 176.4 lb, which is 80.014 kg typed back in
+test('editing a saved workout in lb changes that one, and leaves its weights exactly as they were', async () => {
+  createWorkout.mockClear();
+  localStorage.setItem('weight-unit', 'lb');
+  onTestFinished(() => localStorage.removeItem('weight-unit'));
+  const sets = [{ weightKg: 80, reps: 8, rir: null, side: null, type: null }];
+  const saved = {
+    id: 5,
+    name: 'Push day',
+    date: '2026-11-29T10:00:00Z',
+    durationSec: 3600,
+    exercises: [{ exerciseId: 1, name: 'Bench press', supersetWithNext: false, sets }],
+  };
+  const onDone = vi.fn();
+  render(<WorkoutScreen token={token} saved={saved} onDone={onDone} />);
+  expect(screen.getByLabelText('Set 1 weight in lb').value).toBe('176.4');
+  fireEvent.change(screen.getByLabelText('Set 1 reps'), { target: { value: '9' } });
+  tap('Save changes');
+  await waitFor(() => expect(onDone).toHaveBeenCalled());
+  expect(updateWorkout).toHaveBeenCalledWith(token, 5, expect.anything());
+  expect(updateWorkout.mock.calls[0][2].exercises[0].sets[0]).toMatchObject({
+    weightKg: 80,
+    reps: 9,
+  });
+  expect(createWorkout, 'not saved a second time').not.toHaveBeenCalled();
+  expect(JSON.parse(localStorage.getItem('outbox') ?? '[]')).toEqual([]);
+});
+
 test('Finish asks first when sets have numbers but no tick, and says so when nothing is ticked', () => {
   const onDone = open();
   tap('Finish');
@@ -156,8 +184,8 @@ test("removing an exercise's only set warns that it removes the exercise, then d
 // Last time's squat sets, sent when the test says: weak signal holds them up
 function squatHistoryOnItsWay() {
   let arrive;
-  getLastSets.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
-  return (sets) => act(async () => arrive(sets));
+  getBest.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+  return (previous) => act(async () => arrive({ e1rmKg: 120, previous }));
 }
 const squat = () => within(screen.getByRole('region', { name: 'Squat' }));
 const lastTime = [

@@ -4,6 +4,7 @@ import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
 import ExercisePicker from './ExercisePicker';
 import { EXAMPLE_CSV, importId, matchExercises, readWorkouts, workoutBody } from './importCsv';
+import Segmented from './Segmented';
 import { weightUnit } from './units';
 import { shortDate } from './week';
 
@@ -208,23 +209,17 @@ export default function ImportCard({ token }) {
           )}
           {/* The file says its unit only in some layouts */}
           {!file.unit && (
-            <fieldset className="field import-unit">
-              <legend>Weights in this file are in</legend>
-              <div className="segmented">
-                {['kg', 'lb'].map((u) => (
-                  <label key={u}>
-                    <input
-                      type="radio"
-                      name="import-unit"
-                      value={u}
-                      checked={unit === u}
-                      onChange={() => setUnit(u)}
-                    />
-                    {u}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            <Segmented
+              className="field import-unit"
+              legend="Weights in this file are in"
+              name="import-unit"
+              options={[
+                ['kg', 'kg'],
+                ['lb', 'lb'],
+              ]}
+              value={unit}
+              onChange={setUnit}
+            />
           )}
           <h3 className="group-title">
             Exercises

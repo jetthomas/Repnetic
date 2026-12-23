@@ -200,8 +200,19 @@ pub struct Device {
     auth: String,
 }
 
+// How long a push service keeps a notification for a phone that's off, in seconds. A message is worth
+// having a day later; a reminder isn't (send_due)
+const MESSAGE_KEPT: u32 = 24 * 60 * 60;
+pub const REMINDER_KEPT: u32 = 60 * 60;
+
 // Posts one notification. False when that browser is gone for good: permission taken back, say
-async fn post(state: &AppState, device: &Device, topic: &str, text: &[u8]) -> ApiResult<bool> {
+async fn post(
+    state: &AppState,
+    device: &Device,
+    topic: &str,
+    kept: u32,
+    text: &[u8],
+) -> ApiResult<bool> {
     let (browser, auth) =
         browser_keys(&device.p256dh, &device.auth).ok_or_else(|| internal("bad push keys"))?;
     let (mut once, mut salt) = ([0; 32], [0; 16]);
@@ -220,8 +231,8 @@ async fn post(state: &AppState, device: &Device, topic: &str, text: &[u8]) -> Ap
             signed(&key, &to, &state.frontend_url),
         )
         .header(header::CONTENT_ENCODING, "aes128gcm")
-        // For a phone that's off: kept a day, and only the topic's newest one
-        .header("TTL", "86400")
+        // For a phone that's off: only the topic's newest one
+        .header("TTL", kept)
         .header("Topic", topic)
         .header("Urgency", "high")
         .body(body)
@@ -294,13 +305,14 @@ pub async fn send(
     db: &mut Db,
     devices: Vec<Device>,
     topic: &str,
+    kept: u32,
     text: &serde_json::Value,
 ) -> ApiResult<()> {
     let mut posts = tokio::task::JoinSet::new();
     for device in devices {
         let (state, topic, text) = (state.clone(), topic.to_string(), text.to_string());
         posts.spawn(async move {
-            let there = post(&state, &device, &topic, text.as_bytes()).await;
+            let there = post(&state, &device, &topic, kept, text.as_bytes()).await;
             matches!(there, Ok(false)).then_some(device.id)
         });
     }
@@ -356,7 +368,8 @@ async fn tell_phones(state: &Arc<AppState>, chat: i32, message: i32, to: i32) ->
         // On the app's icon: every chat's
         "unread": unread.iter().map(|u| u.count).sum::<i32>(),
     });
-    send(state, &mut db, devices, &format!("chat-{chat}"), &text).await
+    let topic = format!("chat-{chat}");
+    send(state, &mut db, devices, &topic, MESSAGE_KEPT, &text).await
 }
 
 #[cfg(test)]

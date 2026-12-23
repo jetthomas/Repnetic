@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { reactivateAccount } from './api';
-import Captcha from './Captcha';
+import LoginFoot from './LoginFoot';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
 import PasswordInput from './PasswordInput';
@@ -45,11 +45,7 @@ export default function ReactivateAccountForm({ onBack, initialEmail = '' }) {
           {loading ? 'Reactivating…' : 'Reactivate account'}
         </button>
 
-        <button className="link-btn" type="button" onClick={() => onBack()} disabled={loading}>
-          Back to login
-        </button>
-
-        <Captcha key={captcha.tries} onToken={captcha.setToken} message={message} />
+        <LoginFoot onBack={onBack} loading={loading} captcha={captcha} message={message} />
       </form>
     </main>
   );

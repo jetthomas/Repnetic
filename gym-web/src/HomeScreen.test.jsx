@@ -7,7 +7,6 @@ import {
   getExercises,
   getFood,
   getHealth,
-  getLastSets,
   getMuscles,
   getRoutines,
   getWorkoutDays,
@@ -31,6 +30,7 @@ vi.mock('./api', () => ({
   getDraft: vi.fn(), // the workout in progress on another device
   getWorkouts: vi.fn(),
   getWorkoutDays: vi.fn(() => Promise.resolve([])),
+  getYear: vi.fn(() => Promise.resolve({ workouts: [] })),
   getWorkout: vi.fn((_t, id) => Promise.resolve({ ...workout(id), exercises: [] })),
   getExercises: vi.fn(() => Promise.resolve([])), // a workout's share card
   getMuscles: vi.fn(() => Promise.resolve([])),
@@ -38,8 +38,7 @@ vi.mock('./api', () => ({
   saveHealth: vi.fn(() => Promise.resolve()),
   getFood: vi.fn(() => Promise.resolve([])),
   getRoutines: vi.fn(() => Promise.resolve([])),
-  getBest: vi.fn(() => Promise.resolve({})),
-  getLastSets: vi.fn(() => Promise.resolve([])), // a routine laid out on Start
+  getBest: vi.fn(() => Promise.resolve({ previous: [] })), // a routine laid out on Start
   createRoutine: vi.fn(() => Promise.resolve()), // a ready-made plan added
 }));
 // Braces: a function returned from beforeEach would be run as cleanup after each test
@@ -262,7 +261,7 @@ test('the top is the routine done longest ago, and Start opens it as a workout',
 test('with Plus the top says the weight to try on the first exercise', async () => {
   getRoutines.mockResolvedValueOnce(routines);
   getWorkouts.mockResolvedValue(done);
-  getBest.mockResolvedValueOnce({ next: { up: true, topKg: 60 } });
+  getBest.mockResolvedValueOnce({ previous: [], next: { up: true, topKg: 60 } });
   render(<HomeScreen token={token} showCalories showWorkout plus />);
   await screen.findByText('Bench Press, 62.5 kg');
   expect(screen.getByText('Up from last time: you hit every rep.')).toBeTruthy();
@@ -372,13 +371,14 @@ test('a Start still loading is dropped once the member opens something else', as
   getRoutines.mockResolvedValueOnce(routines);
   getWorkouts.mockResolvedValue(done);
   let arrive;
-  getLastSets.mockReturnValueOnce(new Promise((r) => (arrive = r)));
+  getBest.mockReturnValue(new Promise((r) => (arrive = r)));
+  onTestFinished(() => getBest.mockResolvedValue({ previous: [] }));
   renderHome();
   await screen.findByRole('button', { name: 'Start workout' });
   fireEvent.click(start());
   fireEvent.click(screen.getByRole('button', { name: /^pull/ })); // a History row
   await screen.findByRole('button', { name: /Back/ });
-  await act(async () => arrive([]));
+  await act(async () => arrive({ previous: [] }));
   expect(screen.queryByLabelText('Workout name')).toBeNull();
   expect(screen.getByRole('button', { name: /Back/ })).toBeTruthy();
 });

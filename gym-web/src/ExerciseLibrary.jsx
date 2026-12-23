@@ -175,7 +175,12 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
                 onPick={setEditing}
               />
             )}
-            {full && <PlusLock token={token} feature="Adding more than 5 exercises of your own" />}
+            {full && (
+              <PlusLock
+                token={token}
+                feature={`Adding more than ${FREE_OWN_EXERCISES} exercises of your own`}
+              />
+            )}
           </div>
         </>
       )}

@@ -1,6 +1,9 @@
 // Repnetic Plus: joining (Checkout), managing (Customer Portal) and keeping the database in step
 // with Stripe (the webhook). Guide: https://docs.stripe.com/billing/subscriptions/build-subscriptions
-use std::sync::Arc;
+use std::{
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
 use axum::{
     Json,
@@ -11,7 +14,7 @@ use axum::{
 use chrono::{DateTime, NaiveDateTime, Utc};
 use serde_json::Value;
 use tiberius::Row;
-use tokio::sync::OnceCell;
+use tokio::{sync::OnceCell, time::Instant};
 
 use crate::extractors::{AuthUser, PLUS_STATUSES};
 use crate::models::{CheckoutChoice, PlusPrice, RedirectUrl};
@@ -377,18 +380,44 @@ async fn plus_price(state: &AppState) -> ApiResult<&'static Value> {
 // product, or whoever paid it would get nothing
 async fn yearly_price(state: &AppState) -> Option<&'static Value> {
     static PRICE: OnceCell<Value> = OnceCell::const_new();
+    static FAILED: Mutex<Option<Instant>> = Mutex::new(None);
     let id = state.stripe_yearly_price_id.as_ref()?;
-    let price = PRICE
-        .get_or_try_init(|| async { stripe::get(state, &format!("prices/{id}"), &[]).await })
-        .await
-        .ok()?;
-    let fits = price["recurring"]["interval"] == "year"
-        && price["recurring"]["interval_count"] == 1
-        && price["product"] == plus_product(state).await.ok()?;
-    if !fits {
-        eprintln!("STRIPE_YEARLY_PRICE_ID isn't a yearly price of the Plus product: not offered");
-    }
-    fits.then_some(price)
+    ask_now_and_then(&PRICE, &FAILED, async || {
+        let price = stripe::get(state, &format!("prices/{id}"), &[])
+            .await
+            .ok()?;
+        let fits = price["recurring"]["interval"] == "year"
+            && price["recurring"]["interval_count"] == 1
+            && price["product"] == plus_product(state).await.ok()?;
+        if !fits {
+            eprintln!(
+                "STRIPE_YEARLY_PRICE_ID isn't a yearly price of the Plus product: not offered"
+            );
+        }
+        fits.then_some(price)
+    })
+    .await
+}
+
+// What `ask` answers, kept for good. A None is kept for 5 minutes: the home page asks for each visitor,
+// and a wrong id would otherwise be a call to Stripe every time
+async fn ask_now_and_then<'a>(
+    kept: &'a OnceCell<Value>,
+    failed: &Mutex<Option<Instant>>,
+    ask: impl AsyncFnOnce() -> Option<Value>,
+) -> Option<&'a Value> {
+    let failed = || failed.lock().unwrap_or_else(PoisonError::into_inner);
+    // Looked at inside, as those that asked at the same moment wait here for the first one's answer
+    kept.get_or_try_init(async || {
+        if failed().is_some_and(|at| at.elapsed() < Duration::from_secs(5 * 60)) {
+            return Err(());
+        }
+        let answer = ask().await;
+        *failed() = answer.is_none().then(Instant::now);
+        answer.ok_or(())
+    })
+    .await
+    .ok()
 }
 
 // The Plus product: the one STRIPE_PRICE_ID is a price of. Any of its prices gives Plus, so members on
@@ -489,6 +518,31 @@ mod tests {
             (None, None),
             "never joined"
         );
+    }
+
+    #[tokio::test]
+    async fn a_price_that_fails_is_asked_for_again_only_after_a_while() {
+        let (kept, failed) = (OnceCell::new(), Mutex::new(None));
+        let asked = std::sync::atomic::AtomicU32::new(0);
+        let count = || asked.load(std::sync::atomic::Ordering::Relaxed);
+        let ask = async |answer: Option<Value>| {
+            ask_now_and_then(&kept, &failed, async || {
+                asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                tokio::task::yield_now().await; // as a call to Stripe lets the others in
+                answer
+            })
+            .await
+        };
+        // Visitors at the same moment, then one more
+        let (a, b, c) = tokio::join!(ask(None), ask(None), ask(None));
+        assert_eq!((a, b, c), (None, None, None));
+        assert_eq!(ask(Some("too soon".into())).await, None);
+        assert_eq!(count(), 1, "one call for all of them");
+        // 5 minutes later it's put right
+        *failed.lock().unwrap() = Instant::now().checked_sub(Duration::from_secs(5 * 60));
+        assert_eq!(ask(Some("a price".into())).await, Some(&"a price".into()));
+        assert_eq!(ask(None).await, Some(&"a price".into()), "kept for good");
+        assert_eq!(count(), 2);
     }
 
     #[test]

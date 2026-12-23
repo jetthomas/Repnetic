@@ -1,13 +1,22 @@
 import { useState } from 'react';
+import {
+  ActivityField,
+  BirthField,
+  GoalField,
+  HeightField,
+  SexField,
+  WeightField,
+} from './CalorieFields';
 import Field from './Field';
 import { decimal, digits, rangeCheck } from './numberInput';
-import { PlateCalculator } from './PlateSheet';
+import { BarSelect, PlateCalculator } from './PlateSheet';
 import { KIT } from './plates';
 import { e1rm } from './progression';
+import Segmented from './Segmented';
 import SegmentedNav from './SegmentedNav';
 import TargetNote from './TargetNote';
-import targets, { ACTIVITIES, GOALS } from './targets';
-import { bodyWeightCheck, toKg, weightUnit } from './units';
+import targets from './targets';
+import { bodyWeightCheck, heightCheck, toKg, weightUnit } from './units';
 import warmups from './warmups';
 import usePageTitle from './usePageTitle';
 import { dayKey } from './week';
@@ -43,23 +52,17 @@ export default function Tools({ member = false }) {
         onChange={setTool}
       />
       <section className="card tools-card" aria-label={TOOLS.find((t) => t.value === tool).label}>
-        <fieldset className="field tools-unit">
-          <legend>Unit</legend>
-          <div className="segmented">
-            {['kg', 'lb'].map((u) => (
-              <label key={u}>
-                <input
-                  type="radio"
-                  name="unit"
-                  value={u}
-                  checked={unit === u}
-                  onChange={() => setUnit(u)}
-                />
-                {u}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <Segmented
+          className="field tools-unit"
+          legend="Unit"
+          name="unit"
+          options={[
+            ['kg', 'kg'],
+            ['lb', 'lb'],
+          ]}
+          value={unit}
+          onChange={setUnit}
+        />
         {/* key: a new unit starts the calculator afresh, so a weight typed in kg is never read as lb */}
         {tool === 'plates' && <PlateCalculator key={unit} unit={unit} />}
         {tool === 'max' && <OneRepMax key={unit} unit={unit} />}
@@ -159,21 +162,7 @@ function WarmUp({ unit }) {
           value={weight}
           onChange={decimal(setWeight)}
         />
-        <div className="field">
-          <label htmlFor="warmup-bar">Bar</label>
-          <select
-            id="warmup-bar"
-            className="role-select"
-            value={bar}
-            onChange={(e) => setBar(Number(e.target.value))}
-          >
-            {kit.bars.map((b) => (
-              <option key={b} value={b}>
-                {b} {unit}
-              </option>
-            ))}
-          </select>
-        </div>
+        <BarSelect id="warmup-bar" unit={unit} value={bar} onChange={setBar} />
       </div>
       <div className="estimate" role="status">
         {sets?.length ? (
@@ -211,12 +200,10 @@ function Calories({ unit }) {
   const [birthDate, setBirthDate] = useState('');
   const [sex, setSex] = useState('');
   const [activity, setActivity] = useState('');
-  const weightCheck = bodyWeightCheck(weight, unit);
-  const heightCheck = rangeCheck(height, 50, 272, 'Height must be 50 to 272 cm.');
   const today = dayKey(new Date()); // the phone's own day, as everywhere else
   const target =
-    !weightCheck.error &&
-    !heightCheck.error &&
+    !bodyWeightCheck(weight, unit).error &&
+    !heightCheck(height).error &&
     birthDate < today &&
     targets({
       goal,
@@ -229,78 +216,12 @@ function Calories({ unit }) {
   return (
     <>
       <div className="form-grid">
-        <fieldset className="field span-2">
-          <legend>Goal</legend>
-          <div className="segmented">
-            {GOALS.map(([value, label]) => (
-              <label key={value}>
-                <input
-                  type="radio"
-                  name="goal"
-                  value={value}
-                  checked={goal === value}
-                  onChange={() => setGoal(value)}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <Field
-          id="cal-weight"
-          label={`Weight (${unit})`}
-          {...weightCheck}
-          inputMode="decimal"
-          value={weight}
-          onChange={decimal(setWeight)}
-        />
-        <Field
-          id="cal-height"
-          label="Height (cm)"
-          {...heightCheck}
-          inputMode="decimal"
-          value={height}
-          onChange={decimal(setHeight)}
-        />
-        <div className="field">
-          <label htmlFor="cal-birth">Date of birth</label>
-          <input
-            id="cal-birth"
-            type="date"
-            max={today}
-            value={birthDate}
-            onChange={(e) => setBirthDate(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="cal-sex">Sex</label>
-          <select
-            id="cal-sex"
-            className="role-select"
-            value={sex}
-            onChange={(e) => setSex(e.target.value)}
-          >
-            <option value="">Prefer not to say</option>
-            <option value="female">Female</option>
-            <option value="male">Male</option>
-          </select>
-        </div>
-        <div className="field span-2">
-          <label htmlFor="cal-activity">Activity level</label>
-          <select
-            id="cal-activity"
-            className="role-select"
-            value={activity}
-            onChange={(e) => setActivity(e.target.value)}
-          >
-            <option value="">Choose…</option>
-            {ACTIVITIES.map((label, i) => (
-              <option key={label} value={i + 1}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <GoalField value={goal} onChange={setGoal} />
+        <WeightField id="cal-weight" unit={unit} value={weight} onChange={setWeight} />
+        <HeightField id="cal-height" value={height} onChange={setHeight} />
+        <BirthField id="cal-birth" today={today} value={birthDate} onChange={setBirthDate} />
+        <SexField id="cal-sex" value={sex} onChange={setSex} />
+        <ActivityField id="cal-activity" value={activity} onChange={setActivity} />
       </div>
       <div className="estimate" role="status">
         {target ? (

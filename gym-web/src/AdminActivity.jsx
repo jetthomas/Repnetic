@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { getStats } from './api';
 import BarChart from './BarChart';
 import ErrorMsg from './ErrorMsg';
-import { lastDays, loginCharts, total } from './perDay';
+import { busiest, chartTop, lastDays, loginCharts, total } from './perDay';
 import Skeleton from './Skeleton';
 import useLoad from './useLoad';
 import { dayKey } from './week';
@@ -21,9 +21,7 @@ export default function AdminActivity({ token }) {
   // crash the charts or draw 700,000 bars; the API refuses them too (check_range) and says why
   const days = (new Date(range.to) - new Date(range.from)) / 86_400_000;
   const charts = stats && days >= 0 && days <= 365 ? loginCharts(stats, range) : [];
-  // Rounded up to even, so the middle gridline is a whole number
-  const chartMax =
-    2 * Math.ceil(Math.max(1, ...charts.flatMap((c) => c.data.map((d) => d.value))) / 2);
+  const chartMax = chartTop(charts);
 
   return (
     <>
@@ -63,7 +61,6 @@ export default function AdminActivity({ token }) {
       {!stats && !error && <Skeleton lines={4} />}
       <div className="chart-grid">
         {charts.map(({ title, data, tone, alertAt }) => {
-          const peak = data.reduce((a, b) => (b.value > a.value ? b : a));
           return (
             <BarChart
               key={title}
@@ -73,11 +70,7 @@ export default function AdminActivity({ token }) {
               tone={tone}
               alertAt={alertAt}
               total={total(data)}
-              summary={
-                peak.value
-                  ? `Busiest day: ${peak.label}, with ${peak.value}.`
-                  : 'None in these days.'
-              }
+              summary={busiest(data)}
             />
           );
         })}

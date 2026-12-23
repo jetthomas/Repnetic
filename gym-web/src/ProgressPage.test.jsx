@@ -8,6 +8,7 @@ vi.mock('./api', () => ({
   getInsights: vi.fn(),
   getMuscles: vi.fn(),
   getRecords: vi.fn(),
+  getYear: vi.fn(() => Promise.resolve({ workouts: [] })),
   getPlusPrice: vi.fn(() => Promise.resolve()),
 }));
 

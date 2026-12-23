@@ -17,12 +17,14 @@ import Fold from './Fold';
 import Notice from './Notice';
 import { startExport, useExport, watchExport } from './exportJob';
 import UpgradeDialog from './UpgradeDialog';
+import confirmation from './confirmation';
 import { displayName } from './names';
 import PasswordInput from './PasswordInput';
 import ProfilePhoto from './ProfilePhoto';
 import Reminders from './Reminders';
+import { SelectRow, SwitchRow } from './SettingRows';
 import { inPhoneApp, onPhone, pushState, turnOffPush, turnOnPush } from './push';
-import { providerName, signInWith, socialProviders } from './socialSignIn';
+import { providerName, socialProviders } from './socialSignIn';
 import TwoFactorDisable from './TwoFactorDisable';
 import TwoFactorSetup from './TwoFactorSetup';
 import MeasurementsCard from './MeasurementsCard';
@@ -131,21 +133,17 @@ export default function AccountScreen({
   function handleDelete(event) {
     event.preventDefault();
     deleting.run(async () => {
-      let confirmation = { password: deletePassword };
-      if (!hasPassword) {
-        const proof = await signInWith(confirmWith);
-        if (!proof) return; // they closed the sheet
-        confirmation = { provider: proof.provider, idToken: proof.idToken };
-      }
+      const proof = await confirmation(hasPassword, deletePassword, confirmWith);
+      if (!proof) return; // they closed the sheet
       if (confirming === 'delete') {
-        await eraseAccount(token, confirmation);
+        await eraseAccount(token, proof);
         // None of it stays on this phone either: the workout in progress, and workouts and foods
         // waiting to upload, which logging out keeps. Logging out (onSignedOut) clears the rest
         forgetDraft(userIdOf(token));
         forget(token);
         onSignedOut('Your account and all its data are deleted.');
       } else {
-        await deleteAccount(token, confirmation);
+        await deleteAccount(token, proof);
         onSignedOut();
       }
     });
@@ -197,47 +195,6 @@ export default function AccountScreen({
     install: 'On an iPhone, add Repnetic to your home screen first',
     wait: 'Turning on…',
   }[push];
-
-  // A row with an on/off switch, kept on this device
-  const switchRow = (id, label, sub, checked, onChange, disabled = false) => (
-    <div className="row static">
-      <label className="row-text" htmlFor={id}>
-        {label}
-        <span className="row-sub">{sub}</span>
-      </label>
-      <input
-        id={id}
-        type="checkbox"
-        className="switch"
-        role="switch"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-    </div>
-  );
-
-  // A row with a drop-down, kept on this device. options: [value, text] pairs
-  const selectRow = (id, label, sub, value, options, onChange) => (
-    <div className="row static">
-      <label className="row-text" htmlFor={id}>
-        {label}
-        {sub && <span className="row-sub">{sub}</span>}
-      </label>
-      <select
-        id={id}
-        className="role-select"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        {options.map(([v, text]) => (
-          <option key={v} value={v}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
 
   // A row that opens a page of its own, or a pop-up
   const pageRow = (label, sub, onClick) => (
@@ -398,95 +355,94 @@ export default function AccountScreen({
               sub="Unit, rest, RIR, my exercises, import"
             >
               <div className="group">
-                {selectRow(
-                  'weight-unit',
-                  'Weight unit',
-                  null,
-                  unit,
-                  ['kg', 'lb'].map((u) => [u, u]),
-                  (v) => {
+                <SelectRow
+                  id="weight-unit"
+                  label="Weight unit"
+                  value={unit}
+                  options={['kg', 'lb'].map((u) => [u, u])}
+                  onChange={(v) => {
                     setUnit(v);
                     saveWeightUnit(v);
-                  },
-                )}
-                {selectRow(
-                  'rest-seconds',
-                  'Default rest',
-                  'Each exercise can have its own in a workout',
-                  restSeconds,
-                  [60, 90, 120, 180, 240, 300].map((s) => [s, clock(s * 1000)]),
-                  (v) => {
+                  }}
+                />
+                <SelectRow
+                  id="rest-seconds"
+                  label="Default rest"
+                  sub="Each exercise can have its own in a workout"
+                  value={restSeconds}
+                  options={[60, 90, 120, 180, 240, 300].map((s) => [s, clock(s * 1000)])}
+                  onChange={(v) => {
                     setRestSeconds(v);
                     saveRestSeconds(v);
-                  },
-                )}
-                {switchRow(
-                  'show-rir',
-                  'Show RIR on sets',
-                  'How many more reps you could have done',
-                  showRir,
-                  (on) => {
+                  }}
+                />
+                <SwitchRow
+                  id="show-rir"
+                  label="Show RIR on sets"
+                  sub="How many more reps you could have done"
+                  checked={showRir}
+                  onChange={(on) => {
                     setShowRir(on);
                     saveRirShown(on);
-                  },
-                )}
+                  }}
+                />
                 {pageRow('My exercises', 'Ones the library is missing', () => onOpen('exercises'))}
                 {pageRow('Import workouts', "From another app's CSV export", () =>
                   onOpen('import'),
                 )}
-                {switchRow(
-                  'show-workout',
-                  'Workout tab',
-                  'Past workouts stay in History either way',
-                  tabs.workout,
-                  (on) => onTabChanged('workout', on),
-                )}
+                <SwitchRow
+                  id="show-workout"
+                  label="Workout tab"
+                  sub="Past workouts stay in History either way"
+                  checked={tabs.workout}
+                  onChange={(on) => onTabChanged('workout', on)}
+                />
               </div>
             </Fold>
             <Fold name="settings-food" title="Food and weight" sub="Weigh-ins, water goal, recipes">
               <div className="group">
-                {selectRow(
-                  'weigh-in-every',
-                  'Weigh in',
-                  'The Weight card shows when it’s due',
-                  weighIn,
-                  [1, 2, 3, 4, 5, 6, 7].map((days) => [days, everyText(days)]),
-                  (v) => {
+                <SelectRow
+                  id="weigh-in-every"
+                  label="Weigh in"
+                  sub="The Weight card shows when it’s due"
+                  value={weighIn}
+                  options={[1, 2, 3, 4, 5, 6, 7].map((days) => [days, everyText(days)])}
+                  onChange={(v) => {
                     setWeighIn(v);
                     saveWeighInEvery(v);
-                  },
-                )}
-                {selectRow(
-                  'water-goal',
-                  'Water goal',
-                  'The Water card on Calories',
-                  waterGoalMl,
-                  [1500, 2000, 2500, 3000, 3500, 4000].map((ml) => [
+                  }}
+                />
+                <SelectRow
+                  id="water-goal"
+                  label="Water goal"
+                  sub="The Water card on Calories"
+                  value={waterGoalMl}
+                  options={[1500, 2000, 2500, 3000, 3500, 4000].map((ml) => [
                     ml,
                     waterText(ml, waterUnit(unit)),
-                  ]),
-                  (v) => {
+                  ])}
+                  onChange={(v) => {
                     setWaterGoalMl(v);
                     saveWaterGoal(v);
-                  },
-                )}
-                {switchRow(
-                  'show-recipes',
-                  'Recipes',
-                  'On Calories and in Add food. Your recipes are kept either way',
-                  recipesOn,
-                  (on) => {
+                  }}
+                />
+                <SwitchRow
+                  id="show-recipes"
+                  label="Recipes"
+                  sub="On Calories and in Add food. Your recipes are kept either way"
+                  checked={recipesOn}
+                  onChange={(on) => {
                     setRecipesOn(on);
                     showRecipes(on);
-                  },
-                )}
-                {switchRow(
-                  'show-calories',
-                  'Calories tab',
-                  'Your entries are kept either way',
-                  tabs.calories,
-                  (on) => onTabChanged('calories', on),
-                )}
+                  }}
+                />
+                <SwitchRow
+                  id="show-calories"
+                  label="Calories tab"
+                  sub="Your entries are kept either way"
+                  checked={tabs.calories}
+                  onChange={(on) => onTabChanged('calories', on)}
+                />
               </div>
             </Fold>
             <Fold
@@ -501,14 +457,16 @@ export default function AccountScreen({
               }
             >
               <div className="group">
-                {push &&
-                  writer &&
-                  switchRow(
-                    'message-push',
-                    'Message notifications',
-                    pushSub ?? `On this ${onPhone() ? 'phone' : 'computer'}, when ${writer} writes`,
-                    push === 'on',
-                    (on) =>
+                {push && writer && (
+                  <SwitchRow
+                    id="message-push"
+                    label="Message notifications"
+                    sub={
+                      pushSub ??
+                      `On this ${onPhone() ? 'phone' : 'computer'}, when ${writer} writes`
+                    }
+                    checked={push === 'on'}
+                    onChange={(on) =>
                       pushing.run(async () => {
                         setPush(on ? 'wait' : 'off');
                         if (!on) return turnOffPush(token);
@@ -518,9 +476,11 @@ export default function AccountScreen({
                         } finally {
                           setPush(now);
                         }
-                      }),
-                    push === 'blocked' || push === 'install',
-                  )}
+                      })
+                    }
+                    disabled={push === 'blocked' || push === 'install'}
+                  />
+                )}
                 {pushing.message && (
                   <div className="row-panel">
                     <ErrorMsg>{pushing.message}</ErrorMsg>
@@ -529,13 +489,13 @@ export default function AccountScreen({
                 {push && (
                   <Reminders token={token} unit={unit} push={push} off={pushSub} onPush={setPush} />
                 )}
-                {switchRow(
-                  'dark-mode',
-                  'Dark mode',
-                  "Starts with your phone's setting",
-                  theme === 'dark',
-                  (on) => setTheme(on ? 'dark' : 'light'),
-                )}
+                <SwitchRow
+                  id="dark-mode"
+                  label="Dark mode"
+                  sub="Starts with your phone's setting"
+                  checked={theme === 'dark'}
+                  onChange={(on) => setTheme(on ? 'dark' : 'light')}
+                />
               </div>
             </Fold>
             <Fold
@@ -840,7 +800,7 @@ function MeasureSheet({ which, token, onClose }) {
   const ref = useModal();
   // Body measurements: the cursor in the box, as that's what it's opened for. Weight waits for a tap
   useEffect(() => {
-    if (which === 'measurements')
+    if (which === 'body')
       return focusOnOpen(ref.current, ref.current.querySelector('#measurement'));
   }, [ref, which]);
   const today = dayKey(new Date());

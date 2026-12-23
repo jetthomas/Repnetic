@@ -14,12 +14,11 @@ import { More } from './icons';
 import { MenuSheet } from './MoreMenu';
 import Notice from './Notice';
 import useModal, { closeOnBackdrop } from './useModal';
+import { onTouch } from './usePhone';
 import useSubmit from './useSubmit';
 
 // Enough of a message to know it by
 const short = (text) => (text.length > 40 ? `${text.slice(0, 40).trimEnd()}…` : text);
-
-const onTouch = () => !!window.matchMedia?.('(pointer: coarse)').matches;
 
 // The messages between a PT and a client, the same for both. id: the link's (dbo.Coaching);
 // name: the other one's. past: known to have ended. onRead(id): their messages have been on screen

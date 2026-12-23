@@ -70,6 +70,7 @@ vi.mock('./api', async () => {
     getMuscles: answers([]),
     getInsights: answers({ weeks: Array(16).fill({ foodDays: 0, workouts: 0 }), lifts: null }),
     getRecords: answers([]),
+    getYear: answers({ workouts: [] }),
     getExercises: answers([]),
     getUsers: answers([]),
     getStats: answers([]),
@@ -508,6 +509,29 @@ test('a refresh reopens the page the member was on, and the browser tab names ea
   tap('Log out');
   await heading('Log in');
   expect(document.title).toBe('Log in | Repnetic');
+});
+
+// With the app closed, a tapped notification opens it at an address of its own (public/sw.js)
+test.each([
+  ['/?remind=weigh', 'Account'],
+  ['/?remind=train', 'Workout'],
+])('opened from a reminder (%s), a refresh stays where the member is', async (address, name) => {
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  window.history.replaceState(null, '', address);
+  const opened = render(<App />);
+  await heading(name);
+  if (name === 'Account')
+    expect(await screen.findByRole('dialog', { name: 'Weight' })).toBeTruthy();
+  expect(window.location.search).toBe('');
+  opened.unmount();
+  const again = render(<App />);
+  await heading(name);
+  expect(screen.queryByRole('dialog'), 'opened once, not at each refresh').toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^Calories/ }));
+  await heading('Calories');
+  again.unmount();
+  render(<App />);
+  await heading('Calories');
 });
 
 test('Progress goes back to where it was opened: the dashboard or Account', async () => {

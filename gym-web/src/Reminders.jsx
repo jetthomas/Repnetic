@@ -2,56 +2,16 @@ import { useEffect, useRef } from 'react';
 import { getReminders, putReminders } from './api';
 import ErrorMsg from './ErrorMsg';
 import { turnOffReminders, turnOnPush } from './push';
+import { SelectRow, SwitchRow } from './SettingRows';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const HOURS = Array.from({ length: 18 }, (_, i) => i + 5); // 5 in the morning to 10 at night
-const hourText = (hour) =>
-  new Date(2026, 0, 1, hour).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-
-function Row({ id, label, sub, checked, disabled, onChange }) {
-  return (
-    <div className="row static">
-      <label className="row-text" htmlFor={id}>
-        {label}
-        <span className="row-sub">{sub}</span>
-      </label>
-      <input
-        id={id}
-        type="checkbox"
-        className="switch"
-        role="switch"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-    </div>
-  );
-}
-
-function Time({ id, label, hour, onChange }) {
-  return (
-    <div className="row static">
-      <label className="row-text" htmlFor={id}>
-        Time
-      </label>
-      <select
-        id={id}
-        className="role-select"
-        aria-label={label}
-        value={hour}
-        onChange={(e) => onChange(Number(e.target.value))}
-      >
-        {HOURS.map((h) => (
-          <option key={h} value={h}>
-            {hourText(h)}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
+// 5 in the morning to 10 at night
+const HOURS = Array.from({ length: 18 }, (_, i) => [
+  i + 5,
+  new Date(2026, 0, 1, i + 5).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
+]);
 
 // Account, App: when to be reminded to train and to weigh in, sent as phone notifications
 // (reminders.rs). Both start off. push: this browser's pushState, and `off` what to say where it can't
@@ -60,25 +20,30 @@ export default function Reminders({ token, unit, push, off, onPush }) {
   const { data, setData } = useLoad(() => getReminders(token), [token], 'reminders');
   const { message, run } = useSubmit();
   const next = useRef(null); // the newest change not saved yet: days can be tapped faster than they save
+  const turnedOn = useRef(false); // one was turned on since this phone was last signed up for them
   const savedUnit = useRef(unit);
 
-  // Shown at once, and as they were if the save fails. `on`: one was just turned on, which the browser
+  // Shown at once, and as last saved if it fails. `on`: one was just turned on, which the browser
   // may have to ask about
   function change(now, on = false) {
-    const before = data;
+    let saved = data;
+    const undo = () => {
+      next.current = null;
+      turnedOn.current = false;
+      setData(saved);
+    };
     setData(now);
     next.current = now;
+    turnedOn.current ||= on;
     run(async () => {
       try {
-        if (on) {
-          onPush(await turnOnPush(token, true));
-          if (Notification.permission !== 'granted') {
-            next.current = null;
-            setData(before);
-            return;
-          }
-        }
         while (next.current) {
+          // In here, not before: one turned off and on again while it saves has just lost its sign-up
+          if (turnedOn.current) {
+            turnedOn.current = false;
+            onPush(await turnOnPush(token, true));
+            if (Notification.permission !== 'granted') return undo();
+          }
           const saving = next.current;
           next.current = null;
           await putReminders(token, {
@@ -86,11 +51,11 @@ export default function Reminders({ token, unit, push, off, onPush }) {
             zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             lb: unit === 'lb',
           });
+          saved = saving;
           if (!saving.train && !saving.weigh) await turnOffReminders(token);
         }
       } catch (err) {
-        next.current = null;
-        setData(before);
+        undo();
         throw err;
       }
     });
@@ -118,7 +83,7 @@ export default function Reminders({ token, unit, push, off, onPush }) {
 
   return (
     <>
-      <Row
+      <SwitchRow
         id="remind-train"
         label="Remind me to train"
         sub={cant ? off : 'Not on days you’ve already trained'}
@@ -145,15 +110,17 @@ export default function Reminders({ token, unit, push, off, onPush }) {
               );
             })}
           </div>
-          <Time
+          <SelectRow
             id="remind-train-at"
-            label="Time to be reminded to train"
-            hour={train.hour}
-            onChange={(hour) => change({ ...data, train: { ...train, hour } })}
+            label="Time"
+            spoken="Time to be reminded to train"
+            value={train.hour}
+            options={HOURS}
+            onChange={(hour) => change({ ...data, train: { ...train, hour: Number(hour) } })}
           />
         </div>
       )}
-      <Row
+      <SwitchRow
         id="remind-weigh"
         label="Remind me to weigh in"
         sub="Every day, unless you already have"
@@ -163,11 +130,13 @@ export default function Reminders({ token, unit, push, off, onPush }) {
       />
       {weigh && (
         <div className="remind row-panel">
-          <Time
+          <SelectRow
             id="remind-weigh-at"
-            label="Time to be reminded to weigh in"
-            hour={weigh.hour}
-            onChange={(hour) => change({ ...data, weigh: { hour } })}
+            label="Time"
+            spoken="Time to be reminded to weigh in"
+            value={weigh.hour}
+            options={HOURS}
+            onChange={(hour) => change({ ...data, weigh: { hour: Number(hour) } })}
           />
         </div>
       )}

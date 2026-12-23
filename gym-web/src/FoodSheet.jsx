@@ -21,6 +21,7 @@ import { decimal, digits, rangeCheck } from './numberInput';
 import { queueFood } from './outbox';
 import { readyMadeShown, recipesShown, RECIPES, serving } from './recipes';
 import UpgradeDialog from './UpgradeDialog';
+import { macroKcal } from './targets';
 import useModal from './useModal';
 import useSubmit from './useSubmit';
 import useLoad from './useLoad';
@@ -118,7 +119,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
       put(field, value);
       if (kcalTyped) return;
       const g = { protein, carbs, fat, [field]: value };
-      const total = 4 * Number(g.protein) + 4 * Number(g.carbs) + 9 * Number(g.fat);
+      const total = macroKcal(Number(g.protein), Number(g.carbs), Number(g.fat));
       // Whole calories: the API takes kcal as a whole number
       put('kcal', total ? String(Math.round(total)) : '');
     });

@@ -189,7 +189,7 @@ test('Export image saves the day as a PNG, then takes the hidden card away again
   });
   fireEvent.click(fromMenu(day, 'Export image'));
   await waitFor(() =>
-    expect(saveFile).toHaveBeenCalledWith(`calories-${today}.png`, 'image/png', png),
+    expect(saveFile).toHaveBeenCalledWith(`calories-${today}.png`, 'image/png', png, undefined),
   );
   // The picture: each meal with food, its total, then its foods
   const card = toBlob.mock.calls[0][0];

@@ -15,7 +15,12 @@ export function rangeCheck(text, min, max, message) {
   return { error: message, wait: n < min };
 }
 
-// onChange for a box that takes a whole number (reps, calories): digits only
-export const digits = (set) => (e) => {
-  if (/^\d*$/.test(e.target.value)) set(e.target.value);
-};
+// onChange for a box that takes a whole number (reps, calories): digits only, up to `max` of them
+export const digits =
+  (set, max = Infinity) =>
+  (e) => {
+    if (/^\d*$/.test(e.target.value) && e.target.value.length <= max) set(e.target.value);
+  };
+
+// A number box's text -> what the API takes: null when it's blank
+export const numberOrNull = (text) => (text === '' ? null : Number(text));

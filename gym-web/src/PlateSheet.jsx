@@ -27,6 +27,27 @@ export default function PlateSheet({ weight, unit, onClose }) {
   );
 }
 
+// Which bar, of the unit's usual ones
+export function BarSelect({ id, unit, value, onChange }) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>Bar</label>
+      <select
+        id={id}
+        className="role-select"
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+      >
+        {KIT[unit].bars.map((b) => (
+          <option key={b} value={b}>
+            {b} {unit}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 // The weight and bar boxes, the plates picture and what it makes: the sheet's and the Tools page's
 export function PlateCalculator({ weight = '', unit }) {
   const kit = KIT[unit];
@@ -57,21 +78,7 @@ export function PlateCalculator({ weight = '', unit }) {
             onChange={decimal(setTarget)}
           />
         </div>
-        <div className="field">
-          <label htmlFor="plate-bar">Bar</label>
-          <select
-            id="plate-bar"
-            className="role-select"
-            value={bar}
-            onChange={(e) => setBar(Number(e.target.value))}
-          >
-            {kit.bars.map((b) => (
-              <option key={b} value={b}>
-                {b} {unit}
-              </option>
-            ))}
-          </select>
-        </div>
+        <BarSelect id="plate-bar" unit={unit} value={bar} onChange={setBar} />
       </div>
       <div className="plate-have">
         <span id="plate-have">Biggest plate</span>

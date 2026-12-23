@@ -1,4 +1,4 @@
-import usePageTitle from './usePageTitle';
+import LegalPage, { SupportMail } from './LegalPage';
 
 // What Repnetic keeps, why, and who else sees it, written to the Australian Privacy Principles.
 // Shown at /privacy (the address the app stores ask for) and from Account. Keep it in step with the
@@ -6,20 +6,10 @@ import usePageTitle from './usePageTitle';
 // The date it last changed, and so its version: members accept each one (PrivacyGate.jsx), so move
 // it on with any change to what the policy says
 export const POLICY_VERSION = '2026-12-23';
-const UPDATED = new Date(POLICY_VERSION).toLocaleDateString('en-AU', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-const EMAIL = 'support@repnetic.app';
 
 export default function PrivacyPolicy() {
-  usePageTitle('Privacy policy');
-  const mail = <a href={`mailto:${EMAIL}`}>{EMAIL}</a>;
   return (
-    <article className="card policy">
-      <p>Last updated {UPDATED}</p>
+    <LegalPage title="Privacy policy" updated={POLICY_VERSION}>
       <p>
         Repnetic is a workout and nutrition tracker run by Jet Thomas in Australia (&quot;we&quot;).
         This policy explains what we collect, why, who else sees it, and how to get a copy or delete
@@ -269,10 +259,10 @@ export default function PrivacyPolicy() {
 
       <h2>Contact and complaints</h2>
       <p>
-        Email {mail} with any question, request or complaint. If you&apos;re not happy with our
-        answer within 30 days, you can complain to the Office of the Australian Information
+        Email <SupportMail /> with any question, request or complaint. If you&apos;re not happy with
+        our answer within 30 days, you can complain to the Office of the Australian Information
         Commissioner at <a href="https://www.oaic.gov.au">oaic.gov.au</a>.
       </p>
-    </article>
+    </LegalPage>
   );
 }

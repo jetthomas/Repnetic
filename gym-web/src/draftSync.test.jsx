@@ -24,13 +24,14 @@ vi.mock('./api', () => ({
 }));
 
 const TOKEN = `x.${btoa(JSON.stringify({ sub: 7 }))}.x`;
-// Sets ticked at the times given; 0 = not ticked
+// Sets ticked at the times given; 0 = not ticked. Its fields in newDraft's order, as a phone sends them:
+// parseDraft puts them in another
 const legs = (id, ...ticks) => ({
-  unit: 'kg',
-  notes: '',
   clientId: id,
   name: id === 'pull' ? 'Pull day' : 'Leg day',
   startedAt: 1000,
+  unit: 'kg',
+  notes: '',
   exercises: [
     {
       id: 6,
@@ -331,4 +332,54 @@ test('an API from before this changes nothing', async () => {
   edit(legs('leg', 1, 2));
   await act(() => vi.advanceTimersByTimeAsync(2100));
   expect(ticks(mine())).toEqual([1, 2]);
+});
+
+test('changes made on the other device with nothing ticked all arrive, and nothing goes back', async () => {
+  other(legs('legs', 0));
+  await start();
+  expect(startedElsewhere(7, mine())).toBe(true);
+  expect(putDraft, 'only fetched, so nothing to send').not.toHaveBeenCalled();
+  // There: an exercise, a weight, a note and the name
+  const [squat] = legs('legs', 0).exercises;
+  const now = {
+    ...legs('legs', 0),
+    name: 'Heavy legs',
+    notes: 'Knee felt fine',
+    exercises: [
+      { ...squat, sets: [{ ...squat.sets[0], weight: '110' }] },
+      { ...squat, id: 9, name: 'Leg press', added: 'press' },
+    ],
+  };
+  other(now);
+  await comeBack();
+  expect(mine()).toEqual(now);
+  expect(JSON.parse(server.draft.body)).toEqual(now);
+  // Then an exercise taken out there
+  other({ ...now, exercises: now.exercises.slice(1) });
+  await comeBack();
+  expect(mine().exercises.map((e) => e.name)).toEqual(['Leg press']);
+  expect(putDraft).not.toHaveBeenCalled();
+});
+
+test('a workout only opened again here, not changed, still takes the other device’s changes', async () => {
+  saveDraft(7, legs('legs', 0));
+  await start();
+  expect(server.draft.version).toBe(1);
+  // The Workout screen saves what it loads as it opens (WorkoutScreen.jsx)
+  edit(mine());
+  other({ ...legs('legs', 0), notes: 'From the iPad' });
+  await comeBack();
+  expect(mine().notes).toBe('From the iPad');
+  expect(JSON.parse(server.draft.body).notes).toBe('From the iPad');
+});
+
+test('changed on both: this one’s copy stays, with the sets ticked on the other', async () => {
+  other(legs('legs', 0, 0));
+  await start();
+  saveDraft(7, { ...mine(), notes: 'Typed here' });
+  other(legs('legs', 5, 0));
+  await comeBack();
+  expect([mine().notes, ticks(mine())]).toEqual(['Typed here', [5, 0]]);
+  const { notes, exercises } = JSON.parse(server.draft.body);
+  expect([notes, ticks({ exercises })]).toEqual(['Typed here', [5, 0]]);
 });

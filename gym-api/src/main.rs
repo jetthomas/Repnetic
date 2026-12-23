@@ -43,7 +43,7 @@ use lettre::{
 use tiberius::{AuthMethod, Config};
 
 use crate::admin::{
-    admin_health, admin_stats, list_users, reactivate_user, send_reset_link, set_admin, set_role,
+    admin_health, admin_stats, list_users, reactivate_user, send_reset_link, set_role,
 };
 use crate::auth::{
     accept_privacy, change_email, change_password, confirm_email, delete_account, delete_avatar,
@@ -90,7 +90,7 @@ use crate::two_factor::{seal_old_secrets, totp_confirm, totp_disable, totp_setup
 use crate::workouts::{
     best_lift, create_workout, delete_workout, exercise_progress, export_data, get_workout,
     import_workouts, insights, last_sets, list_workouts, muscle_sets, recent_exercises, records,
-    update_workout, workout_days,
+    update_workout, workout_days, year_review,
 };
 
 fn env_or(key: &str, default: &str) -> String {
@@ -400,7 +400,6 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/account/announcement", put(see_announcement))
         .route("/upcoming", get(list_upcoming))
         // Old Admin screens only (before the role menu, KAN-31); remove in the release after
-        .route("/admin/users/{id}/admin", put(set_admin))
         .route("/admin/users/{id}/role", put(set_role))
         .route("/admin/users/{id}/reset-link", post(send_reset_link))
         .route("/admin/users/{id}/reactivate", post(reactivate_user))
@@ -414,6 +413,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/me/records", get(records))
         .route("/me/export", get(export_data))
         .route("/me/workout-days", get(workout_days))
+        .route("/me/year", get(year_review))
         .route("/me/exercises", post(create_my_exercise))
         .route(
             "/me/exercises/{id}",

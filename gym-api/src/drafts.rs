@@ -11,7 +11,7 @@ use axum::{
 use crate::coaching::duplicate;
 use crate::extractors::AuthUser;
 use crate::models::{Draft, DraftQuery, DraftSaved, DraftState};
-use crate::state::{ApiResult, bad_request, col, internal, one_row, set_user};
+use crate::state::{ApiResult, bad_request, col, internal, one_row};
 use crate::workouts::is_client_id;
 
 // A long workout is about 30 KB; the row is replaced, never added to, so this is a member's lot
@@ -29,7 +29,6 @@ pub async fn get_draft(
     Query(q): Query<DraftQuery>,
 ) -> ApiResult<Json<DraftState>> {
     let have = q.have.unwrap_or_default();
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let row = one_row(
         &mut db,
         &format!(
@@ -75,7 +74,6 @@ pub async fn put_draft(
             "This workout is too long to share between devices.".into(),
         ));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let saved = db
         .execute(
             format!(
@@ -117,7 +115,6 @@ pub async fn delete_draft(
     AuthUser(user_id, mut db): AuthUser,
     Path(client_id): Path<String>,
 ) -> ApiResult<StatusCode> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     db.execute(
         "UPDATE dbo.WorkoutDrafts SET Body = NULL, UpdatedAt = SYSUTCDATETIME()
          WHERE UserId = @P1 AND ClientId = @P2",

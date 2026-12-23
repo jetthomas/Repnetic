@@ -225,7 +225,8 @@ test('Weight and Body measurements open from a section of their own, each in a p
   fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(within(section).getByRole('button', { name: /^Body measurements/ }));
-  expect(screen.getByRole('dialog', { name: 'Body measurements' })).toBeTruthy();
+  const body = screen.getByRole('dialog', { name: 'Body measurements' });
+  expect(document.activeElement, 'ready to type').toBe(body.querySelector('#measurement'));
 });
 
 // A browser that can have notifications; `answer` is what the member tells it

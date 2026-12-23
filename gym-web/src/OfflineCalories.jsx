@@ -4,7 +4,7 @@ import Meal from './Meal';
 import { MEALS } from './meals';
 import { useWaitingFoods } from './outbox';
 import useToday from './useToday';
-import { dateText } from './week';
+import { atNoon, shortDate } from './week';
 
 // The Calories tab in offline mode (no signal, no token): today's meals with only the foods logged
 // since, which wait on this phone and upload once signed in again. The day's other foods and the
@@ -22,9 +22,7 @@ export default function OfflineCalories({ online, onOnline }) {
     <main className="admin-content calories day">
       <div className="page-head">
         <div>
-          <p className="eyebrow">
-            {dateText(`${date}T12:00:00`, { weekday: 'short', day: 'numeric', month: 'short' })}
-          </p>
+          <p className="eyebrow">{shortDate(atNoon(date))}</p>
           <h1 className="page-title">Today</h1>
         </div>
       </div>

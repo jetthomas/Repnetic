@@ -8,7 +8,7 @@ import { decimal } from './numberInput';
 import pulse from './pulse';
 import { bodyWeightCheck, fromKg, toKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
-import { atNoon, dateText, dayKey, shortDate } from './week';
+import { atNoon, dayMonth, dayKey, shortDate } from './week';
 import { everyText, weighInEvery, weighInStatus } from './weighIn';
 import useLoad from './useLoad';
 import { roundToTenth } from './utils';
@@ -193,7 +193,7 @@ export default function WeightCard({ token, date, isToday, children }) {
 // How far two or more weigh-ins moved, over their chart. A PT sees a client's too (ClientOverview.jsx)
 export function WeightChange({ weights, unit, goal }) {
   const change = roundToTenth(fromKg(weights.at(-1).kg - weights[0].kg, unit));
-  const since = dateText(atNoon(weights[0].date), { day: 'numeric', month: 'short' });
+  const since = dayMonth(atNoon(weights[0].date));
   return (
     <>
       <p className="row-sub">

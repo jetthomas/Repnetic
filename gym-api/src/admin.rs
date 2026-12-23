@@ -10,25 +10,13 @@ use chrono::NaiveDateTime;
 
 use crate::auth::password_hash;
 use crate::extractors::AdminUser;
-use crate::models::{AdminFlag, DayCount, DbHealth, RangeQuery, RoleChange, UserSummary};
+use crate::models::{DayCount, DbHealth, RangeQuery, RoleChange, UserSummary};
 use crate::nutrition::sane;
 use crate::state::{
     ApiResult, AppState, Db, GYM_TZ, all_rows, bad_request, batch, col, internal, one_row, record,
     send_mail, send_security_notice,
 };
 use crate::tokens::make_reset_token;
-
-// The Admin screen from before roles (KAN-28) sends this; kept one release for phones still running it.
-// Through set_role, so making a PT an admin ends their PT role and links, as the role menu does
-pub async fn set_admin(
-    state: State<Arc<AppState>>,
-    admin: AdminUser,
-    user: Path<i32>,
-    Json(body): Json<AdminFlag>, // Json must be the last argument
-) -> ApiResult<StatusCode> {
-    let role = if body.is_admin { "admin" } else { "member" };
-    set_role(state, admin, user, Json(RoleChange { role: role.into() })).await
-}
 
 // Admin, PT or member: one role each (KAN-28). The Admin screen's role menu sends it
 pub async fn set_role(
@@ -50,7 +38,7 @@ pub async fn set_role(
     // One transaction: the role, the ended links and the events are saved together or not at all.
     // An early return closes the connection, which undoes it
     batch(&mut db, "BEGIN TRANSACTION").await?;
-    // Active = 1: a deactivated account's role is frozen, as in set_admin
+    // Active = 1: a deactivated account's role is frozen
     let row = one_row(
         &mut db,
         "UPDATE dbo.Users SET IsAdmin = @P2, IsCoach = @P3
@@ -173,7 +161,7 @@ pub async fn list_users(
            COUNT(CASE WHEN e.Kind = 'login' THEN 1 END)    AS Logins,
            MAX(CASE WHEN e.Kind = 'login' THEN e.At END)   AS LastLogin,
            COUNT(CASE WHEN e.Kind = 'login_failed' AND e.At > DATEADD(day, -7, SYSUTCDATETIME()) THEN 1 END) AS FailedLast7d,
-           -- Saved less deleted: row-level security keeps dbo.Workouts from this untagged connection
+           -- Saved less deleted: row-level security shows an admin only their own dbo.Workouts
            COUNT(CASE WHEN e.Kind = 'workout' THEN 1 END)
              - COUNT(CASE WHEN e.Kind = 'workout_deleted' THEN 1 END) AS Workouts
          FROM dbo.Users u

@@ -22,7 +22,7 @@ import useSubmit from './useSubmit';
 import SwapsCard from './SwapsCard';
 import TargetNote from './TargetNote';
 import WaterCard from './WaterCard';
-import { addDays, dateText } from './week';
+import { addDays, atNoon, dateText, shortDate } from './week';
 import useLoad from './useLoad';
 import useToday from './useToday';
 
@@ -343,11 +343,7 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
 
   const isToday = date === today;
 
-  const dayName = dateText(`${date}T12:00:00`, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  });
+  const dayName = shortDate(atNoon(date));
 
   return (
     <main className="admin-content calories day">

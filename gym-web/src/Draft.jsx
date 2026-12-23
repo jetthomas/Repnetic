@@ -1,4 +1,4 @@
-import { getBest, getLastSets } from './api';
+import { getBest } from './api';
 import { weightField, weightUnit } from './units';
 import { newSet } from './workout';
 
@@ -105,10 +105,8 @@ export const editDraft = (workout, unit) => ({
 export async function lastAndBest(token, exerciseId, targetReps) {
   const bests = await getBest(token, exerciseId, targetReps).catch(() => null);
   if (!bests) return { previous: [], best: null, bestReps: null, next: null };
-  // shortcut: an API from before /best sent last time's sets needs /last too; drop once it's live
-  const previous = bests.previous ?? (await getLastSets(token, exerciseId).catch(() => []));
   return {
-    previous,
+    previous: bests.previous,
     best: bests.e1rmKg ?? null,
     bestReps: bests.bodyweightReps ?? null,
     next: bests.next ?? null,

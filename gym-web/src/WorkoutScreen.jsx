@@ -34,7 +34,8 @@ import { setKg, weightUnit } from './units';
 import useBackView from './useBackView';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
-import { dayKey, duration, shortDate } from './week';
+import { dayKey } from './week';
+import WorkoutRow from './WorkoutRow';
 import {
   filled,
   isBodyweight,
@@ -207,16 +208,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
             </div>
             <div className="list">
               {recent.slice(0, 5).map((w) => (
-                <button className="row" type="button" key={w.id} onClick={() => setViewing(w.id)}>
-                  <span className="row-text">
-                    {w.name}
-                    <span className="row-sub">{shortDate(w.date)}</span>
-                  </span>
-                  <span className="row-end">
-                    {w.sets} {w.sets === 1 ? 'set' : 'sets'}
-                    {w.durationSec ? ` in ${duration(w.durationSec)}` : ''}
-                  </span>
-                </button>
+                <WorkoutRow key={w.id} workout={w} onClick={() => setViewing(w.id)} />
               ))}
             </div>
           </section>

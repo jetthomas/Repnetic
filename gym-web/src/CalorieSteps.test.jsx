@@ -80,3 +80,51 @@ test("the phone's Back goes one step back, with the answers kept", async () => {
   await title('What’s your goal?');
   expect(screen.getByLabelText(/^Bulk/).checked).toBe(true);
 });
+
+// Taps through to a save, by either way, and says which page the browser is then on
+test.each([
+  ['their own number from About you', ['Next', 'Use my own number']],
+  [
+    'their own number there after going back and on again',
+    ['Next', 'Use my own number', 'back', 'Use my own number'],
+  ],
+])('Save leaves the steps for the page they opened on: %s', async (_, taps) => {
+  window.history.replaceState({ page: 'home' }, '');
+  window.history.pushState({ page: 'calories' }, '');
+  const onSaved = vi.fn();
+  render(<CalorieSteps token="t" profile={known} today="2026-12-23" onSaved={onSaved} />);
+  fireEvent.click(screen.getByLabelText(/^Maintain/));
+  for (const name of taps) {
+    if (name !== 'back') tap(name);
+    else {
+      window.history.back();
+      await title('About you');
+    }
+  }
+  await title('Your daily target');
+  type('Daily calories', '2200');
+  tap('Save');
+  await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  await waitFor(() => expect(window.history.state).toEqual({ page: 'calories' }));
+  // Time for a step too many to land
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(window.history.state).toEqual({ page: 'calories' });
+});
+
+test('Save after all four steps leaves for the page they opened on too', async () => {
+  window.history.replaceState({ page: 'home' }, '');
+  window.history.pushState({ page: 'calories' }, '');
+  render(<CalorieSteps token="t" profile={known} today="2026-12-23" onSaved={vi.fn()} />);
+  fireEvent.click(screen.getByLabelText(/^Maintain/));
+  tap('Next');
+  type('Weight (kg)', '74');
+  type('Height (cm)', '178');
+  type('Sex', 'male');
+  tap('Next');
+  fireEvent.click(screen.getByLabelText(/^Moderate/));
+  tap('Next');
+  tap('Save');
+  await waitFor(() => expect(window.history.state).toEqual({ page: 'calories' }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(window.history.state).toEqual({ page: 'calories' });
+});

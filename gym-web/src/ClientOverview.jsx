@@ -2,16 +2,18 @@ import { useState } from 'react';
 import { getClientFood, getClientTargets, getClientWeights, getClientWorkouts } from './api';
 import { KcalRings } from './CaloriesCard';
 import ErrorMsg from './ErrorMsg';
-import lastWeek from './lastWeek';
+import lastWeek, { weekStats } from './lastWeek';
 import { MEALS, total } from './meals';
 import Skeleton from './Skeleton';
+import StatRow from './StatRow';
 import targets from './targets';
 import { weightUnit } from './units';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 import useToday from './useToday';
-import { addDays, atNoon, duration, shortDate } from './week';
+import { addDays, atNoon, shortDate } from './week';
 import { WeightChange } from './WeightCard';
+import WorkoutRow from './WorkoutRow';
 
 // What a client logged, for their PT to look at: workouts, food by day and weigh-ins
 export default function ClientOverview({ token, id, ask, first, onOpen }) {
@@ -61,30 +63,10 @@ function Workouts({ token, id, ask, first, onOpen }) {
       {list?.length > 0 && (
         <>
           <p className="row-sub">Last 7 days</p>
-          <dl className="stat-grid stat-row">
-            {[
-              ['Workouts', week.workouts],
-              ['Sets', week.sets],
-              ['Time', week.durationSec ? duration(week.durationSec) : '–'],
-            ].map(([label, value]) => (
-              <div key={label} className="stat">
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
+          <StatRow stats={weekStats(week)} />
           <div className="list" id="client-workout-list">
             {list.slice(0, all ? undefined : 3).map((w) => (
-              <button className="row" type="button" key={w.id} onClick={() => onOpen(w.id)}>
-                <span className="row-text">
-                  {w.name}
-                  <span className="row-sub">{shortDate(w.date)}</span>
-                </span>
-                <span className="row-end">
-                  {w.sets} {w.sets === 1 ? 'set' : 'sets'}
-                  {w.durationSec ? ` in ${duration(w.durationSec)}` : ''}
-                </span>
-              </button>
+              <WorkoutRow key={w.id} workout={w} onClick={() => onOpen(w.id)} />
             ))}
           </div>
           {list.length > 3 && (

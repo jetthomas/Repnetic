@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import ErrorMsg from './ErrorMsg';
 import LiftChart from './LiftChart';
+import LoadFailed from './LoadFailed';
 import PlusLock from './PlusLock';
 import Skeleton from './Skeleton';
 import { WEEKS, change, trends } from './lifts';
 import { weightUnit } from './units';
-import { dateText } from './week';
+import { dayMonth } from './week';
 
-const day = (monday) => dateText(`${monday}T12:00`, { day: 'numeric', month: 'short' });
+const day = (monday) => dayMonth(`${monday}T12:00`);
 
 // Plus: how strong the member is on the exercises they do most, week by week, first on the Progress
 // page. `insights`: ProgressPage's useLoad
@@ -25,14 +25,7 @@ export default function YourLifts({ token, plus, insights: { data, error, reload
       ) : data ? (
         <Lifts data={data} />
       ) : error ? (
-        <>
-          <ErrorMsg>Couldn&apos;t load your lifts. Check your signal and try again.</ErrorMsg>
-          <div className="card-actions">
-            <button className="outline-btn" type="button" onClick={reload}>
-              Try again
-            </button>
-          </div>
-        </>
+        <LoadFailed what="your lifts" onRetry={reload} />
       ) : (
         <Skeleton lines={8} />
       )}

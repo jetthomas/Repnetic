@@ -8063,6 +8063,289 @@ a.ghost-btn {
   text-decoration: none;
 }
 
+/* ---------- Year in review (YearReview.jsx) ---------- */
+
+.year-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  margin: 0 0 16px;
+  padding: 12px 20px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  cursor: pointer;
+}
+
+.year-row strong {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-stretch: 75%;
+  letter-spacing: -0.01em;
+}
+
+.year-row .row-sub {
+  display: block;
+  font-weight: 400;
+}
+
+/* The year is still loading: its place on grey */
+.year-row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The whole screen on a phone: Close at the top right, Share across the bottom */
+.year-sheet {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: calc(68px + env(safe-area-inset-top)) 0 0;
+  overflow-y: auto;
+  color: var(--foreground);
+  background: var(--background);
+  border: 0;
+  overscroll-behavior: contain;
+}
+
+.year-sheet[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.year-sheet::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+  opacity: calc(1 - var(--sheet-pull, 0));
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.year-actions {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  margin-top: auto;
+  padding: 12px 16px calc(24px + env(safe-area-inset-bottom));
+  background: var(--background);
+}
+
+.year-actions .outline-btn {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 16px;
+  background: var(--background);
+}
+
+.year-actions .pill-btn {
+  width: 100%;
+  min-height: 52px;
+}
+
+/* On a computer, or a phone on its side, the picture is in a pop-up with both buttons under it */
+@media (min-width: 640px) {
+  .year-sheet {
+    width: fit-content;
+    height: fit-content;
+    max-height: calc(100svh - 32px);
+    margin: auto;
+    padding: 16px 16px 0;
+    background: var(--card);
+    border-radius: 20px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+  }
+
+  .year-sheet .year-card {
+    width: 360px;
+    border-radius: 12px;
+  }
+
+  .year-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 16px 0;
+    background: var(--card);
+  }
+
+  .year-actions .outline-btn {
+    position: static;
+    background: transparent;
+  }
+
+  .year-actions .pill-btn {
+    width: auto;
+    min-height: 44px;
+  }
+}
+
+/* The picture: 9:16, exported at 3x (ExportImage.js) for a phone's story. A narrower phone gets a
+   narrower one */
+.year-card {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  width: min(360px, 100%);
+  height: 640px;
+  padding: 24px 24px 20px;
+  color: var(--foreground);
+  background: var(--background);
+  font-family: var(--font-body);
+}
+
+.year-card h1 {
+  margin: 0 0 16px;
+  font-size: 2.5rem;
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+/* What's drawn inside takes these (YearDots). The opacity fades a day not trained to --muted */
+.year-dots {
+  display: block;
+  flex-shrink: 0;
+  width: 100%;
+  font-size: 12px;
+  fill: var(--muted-foreground);
+  stroke: var(--plate-red);
+  stroke-opacity: 0.17;
+}
+
+:root[data-theme='light'] .year-dots {
+  stroke-opacity: 0.055;
+}
+
+.year-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0 32px;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.year-key i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--foreground);
+}
+
+.year-key .pr {
+  margin-left: 8px;
+  background: var(--plate-red);
+}
+
+.year-lifted {
+  margin-top: auto;
+}
+
+.year-lifted p {
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.year-lifted strong {
+  margin-right: 4px;
+  font-size: 3rem;
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.year-lifted .row-sub {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.year-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.3fr;
+  margin: 16px 0 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--border);
+}
+
+.year-stats dt {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.year-stats dd {
+  margin: 4px 0 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1.1;
+}
+
+.year-lifts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 0.875rem;
+}
+
+.year-lifts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.year-lifts dt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.year-lifts dd {
+  flex-shrink: 0;
+  margin: 0;
+  font-weight: 700;
+}
+
+.year-muscle dt {
+  color: var(--muted-foreground);
+}
+
+.year-card footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 12px;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.year-card .nav-brand {
+  font-size: 0.9375rem;
+  color: var(--foreground);
+}
+
+.year-card .logo-mark {
+  width: 28px;
+  height: 28px;
+}
+
 /* ---------- Share images (WorkoutShareCard.jsx, CaloriesShareCard in CaloriesScreen.jsx) ---------- */
 
 /* Exported at 1.6x (ExportImage.js): 675 x 843.75 becomes 1080 x 1350, 4:5. Taller if there are

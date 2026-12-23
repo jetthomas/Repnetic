@@ -4,9 +4,11 @@ import { userIdOf } from './outbox';
 import ErrorMsg from './ErrorMsg';
 import { keptExercises, loadLibrary } from './exerciseCache';
 import { ChevronDown } from './icons';
-import { rangeCheck } from './numberInput';
+import { digits } from './numberInput';
 import PlusLock from './PlusLock';
-import { routineExercises } from './routineBody';
+import { routineExercises, setsAndReps } from './routineBody';
+import RowErrors from './RowErrors';
+import Segmented from './Segmented';
 import Skeleton from './Skeleton';
 import { DAYS, EQUIPMENT, GOALS, splitFor } from './splits';
 import { weightUnit } from './units';
@@ -93,26 +95,6 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
     });
   }
 
-  const picker = (legend, name, options, value, set) => (
-    <fieldset className="field">
-      <legend>{legend}</legend>
-      <div className="segmented">
-        {options.map(([id, label]) => (
-          <label key={id}>
-            <input
-              type="radio"
-              name={name}
-              value={id}
-              checked={value === id}
-              onChange={() => set(id)}
-            />
-            {label}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-
   return (
     <dialog
       ref={ref}
@@ -131,10 +113,36 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
           Pick your goal, how often you train, and where. Tap an exercise to swap it for a
           substitute.
         </p>
-        {picker('Goal', 'split-goal', GOALS, goal, setGoal)}
-        {picker('Days a week', 'split-days', DAYS, days, setDays)}
-        {splits.length > 1 && picker('Split', 'split-kind', splits, splitId, setSplit)}
-        {picker('Equipment', 'split-equipment', EQUIPMENT, equipment, setEquipment)}
+        <Segmented
+          legend="Goal"
+          name="split-goal"
+          options={GOALS}
+          value={goal}
+          onChange={setGoal}
+        />
+        <Segmented
+          legend="Days a week"
+          name="split-days"
+          options={DAYS}
+          value={days}
+          onChange={setDays}
+        />
+        {splits.length > 1 && (
+          <Segmented
+            legend="Split"
+            name="split-kind"
+            options={splits}
+            value={splitId}
+            onChange={setSplit}
+          />
+        )}
+        <Segmented
+          legend="Equipment"
+          name="split-equipment"
+          options={EQUIPMENT}
+          value={equipment}
+          onChange={setEquipment}
+        />
         <ErrorMsg>{message || error}</ErrorMsg>
         {library === undefined && !error && <Skeleton lines={2} />}
         {plan.map(
@@ -182,18 +190,19 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
 // sets × reps, checked as the member types (useFieldError) with any error under the row
 function PlanRow({ item: it, onChange, onRemove }) {
   const id = useId();
-  // Whole numbers only, up to `max` digits
-  const whole = (field, max) => (e) =>
-    new RegExp(`^\\d{0,${max}}$`).test(e.target.value) && onChange({ [field]: e.target.value });
-  const checks = {
-    sets: rangeCheck(it.sets, 1, 20, 'Sets must be 1 to 20.'),
-    reps: rangeCheck(it.reps, 1, 1000, 'Reps must be 1 to 1,000.'),
-  };
+  const checks = setsAndReps(it);
   const boxes = {
-    sets: useFieldError({ ...checks.sets, errorId: `${id}-sets`, onChange: whole('sets', 2) }),
-    reps: useFieldError({ ...checks.reps, errorId: `${id}-reps`, onChange: whole('reps', 4) }),
+    sets: useFieldError({
+      ...checks.sets,
+      errorId: `${id}-sets`,
+      onChange: digits((sets) => onChange({ sets }), 2),
+    }),
+    reps: useFieldError({
+      ...checks.reps,
+      errorId: `${id}-reps`,
+      onChange: digits((reps) => onChange({ reps }), 4),
+    }),
   };
-  const shown = Object.keys(boxes).filter((field) => boxes[field].shown);
   return (
     <>
       <div className="plan-row">
@@ -240,15 +249,7 @@ function PlanRow({ item: it, onChange, onRemove }) {
           ×
         </button>
       </div>
-      {shown.length > 0 && (
-        <div className="plan-errors">
-          {shown.map((field) => (
-            <p key={field} id={`${id}-${field}`} className="field-error">
-              {checks[field].error}
-            </p>
-          ))}
-        </div>
-      )}
+      <RowErrors id={id} checks={checks} boxes={boxes} className="plan-errors" />
     </>
   );
 }
