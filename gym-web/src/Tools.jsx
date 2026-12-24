@@ -219,7 +219,12 @@ function Calories({ unit }) {
         <GoalField value={goal} onChange={setGoal} />
         <WeightField id="cal-weight" unit={unit} value={weight} onChange={setWeight} />
         <HeightField id="cal-height" value={height} onChange={setHeight} />
-        <BirthField id="cal-birth" today={today} value={birthDate} onChange={setBirthDate} />
+        <BirthField
+          id="cal-birth"
+          check={{ max: today }}
+          value={birthDate}
+          onChange={setBirthDate}
+        />
         <SexField id="cal-sex" value={sex} onChange={setSex} />
         <ActivityField id="cal-activity" value={activity} onChange={setActivity} />
       </div>

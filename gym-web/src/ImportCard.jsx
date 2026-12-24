@@ -1,15 +1,47 @@
 import { useEffect, useRef, useState } from 'react';
-import { getExercises, IMPORT_BATCH, importWorkouts } from './api';
+import {
+  addFoods,
+  getExercises,
+  getExport,
+  IMPORT_BATCH,
+  importWorkouts,
+  logMeasurement,
+  logWeight,
+  setWater,
+} from './api';
 import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
 import ExercisePicker from './ExercisePicker';
-import { EXAMPLE_CSV, importId, matchExercises, readWorkouts, workoutBody } from './importCsv';
+import {
+  EXAMPLE_CSV,
+  importId,
+  matchExercises,
+  newLog,
+  newWorkouts,
+  readWorkouts,
+  workoutBody,
+} from './importCsv';
 import Segmented from './Segmented';
 import { weightUnit } from './units';
 import { shortDate } from './week';
 
-// Account: brings in workout history from another app's CSV export. The member checks which
-// library exercise each name in the file is (or skips it), then each workout is saved like a new one
+// "85 foods, 1 weigh-in": how many of each there are, without the ones there are none of
+const KINDS = [
+  ['workouts', 'workout', 'workouts'],
+  ['food', 'food', 'foods'],
+  ['bodyWeights', 'weigh-in', 'weigh-ins'],
+  ['water', 'day of water', 'days of water'],
+  ['measurements', 'measurement', 'measurements'],
+];
+const counted = (counts) =>
+  KINDS.filter(([kind]) => counts[kind])
+    .map(([kind, one, many]) => `${counts[kind]} ${counts[kind] === 1 ? one : many}`)
+    .join(', ');
+const sizes = (log) => Object.fromEntries(KINDS.map(([kind]) => [kind, log?.[kind]?.length ?? 0]));
+
+// Account: brings in workout history from another app's CSV export, or everything from Repnetic's own.
+// The member checks which library exercise each name in the file is (or skips it), then each workout is
+// saved like a new one
 export default function ImportCard({ token }) {
   const input = useRef(null);
   const [file, setFile] = useState(null); // what readWorkouts found in the file; null = none chosen
@@ -44,7 +76,8 @@ export default function ImportCard({ token }) {
     setNotice('');
     try {
       const found = readWorkouts(await chosen.text());
-      if (found.workouts.length === 0) throw new Error('This file has no sets to import.');
+      if (found.workouts.length === 0 && !counted(sizes(found.log)))
+        throw new Error('This file has nothing to import.');
       const sets = new Map();
       for (const e of found.workouts.flatMap((w) => w.exercises)) {
         sets.set(e.name, (sets.get(e.name) ?? 0) + e.sets.length);
@@ -59,37 +92,78 @@ export default function ImportCard({ token }) {
 
   async function save() {
     const ids = new Map([...choices].filter(([, e]) => e).map(([name, e]) => [name, e.id]));
-    // The API refuses a workout in the future
-    const todo = file.workouts
-      .map((w) => [w, workoutBody(w, unit, ids)])
-      .filter(([, body]) => body && Date.parse(body.date) <= Date.now());
     setError('');
     let done = 0;
+    let total = 0;
     let ms = 1500; // a guess for the first batch; each later one is timed by the one before
     setShown(0);
+    setProgress({ done, sending: 0, total: 1, ms });
     try {
-      // A batch a request, not one request per workout (a file can hold years of them)
+      // Repnetic's own export may be of this very account, so only what's missing from it is saved
+      const there = file.log && (await getExport(token));
+      const fresh = there ? newWorkouts(file.workouts, there) : file.workouts;
+      const log = there && newLog(file.log, there);
+      // The API refuses a workout in the future
+      const todo = fresh
+        .map((w) => [w, workoutBody(w, unit, ids)])
+        .filter(([, body]) => body && Date.parse(body.date) <= Date.now());
+      // A request each: [how many it saves, sends it]. Workouts go a batch at a time, as a file can hold
+      // years of them
+      const jobs = [];
       for (let i = 0; i < todo.length; i += IMPORT_BATCH) {
         const batch = todo.slice(i, i + IMPORT_BATCH);
-        setProgress({ done, sending: batch.length, total: todo.length, ms });
-        const start = Date.now();
-        await importWorkouts(
-          token,
-          await Promise.all(
-            batch.map(async ([w, body]) => ({ clientId: await importId(w), ...body })),
-          ),
+        jobs.push([
+          batch.length,
+          async () =>
+            importWorkouts(
+              token,
+              await Promise.all(
+                batch.map(async ([w, body]) => ({ clientId: await importId(w), ...body })),
+              ),
+            ),
+        ]);
+      }
+      if (log)
+        jobs.push(
+          ...log.food.map((m) => [m.foods.length, () => addFoods(token, m)]),
+          ...log.bodyWeights.map((w) => [1, () => logWeight(token, w.date, w.kg)]),
+          ...log.water.map((w) => [1, () => setWater(token, w.date, w.ml)]),
+          ...log.measurements.map((m) => [1, () => logMeasurement(token, m.date, m.part, m.cm)]),
         );
-        done += batch.length;
+      total = jobs.reduce((sum, [n]) => sum + n, 0);
+      for (const [sending, send] of jobs) {
+        setProgress({ done, sending, total, ms });
+        const start = Date.now();
+        await send();
+        done += sending;
         ms = Math.max(Date.now() - start, 200);
       }
-      setProgress({ done, sending: 0, total: todo.length, ms });
+      setProgress({ done, sending: 0, total, ms });
       // Full again for a moment, so the bar is seen to finish before the card moves on
       await new Promise((resolve) => setTimeout(resolve, 300));
-      setNotice(`Done: ${todo.length} workouts from the file are in your history.`);
+      if (log) {
+        const added = counted({
+          ...sizes(log),
+          workouts: todo.length,
+          food: log.food.reduce((sum, m) => sum + m.foods.length, 0),
+        });
+        const same = log.there + file.workouts.length - fresh.length;
+        setNotice(
+          [
+            added ? `Added ${added}.` : 'Nothing new to add.',
+            same && `${same} already in your account.`,
+            log.old && `${log.old} over 10 years old, left out.`,
+          ]
+            .filter(Boolean)
+            .join(' '),
+        );
+      } else setNotice(`Done: ${todo.length} workouts from the file are in your history.`);
       setFile(null);
     } catch (err) {
       setError(
-        `Stopped after ${done} of ${todo.length}: ${err.message} Importing the file again skips the ones already saved.`,
+        total
+          ? `Stopped after ${done} of ${total}: ${err.message} Importing the file again skips the ones already saved.`
+          : err.message,
       );
     } finally {
       setProgress(null);
@@ -104,6 +178,17 @@ export default function ImportCard({ token }) {
       )
     : [];
   const unmatched = names.filter((n) => !choices.get(n)).length;
+  const dates =
+    file?.workouts.length > 0 &&
+    `${shortDate(file.workouts[0].start)} to ${shortDate(file.workouts.at(-1).start)}`;
+  // "12 workouts, 1 Nov to 20 Dec." and, from Repnetic's own export, "Also 85 foods, 10 weigh-ins."
+  const more = counted(sizes(file?.log));
+  const about = [
+    dates && `${counted({ workouts: file.workouts.length })}, ${dates}.`,
+    more && `${dates ? 'Also ' : ''}${more}.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
   const label = progress ? `Saving ${Math.floor(shown)}%…` : 'Import';
 
   return (
@@ -112,8 +197,8 @@ export default function ImportCard({ token }) {
       <div>
         <p className="row-sub">
           {file
-            ? `${file.workouts.length} workouts, ${shortDate(file.workouts[0].start)} to ${shortDate(file.workouts.at(-1).start)}.`
-            : 'Bring your history from another app: export it there as a CSV file, then choose it here.'}
+            ? about
+            : 'Choose a CSV file: another app’s export of your workouts, or everything from Repnetic’s own.'}
         </p>
         {/* Every column importCsv.js reads (LAYOUTS); ImportCard.test.jsx checks none is missing */}
         {!file && (
@@ -185,6 +270,10 @@ export default function ImportCard({ token }) {
                 Files with start_time, exercise_title and reps columns work too, along with title,
                 end_time, description, superset_id, set_type, weight_kg or weight_lbs, and rpe.
               </p>
+              <p className="hint">
+                A file saved with Export in Account brings back your food, weigh-ins, water and
+                measurements too. Anything already in your account is left as it is.
+              </p>
             </div>
           </details>
         )}
@@ -221,46 +310,50 @@ export default function ImportCard({ token }) {
               onChange={setUnit}
             />
           )}
-          <h3 className="group-title">
-            Exercises
-            {unmatched > 0 && <span className="row-sub">, {unmatched} to pick or skip</span>}
-          </h3>
-          <div className="group">
-            {names.map((name) => {
-              const exercise = choices.get(name);
-              return (
-                <div className="row static" key={name}>
-                  <span className="row-text">
-                    {name}
-                    <span className="row-sub">
-                      {exercise ? `Saved as ${exercise.name}` : 'Skipped'}, {file.sets.get(name)}{' '}
-                      {file.sets.get(name) === 1 ? 'set' : 'sets'}
-                    </span>
-                  </span>
-                  <button
-                    className="ghost-btn"
-                    type="button"
-                    aria-label={`Pick the exercise for ${name}`}
-                    disabled={!!progress}
-                    onClick={() => setPicking(name)}
-                  >
-                    {exercise ? 'Change' : 'Pick'}
-                  </button>
-                  {exercise && (
-                    <button
-                      className="ghost-btn"
-                      type="button"
-                      aria-label={`Skip ${name}`}
-                      disabled={!!progress}
-                      onClick={() => choose(name, null)}
-                    >
-                      Skip
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          {names.length > 0 && (
+            <>
+              <h3 className="group-title">
+                Exercises
+                {unmatched > 0 && <span className="row-sub">, {unmatched} to pick or skip</span>}
+              </h3>
+              <div className="group">
+                {names.map((name) => {
+                  const exercise = choices.get(name);
+                  return (
+                    <div className="row static" key={name}>
+                      <span className="row-text">
+                        {name}
+                        <span className="row-sub">
+                          {exercise ? `Saved as ${exercise.name}` : 'Skipped'},{' '}
+                          {file.sets.get(name)} {file.sets.get(name) === 1 ? 'set' : 'sets'}
+                        </span>
+                      </span>
+                      <button
+                        className="ghost-btn"
+                        type="button"
+                        aria-label={`Pick the exercise for ${name}`}
+                        disabled={!!progress}
+                        onClick={() => setPicking(name)}
+                      >
+                        {exercise ? 'Change' : 'Pick'}
+                      </button>
+                      {exercise && (
+                        <button
+                          className="ghost-btn"
+                          type="button"
+                          aria-label={`Skip ${name}`}
+                          disabled={!!progress}
+                          onClick={() => choose(name, null)}
+                        >
+                          Skip
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
           <div className="form-buttons">
             <button
               className="outline-btn wide"

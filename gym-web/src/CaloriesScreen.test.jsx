@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { toBlob } from 'html-to-image';
 import { expect, test, vi } from 'vitest';
 import { addFoods, deleteFood, deleteHealth, getFood, getHealth, saveMeal } from './api';
-import CaloriesScreen from './CaloriesScreen';
+import CaloriesScreen, { Meter } from './CaloriesScreen';
 import NavBar from './NavBar';
 import saveFile from './saveFile';
 import { dayKey } from './week';
@@ -282,4 +282,13 @@ test('a target raised to the minimum says so', async () => {
   render(<CaloriesScreen token="t" />);
   expect(await screen.findByText('Your target was raised')).toBeTruthy();
   expect(screen.getByText(/We don't go below 1,200 a day/)).toBeTruthy();
+});
+
+test('a goal of 0 g with none eaten is an empty bar, and any eaten fills it', () => {
+  const full = (value) => {
+    const { container } = render(<Meter value={value} max={0} />);
+    return container.querySelector('span').style.getPropertyValue('--v');
+  };
+  expect(full(0)).toBe('0');
+  expect(full(5)).toBe('1');
 });

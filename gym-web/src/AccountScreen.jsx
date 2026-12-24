@@ -387,9 +387,7 @@ export default function AccountScreen({
                   }}
                 />
                 {pageRow('My exercises', 'Ones the library is missing', () => onOpen('exercises'))}
-                {pageRow('Import workouts', "From another app's CSV export", () =>
-                  onOpen('import'),
-                )}
+                {pageRow('Import workouts', 'From a CSV export', () => onOpen('import'))}
                 <SwitchRow
                   id="show-workout"
                   label="Workout tab"

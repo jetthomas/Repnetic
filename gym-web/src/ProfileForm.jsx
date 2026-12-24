@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { saveHealth } from './api';
+import { bornCheck } from './birthDate';
 import {
   ActivityField,
   BirthField,
@@ -74,7 +75,12 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
         <GoalField value={goal} onChange={setGoal} />
         <WeightField id="weight" unit={unit} value={weight} onChange={setWeight} />
         <HeightField id="height" value={height} onChange={setHeight} />
-        <BirthField id="birth-date" today={today} value={birthDate} onChange={setBirthDate} />
+        <BirthField
+          id="birth-date"
+          check={bornCheck(birthDate, today)}
+          value={birthDate}
+          onChange={setBirthDate}
+        />
         <SexField id="sex" value={sex} onChange={setSex} />
         <ActivityField id="activity" value={activity} onChange={setActivity} />
         <KcalField

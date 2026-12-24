@@ -96,7 +96,7 @@ pub async fn register(
 
 // Repnetic is for people aged 16 and over (the privacy policy's Age section). A day's leeway on
 // today, for members whose date is ahead of UTC's
-fn check_age(birth_date: chrono::NaiveDate) -> Result<(), &'static str> {
+pub fn check_age(birth_date: chrono::NaiveDate) -> Result<(), &'static str> {
     let today = chrono::Utc::now().date_naive() + chrono::Duration::days(1);
     if !sane(birth_date) || birth_date > today {
         return Err("Enter your real date of birth.");
@@ -449,17 +449,27 @@ pub async fn get_profile(
 }
 
 // Whether a member not marked yet has a date of birth on their profile (from sign-up, or the calorie
-// form), and marks them
+// form) that makes them old enough, and marks them
 async fn age_known(db: &mut Db, user_id: i32) -> ApiResult<bool> {
-    let marked = db
-        .execute(
-            "UPDATE dbo.Users SET AgeChecked = 1 WHERE Id = @P1
-             AND EXISTS (SELECT 1 FROM dbo.Profiles WHERE UserId = @P1 AND BirthDate IS NOT NULL)",
-            &[&user_id],
-        )
-        .await
-        .map_err(internal)?;
-    Ok(marked.total() > 0)
+    let born = one_row(
+        db,
+        "SELECT BirthDate FROM dbo.Profiles WHERE UserId = @P1 AND BirthDate IS NOT NULL",
+        &[&user_id],
+    )
+    .await?;
+    let Some(born) = born else {
+        return Ok(false);
+    };
+    if check_age(col(&born, "BirthDate")?).is_err() {
+        return Ok(false);
+    }
+    db.execute(
+        "UPDATE dbo.Users SET AgeChecked = 1 WHERE Id = @P1",
+        &[&user_id],
+    )
+    .await
+    .map_err(internal)?;
+    Ok(true)
 }
 
 // Asked once of a member who joined without giving one (Apple, Google, or before sign-up asked), and

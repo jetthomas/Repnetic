@@ -128,3 +128,15 @@ test('Save after all four steps leaves for the page they opened on too', async (
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(window.history.state).toEqual({ page: 'calories' });
 });
+
+test('a date of birth under 16 stops at its own box, as sign-up and the API refuse it', async () => {
+  render(<CalorieSteps token="t" profile={known} today="2026-12-23" onSaved={vi.fn()} />);
+  fireEvent.click(screen.getByLabelText(/^Maintain/));
+  tap('Next');
+  await title('About you');
+  type('Date of birth', '2010-12-24');
+  expect(screen.getByLabelText('Date of birth').validity.valid).toBe(false);
+  expect(screen.getByText('You need to be 16 or over to use Repnetic.')).toBeTruthy();
+  type('Date of birth', '2010-12-23');
+  expect(screen.getByLabelText('Date of birth').validity.valid, '16 today').toBe(true);
+});

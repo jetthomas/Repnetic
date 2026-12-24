@@ -35,6 +35,7 @@ import useBackView from './useBackView';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 import { dayKey } from './week';
+import { weightOn } from './weighIn';
 import WorkoutRow from './WorkoutRow';
 import {
   filled,
@@ -109,6 +110,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     if (saved || (!draft && (viewing || editId))) return;
     return onDraftReplaced(() => {
       const next = loadDraft(userId);
+      setRemoving(null); // it goes by place in the list, which may have changed
       if (next) setDraft(next);
       else if (draft) onDone();
     });
@@ -140,19 +142,24 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     if (resting) return keepAwake();
   }, [resting]);
 
-  // A bodyweight exercise counts the member's body weight: their latest weigh-in. With none (or no
-  // signal) its card asks for it. A weight typed in before this arrives is kept
+  // A bodyweight exercise counts the member's body weight: their latest weigh-in by the workout's own
+  // day, so one from months ago isn't given today's. With none (or no signal) its card asks for it. A
+  // weight typed in before this arrives is kept
   const needsBody =
     !!draft?.exercises.some((e) => isBodyweight(e.equipment)) && draft.bodyKg == null;
+  const startedAt = draft?.startedAt;
   useEffect(() => {
     if (!needsBody) return;
     getWeights(token)
-      .then((weights) => {
-        const kg = weights.at(-1)?.kg;
-        if (kg) setDraft((d) => (d.bodyKg == null ? { ...d, bodyKg: kg } : d));
-      })
+      .then((weights) =>
+        setDraft((d) => {
+          if (!d || d.bodyKg != null) return d;
+          const kg = weightOn(weights, dayKey(new Date(d.startedAt)));
+          return kg ? { ...d, bodyKg: kg } : d;
+        }),
+      )
       .catch(() => {});
-  }, [needsBody, token]);
+  }, [needsBody, token, startedAt]);
 
   if (!draft) {
     // As on the dashboard: Save or Cancel goes back to the workout it came from
@@ -289,9 +296,10 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     }));
   }
 
-  // Typed in on a bodyweight exercise's card: saved as today's weigh-in, then used in this workout
+  // Typed in on a bodyweight exercise's card: saved as today's weigh-in, then used in this workout. A
+  // past workout's is from back then, so it's no weigh-in for today
   async function saveBodyWeight(kg) {
-    await logWeight(token, dayKey(new Date()), kg);
+    if (!draft.past) await logWeight(token, dayKey(new Date()), kg);
     setDraft((d) => ({ ...d, bodyKg: kg }));
   }
 
@@ -448,7 +456,9 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
                     draft.name === workoutName(draft.startedAt)
                       ? workoutName(startedAt)
                       : draft.name;
-                  setDraft({ ...draft, startedAt, name });
+                  // The body weight goes by the date too, except in a saved workout, which has its own
+                  const bodyKg = draft.editingId ? draft.bodyKg : null;
+                  setDraft({ ...draft, startedAt, name, bodyKg });
                 }}
               />
             </div>

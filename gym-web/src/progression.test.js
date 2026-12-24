@@ -44,4 +44,6 @@ test('a set with no weight is a PR on its reps', () => {
   assert.equal(isPr(lift(0, 13), [lift(0, 14)], 0, 12), false, 'more already today');
   assert.equal(isPr(lift(0, 13), [lift(10, 15)], 0, 12), true, 'a weighted set is another measure');
   assert.equal(isPr(lift(0, 20), [], 50, null), false, 'never done at 0 kg: nothing to beat');
+  // Its first set with a body weight saved: 12 reps came before, but no one-rep max did
+  assert.equal(isPr(lift(80, 5), [], 0, 12), false, 'the first with a weight: nothing to beat');
 });

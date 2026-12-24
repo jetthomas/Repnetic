@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { saveHealth } from './api';
+import { bornCheck } from './birthDate';
 import { BirthField, KcalField } from './CalorieFields';
 import ErrorMsg from './ErrorMsg';
 import { numberOrNull } from './numberInput';
@@ -96,7 +97,12 @@ export default function CalorieSteps({ token, profile, today, onSaved }) {
           {title('About you')}
           <p className="row-sub step-lead">Admins can&apos;t see any of your answers.</p>
           <AboutFields about={about} onChange={setAbout}>
-            <BirthField id="birth-date" today={today} value={birthDate} onChange={setBirthDate}>
+            <BirthField
+              id="birth-date"
+              check={bornCheck(birthDate, today)}
+              value={birthDate}
+              onChange={setBirthDate}
+            >
               {birthDate !== '' && birthDate === profile?.birthDate && (
                 <p className="row-sub">From when you signed up.</p>
               )}

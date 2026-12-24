@@ -44,20 +44,19 @@ export function HeightField({ id, value, onChange }) {
   );
 }
 
-// `children`: a line under the box
-export function BirthField({ id, today, value, onChange, children }) {
+// `check`: max, and an error if there is one (bornCheck). `children`: a line under the box
+export function BirthField({ id, check, value, onChange, children }) {
   return (
-    <div className="field">
-      <label htmlFor={id}>Date of birth</label>
-      <input
-        id={id}
-        type="date"
-        max={today}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
+    <Field
+      id={id}
+      label="Date of birth"
+      {...check}
+      type="date"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
       {children}
-    </div>
+    </Field>
   );
 }
 

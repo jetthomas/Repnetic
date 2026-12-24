@@ -386,7 +386,9 @@ pub async fn batch(db: &mut Db, sql: &str) -> ApiResult<()> {
 
 // A column that must be there; NULL or the wrong type is a server bug, so it logs and answers 500
 pub fn col<'a, T: tiberius::FromSql<'a>>(row: &'a Row, name: &str) -> ApiResult<T> {
-    row.get(name)
+    // try_get, as get panics on the wrong type
+    row.try_get(name)
+        .map_err(internal)?
         .ok_or_else(|| internal(format!("missing {name}")))
 }
 
@@ -802,5 +804,17 @@ mod tests {
             from_peer("2001:db8:1:2::1", Some("")),
             from_peer("2001:db8:1:2:ffff::9", Some(""))
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "needs SQL Server"]
+    async fn a_column_of_the_wrong_type_is_an_error_not_a_crash() {
+        let mut db = test_db().await;
+        let row = one_row(&mut db, "SELECT CAST(1 AS BIGINT) AS N", &[])
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(col::<i32>(&row, "N").is_err());
+        assert_eq!(col::<i64>(&row, "N").unwrap(), 1);
     }
 }

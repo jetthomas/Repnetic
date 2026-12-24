@@ -1,12 +1,17 @@
-// Workouts from another app's CSV export, ready for POST /workouts. Both layouts read here have one
-// row per set, and the header row says which one a file is:
+// Workouts from a CSV file, ready for POST /workouts: another app's export, or Repnetic's own (OWN,
+// below). Both other apps' layouts read here have one row per set, and the header row says which one a
+// file is:
 //  - Title Case: Date, Workout Name, Duration, Exercise Name, Set Order, Weight, Reps, ..., RPE.
 //    Weights carry no unit, so the member says which. Set Order is a number, or W/D/F for a
 //    warm-up, drop or failure set
 //  - snake_case: title, start_time, end_time, description, exercise_title, superset_id, set_type,
 //    weight_kg or weight_lbs (which one says the unit), reps, rpe
 // shortcut: layouts read from published samples, not a spec; add one here when a file won't read
+import { MEALS } from './meals.js';
+import { PARTS } from './measurements.js';
+import { SET_TYPES as TYPE_NAMES } from './setTypes.js';
 import { toKg } from './units.js';
+import { addDays, dayKey } from './week.js';
 
 // The cells of a CSV file, row by row. Quoted cells may hold the delimiter, "" and line breaks.
 // The delimiter is a comma, or a semicolon when the header row has more of those (decimal-comma regions)
@@ -72,6 +77,8 @@ export function parseDuration(text) {
 // "82,5" (decimal comma) or "82.5" -> 82.5; '' -> NaN
 const num = (s) => (s == null || s.trim() === '' ? NaN : Number(s.trim().replace(',', '.')));
 
+const orNull = (n) => (Number.isNaN(n) ? null : n);
+
 // RPE 8 -> RIR 2: how hard a set felt, as reps left in the tank. Outside 1 to 10 = none
 const rirOf = (rpe) => (rpe >= 1 && rpe <= 10 ? Math.round(10 - rpe) : null);
 
@@ -135,14 +142,153 @@ export const LAYOUTS = [
   },
 ];
 
-// A file's workouts, oldest first, with weights still in the file's unit:
-// { workouts: [{ name, start, durationSec, notes, exercises: [{ name, superset, sets }] }],
-//   unit ('kg', 'lb', or null when the file doesn't say), skipped (sets with no reps: timed or cardio) }
-export function readWorkouts(text) {
-  const [header = [], ...rows] = parseCsv(text);
+// Text as it was typed: the export puts a ' before one a spreadsheet would run as a formula
+const typed = (text) => text.replace(/^'(?=[=+\-@\t\r])/, '').trim();
+
+// What tells one workout from another in Repnetic's export. `time` is '' in a file from before it had
+// a Start time
+const ownKey = (day, time, name) => `${day} ${time}|${name}`;
+
+// Repnetic's own export (exportCsv.js), its Workouts section
+const OWN = {
+  unit: () => 'kg',
+  read: (get) => {
+    const [day, time] = [get('date').trim(), get('start time').trim()];
+    const name = typed(get('workout'));
+    return {
+      key: ownKey(day, time, name),
+      name,
+      start: parseDate(`${day} ${time}`),
+      durationSec: parseDuration(get('duration')),
+      notes: typed(get('workout notes')),
+      exercise: typed(get('exercise')),
+      superset: get('superset').trim(),
+      type: TYPE_NAMES.find(([, label]) => label === get('set type'))?.[0] ?? null,
+      weight: num(get('weight (kg)')),
+      reps: num(get('reps')),
+      // Two of the same exercise in a row stay two
+      first: get('set').trim() === '1',
+      exerciseNotes: typed(get('notes')),
+      set: {
+        rir: orNull(num(get('rir'))),
+        side: get('side').trim() || null,
+        bodyWeightKg: orNull(num(get('body weight (kg)'))),
+      },
+    };
+  },
+};
+
+// Its sections by title: a row with nothing but the title, then the headings, then the rows
+const SECTIONS = ['Workouts', 'Calories', 'Body weight', 'Water', 'Measurements'];
+const isTitle = ([first = '', ...rest]) =>
+  SECTIONS.includes(first.trim()) && rest.every((c) => c.trim() === '');
+function sectionsOf(rows) {
+  const sections = {};
+  let title;
+  for (const r of rows) {
+    if (isTitle(r)) sections[(title = r[0].trim())] = [];
+    else sections[title].push(r);
+  }
+  return sections;
+}
+
+// A row's cells by their heading, in small letters: '' for one the file doesn't have
+function reader(header) {
   const columns = header.map((h) => h.trim().toLowerCase());
+  return { columns, of: (cells) => (name) => cells[columns.indexOf(name)] ?? '' };
+}
+
+// The sections after Workouts, as the API takes each row
+function readLog(sections) {
+  const rows = (title, read) => {
+    const [header = [], ...found] = sections[title] ?? [];
+    const { of } = reader(header);
+    return found.map((cells) => {
+      const get = of(cells);
+      const date = get('date').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+        throw new Error(`Repnetic can't read the date “${date}” under ${title} in this file.`);
+      return { date, ...read(get) };
+    });
+  };
+  const keyOf = (list, label) => list.find(([, l]) => l === label)?.[0] ?? label;
+  return {
+    food: rows('Calories', (get) => ({
+      meal: keyOf(MEALS, get('meal')),
+      name: typed(get('food')),
+      kcal: num(get('kcal')),
+      proteinG: num(get('protein (g)')),
+      carbsG: num(get('carbs (g)')),
+      fatG: num(get('fat (g)')),
+    })),
+    bodyWeights: rows('Body weight', (get) => ({ kg: num(get('weight (kg)')) })),
+    water: rows('Water', (get) => ({ ml: num(get('water (ml)')) })),
+    measurements: rows('Measurements', (get) => ({
+      part: keyOf(PARTS, get('body part')),
+      cm: num(get('measurement (cm)')),
+    })),
+  };
+}
+
+// The workouts of a file that aren't in the account yet. `there`: the account's own export (getExport)
+export function newWorkouts(workouts, there) {
+  const keys = new Set(
+    there.workouts.flatMap((w) => {
+      const at = new Date(w.date);
+      const time = at.toTimeString().slice(0, 5);
+      return ['', time].map((t) => ownKey(dayKey(at), t, w.name));
+    }),
+  );
+  return workouts.filter((w) => !keys.has(w.key));
+}
+
+// What's left to save of an export's other sections: { food: [{ date, meal, foods }], bodyWeights, water,
+// measurements, there, old }. A meal, or a day's number, already in the account stays as it is (counted in
+// `there`): food has no id to tell a second copy by, and a number may have been put right since
+// Entries over 10 years old are left out (counted in `old`), as the API takes none (`recent`).
+// shortcut: a request for each meal and each day's number; send them in batches, like workouts, if
+// long logs take too long
+export function newLog(log, there, today = dayKey(new Date())) {
+  const oldest = addDays(today, -3650);
+  const count = { there: 0, old: 0 };
+  const left = (kind, keyOf) => {
+    const have = new Set(there[kind]?.map(keyOf));
+    return log[kind].filter((x) => {
+      const why = have.has(keyOf(x)) ? 'there' : x.date < oldest ? 'old' : null;
+      if (why) count[why] += 1;
+      return !why;
+    });
+  };
+  const mealOf = (f) => `${f.date}|${f.meal}`;
+  const meals = new Map();
+  for (const { date, meal, ...eaten } of left('food', mealOf)) {
+    const key = mealOf({ date, meal });
+    // The API takes 30 foods at once (MEAL_FOODS): a bigger meal goes in parts
+    const parts = meals.get(key) ?? [];
+    if (!parts.length || parts.at(-1).foods.length === 30) parts.push({ date, meal, foods: [] });
+    parts.at(-1).foods.push(eaten);
+    meals.set(key, parts);
+  }
+  return {
+    food: [...meals.values()].flat(),
+    bodyWeights: left('bodyWeights', (w) => w.date),
+    water: left('water', (w) => w.date),
+    measurements: left('measurements', (m) => `${m.date}|${m.part}`),
+    ...count,
+  };
+}
+
+// A file's workouts, oldest first, with weights still in the file's unit:
+// { workouts: [{ key, name, start, durationSec, notes, exercises: [{ name, superset, notes, sets }] }],
+//   unit ('kg', 'lb', or null when the file doesn't say), skipped (sets with no reps: timed or cardio),
+//   log (Repnetic's own export only: its other sections, readLog) }
+export function readWorkouts(text) {
+  const all = parseCsv(text);
+  const sections = isTitle(all[0] ?? []) ? sectionsOf(all) : null;
+  const [header = [], ...rows] = sections ? (sections.Workouts ?? []) : all;
+  const { columns, of } = reader(header);
   const has = (name) => columns.includes(name);
-  const layout = LAYOUTS.find((l) => l.fits(has));
+  const layout = sections ? OWN : LAYOUTS.find((l) => l.fits(has));
   if (!layout) {
     throw new Error(
       "Repnetic can't read this file. It needs one row per set, with the date, exercise and reps: see What the file should look like.",
@@ -151,19 +297,21 @@ export function readWorkouts(text) {
   const byKey = new Map();
   let skipped = 0;
   for (const [i, cells] of rows.entries()) {
-    const r = layout.read((name) => cells[columns.indexOf(name)] ?? '');
+    const r = layout.read(of(cells));
     // Timed holds, cardio and rest-timer rows have no reps to log
     if (!Number.isInteger(r.reps) || r.reps < 1 || r.reps > 1000 || !r.exercise.trim()) {
       skipped++;
       continue;
     }
     if (Number.isNaN(r.start)) {
-      // + 2: the header is row 1, and people count from 1
-      throw new Error(`Repnetic can't read the date on row ${i + 2} of this file.`);
+      // + 2: the header is row 1, and people count from 1. The export's title is a row above it
+      const row = i + (sections ? 3 : 2);
+      throw new Error(`Repnetic can't read the date on row ${row} of this file.`);
     }
     let w = byKey.get(r.key);
     if (!w) {
       w = {
+        key: r.key,
         name: r.name.trim(),
         start: r.start,
         durationSec: r.durationSec,
@@ -177,9 +325,9 @@ export function readWorkouts(text) {
     const last = w.exercises.at(-1);
     const name = r.exercise.trim();
     const exercise =
-      last?.name === name && last.superset === r.superset
+      last?.name === name && last.superset === r.superset && !r.first
         ? last
-        : { name, superset: r.superset, sets: [] };
+        : { name, superset: r.superset, notes: r.exerciseNotes ?? '', sets: [] };
     if (exercise !== last) w.exercises.push(exercise);
     exercise.sets.push({
       // Bodyweight exercises leave the weight blank
@@ -187,10 +335,16 @@ export function readWorkouts(text) {
       reps: r.reps,
       type: r.type,
       rir: rirOf(r.rpe),
+      ...r.set,
     });
   }
   const workouts = [...byKey.values()].sort((a, b) => a.start - b.start);
-  return { workouts, unit: layout.unit(has), skipped };
+  return {
+    workouts,
+    unit: layout.unit(has),
+    skipped,
+    ...(sections && { log: readLog(sections) }),
+  };
 }
 
 // Words for comparing exercise names: lower case, "(Barbell)" as a word, "Curls" as "curl"
@@ -240,13 +394,21 @@ export function workoutBody(w, unit, ids) {
           weightKg: toKg(s.weight, unit),
           reps: s.reps,
           rir: s.rir,
-          side: null,
+          side: s.side ?? null,
           type: s.type,
+          bodyWeightKg: s.bodyWeightKg ?? null,
         }))
         .filter((s) => s.weightKg >= 0 && s.weightKg <= 1000)
         .slice(0, Math.min(50, room));
       room -= sets.length;
-      return { superset: e.superset, exerciseId: ids.get(e.name), sets };
+      return {
+        superset: e.superset,
+        exerciseId: ids.get(e.name),
+        sets,
+        notes: strip(e.notes ?? '', true)
+          .trim()
+          .slice(0, 500),
+      };
     })
     .filter((e) => e.sets.length > 0)
     .slice(0, 50)

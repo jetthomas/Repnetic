@@ -8,6 +8,10 @@ export const saveWeighInEvery = (days) => localStorage.setItem('weigh-in-every',
 export const everyText = (days) =>
   days === 1 ? 'Every day' : days === 7 ? 'Once a week' : `Every ${days} days`;
 
+// The body weight that stood on `day` (YYYY-MM-DD): the last weigh-in on or before it. weights: oldest
+// first, as the API sends them. undefined = none that early
+export const weightOn = (weights, day) => weights.findLast((w) => w.date <= day)?.kg;
+
 // Whether a weigh-in is due `today`, or the day the next one is, counting `every` days from the
 // `last` one. Days are YYYY-MM-DD, so they compare as text. null = no weigh-in yet to count from
 export function weighInStatus(last, every, today) {

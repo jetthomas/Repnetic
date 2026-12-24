@@ -1360,7 +1360,7 @@ async fn water_is_one_total_a_day_that_only_its_member_sees() {
     for body in [
         put(today, -1),
         put(today, 10_001),
-        put(today - chrono::Duration::days(730), 500),
+        put(today - chrono::Duration::days(4000), 500),
     ] {
         let (status, _) = api.by(&a, Method::PUT, "/me/water", body).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -1410,7 +1410,7 @@ async fn a_measurement_is_one_value_a_day_and_part_that_only_its_member_sees() {
         put(today, "neck", 40.0),
         put(today, "waist", 9.9),
         put(today, "waist", 300.1),
-        put(today - chrono::Duration::days(730), "waist", 80.0),
+        put(today - chrono::Duration::days(4000), "waist", 80.0),
     ] {
         let (status, _) = api.by(&a, Method::PUT, path, body).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -2541,6 +2541,9 @@ async fn a_year_counts_its_own_working_sets_and_prs() {
         let sets = json!([{ "weightKg": 0.0, "reps": reps }]);
         log(&a, at, push_up, sets).await;
     }
+    // The first set with a body weight, on fewer reps: nothing to beat on that measure yet, so no PR
+    let first = json!([{ "weightKg": 0.0, "reps": 5, "bodyWeightKg": 80.0 }]);
+    log(&a, "2025-05-09T09:00:00Z", push_up, first).await;
     // The next year, and someone else's
     let heavy = json!([{ "weightKg": 150.0, "reps": 5 }]);
     log(&a, "2025-12-31T13:30:00Z", press, heavy.clone()).await;
@@ -2549,7 +2552,7 @@ async fn a_year_counts_its_own_working_sets_and_prs() {
     let path = "/me/year?from=2024-12-31T13:00:00.000Z&to=2025-12-31T13:00:00.000Z";
     let (status, year) = api.by(&a, Method::GET, path, None).await;
     assert_eq!(status, StatusCode::OK, "{year}");
-    assert_eq!(year["workouts"].as_array().unwrap().len(), 5, "{year}");
+    assert_eq!(year["workouts"].as_array().unwrap().len(), 6, "{year}");
     let mut records = year["records"].as_array().unwrap().clone();
     records.sort_by_key(|at| at.to_string());
     assert_eq!(
@@ -2557,8 +2560,11 @@ async fn a_year_counts_its_own_working_sets_and_prs() {
         ["2025-03-05T09:00:00Z", "2025-05-07T09:00:00Z"],
         "a first time, an equal and a warm-up are none"
     );
-    assert_eq!(year["durationSec"], 5 * 3600);
-    assert_eq!(year["volumeKg"], 90.0 * 6.0 + 100.0 * 6.0 + 80.0 * 10.0);
+    assert_eq!(year["durationSec"], 6 * 3600);
+    assert_eq!(
+        year["volumeKg"],
+        90.0 * 6.0 + 100.0 * 6.0 + 80.0 * 10.0 + 80.0 * 5.0
+    );
     assert_eq!(
         year["lifts"],
         json!([{ "name": "Year press", "est1rmKg": 120.0 }])
@@ -2794,6 +2800,41 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     .await
     .unwrap();
     assert_eq!(drafts, 0, "and the workout in progress");
+}
+
+// Importing an export brings back a log from years ago: food, weigh-ins, water and measurements
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_log_from_years_ago_can_be_put_back() {
+    let api = api().await;
+    let a = api.member().await;
+    let day = (chrono::Utc::now().date_naive() - chrono::Duration::days(3 * 365)).to_string();
+    let soup = json!({ "name": "Soup", "kcal": 200, "proteinG": 8.0, "carbsG": 20.0, "fatG": 6.0 });
+    for (method, path, body) in [
+        (
+            Method::POST,
+            "/me/food/many",
+            json!({ "date": day, "meal": "lunch", "foods": [soup] }),
+        ),
+        (
+            Method::PUT,
+            "/me/weights",
+            json!({ "date": day, "kg": 80.0 }),
+        ),
+        (Method::PUT, "/me/water", json!({ "date": day, "ml": 500 })),
+        (
+            Method::PUT,
+            "/me/measurements",
+            json!({ "date": day, "part": "waist", "cm": 80.0 }),
+        ),
+    ] {
+        let (status, text) = api.by(&a, method, path, Some(body)).await;
+        assert!(status.is_success(), "{path}: {status} {text}");
+    }
+    let (_, export) = api.by(&a, Method::GET, "/me/export", None).await;
+    for kind in ["food", "bodyWeights", "water", "measurements"] {
+        assert_eq!(export[kind][0]["date"], json!(day), "{kind}");
+    }
 }
 
 // One food, then two at once: each comes back on its day, in its meal, with its own numbers
@@ -5699,6 +5740,29 @@ async fn a_date_of_birth_is_asked_once_of_a_member_who_never_gave_one() {
     )
     .await
     .unwrap();
+    assert_eq!(account().await["ageChecked"], true);
+
+    // One from the calorie form that makes them under 16 doesn't: they're asked, like anyone else
+    let young = api.member().await;
+    let account = async || api.by(&young, Method::GET, "/account", None).await.1;
+    let mut db = connect(&api.state).await.unwrap();
+    set_user(&mut db, young.id).await.unwrap();
+    db.execute(
+        "INSERT INTO dbo.Profiles (UserId, BirthDate) VALUES (@P1, @P2)",
+        &[&young.id, &ten],
+    )
+    .await
+    .unwrap();
+    assert_eq!(account().await["ageChecked"], false);
+    // And the form refuses it now, as sign-up does
+    let form = async |d: String| {
+        let body = json!({ "goal": "maintain", "birthDate": d });
+        api.by(&young, Method::PUT, "/me/health", Some(body)).await
+    };
+    let (status, text) = form(ten.to_string()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(text.to_string().contains("16 or over"), "{text}");
+    assert_eq!(form("1996-05-17".into()).await.0, StatusCode::NO_CONTENT);
     assert_eq!(account().await["ageChecked"], true);
 }
 

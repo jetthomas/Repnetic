@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import toCsv from './exportCsv.js';
 import {
   EXAMPLE_CSV,
   importId,
   matchExercises,
+  newLog,
+  newWorkouts,
   parseCsv,
   parseDate,
   parseDuration,
@@ -179,4 +182,176 @@ test('the example file shown on the import page imports as one workout', () => {
   assert.equal(workouts[0].exercises[1].sets[0].weight, 0, 'a blank weight is bodyweight');
   assert.equal(unit, null, 'the member picks kg or lb');
   assert.equal(skipped, 0);
+});
+
+// What GET /me/export sends (getExport), with one of everything the file has to carry
+const lift = (o = {}) => ({
+  weightKg: 80,
+  reps: 8,
+  rir: null,
+  side: null,
+  type: null,
+  bodyWeightKg: null,
+  ...o,
+});
+const eaten = (date, meal, name) => ({
+  date,
+  meal,
+  name,
+  kcal: 420,
+  proteinG: 18.5,
+  carbsG: 62,
+  fatG: 10,
+});
+const account = () => ({
+  workouts: [
+    {
+      name: 'Friday workout',
+      date: new Date(2026, 10, 20, 7, 5).toISOString(),
+      durationSec: 3725,
+      notes: 'Felt strong,\n"PB" soon',
+      exercises: [
+        {
+          name: 'Bench press',
+          notes: '- pause at the bottom',
+          supersetWithNext: true,
+          sets: [lift({ type: 'warmup', weightKg: 40 }), lift({ rir: 2 }), lift({ type: 'drop' })],
+        },
+        {
+          name: 'Pullups',
+          supersetWithNext: false,
+          sets: [lift({ weightKg: 0, bodyWeightKg: 81.4 })],
+        },
+        // The same one twice in a row stays two
+        {
+          name: 'Lunge',
+          supersetWithNext: false,
+          sets: [lift({ side: 'L' }), lift({ side: 'R' })],
+        },
+        { name: 'Lunge', supersetWithNext: false, sets: [lift({ type: 'failure' })] },
+      ],
+    },
+    // The same day and default name, later on
+    {
+      name: 'Friday workout',
+      date: new Date(2026, 10, 20, 18, 30).toISOString(),
+      durationSec: null,
+      notes: null,
+      exercises: [{ name: 'Bench press', supersetWithNext: false, sets: [lift()] }],
+    },
+  ],
+  food: [
+    eaten('2026-11-19', 'breakfast', '=Oats, "big"'),
+    eaten('2026-11-19', 'snacks', 'Apple'),
+    eaten('2026-11-20', 'breakfast', 'Toast'),
+  ],
+  bodyWeights: [{ date: '2026-11-19', kg: 81.4 }],
+  water: [{ date: '2026-11-19', ml: 1750 }],
+  measurements: [{ date: '2026-11-19', part: 'waist', cm: 82.5 }],
+});
+const nothing = { workouts: [], food: [], bodyWeights: [], water: [], measurements: [] };
+
+test("Repnetic's own export comes back as it was", () => {
+  const was = account();
+  const { workouts, unit, skipped, log } = readWorkouts(`\uFEFF${toCsv(was)}`);
+  assert.equal(unit, 'kg', 'nothing to ask');
+  assert.equal(skipped, 0);
+  const ids = new Map([
+    ['Bench press', 1],
+    ['Pullups', 2],
+    ['Lunge', 3],
+  ]);
+  const back = newWorkouts(workouts, nothing).map((w) => workoutBody(w, unit, ids));
+  assert.deepEqual(
+    back,
+    was.workouts.map((w) => ({
+      name: w.name,
+      date: w.date,
+      notes: w.notes ?? '',
+      durationSec: w.durationSec,
+      exercises: w.exercises.map((e) => ({
+        exerciseId: ids.get(e.name),
+        sets: e.sets,
+        notes: e.notes ?? '',
+        supersetWithNext: e.supersetWithNext,
+      })),
+    })),
+  );
+  const { food, bodyWeights, water, measurements, ...rest } = newLog(log, nothing, '2026-12-24');
+  assert.deepEqual(
+    food.flatMap(({ foods, ...at }) => foods.map((f) => ({ ...at, ...f }))),
+    was.food,
+  );
+  assert.deepEqual(
+    food.map((m) => [m.date, m.meal, m.foods.length]),
+    [
+      ['2026-11-19', 'breakfast', 1],
+      ['2026-11-19', 'snacks', 1],
+      ['2026-11-20', 'breakfast', 1],
+    ],
+  );
+  assert.deepEqual(
+    { bodyWeights, water, measurements },
+    { bodyWeights: was.bodyWeights, water: was.water, measurements: was.measurements },
+  );
+  assert.deepEqual(rest, { there: 0, old: 0 });
+});
+
+test('only what the account has not got is saved, and a number changed since is left alone', () => {
+  const { workouts, log } = readWorkouts(toCsv(account()));
+  const all = account();
+  assert.deepEqual(newWorkouts(workouts, all), [], 'the same account: no workout twice');
+  assert.equal(newLog(log, all, '2026-12-24').there, 6);
+  // The evening workout, a day's breakfast and the weigh-in went by mistake; the waist was put right
+  const now = {
+    ...all,
+    workouts: all.workouts.slice(0, 1),
+    food: all.food.slice(0, 2),
+    bodyWeights: [],
+    measurements: [{ date: '2026-11-19', part: 'waist', cm: 80 }],
+  };
+  assert.deepEqual(
+    newWorkouts(workouts, now).map((w) => w.start),
+    [new Date(2026, 10, 20, 18, 30).getTime()],
+  );
+  const left = newLog(log, now, '2026-12-24');
+  assert.deepEqual(
+    left.food.map((m) => m.foods[0].name),
+    ['Toast'],
+  );
+  assert.equal(left.bodyWeights.length, 1);
+  assert.equal(left.measurements.length, 0);
+});
+
+test('a big meal goes 30 foods at a time, an old log comes back, and only what is over 10 years old is left out', () => {
+  const food = Array.from({ length: 35 }, (_, i) => eaten('2026-11-19', 'lunch', `Food ${i}`));
+  const { log } = readWorkouts(
+    toCsv({
+      ...nothing,
+      food: [eaten('2016-11-01', 'lunch', 'Too old'), eaten('2023-11-01', 'lunch', 'Old'), ...food],
+    }),
+  );
+  const left = newLog(log, nothing, '2026-12-24');
+  assert.deepEqual(
+    left.food.map((m) => m.foods.length),
+    [1, 30, 5],
+  );
+  assert.equal(left.old, 1);
+});
+
+// The export as it was before it had notes and start times (up to December 2026)
+test('an older Repnetic export still reads, and its workouts are matched by day and name', () => {
+  const csv = [
+    'Workouts',
+    'Date,Workout,Exercise,Set,Set type,Side,Weight (kg),Body weight (kg),Reps,RIR',
+    '2026-11-20,Friday workout,Bench press,1,Warm-up,,40,,8,',
+    '',
+    'Calories',
+    'Date,Meal,Food,kcal,Protein (g),Carbs (g),Fat (g)',
+  ].join('\r\n');
+  const { workouts, log } = readWorkouts(csv);
+  assert.equal(workouts[0].exercises[0].sets[0].type, 'warmup');
+  assert.deepEqual(log.food, []);
+  assert.deepEqual(newWorkouts(workouts, account()), []);
+  assert.equal(newWorkouts(workouts, nothing).length, 1);
 });

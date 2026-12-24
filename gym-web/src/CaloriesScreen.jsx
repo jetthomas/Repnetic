@@ -26,11 +26,11 @@ import { addDays, atNoon, dateText, shortDate } from './week';
 import useLoad from './useLoad';
 import useToday from './useToday';
 
-// A filled bar: `value` out of `max`, full once it goes over
+// A filled bar: `value` out of `max`, full once it goes over. 0 of 0 is empty (a goal of 0 g of fat)
 export function Meter({ value, max }) {
   return (
     <div className="meter" aria-hidden="true">
-      <span style={{ '--v': Math.min(1, value / max) }} />
+      <span style={{ '--v': Math.min(1, value / max) || 0 }} />
     </div>
   );
 }
@@ -201,7 +201,7 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
   const shownError = removal.message || dayError || profileError || exporting.message;
   // A food logged offline uploaded (outbox.js), maybe after the day loaded: load it again
   useEffect(() => onOutboxChange(reloadDay), [reloadDay]);
-  // Why the server refused one; only a full day or one over a year old, which can't be fixed
+  // Why the server refused one; only a full day or one over 10 years old, which can't be fixed
   const refused = useRefused(token, 'food');
   // On the target form too, or a member with no target would never see it
   const refusedNote = refused && (

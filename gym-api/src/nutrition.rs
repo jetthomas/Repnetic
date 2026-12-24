@@ -8,6 +8,7 @@ use axum::{
 use chrono::{Datelike, NaiveDate};
 use serde_json::{Value, json};
 
+use crate::auth::check_age;
 use crate::extractors::{AuthUser, PlusUser};
 use crate::models::{
     BodyWeight, DayQuery, Food, FoodEntry, GoalWeight, HealthProfile, Measurement, NewFood,
@@ -42,18 +43,19 @@ const MAX_SAVED_MEALS: i32 = 100;
 const MAX_RECIPES: i32 = 100;
 const MEAL_FOODS: usize = 30; // foods sent at once, or kept in one saved meal
 
-// Far-off years make the database driver panic, and no member was born in 1850
+// Keeps dates sensible: no member was born in 1850
 pub fn sane(d: NaiveDate) -> bool {
     (1900..=2100).contains(&d.year())
 }
 
-// Foods and weigh-ins are logged for today or the days just gone. Any year would get round DAY_LIMIT:
-// 100 foods on each of 70,000 days. A day ahead too, for members whose date is ahead of UTC's
+// Foods and weigh-ins go back ten years, so importing an export brings back an old log (newLog in
+// importCsv.js has the same limit). Any year would get round DAY_LIMIT: 100 foods on each of 70,000
+// days. A day ahead too, for members whose date is ahead of UTC's
 fn recent(d: NaiveDate) -> bool {
     let today = chrono::Utc::now().date_naive();
-    (today - chrono::Duration::days(366)..=today + chrono::Duration::days(1)).contains(&d)
+    (today - chrono::Duration::days(3653)..=today + chrono::Duration::days(1)).contains(&d)
 }
-const NOT_RECENT: &str = "Pick a day in the last year.";
+const NOT_RECENT: &str = "Pick a day in the last 10 years.";
 
 // Every field is optional; this only rejects values that make no sense
 pub fn check_profile(p: &HealthProfile) -> Result<(), &'static str> {
@@ -66,8 +68,9 @@ pub fn check_profile(p: &HealthProfile) -> Result<(), &'static str> {
     {
         return Err("Sex must be male, female or left blank.");
     }
-    if p.birth_date.is_some_and(|d| !sane(d)) {
-        return Err(BAD_DATE);
+    // The same rule as sign-up, or this would be a way round it
+    if let Some(born) = p.birth_date {
+        check_age(born)?;
     }
     // `today` files a weigh-in, so it gets the same window as put_weight
     if p.today.is_some_and(|d| !recent(d)) {
@@ -1121,12 +1124,15 @@ mod tests {
     }
 
     #[test]
-    fn food_and_weigh_ins_are_for_recent_days() {
+    fn food_and_weigh_ins_are_for_the_last_ten_years() {
         let today = chrono::Utc::now().date_naive();
         let day = |n: i64| today + chrono::Duration::days(n);
-        assert!(recent(today) && recent(day(-366)), "today, and a year back");
+        assert!(
+            recent(today) && recent(day(-3653)),
+            "today, and ten years back"
+        );
         assert!(recent(day(1)), "a member whose date is ahead of UTC's");
-        assert!(!recent(day(-367)), "more than a year back");
+        assert!(!recent(day(-3654)), "more than ten years back");
         assert!(!recent(day(2)), "the future");
     }
 

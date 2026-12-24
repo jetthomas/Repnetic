@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
-import { createWorkout, getBest, getWorkouts, updateWorkout } from './api';
+import { createWorkout, getBest, getWeights, getWorkouts, logWeight, updateWorkout } from './api';
 import WorkoutScreen from './WorkoutScreen';
 
 vi.mock('./api', () => ({
@@ -239,6 +239,26 @@ test('a bodyweight exercise picks up the latest weigh-in', async () => {
   expect((await screen.findByText('80 kg')).closest('.body-weight')).toBeTruthy();
 });
 
+test('a past workout takes the weigh-in from around its own day, not the latest', async () => {
+  getWeights.mockResolvedValue([
+    { date: '2026-06-01', kg: 90 },
+    { date: '2026-11-29', kg: 80 },
+  ]);
+  onTestFinished(() => getWeights.mockResolvedValue([{ date: '2026-11-29', kg: 80 }]));
+  openPullUp({ past: true, minutes: '60' });
+  expect(await screen.findByText('80 kg')).toBeTruthy();
+  const when = (value) => fireEvent.change(screen.getByLabelText('When'), { target: { value } });
+  when('2026-07-15T18:00');
+  expect(await screen.findByText('90 kg')).toBeTruthy();
+  // Before any weigh-in it asks, and the answer is this workout's alone: no weigh-in for today
+  when('2026-05-01T18:00');
+  const box = await screen.findByLabelText('Your body weight (kg)');
+  fireEvent.change(box, { target: { value: '95' } });
+  fireEvent.click(within(box.closest('form')).getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText('95 kg')).toBeTruthy();
+  expect(logWeight).not.toHaveBeenCalled();
+});
+
 test("a bodyweight set's PR counts the body weight", () => {
   // 80 kg × 8 is a one-rep max of 101.3 kg: over 100, though 8 reps aren't over 20
   openPullUp({ bodyKg: 80 });
@@ -461,6 +481,14 @@ test('a set ticked on another device shows here at once', () => {
   expect(screen.getByRole('button', { name: 'Set 1 done' }).getAttribute('aria-pressed')).toBe(
     'true',
   );
+});
+
+test('a Remove question open when another device changes the workout closes', () => {
+  open([set()]);
+  removeSet('1');
+  expect(screen.getByText('Remove Bench press?')).toBeTruthy();
+  fromElsewhere({ ...draft([]), exercises: [] });
+  expect(screen.queryByText(/^Remove .*\?$/)).toBeNull();
 });
 
 test('a workout ended on another device leaves the screen, and is not saved again', () => {

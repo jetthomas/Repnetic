@@ -102,7 +102,7 @@ pub fn check_workout(w: &NewWorkout) -> Result<&str, String> {
     if w.notes.as_deref().is_some_and(|n| !fits(n, 2000)) {
         return Err("notes must be 2000 characters or fewer".into());
     }
-    // Years outside 1..=9999 make the database driver panic, and one before 1970 is a typo (0202 for
+    // SQL Server's datetime2 only holds years 1 to 9999, and one before 1970 is a typo (0202 for
     // 2026, or a CSV's "26" read as 1926) that would sink to the bottom of History. The website's
     // When box has the same floor (OLDEST in WorkoutScreen.jsx)
     if !(1970..=9999).contains(&w.date.year()) {
@@ -1156,7 +1156,8 @@ pub async fn year_review(
     )
     .await?;
     // The workouts with a PR, by the alert's rules (isPr in progression.js): it beat every workout
-    // before it, this year's or not, so a first time is none
+    // before it, this year's or not, so a first time is none. EstBefore = 0: only ever done with no
+    // body weight saved, so there's no one-rep max to beat either
     let records = all_rows(
         &mut db,
         &format!(
@@ -1177,7 +1178,7 @@ pub async fn year_review(
                 FROM Bests
              )
              SELECT DISTINCT At FROM Beaten
-             WHERE At >= @P2 AND (Est > EstBefore OR Reps > RepsBefore)"
+             WHERE At >= @P2 AND ((EstBefore > 0 AND Est > EstBefore) OR Reps > RepsBefore)"
         ),
         &[&user_id, &from, &to],
     )
