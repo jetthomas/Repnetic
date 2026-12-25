@@ -1,3 +1,5 @@
+import { num } from './text';
+
 // How a plate is drawn, by weight: [width, height, colour] in px, heaviest first, in the colours of a
 // competition set. The light ones are too thin for their number
 const LOOK = {
@@ -31,7 +33,7 @@ export default function Barbell({ side, unit, both = false }) {
         const [width, height, colour] = LOOK[unit][p];
         return (
           <span key={i} className={`barbell-plate ${colour}`} style={{ width, height }}>
-            {width >= 20 && p}
+            {width >= 20 && num(p)}
           </span>
         );
       })}

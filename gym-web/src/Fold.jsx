@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import ShowWord from './ShowWord';
 
 // A card that opens and closes from its title row, which also carries `note`: the one thing to know
-// while it's closed. Open or closed is remembered on this device by `name`; `open` is the first time
-export default function Fold({ name, title, note, open: first = false, hero, children }) {
+// while it's closed; `sub` is a line under the title. Open or closed is remembered on this device by `name`; `open` is the first time
+export default function Fold({ name, title, sub, note, open: first = false, hero, children }) {
   const key = `fold-${name}`;
   const [open, setOpen] = useState(() => {
     const kept = localStorage.getItem(key);
@@ -18,9 +19,12 @@ export default function Fold({ name, title, note, open: first = false, hero, chi
       }}
     >
       <summary>
-        <h2 className="card-title">{title}</h2>
+        <hgroup>
+          <h2 className="card-title">{title}</h2>
+          {sub && <p className="row-sub">{sub}</p>}
+        </hgroup>
         {note}
-        <span className="show-word" aria-hidden="true" />
+        <ShowWord />
       </summary>
       <div className="fold-body">{children}</div>
     </details>

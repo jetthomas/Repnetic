@@ -4,16 +4,21 @@ mod billing;
 mod captcha;
 mod coaching;
 mod discounts;
+mod drafts;
 mod exercises;
 mod extractors;
+mod messages;
 mod models;
 mod notices;
 mod nutrition;
 mod passwords;
+mod push;
+mod reminders;
 mod routines;
 mod social;
 mod state;
 mod stripe;
+mod text;
 mod tokens;
 mod two_factor;
 mod workouts;
@@ -39,21 +44,29 @@ use lettre::{
 use tiberius::{AuthMethod, Config};
 
 use crate::admin::{
-    admin_health, admin_stats, list_users, reactivate_user, send_reset_link, set_admin, set_role,
+    admin_health, admin_stats, list_users, reactivate_user, send_reset_link, set_role,
 };
 use crate::auth::{
     accept_privacy, change_email, change_password, confirm_email, delete_account, delete_avatar,
     erase_account, forgot_password, get_profile, login, logout, put_avatar, put_birth_date,
-    put_name, reactivate_account, refresh, register, reset_password, send_support, verify_email,
+    put_language, put_name, reactivate_account, refresh, register, reset_password, send_support,
+    verify_email,
 };
 use crate::billing::{create_checkout, create_portal, get_price, sync_billing, webhook};
 use crate::coaching::{
-    accept_coach, decline_coach, end_client, end_coach, invite_client, list_clients, my_coach,
+    accept_coach, add_client_routine, client_food, client_routines, client_targets, client_weights,
+    client_workout, client_workouts, decline_coach, edit_client_routine, end_client, end_coach,
+    invite_client, list_clients, my_coach, remove_client_routine, set_client_targets,
 };
 use crate::discounts::{create_discount, list_discounts, turn_off_discount};
+use crate::drafts::{delete_draft, get_draft, put_draft};
 use crate::exercises::{
     create_exercise, create_my_exercise, delete_exercise, delete_my_exercise, exercise_routines,
-    list_exercises, update_exercise, update_my_exercise,
+    how_to, list_exercises, update_exercise, update_my_exercise,
+};
+use crate::messages::{
+    WAITING, WAITING_PER_CLIENT, delete_chat, delete_message, edit_message, list_messages,
+    read_messages, report_chat, send_message, tell_everyone, unread, wait_for_news,
 };
 use crate::notices::{
     add_upcoming, delete_upcoming, end_announcement, get_announcement, list_upcoming,
@@ -61,22 +74,26 @@ use crate::notices::{
 };
 use crate::nutrition::{
     add_food, add_foods, barcode_food, create_recipe, create_saved_meal, delete_food,
-    delete_health, delete_measurement, delete_recipe, delete_saved_meal, delete_weight, get_health,
-    get_water, list_food, list_measurements, list_recipes, list_saved_meals, list_weights,
-    put_health, put_measurement, put_water, put_weight, recent_food, update_food, update_recipe,
+    delete_health, delete_measurement, delete_recipe, delete_saved_meal, delete_weight,
+    get_goal_weight, get_health, get_water, list_food, list_measurements, list_recipes,
+    list_saved_meals, list_weights, put_goal_weight, put_health, put_measurement, put_water,
+    put_weight, recent_food, update_food, update_recipe,
 };
 use crate::passwords::totp_key;
+use crate::push::{add_push, push_key, remove_push};
+use crate::reminders::{get_reminders, put_reminders, send_due};
 use crate::routines::{create_routine, delete_routine, list_routines, update_routine};
 use crate::social::{Apple, GOOGLE_KEYS, Provider, social_login};
 use crate::state::{
     ApiResult, AppState, Db, IN_FLIGHT, PER_CLIENT, TIME_LIMIT, batch, busy_limit, client_error,
-    connect, count_rows, internal, ip_limit, one_row,
+    connect, count_rows, http_client, internal, ip_limit, one_row,
 };
+use crate::text::speak_theirs;
 use crate::two_factor::{seal_old_secrets, totp_confirm, totp_disable, totp_setup, totp_verify};
 use crate::workouts::{
     best_lift, create_workout, delete_workout, exercise_progress, export_data, get_workout,
-    import_workouts, last_sets, list_workouts, muscle_sets, recent_exercises, update_workout,
-    workout_days,
+    import_workouts, insights, last_sets, list_workouts, muscle_sets, recent_exercises, records,
+    update_workout, workout_days, year_review,
 };
 
 fn env_or(key: &str, default: &str) -> String {
@@ -163,7 +180,7 @@ fn db_config() -> Config {
 }
 
 // The row-level security rules sql/security.sql makes: every ADD ... PREDICATE in it
-const RLS_RULES: i32 = 24;
+const RLS_RULES: i32 = 27;
 
 // How many of those rules are switched on in the database. security.sql is run a part at a time, so
 // a skipped part would leave the API running with one less check and nothing to say so.
@@ -196,6 +213,33 @@ async fn init_db(state: &AppState) {
     )
     .await
     .expect("PT coaching or the privacy policy isn't set up: run their parts of sql/schema.sql and sql/security.sql");
+    batch(&mut db, "SELECT TOP 0 Edited FROM dbo.Messages")
+        .await
+        .expect("dbo.Messages is missing, out of date, or gym_app can't use it: run the PT messages parts of sql/schema.sql and sql/security.sql");
+    // Every message sent looks there for the other one's phones
+    batch(&mut db, "SELECT TOP 0 Messages FROM dbo.PushDevices")
+        .await
+        .expect("dbo.PushDevices is missing, out of date, or gym_app can't use it: run the phone notifications and reminders parts of sql/schema.sql and sql/security.sql");
+    // Looked in every minute, so without it no reminder would ever go
+    batch(&mut db, "SELECT TOP 0 NextAt FROM dbo.Reminders")
+        .await
+        .expect("dbo.Reminders is missing or gym_app can't use it: run the reminders parts of sql/schema.sql and sql/security.sql");
+    // The Weight card asks for it, and leaves the goal out without it, so nobody would notice
+    batch(&mut db, "SELECT TOP 0 GoalKg FROM dbo.Profiles")
+        .await
+        .expect("dbo.Profiles has no GoalKg: run its part of sql/schema.sql");
+    // The apps ask for it each time they open, and carry on without it, so nobody would notice
+    batch(&mut db, "SELECT TOP 0 Version FROM dbo.WorkoutDrafts")
+        .await
+        .expect("dbo.WorkoutDrafts is missing or gym_app can't use it: run the workout in progress parts of sql/schema.sql and sql/security.sql");
+    // Every list of routines reads it
+    batch(&mut db, "SELECT TOP 0 SetByCoach FROM dbo.Routines")
+        .await
+        .expect("dbo.Routines has no SetByCoach: run its part of sql/schema.sql");
+    // Every list of exercises reads it
+    batch(&mut db, "SELECT TOP 0 Instructions FROM dbo.Exercises")
+        .await
+        .expect("dbo.Exercises has no Instructions: run its part of sql/schema.sql");
     // Every food logged names it; without it they'd all answer "server error"
     batch(&mut db, "SELECT TOP 0 ClientId FROM dbo.FoodEntries")
         .await
@@ -215,6 +259,10 @@ async fn init_db(state: &AppState) {
     batch(&mut db, "SELECT TOP 0 AgeChecked FROM dbo.Users")
         .await
         .expect("dbo.Users has no AgeChecked: run its part of sql/schema.sql");
+    // GET /account reads it each time the app opens
+    batch(&mut db, "SELECT TOP 0 Language FROM dbo.Users")
+        .await
+        .expect("dbo.Users has no Language: run its part of sql/schema.sql");
     // The hourly clean-up runs it, or unanswered invites outstay the 30 days the privacy policy promises
     let can_expire = one_row(
         &mut db,
@@ -343,6 +391,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/account/support", post(send_support))
         .route("/account/privacy", put(accept_privacy))
         .route("/account/birth-date", put(put_birth_date))
+        .route("/account/language", put(put_language))
         .route("/auth/2fa/confirm", post(totp_confirm))
         .route("/admin/users", get(list_users))
         .route("/admin/stats", get(admin_stats))
@@ -363,7 +412,6 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/account/announcement", put(see_announcement))
         .route("/upcoming", get(list_upcoming))
         // Old Admin screens only (before the role menu, KAN-31); remove in the release after
-        .route("/admin/users/{id}/admin", put(set_admin))
         .route("/admin/users/{id}/role", put(set_role))
         .route("/admin/users/{id}/reset-link", post(send_reset_link))
         .route("/admin/users/{id}/reactivate", post(reactivate_user))
@@ -373,8 +421,11 @@ fn routes(state: Arc<AppState>) -> Router {
         // A CSV import, IMPORT_BATCH workouts a request instead of one
         .route("/workouts/import", post(import_workouts))
         .route("/me/muscles", get(muscle_sets))
+        .route("/me/insights", get(insights))
+        .route("/me/records", get(records))
         .route("/me/export", get(export_data))
         .route("/me/workout-days", get(workout_days))
+        .route("/me/year", get(year_review))
         .route("/me/exercises", post(create_my_exercise))
         .route(
             "/me/exercises/{id}",
@@ -385,6 +436,7 @@ fn routes(state: Arc<AppState>) -> Router {
             "/workouts/{id}",
             get(get_workout).put(update_workout).delete(delete_workout),
         )
+        .route("/exercises/{id}/how-to", get(how_to))
         .route("/exercises/{id}/last", get(last_sets))
         .route("/exercises/{id}/best", get(best_lift))
         .route("/routines", get(list_routines).post(create_routine))
@@ -407,6 +459,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/me/recipes/{id}", put(update_recipe).delete(delete_recipe))
         .route("/me/weights", get(list_weights).put(put_weight))
         .route("/me/weights/{date}", delete(delete_weight))
+        .route("/me/goal-weight", get(get_goal_weight).put(put_goal_weight))
         .route("/me/food/{id}", put(update_food).delete(delete_food))
         .route("/billing/price", get(get_price))
         .route("/billing/checkout", post(create_checkout))
@@ -424,16 +477,64 @@ fn routes(state: Arc<AppState>) -> Router {
         // PT coaching (KAN-28). {id} is the link, never a member's id
         .route("/coach/clients", get(list_clients).post(invite_client))
         .route("/coach/clients/{id}/end", post(end_client))
+        .route(
+            "/coach/clients/{id}/routines",
+            get(client_routines).post(add_client_routine),
+        )
+        .route(
+            "/coach/clients/{id}/routines/{routine}",
+            put(edit_client_routine).delete(remove_client_routine),
+        )
+        .route(
+            "/coach/clients/{id}/targets",
+            get(client_targets).put(set_client_targets),
+        )
+        .route("/coach/clients/{id}/workouts", get(client_workouts))
+        .route(
+            "/coach/clients/{id}/workouts/{workout}",
+            get(client_workout),
+        )
+        .route("/coach/clients/{id}/food", get(client_food))
+        .route("/coach/clients/{id}/weights", get(client_weights))
         .route("/me/coach", get(my_coach))
         .route("/me/coach/{id}/accept", post(accept_coach))
         .route("/me/coach/{id}/decline", post(decline_coach))
         .route("/me/coach/{id}/end", post(end_coach))
+        // Their messages, the same routes for the PT and the client. {id} is the link here too
+        .route("/chats/unread", get(unread))
+        .route("/chats/{id}", delete(delete_chat))
+        .route(
+            "/chats/{id}/messages",
+            get(list_messages).post(send_message),
+        )
+        .route(
+            "/chats/{id}/messages/{message}",
+            put(edit_message).delete(delete_message),
+        )
+        .route("/chats/{id}/read", put(read_messages))
+        .route("/chats/{id}/report", post(report_chat))
+        // The workout in progress, for the member's other devices
+        .route("/me/draft", get(get_draft).put(put_draft))
+        .route("/me/draft/{client_id}", delete(delete_draft))
+        // The browser's notifications: of new messages, and reminders to train and weigh in
+        .route("/me/push", get(push_key).post(add_push).delete(remove_push))
+        .route("/me/reminders", get(get_reminders).put(put_reminders))
         .merge(limited)
         // Outermost, so a request turned away never opens a database connection
         .layer(middleware::from_fn_with_state(
             (&IN_FLIGHT, &PER_CLIENT, TIME_LIMIT),
             busy_limit,
         ))
+        // After that layer, so outside it: a wait takes one of its own places, not everyone's
+        .route(
+            "/chats/wait",
+            get(wait_for_news).layer(middleware::from_fn_with_state(
+                (&WAITING, &WAITING_PER_CLIENT, TIME_LIMIT),
+                busy_limit,
+            )),
+        )
+        // Outermost, so every answer is in the app's language, being turned away included
+        .layer(middleware::from_fn(speak_theirs))
         .with_state(state)
 }
 
@@ -497,13 +598,13 @@ async fn main() {
             .unwrap_or_else(|_| mail_from.email.to_string()),
         mail_from,
         error_mail_to: env::var("ERROR_MAIL_TO").ok(),
-        http: reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            .build()
-            .expect("could not build the HTTPS client"),
+        http: http_client(),
         stripe_key: env_required("STRIPE_KEY"),
         stripe_url: "https://api.stripe.com/v1".into(),
         stripe_price_id: env_required("STRIPE_PRICE_ID"),
+        stripe_yearly_price_id: env::var("STRIPE_YEARLY_PRICE_ID")
+            .ok()
+            .filter(|id| !id.is_empty()),
         stripe_webhook_secret: env_required("STRIPE_WEBHOOK_SECRET"),
         food_user_agent: env_required("FOOD_USER_AGENT"),
         google: env::var("GOOGLE_CLIENT_IDS")
@@ -542,6 +643,17 @@ async fn main() {
                 let _ = batch(&mut db, "EXEC dbo.PruneEvents").await;
                 let _ = batch(&mut db, "EXEC dbo.ExpireSignUps").await;
             }
+        }
+    });
+    // Reminders to train and to weigh in. Every process looks each minute; send_due makes sure only one
+    // of them sends each
+    let reminder_state = state.clone();
+    tokio::spawn(async move {
+        let mut every_minute = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            every_minute.tick().await;
+            // Logged where it failed (internal); the next minute tries again
+            let _ = send_due(&reminder_state).await;
         }
     });
     // Under /api, the address members use, so the tunnel can pass requests through unchanged
@@ -587,6 +699,7 @@ async fn asked_to_stop() {
     };
     tokio::select! { () = ctrl_c => {}, () = ended => {} }
     println!("Stopping: finishing the requests already here");
+    tell_everyone();
     // No request lasts longer than TIME_LIMIT, but a connection can sit open: don't wait for that
     tokio::spawn(async {
         tokio::time::sleep(TIME_LIMIT).await;

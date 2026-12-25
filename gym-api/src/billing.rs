@@ -1,6 +1,9 @@
 // Repnetic Plus: joining (Checkout), managing (Customer Portal) and keeping the database in step
 // with Stripe (the webhook). Guide: https://docs.stripe.com/billing/subscriptions/build-subscriptions
-use std::sync::Arc;
+use std::{
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
 use axum::{
     Json,
@@ -11,14 +14,16 @@ use axum::{
 use chrono::{DateTime, NaiveDateTime, Utc};
 use serde_json::Value;
 use tiberius::Row;
-use tokio::sync::OnceCell;
+use tokio::{sync::OnceCell, time::Instant};
 
 use crate::extractors::{AuthUser, PLUS_STATUSES};
-use crate::models::{PlusPrice, RedirectUrl};
+use crate::models::{CheckoutChoice, PlusPrice, RedirectUrl};
 use crate::state::{
-    ApiResult, AppState, Db, allow, col, connect, internal, one_row, send_mail_reply_to,
+    ApiResult, AppState, Db, allow, bad_request, col, connect, internal, one_row,
+    send_mail_reply_to,
 };
 use crate::stripe;
+use crate::text::{fill, t};
 
 // A new Checkout only makes sense with no subscription, or one that has fully ended.
 // Anything else (active, past_due, paused...) is changed in the Customer Portal instead
@@ -27,20 +32,14 @@ pub fn can_join(status: Option<&str>) -> bool {
 }
 
 fn already_joined() -> (StatusCode, String) {
-    (
-        StatusCode::CONFLICT,
-        "You already have Plus. Use Manage membership to change it.".to_string(),
-    )
+    (StatusCode::CONFLICT, t("billing.alreadyPlus").to_string())
 }
 
 // Each member route here calls Stripe, whose rate limit the whole app shares, so one member can't
 // spend it: 5 at once, then one more every 10 s
 async fn billing_limit(db: &mut Db, user_id: i32) -> ApiResult<()> {
     if !allow(db, &format!("billing:{user_id}"), 10, 5).await? {
-        return Err((
-            StatusCode::TOO_MANY_REQUESTS,
-            "Too many tries. Wait a moment and try again.".into(),
-        ));
+        return Err((StatusCode::TOO_MANY_REQUESTS, t("shared.tries").into()));
     }
     Ok(())
 }
@@ -89,8 +88,18 @@ async fn stripe_customer(
 pub async fn create_checkout(
     State(state): State<Arc<AppState>>,
     AuthUser(user_id, mut db): AuthUser,
+    choice: Option<Json<CheckoutChoice>>,
 ) -> ApiResult<Json<RedirectUrl>> {
     billing_limit(&mut db, user_id).await?;
+    // The price comes from .env, never from the request, so nobody can choose their own
+    let price = if choice.is_some_and(|c| c.yearly) {
+        yearly_price(&state)
+            .await
+            .and_then(|p| p["id"].as_str())
+            .ok_or_else(|| bad_request(t("billing.noYearly")))?
+    } else {
+        &state.stripe_price_id
+    };
     let row = one_row(
         &mut db,
         "SELECT Email, IsAdmin, StripeCustomerId, MembershipStatus FROM dbo.Users WHERE Id = @P1",
@@ -99,7 +108,7 @@ pub async fn create_checkout(
     .await?
     .ok_or_else(|| internal("user missing"))?;
     if col::<bool>(&row, "IsAdmin")? {
-        return Err((StatusCode::CONFLICT, "Admins get Plus for free.".into()));
+        return Err((StatusCode::CONFLICT, t("billing.adminsFree").into()));
     }
     if !can_join(row.get("MembershipStatus")) {
         return Err(already_joined());
@@ -128,8 +137,7 @@ pub async fn create_checkout(
         &[
             ("mode", "subscription"),
             ("customer", &customer),
-            // The price comes from .env, never from the request, so nobody can choose their own
-            ("line_items[0][price]", &state.stripe_price_id),
+            ("line_items[0][price]", price),
             ("line_items[0][quantity]", "1"),
             ("success_url", &success_url),
             ("cancel_url", &cancel_url),
@@ -158,7 +166,7 @@ pub async fn create_portal(
     billing_limit(&mut db, user_id).await?;
     let customer = saved_customer(&mut db, user_id)
         .await?
-        .ok_or_else(|| (StatusCode::CONFLICT, "Join Plus first.".to_string()))?;
+        .ok_or_else(|| (StatusCode::CONFLICT, t("billing.joinFirst").to_string()))?;
     let return_url = format!("{}/", state.frontend_url);
     let session = stripe::post(
         &state,
@@ -288,26 +296,15 @@ pub async fn webhook(
 // the other two name the charge they're about
 fn money_notice(kind: &str, object: &Value) -> (&'static str, String) {
     let (subject, what) = match kind {
-        "charge.refunded" => (
-            "Repnetic: a payment was refunded",
-            "A payment was refunded.",
-        ),
-        "charge.dispute.created" => (
-            "Repnetic: a payment is disputed, answer it in Stripe",
-            "A member asked their bank for their money back. Stripe gives you until a deadline to answer; if you don't, the money and a fee are gone.",
-        ),
-        _ => (
-            "Repnetic: Stripe thinks a payment is fraud",
-            "The card's bank reported a payment as likely fraud. Refunding it now usually avoids a dispute and its fee.",
-        ),
+        "charge.refunded" => (t("owner.refundSubject"), t("owner.refund")),
+        "charge.dispute.created" => (t("owner.disputeSubject"), t("owner.dispute")),
+        _ => (t("owner.fraudSubject"), t("owner.fraud")),
     };
     let charge = object["charge"]
         .as_str()
         .or(object["id"].as_str())
         .unwrap_or("");
-    let body = format!(
-        "{what}\n\nLook at it here:\nhttps://dashboard.stripe.com/payments/{charge}\n\nThe member keeps Plus until their subscription is cancelled in Stripe."
-    );
+    let body = fill("owner.payment", &[("what", &what), ("charge", &charge)]);
     (subject, body)
 }
 
@@ -362,6 +359,51 @@ async fn plus_price(state: &AppState) -> ApiResult<&'static Value> {
         .await
 }
 
+// The same Plus, paid once a year: STRIPE_YEARLY_PRICE_ID, once it's set and Stripe has answered. A
+// wrong one is only logged and not offered, so monthly still sells. It must be a price of the Plus
+// product, or whoever paid it would get nothing
+async fn yearly_price(state: &AppState) -> Option<&'static Value> {
+    static PRICE: OnceCell<Value> = OnceCell::const_new();
+    static FAILED: Mutex<Option<Instant>> = Mutex::new(None);
+    let id = state.stripe_yearly_price_id.as_ref()?;
+    ask_now_and_then(&PRICE, &FAILED, async || {
+        let price = stripe::get(state, &format!("prices/{id}"), &[])
+            .await
+            .ok()?;
+        let fits = price["recurring"]["interval"] == "year"
+            && price["recurring"]["interval_count"] == 1
+            && price["product"] == plus_product(state).await.ok()?;
+        if !fits {
+            eprintln!(
+                "STRIPE_YEARLY_PRICE_ID isn't a yearly price of the Plus product: not offered"
+            );
+        }
+        fits.then_some(price)
+    })
+    .await
+}
+
+// What `ask` answers, kept for good. A None is kept for 5 minutes: the home page asks for each visitor,
+// and a wrong id would otherwise be a call to Stripe every time
+async fn ask_now_and_then<'a>(
+    kept: &'a OnceCell<Value>,
+    failed: &Mutex<Option<Instant>>,
+    ask: impl AsyncFnOnce() -> Option<Value>,
+) -> Option<&'a Value> {
+    let failed = || failed.lock().unwrap_or_else(PoisonError::into_inner);
+    // Looked at inside, as those that asked at the same moment wait here for the first one's answer
+    kept.get_or_try_init(async || {
+        if failed().is_some_and(|at| at.elapsed() < Duration::from_secs(5 * 60)) {
+            return Err(());
+        }
+        let answer = ask().await;
+        *failed() = answer.is_none().then(Instant::now);
+        answer.ok_or(())
+    })
+    .await
+    .ok()
+}
+
 // The Plus product: the one STRIPE_PRICE_ID is a price of. Any of its prices gives Plus, so members on
 // an older price keep it after a price change; a subscription to anything else on this Stripe account
 // (or switched to in the Customer Portal) doesn't
@@ -372,14 +414,13 @@ async fn plus_product(state: &AppState) -> ApiResult<&'static str> {
 }
 
 // What Plus costs and how often, for the upgrade pop-up to show before the member pays. From Stripe,
-// so it can't drift from what Checkout charges
-pub async fn get_price(
-    State(state): State<Arc<AppState>>,
-    AuthUser(..): AuthUser,
-) -> ApiResult<Json<PlusPrice>> {
-    price_of(plus_price(&state).await?)
-        .map(Json)
-        .ok_or_else(|| internal("STRIPE_PRICE_ID isn't a recurring price with a fixed amount"))
+// so it can't drift from what Checkout charges. No login: the website's home page shows it to visitors,
+// who can't make it call Stripe much, as plus_price asks once, one request at a time until it answers
+pub async fn get_price(State(state): State<Arc<AppState>>) -> ApiResult<Json<PlusPrice>> {
+    let monthly = price_of(plus_price(&state).await?)
+        .ok_or_else(|| internal("STRIPE_PRICE_ID isn't a recurring price with a fixed amount"))?;
+    let yearly = yearly_price(&state).await.and_then(price_of).map(Box::new);
+    Ok(Json(PlusPrice { yearly, ..monthly }))
 }
 
 // None of these is missing on a recurring price with a fixed amount, which is what Plus is sold at
@@ -390,6 +431,7 @@ fn price_of(price: &Value) -> Option<PlusPrice> {
         currency: price["currency"].as_str()?.to_string(),
         interval: recurring["interval"].as_str()?.to_string(),
         interval_count: recurring["interval_count"].as_i64()?,
+        yearly: None,
     })
 }
 
@@ -460,6 +502,31 @@ mod tests {
             (None, None),
             "never joined"
         );
+    }
+
+    #[tokio::test]
+    async fn a_price_that_fails_is_asked_for_again_only_after_a_while() {
+        let (kept, failed) = (OnceCell::new(), Mutex::new(None));
+        let asked = std::sync::atomic::AtomicU32::new(0);
+        let count = || asked.load(std::sync::atomic::Ordering::Relaxed);
+        let ask = async |answer: Option<Value>| {
+            ask_now_and_then(&kept, &failed, async || {
+                asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                tokio::task::yield_now().await; // as a call to Stripe lets the others in
+                answer
+            })
+            .await
+        };
+        // Visitors at the same moment, then one more
+        let (a, b, c) = tokio::join!(ask(None), ask(None), ask(None));
+        assert_eq!((a, b, c), (None, None, None));
+        assert_eq!(ask(Some("too soon".into())).await, None);
+        assert_eq!(count(), 1, "one call for all of them");
+        // 5 minutes later it's put right
+        *failed.lock().unwrap() = Instant::now().checked_sub(Duration::from_secs(5 * 60));
+        assert_eq!(ask(Some("a price".into())).await, Some(&"a price".into()));
+        assert_eq!(ask(None).await, Some(&"a price".into()), "kept for good");
+        assert_eq!(count(), 2);
     }
 
     #[test]

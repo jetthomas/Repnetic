@@ -42,12 +42,17 @@ beforeEach(async () => {
 });
 
 const tap = (name) => fireEvent.click(screen.getByRole('button', { name }));
+// Greyed out until the list has loaded, when a click would do nothing
+const newRoutine = async () => {
+  await screen.findByText(/^None yet\./);
+  tap('New routine');
+};
 const type = (label, value) => fireEvent.change(label, { target: { value } });
 const row = (name) => screen.getByText(name, { selector: '.routine-item .row-text' }).parentElement;
 
 test('a new routine saves every exercise added, with its targets, then shows in the list', async () => {
   render(<RoutineList token={token} plus onStart={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'New routine' }));
+  await newRoutine();
   type(screen.getByLabelText('Name'), 'Push A');
   for (const name of ['Barbell Bench Press - Medium Grip', 'Triceps Pushdown']) {
     tap('+ Add exercise');
@@ -118,7 +123,7 @@ test('editing keeps every target as it was, an exact weight included', async () 
 
 test('a bench press brings push day suggestions; tapping one adds it, and the next takes its place', async () => {
   render(<RoutineList token={token} plus onStart={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'New routine' }));
+  await newRoutine();
   expect(screen.queryByText(/^Suggested/)).toBeNull(); // nothing to go on yet
   tap('+ Add exercise');
   fireEvent.click(
@@ -263,7 +268,7 @@ test("a failed delete doesn't put the routine back twice when the list has loade
 
 test('Back from the routine editor returns to the list, and the editor opens again on Forward', async () => {
   render(<RoutineList token={token} plus onStart={vi.fn()} />);
-  fireEvent.click(await screen.findByRole('button', { name: 'New routine' }));
+  await newRoutine();
   expect(screen.getByLabelText('Name')).toBeTruthy();
   act(() => window.history.back());
   await screen.findByRole('button', { name: 'New routine' });
@@ -293,4 +298,20 @@ test('a routine can be put in another order while editing', async () => {
   await waitFor(() => expect(updateRoutine).toHaveBeenCalled());
   const [, , body] = updateRoutine.mock.calls.at(-1);
   expect(body.exercises.map((e) => e.exerciseId)).toEqual([1, 4, 3]);
+});
+
+test('a PT’s routines say so, and don’t use up a free member’s 3', async () => {
+  const routine = (id, fromPt) => ({ id, name: `Routine ${id}`, fromPt, exercises: [] });
+  // The 4th has no fromPt at all, as from an API not updated yet: the member's own
+  const list = [routine(1, true), routine(2, false), routine(3, false), routine(4, undefined)];
+  getRoutines.mockResolvedValue(list.slice(0, 3));
+  const { unmount } = render(<RoutineList token={token} plus={false} onStart={vi.fn()} />);
+  await waitFor(() => expect(screen.getAllByText('From your PT')).toHaveLength(1));
+  expect(screen.getByRole('button', { name: 'New routine' })).toBeTruthy();
+  unmount();
+
+  getRoutines.mockResolvedValue([...list, routine(5, false)]);
+  render(<RoutineList token={token} plus={false} onStart={vi.fn()} />);
+  expect(await screen.findByText(/^Keeping more than 3 routines/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'New routine' })).toBeNull();
 });

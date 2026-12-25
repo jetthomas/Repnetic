@@ -1,25 +1,13 @@
-import usePageTitle from './usePageTitle';
+import LegalPage, { SupportMail } from './LegalPage';
+import { POLICY_VERSION } from './policyVersion';
+import { t } from './text';
 
 // What Repnetic keeps, why, and who else sees it, written to the Australian Privacy Principles.
 // Shown at /privacy (the address the app stores ask for) and from Account. Keep it in step with the
 // code: a new kind of data, or a new outside service the API or the app calls, belongs in here
-// The date it last changed, and so its version: members accept each one (PrivacyGate.jsx), so move
-// it on with any change to what the policy says
-export const POLICY_VERSION = '2026-12-22';
-const UPDATED = new Date(POLICY_VERSION).toLocaleDateString('en-AU', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-const EMAIL = 'support@repnetic.app';
-
 export default function PrivacyPolicy() {
-  usePageTitle('Privacy policy');
-  const mail = <a href={`mailto:${EMAIL}`}>{EMAIL}</a>;
   return (
-    <article className="card policy">
-      <p>Last updated {UPDATED}</p>
+    <LegalPage title={t('app.privacyPolicy')} updated={POLICY_VERSION}>
       <p>
         Repnetic is a workout and nutrition tracker run by Jet Thomas in Australia (&quot;we&quot;).
         This policy explains what we collect, why, who else sees it, and how to get a copy or delete
@@ -53,8 +41,8 @@ export default function PrivacyPolicy() {
         </li>
         <li>
           <strong>Your health and nutrition:</strong> body weight, body measurements (waist, chest,
-          hips, arm and thigh), goal, birth date, sex, height, activity level, calorie and macro
-          targets, food log, saved meals, recipes and water intake.
+          hips, arm and thigh), goal, goal weight, birth date, sex, height, activity level, calorie
+          and macro targets, food log, saved meals, recipes and water intake.
         </li>
         <li>
           <strong>Plus membership:</strong> if you join, a customer number from Stripe, your
@@ -87,6 +75,15 @@ export default function PrivacyPolicy() {
           address they typed and whether you accepted. If you have a PT, the link between your
           accounts and when it started and ended.
         </li>
+        <li>
+          <strong>Messages with your PT or client:</strong> what you write to each other, when it
+          was sent and read, and whether it was edited.
+        </li>
+        <li>
+          <strong>Notifications:</strong> if you turn on messages or reminders, the address your
+          browser gives us to reach that device. For reminders, also the days and times you pick,
+          and your time zone.
+        </li>
       </ul>
       <p>
         Health details are sensitive information under the Privacy Act. We only have them because
@@ -98,10 +95,11 @@ export default function PrivacyPolicy() {
       <p>
         So it works with poor gym signal, the app keeps some things on your device: the workout in
         progress, finished workouts waiting to upload, settings such as kg or lb and rest times, and
-        your name, email and plan, so they show at once when the app opens. Logging out removes your
-        name, email and plan from the device. If you tick &quot;Stay logged in&quot;, a cookie keeps
-        you signed in for 30 days. When you scan a barcode, the camera picture is read on your phone
-        and never sent to us; only the barcode number is.
+        your name, email and plan, so they show at once when the app opens. The workout in progress
+        is also saved on our servers, so you can carry on with it on your other devices. Logging out
+        removes your name, email and plan from the device. If you tick &quot;Stay logged in&quot;, a
+        cookie keeps you signed in for 30 days. When you scan a barcode, the camera picture is read
+        on your phone and never sent to us; only the barcode number is.
       </p>
 
       <h2>How we use it</h2>
@@ -119,7 +117,9 @@ export default function PrivacyPolicy() {
       </ul>
       <p>
         We don&apos;t send marketing emails. We only look at your data in our database when you ask
-        for help, or to fix a problem.
+        for help, or to fix a problem. We read messages between a PT and a client only if one of
+        them reports the chat: its last 50 messages are then emailed to us, with both names and
+        email addresses.
       </p>
 
       <h2>Who else sees it</h2>
@@ -139,8 +139,8 @@ export default function PrivacyPolicy() {
           Continue with Google.
         </li>
         <li>
-          <strong>Google (Gmail)</strong> delivers the emails we send you, and error reports and
-          help messages to us.
+          <strong>Google (Gmail)</strong> delivers the emails we send you, and error reports, help
+          messages and reported chats to us.
         </li>
         <li>
           <strong>Cloudflare</strong> carries traffic between your device and our server, so it sees
@@ -154,6 +154,12 @@ export default function PrivacyPolicy() {
           <strong>Open Food Facts</strong> looks up scanned barcodes. Our server sends it the
           barcode number only, nothing about you.
         </li>
+        <li>
+          <strong>Apple, Google, Mozilla or Microsoft</strong> (whoever makes your browser) passes
+          notifications to your device, if you turn them on. One about a message says who wrote,
+          never what they wrote. They&apos;re encrypted, so the company passing one on can&apos;t
+          read it.
+        </li>
       </ul>
       <p>
         Repnetic admins can see members&apos; names, email addresses, account status and sign-in
@@ -163,16 +169,17 @@ export default function PrivacyPolicy() {
       <p>
         <strong>Your PT</strong>, only if you accept their invite: they see your workouts, food log
         and weigh-ins, and can change your routines and calorie targets. They don&apos;t see your
-        water, body measurements, profile photo or anything else. PTs are trainers Repnetic has
-        approved. Either of you can end it at any time, and they lose access straight away.
+        water, body measurements, profile photo or anything else. You each see the messages between
+        you, and when the other has read one. PTs are trainers Repnetic has approved. Either of you
+        can end it at any time, and they lose access straight away, to the messages too.
       </p>
       <p>We would also share information if Australian law required it.</p>
 
       <h2>Where it&apos;s stored</h2>
       <p>
-        Our database and its backups are in Australia. Stripe, Apple, Google and Cloudflare are
-        based in the United States, and may handle the information above there or in other countries
-        where they operate.
+        Our database and its backups are in Australia. Stripe, Apple, Google, Mozilla, Microsoft and
+        Cloudflare are based in the United States, and may handle the information above there or in
+        other countries where they operate.
       </p>
 
       <h2>How we protect it</h2>
@@ -187,8 +194,8 @@ export default function PrivacyPolicy() {
       <ul>
         <li>While your account is open, we keep your data so you can see your history.</li>
         <li>
-          <strong>Deactivate</strong> (Account, Danger zone) hides your account and signs you out
-          everywhere. Your data is kept so you can come back, until you delete it.
+          <strong>Deactivate</strong> (Account, Deactivate or delete account) hides your account and
+          signs you out everywhere. Your data is kept so you can come back, until you delete it.
         </li>
         <li>
           An account whose email address is never confirmed, and that was never used, is deleted
@@ -198,8 +205,19 @@ export default function PrivacyPolicy() {
           An invite from a PT that isn&apos;t answered, or is declined, is deleted after 30 days.
         </li>
         <li>
-          <strong>Delete</strong> erases your account, workouts, food log, health details, PT links
-          and invites for good, and disconnects Sign in with Apple.
+          Messages stay while you&apos;re coached. After it ends, only the client can still read
+          them, until they delete them. They&apos;re also deleted if either of you deletes your
+          account. If you edit or delete a message, we don&apos;t keep the old words, but the other
+          person may have already seen them. A reported chat stays in our email for as long as we
+          need it to deal with the report.
+        </li>
+        <li>
+          Your browser&apos;s address for notifications is deleted when you turn them off or delete
+          your account. Logging out stops them on that device.
+        </li>
+        <li>
+          <strong>Delete</strong> erases your account, workouts, food log, health details, PT links,
+          messages and invites for good, and disconnects Sign in with Apple.
         </li>
         <li>Stripe keeps payment records for as long as tax law requires.</li>
       </ul>
@@ -214,7 +232,7 @@ export default function PrivacyPolicy() {
           <strong>Correct it:</strong> edit it in the app, or email us.
         </li>
         <li>
-          <strong>Delete it:</strong> Account, Danger zone, Delete account.
+          <strong>Delete it:</strong> Account, Deactivate or delete account, Delete.
         </li>
       </ul>
       <p>We answer requests within 30 days.</p>
@@ -239,10 +257,10 @@ export default function PrivacyPolicy() {
 
       <h2>Contact and complaints</h2>
       <p>
-        Email {mail} with any question, request or complaint. If you&apos;re not happy with our
-        answer within 30 days, you can complain to the Office of the Australian Information
+        Email <SupportMail /> with any question, request or complaint. If you&apos;re not happy with
+        our answer within 30 days, you can complain to the Office of the Australian Information
         Commissioner at <a href="https://www.oaic.gov.au">oaic.gov.au</a>.
       </p>
-    </article>
+    </LegalPage>
   );
 }

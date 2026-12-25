@@ -1,30 +1,41 @@
 import { useEffect, useState } from 'react';
-import { deleteAccount, deleteAvatar, eraseAccount, getExport, openPortal, putAvatar } from './api';
+import {
+  deleteAccount,
+  deleteAvatar,
+  eraseAccount,
+  openPortal,
+  putAvatar,
+  putLanguage,
+} from './api';
 import { toAvatar } from './avatar';
 import ChangeEmailForm from './ChangeEmailForm';
 import ChangeNameForm from './ChangeNameForm';
 import ChangePasswordForm from './ChangePasswordForm';
 import {
-  clearDraft,
   clock,
   restSeconds as savedRestSeconds,
   rirShown,
   saveRestSeconds,
   saveRirShown,
 } from './Draft';
+import { forgetDraft } from './draftSync';
 import ErrorMsg from './ErrorMsg';
+import Fold from './Fold';
 import Notice from './Notice';
-import toCsv from './exportCsv';
+import { startExport, useExport, watchExport } from './exportJob';
 import UpgradeDialog from './UpgradeDialog';
+import confirmation from './confirmation';
 import { displayName } from './names';
 import PasswordInput from './PasswordInput';
 import ProfilePhoto from './ProfilePhoto';
-import { providerName, signInWith, socialProviders } from './socialSignIn';
+import Reminders from './Reminders';
+import { SelectRow, SwitchRow } from './SettingRows';
+import { inPhoneApp, onPhone, pushState, turnOffPush, turnOnPush } from './push';
+import { providerName, socialProviders } from './socialSignIn';
 import TwoFactorDisable from './TwoFactorDisable';
 import TwoFactorSetup from './TwoFactorSetup';
 import MeasurementsCard from './MeasurementsCard';
 import { forget, userIdOf, useWaiting } from './outbox';
-import saveFile from './saveFile';
 import SupportForm from './SupportForm';
 import { recipesShown, showRecipes } from './recipes';
 import { saveWeightUnit, weightUnit } from './units';
@@ -36,8 +47,10 @@ import { setTheme, useTheme } from './theme';
 import useModal, { closeOnBackdrop, focusOnOpen } from './useModal';
 import WeightCard from './WeightCard';
 import { ComingUp } from './WhatsNew';
+import { dateOf, LANGUAGE, LANGUAGES, switchTo, t } from './text';
+import rich from './rich';
 
-// Settings behind the home screen: short labelled groups of rows, with the bigger parts (My exercises,
+// Settings behind the home screen: rows, and the settings themselves folded away, with the bigger parts (My exercises,
 // Import, Progress, Admin) on pages of their own. Its state resets whenever it closes, including on logout.
 export default function AccountScreen({
   token,
@@ -48,6 +61,7 @@ export default function AccountScreen({
   onProfileChanged,
   onTokenChanged,
   onOpen, // opens another page: 'admin', 'progress', 'exercises' or 'import'
+  weigh, // opens with the Weight pop-up: a reminder to weigh in was tapped
   tabs, // { workout, calories }: whether each tab shows
   onTabChanged, // (tab, on)
   onLogOut,
@@ -56,7 +70,7 @@ export default function AccountScreen({
   // 'name', 'email', 'password', '2fa' or null: the row whose form is showing
   const [open, setOpen] = useState(null);
   const [notice, setNotice] = useState('');
-  const [measuring, setMeasuring] = useState(null); // 'weight' or 'body': the card open in a pop-up
+  const [measuring, setMeasuring] = useState(weigh ? 'weight' : null); // 'weight' or 'body': the card open in a pop-up
   const [comingUp, setComingUp] = useState(false); // Help's What's coming up pop-up
   const deleting = useSubmit();
   const billing = useSubmit();
@@ -71,7 +85,8 @@ export default function AccountScreen({
   const confirmWith = linked.find((p) => socialProviders.includes(p)) ?? linked[0];
   // Blank for some who joined with Apple or Google
   const name = [profile?.firstName, profile?.lastName].filter(Boolean).join(' ');
-  const exporting = useSubmit();
+  const exporting = useExport();
+  useEffect(watchExport, []);
   const [showRir, setShowRir] = useState(rirShown);
   const [recipesOn, setRecipesOn] = useState(recipesShown);
   // The same reading and default the workout timer uses
@@ -81,6 +96,9 @@ export default function AccountScreen({
   const [unit, setUnit] = useState(weightUnit);
   const waiting = useWaiting(token, 'workout');
   const theme = useTheme();
+  const [push, setPush] = useState(() => pushState(userIdOf(token)));
+  const pushing = useSubmit();
+  const choosing = useSubmit(); // the language
   const photo = useSubmit();
   const [photoSavedAt, setPhotoSavedAt] = useState(0); // a new value restarts the 3 s timer
 
@@ -96,17 +114,17 @@ export default function AccountScreen({
   // Paid up: a quiet card with Manage membership. past_due still has Plus but must fix their card
   const purchased = plus && !isAdmin && status !== 'past_due';
   const until = profile?.membershipEndsAt
-    ? new Date(profile.membershipEndsAt).toLocaleDateString(undefined, {
+    ? dateOf(new Date(profile.membershipEndsAt), {
         day: 'numeric',
         month: 'short',
       })
     : '';
   function plusLine() {
-    if (isAdmin) return 'Included free for admins.';
-    if (status === 'past_due') return 'Your last payment failed. Update your card to keep Plus.';
-    if (status === 'trialing') return `Free trial until ${until}`;
-    if (plus) return `Paid until ${until}`;
-    return 'Barcode scanner, recipes, progress charts, weekly sets against a target and a year of muscle history.';
+    if (isAdmin) return t('accountScreen.includedFreeForAdmins');
+    if (status === 'past_due') return t('accountScreen.yourLastPaymentFailedUpdate');
+    if (status === 'trialing') return t('accountScreen.freeTrialUntil', { until });
+    if (plus) return t('accountScreen.paidUntil', { until });
+    return t('accountScreen.barcodeScannerRecipesExerciseHow');
   }
 
   // Sends the browser to Stripe's Customer Portal to change card or cancel
@@ -125,42 +143,25 @@ export default function AccountScreen({
   function handleDelete(event) {
     event.preventDefault();
     deleting.run(async () => {
-      let confirmation = { password: deletePassword };
-      if (!hasPassword) {
-        const proof = await signInWith(confirmWith);
-        if (!proof) return; // they closed the sheet
-        confirmation = { provider: proof.provider, idToken: proof.idToken };
-      }
+      const proof = await confirmation(hasPassword, deletePassword, confirmWith);
+      if (!proof) return; // they closed the sheet
       if (confirming === 'delete') {
-        await eraseAccount(token, confirmation);
+        await eraseAccount(token, proof);
         // None of it stays on this phone either: the workout in progress, and workouts and foods
         // waiting to upload, which logging out keeps. Logging out (onSignedOut) clears the rest
-        clearDraft(userIdOf(token));
+        forgetDraft(userIdOf(token));
         forget(token);
-        onSignedOut('Your account and all its data are deleted.');
+        onSignedOut(t('accountScreen.yourAccountAndAllIts'));
       } else {
-        await deleteAccount(token, confirmation);
+        await deleteAccount(token, proof);
         onSignedOut();
       }
     });
   }
 
-  // Saves everything they've logged as a CSV file
-  function handleExport() {
-    exporting.run(async () => {
-      const data = await getExport(token);
-      // The byte-order mark tells Excel the file is UTF-8, so names like "Crème brûlée" stay readable
-      await saveFile(
-        `repnetic-export-${dayKey(new Date())}.csv`,
-        'text/csv;charset=utf-8',
-        `\uFEFF${toCsv(data)}`,
-      );
-    });
-  }
-
   const manageButton = (className) => (
     <button className={className} type="button" disabled={billing.loading} onClick={manage}>
-      {billing.loading ? 'Opening…' : 'Manage membership'}
+      {billing.loading ? t('accountScreen.opening') : t('accountScreen.manageMembership')}
     </button>
   );
 
@@ -171,15 +172,16 @@ export default function AccountScreen({
     if (!profile) {
       return (
         <span className="outline-btn" aria-hidden="true">
-          <span className="skeleton-text">Manage membership</span>
+          <span className="skeleton-text">{t('accountScreen.manageMembership')}</span>
         </span>
       );
     }
     if (purchased) return manageButton('outline-btn');
     if (canJoin) {
       return (
-        <button className="pill-btn filled" type="button" onClick={() => setUpgrading(true)}>
-          Upgrade
+        <button className="pill-btn filled rim" type="button" onClick={() => setUpgrading(true)}>
+          <span className="rim-glow" aria-hidden="true" />
+          {t('accountScreen.upgrade')}
         </button>
       );
     }
@@ -193,52 +195,30 @@ export default function AccountScreen({
     </span>
   );
 
-  // A row with an on/off switch, kept on this device
-  const switchRow = (id, label, sub, checked, onChange) => (
-    <div className="row static">
-      <label className="row-text" htmlFor={id}>
-        {label}
-        <span className="row-sub">{sub}</span>
-      </label>
-      <input
-        id={id}
-        type="checkbox"
-        className="switch"
-        role="switch"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-    </div>
-  );
+  // Who a member's messages come from; nobody, for most
+  const writer =
+    profile?.isCoach && profile.hasPt
+      ? t('accountScreen.aClientOrYourPt')
+      : profile?.isCoach
+        ? t('accountScreen.aClient')
+        : profile?.hasPt && t('accountScreen.yourPt');
+  const pushSub = {
+    blocked: inPhoneApp()
+      ? t('accountScreen.blockedInYourPhonesSettings')
+      : t('accountScreen.blockedInYourBrowsersSettings'),
+    install: t('accountScreen.onAnIphoneAddRepnetic'),
+    wait: t('accountScreen.turningOn'),
+  }[push];
 
-  // A row with a drop-down, kept on this device. options: [value, text] pairs
-  const selectRow = (id, label, sub, value, options, onChange) => (
-    <div className="row static">
-      <label className="row-text" htmlFor={id}>
-        {label}
-        {sub && <span className="row-sub">{sub}</span>}
-      </label>
-      <select
-        id={id}
-        className="role-select"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        {options.map(([v, text]) => (
-          <option key={v} value={v}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-
-  // A row that opens a page of its own
+  // A row that opens a page of its own, or a pop-up
   const pageRow = (label, sub, onClick) => (
     <button className="row" type="button" onClick={onClick}>
       <span className="row-text">
         {label}
         <span className="row-sub">{sub}</span>
+      </span>
+      <span className="open-word" aria-hidden="true">
+        {t('accountScreen.open')}
       </span>
     </button>
   );
@@ -246,7 +226,7 @@ export default function AccountScreen({
   return (
     <main className="admin-content">
       <div className="page-head">
-        <h1 className="page-title">Account</h1>
+        <h1 className="page-title">{t('accountScreen.account')}</h1>
       </div>
       <Notice>{notice}</Notice>
 
@@ -261,12 +241,16 @@ export default function AccountScreen({
                 <div className="profile-name">{displayName(profile)}</div>
                 <div className="profile-email">{profile.email}</div>
                 <span className={`status${plus ? ' on' : ''}`}>
-                  {isAdmin ? 'Admin' : plus ? 'Plus' : 'Free plan'}
+                  {isAdmin
+                    ? t('accountScreen.admin')
+                    : plus
+                      ? t('accountScreen.plus')
+                      : t('accountScreen.freePlan')}
                 </span>
               </div>
               <div className="profile-links">
                 <label className="link-btn">
-                  Change photo
+                  {t('accountScreen.changePhoto')}
                   {/* Hidden from view but not from the keyboard, so Tab reaches it */}
                   <input
                     type="file"
@@ -298,13 +282,13 @@ export default function AccountScreen({
                       })
                     }
                   >
-                    Remove photo
+                    {t('accountScreen.removePhoto')}
                   </button>
                 )}
               </div>
               {photoSavedAt > 0 && (
                 <p key={photoSavedAt} className="msg success photo-saved" role="status">
-                  Photo saved.
+                  {t('accountScreen.photoSaved')}
                 </p>
               )}
               <ErrorMsg>{photo.message}</ErrorMsg>
@@ -315,18 +299,18 @@ export default function AccountScreen({
               <div className="profile-avatar" aria-hidden="true" />
               <div className="profile-who" aria-hidden="true">
                 <div className="profile-name">
-                  <span className="skeleton-text">Your name</span>
+                  <span className="skeleton-text">{t('accountScreen.yourName')}</span>
                 </div>
                 <div className="profile-email">
-                  <span className="skeleton-text">you@example.com</span>
+                  <span className="skeleton-text">{t('accountScreen.youExampleCom')}</span>
                 </div>
                 <span className="status">
-                  <span className="skeleton-text">Plus</span>
+                  <span className="skeleton-text">{t('accountScreen.plus')}</span>
                 </span>
               </div>
               <div className="profile-links" aria-hidden="true">
                 <span className="link-btn">
-                  <span className="skeleton-text">Change photo</span>
+                  <span className="skeleton-text">{t('accountScreen.changePhoto')}</span>
                 </span>
               </div>
             </>
@@ -341,14 +325,14 @@ export default function AccountScreen({
           >
             <div>
               <h2 id="plus-title" className="section-title">
-                Repnetic Plus
+                {t('accountScreen.repneticPlus')}
               </h2>
               <p className="row-sub">
                 {profile || isAdmin ? (
                   plusLine()
                 ) : (
                   <span className="skeleton-text" aria-hidden="true">
-                    Paid until 12 Jan
+                    {t('accountScreen.paidUntil12Jan')}
                   </span>
                 )}
               </p>
@@ -362,12 +346,21 @@ export default function AccountScreen({
               target still follows the latest weight: Calories loads it again each time it opens */}
           <section aria-labelledby="measure-title">
             <h2 id="measure-title" className="group-title">
-              Measurements
+              {t('accountScreen.progressAndMeasurements')}
             </h2>
             <div className="group">
-              {pageRow('Weight', "Today's weigh-in, and your trend", () => setMeasuring('weight'))}
-              {pageRow('Body measurements', 'Waist, chest, hips, arm and thigh', () =>
-                setMeasuring('body'),
+              {pageRow(
+                t('accountScreen.progress'),
+                t('accountScreen.yourLiftsMusclesTrainedAnd'),
+                () => onOpen('progress'),
+              )}
+              {pageRow(t('accountScreen.weight'), t('accountScreen.todaysWeighInAndYour'), () =>
+                setMeasuring('weight'),
+              )}
+              {pageRow(
+                t('accountScreen.bodyMeasurements'),
+                t('accountScreen.waistChestHipsArmAnd'),
+                () => setMeasuring('body'),
               )}
             </div>
           </section>
@@ -375,313 +368,420 @@ export default function AccountScreen({
             <MeasureSheet which={measuring} token={token} onClose={() => setMeasuring(null)} />
           )}
 
-          <section aria-labelledby="details-title">
-            <h2 id="details-title" className="group-title">
-              Name and email
+          {/* Kept on this device, like the workout in progress; name, sign-in and data are the account's */}
+          <section className="settings" aria-labelledby="settings-title">
+            <h2 id="settings-title" className="group-title">
+              {t('accountScreen.settings')}
             </h2>
-            <div className="group">
-              <div className="row static">
-                <span className="row-text">
-                  Name
-                  <span className="row-sub">
-                    {profile ? name || 'Not added yet' : wait('Your name')}
-                  </span>
-                </span>
-                <button
-                  className="outline-btn"
-                  type="button"
-                  aria-expanded={open === 'name'}
-                  disabled={!profile}
-                  // "Change name", not one of three "Change"s in a screen reader's list of buttons
-                  aria-label={
-                    open === 'name' ? undefined : `${name || !profile ? 'Change' : 'Add'} name`
+            <Fold
+              name="settings-workouts"
+              title={t('accountScreen.workouts')}
+              sub={t('accountScreen.unitRestRirMyExercises')}
+            >
+              <div className="group">
+                <SelectRow
+                  id="weight-unit"
+                  label={t('accountScreen.weightUnit')}
+                  value={unit}
+                  options={['kg', 'lb'].map((u) => [u, u])}
+                  onChange={(v) => {
+                    setUnit(v);
+                    saveWeightUnit(v);
+                  }}
+                />
+                <SelectRow
+                  id="rest-seconds"
+                  label={t('accountScreen.defaultRest')}
+                  sub={t('accountScreen.eachExerciseCanHaveIts')}
+                  value={restSeconds}
+                  options={[60, 90, 120, 180, 240, 300].map((s) => [s, clock(s * 1000)])}
+                  onChange={(v) => {
+                    setRestSeconds(v);
+                    saveRestSeconds(v);
+                  }}
+                />
+                <SwitchRow
+                  id="show-rir"
+                  label={t('accountScreen.showRirOnSets')}
+                  sub={t('accountScreen.howManyMoreRepsYou')}
+                  checked={showRir}
+                  onChange={(on) => {
+                    setShowRir(on);
+                    saveRirShown(on);
+                  }}
+                />
+                {pageRow(
+                  t('accountScreen.myExercises'),
+                  t('accountScreen.onesTheLibraryIsMissing'),
+                  () => onOpen('exercises'),
+                )}
+                {pageRow(t('accountScreen.importWorkouts'), t('accountScreen.fromACsvExport'), () =>
+                  onOpen('import'),
+                )}
+                <SwitchRow
+                  id="show-workout"
+                  label={t('accountScreen.workoutTab')}
+                  sub={t('accountScreen.pastWorkoutsStayInHistory')}
+                  checked={tabs.workout}
+                  onChange={(on) => onTabChanged('workout', on)}
+                />
+              </div>
+            </Fold>
+            <Fold
+              name="settings-food"
+              title={t('accountScreen.foodAndWeight')}
+              sub={t('accountScreen.weighInsWaterGoalRecipes')}
+            >
+              <div className="group">
+                <SelectRow
+                  id="weigh-in-every"
+                  label={t('accountScreen.weighIn')}
+                  sub={t('accountScreen.theWeightCardShowsWhen')}
+                  value={weighIn}
+                  options={[1, 2, 3, 4, 5, 6, 7].map((days) => [days, everyText(days)])}
+                  onChange={(v) => {
+                    setWeighIn(v);
+                    saveWeighInEvery(v);
+                  }}
+                />
+                <SelectRow
+                  id="water-goal"
+                  label={t('accountScreen.waterGoal')}
+                  sub={t('accountScreen.theWaterCardOnCalories')}
+                  value={waterGoalMl}
+                  options={[1500, 2000, 2500, 3000, 3500, 4000].map((ml) => [
+                    ml,
+                    waterText(ml, waterUnit(unit)),
+                  ])}
+                  onChange={(v) => {
+                    setWaterGoalMl(v);
+                    saveWaterGoal(v);
+                  }}
+                />
+                <SwitchRow
+                  id="show-recipes"
+                  label={t('accountScreen.recipes')}
+                  sub={t('accountScreen.onCaloriesAndInAdd')}
+                  checked={recipesOn}
+                  onChange={(on) => {
+                    setRecipesOn(on);
+                    showRecipes(on);
+                  }}
+                />
+                <SwitchRow
+                  id="show-calories"
+                  label={t('accountScreen.caloriesTab')}
+                  sub={t('accountScreen.yourEntriesAreKeptEither')}
+                  checked={tabs.calories}
+                  onChange={(on) => onTabChanged('calories', on)}
+                />
+              </div>
+            </Fold>
+            <Fold
+              name="settings-app"
+              title={t('accountScreen.app')}
+              sub={
+                push && writer
+                  ? t('accountScreen.messageNotificationsRemindersDarkMode')
+                  : push
+                    ? t('accountScreen.remindersDarkMode')
+                    : t('accountScreen.darkModeLanguage')
+              }
+            >
+              <div className="group">
+                {push && writer && (
+                  <SwitchRow
+                    id="message-push"
+                    label={t('accountScreen.messageNotifications')}
+                    sub={
+                      pushSub ??
+                      (onPhone()
+                        ? t('accountScreen.onThisPhoneWhenWrites', { writer })
+                        : t('accountScreen.onThisComputerWhenWrites', { writer }))
+                    }
+                    checked={push === 'on'}
+                    onChange={(on) =>
+                      pushing.run(async () => {
+                        setPush(on ? 'wait' : 'off');
+                        if (!on) return turnOffPush(token);
+                        let now = 'off'; // it failed
+                        try {
+                          now = await turnOnPush(token);
+                        } finally {
+                          setPush(now);
+                        }
+                      })
+                    }
+                    disabled={push === 'blocked' || push === 'install'}
+                  />
+                )}
+                {pushing.message && (
+                  <div className="row-panel">
+                    <ErrorMsg>{pushing.message}</ErrorMsg>
+                  </div>
+                )}
+                {push && (
+                  <Reminders token={token} unit={unit} push={push} off={pushSub} onPush={setPush} />
+                )}
+                <SwitchRow
+                  id="dark-mode"
+                  label={t('accountScreen.darkMode')}
+                  sub={t('accountScreen.startsWithYourPhonesSetting')}
+                  checked={theme === 'dark'}
+                  onChange={(on) => setTheme(on ? 'dark' : 'light')}
+                />
+                <SelectRow
+                  id="language"
+                  label={t('accountScreen.language')}
+                  sub={LANGUAGE !== 'en' && t('accountScreen.languageNotChecked')}
+                  value={LANGUAGE}
+                  options={LANGUAGES}
+                  onChange={(language) =>
+                    choosing.run(async () => {
+                      await putLanguage(token, language);
+                      switchTo(language);
+                    })
                   }
-                  onClick={() => toggle('name')}
-                >
-                  {open === 'name' ? 'Cancel' : name || !profile ? 'Change' : 'Add'}
-                </button>
+                />
+                {choosing.message && (
+                  <div className="row-panel">
+                    <ErrorMsg>{choosing.message}</ErrorMsg>
+                  </div>
+                )}
               </div>
-              {open === 'name' && (
-                <div className="row-panel">
-                  <ChangeNameForm
-                    token={token}
-                    profile={profile}
-                    onChanged={(firstName, lastName) => {
-                      onProfileChanged((p) => ({ ...p, firstName, lastName }));
-                      setOpen(null);
-                      setNotice('Name saved.');
-                    }}
-                  />
-                </div>
-              )}
-              <div className="row static">
-                <span className="row-text">
-                  Email
-                  <span className="row-sub">
-                    {profile ? profile.email : wait('you@example.com')}
+            </Fold>
+            <Fold
+              name="settings-sign-in"
+              title={t('accountScreen.nameAndSignIn')}
+              sub={t('accountScreen.nameEmailPasswordTwoFactor')}
+            >
+              <div className="group">
+                <div className="row static">
+                  <span className="row-text">
+                    {rich('accountScreen.name', [<span className="row-sub" />], {
+                      v: profile
+                        ? name || t('accountScreen.notAddedYet')
+                        : wait(t('accountScreen.yourName')),
+                    })}
                   </span>
-                </span>
-                <button
-                  className="outline-btn"
-                  type="button"
-                  aria-expanded={open === 'email'}
-                  disabled={!profile}
-                  aria-label={open === 'email' ? undefined : 'Change email'}
-                  onClick={() => toggle('email')}
-                >
-                  {open === 'email' ? 'Cancel' : 'Change'}
-                </button>
-              </div>
-              {open === 'email' && (
-                <div className="row-panel">
-                  <ChangeEmailForm
-                    token={token}
-                    hasPassword={hasPassword}
-                    confirmWith={confirmWith}
-                    onSent={(email) => {
-                      setOpen(null);
-                      setNotice(
-                        `We've sent a link to ${email}. Open it within an hour to finish the change.`,
-                      );
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-          </section>
-
-          <section aria-labelledby="security-title">
-            <h2 id="security-title" className="group-title">
-              Security
-            </h2>
-            <div className="group">
-              {/* Each row's one button opens its form below it, and becomes Cancel */}
-              <div className="row static">
-                <span className="row-text">
-                  Password
-                  {!hasPassword && (
-                    <span className="row-sub">
-                      You sign in with {providerName(confirmWith)}. To add a password, use Forgot
-                      password on the login screen.
-                    </span>
-                  )}
-                </span>
-                {hasPassword && (
                   <button
                     className="outline-btn"
                     type="button"
-                    aria-expanded={open === 'password'}
-                    aria-label={open === 'password' ? undefined : 'Change password'}
-                    onClick={() => toggle('password')}
+                    aria-expanded={open === 'name'}
+                    disabled={!profile}
+                    // "Change name", not one of three "Change"s in a screen reader's list of buttons
+                    aria-label={
+                      open === 'name'
+                        ? undefined
+                        : name || !profile
+                          ? t('accountScreen.changeName')
+                          : t('accountScreen.addName')
+                    }
+                    onClick={() => toggle('name')}
                   >
-                    {open === 'password' ? 'Cancel' : 'Change'}
+                    {open === 'name'
+                      ? t('accountScreen.cancel')
+                      : name || !profile
+                        ? t('accountScreen.change')
+                        : t('accountScreen.add')}
                   </button>
-                )}
-              </div>
-              {open === 'password' && (
-                <div className="row-panel">
-                  <ChangePasswordForm
-                    token={token}
-                    onChanged={(t) => {
-                      onTokenChanged(t);
-                      setOpen(null);
-                      setNotice('Password changed. Other devices have been logged out.');
-                    }}
-                  />
                 </div>
-              )}
-              <div className="row static">
-                <span className="row-text">
-                  Two-factor authentication
-                  <span className="row-sub">
-                    {hasPassword || has2fa
-                      ? 'A code from an authenticator app each time you log in'
-                      : 'Add a password first: it turns on with your password'}
-                  </span>
-                </span>
-                <span className={`status${has2fa ? ' on' : ''}`}>{has2fa ? 'On' : 'Off'}</span>
-                {(hasPassword || has2fa) && (
-                  <button
-                    className="outline-btn"
-                    type="button"
-                    aria-expanded={open === '2fa'}
-                    onClick={() => toggle('2fa')}
-                  >
-                    {open === '2fa' ? 'Cancel' : has2fa ? 'Turn off' : 'Turn on'}
-                  </button>
-                )}
-              </div>
-              {open === '2fa' && (
-                <div className="row-panel">
-                  {has2fa ? (
-                    <TwoFactorDisable
+                {open === 'name' && (
+                  <div className="row-panel">
+                    <ChangeNameForm
                       token={token}
-                      // Turning 2FA off signs out every session, this one included
-                      onDisabled={() => onSignedOut('Two-factor is off. Log in again.')}
+                      profile={profile}
+                      onChanged={(firstName, lastName) => {
+                        onProfileChanged((p) => ({ ...p, firstName, lastName }));
+                        setOpen(null);
+                        setNotice(t('accountScreen.nameSaved'));
+                      }}
                     />
-                  ) : (
-                    <TwoFactorSetup
+                  </div>
+                )}
+                <div className="row static">
+                  <span className="row-text">
+                    {rich('accountScreen.email', [<span className="row-sub" />], {
+                      v: profile ? profile.email : wait('you@example.com'),
+                    })}
+                  </span>
+                  <button
+                    className="outline-btn"
+                    type="button"
+                    aria-expanded={open === 'email'}
+                    disabled={!profile}
+                    aria-label={open === 'email' ? undefined : t('accountScreen.changeEmail')}
+                    onClick={() => toggle('email')}
+                  >
+                    {open === 'email' ? t('accountScreen.cancel') : t('accountScreen.change')}
+                  </button>
+                </div>
+                {open === 'email' && (
+                  <div className="row-panel">
+                    <ChangeEmailForm
                       token={token}
-                      onTokenChanged={onTokenChanged}
-                      // Turning 2FA on signs out every session, this one included
-                      onEnabled={() =>
-                        onSignedOut('Two-factor is on. Log in again with your code.')
+                      hasPassword={hasPassword}
+                      confirmWith={confirmWith}
+                      onSent={(email) => {
+                        setOpen(null);
+                        setNotice(t('accountScreen.weveSentALinkTo', { email }));
+                      }}
+                    />
+                  </div>
+                )}
+                {/* Each row's one button opens its form below it, and becomes Cancel */}
+                <div className="row static">
+                  <span className="row-text">
+                    {t('accountScreen.password')}
+                    {!hasPassword && (
+                      <span className="row-sub">
+                        {t('accountScreen.youSignInWithTo', {
+                          provider: providerName(confirmWith),
+                        })}
+                      </span>
+                    )}
+                  </span>
+                  {hasPassword && (
+                    <button
+                      className="outline-btn"
+                      type="button"
+                      aria-expanded={open === 'password'}
+                      aria-label={
+                        open === 'password' ? undefined : t('accountScreen.changePassword')
                       }
-                    />
+                      onClick={() => toggle('password')}
+                    >
+                      {open === 'password' ? t('accountScreen.cancel') : t('accountScreen.change')}
+                    </button>
                   )}
                 </div>
-              )}
-            </div>
-          </section>
-
-          <section aria-labelledby="prefs-title">
-            <h2 id="prefs-title" className="group-title">
-              Preferences
-            </h2>
-            {/* Kept on this device, like the workout in progress */}
-            <div className="group">
-              {selectRow(
-                'weight-unit',
-                'Weight unit',
-                null,
-                unit,
-                ['kg', 'lb'].map((u) => [u, u]),
-                (v) => {
-                  setUnit(v);
-                  saveWeightUnit(v);
-                },
-              )}
-              {selectRow(
-                'rest-seconds',
-                'Default rest',
-                'Each exercise can have its own in a workout',
-                restSeconds,
-                [60, 90, 120, 180, 240, 300].map((s) => [s, clock(s * 1000)]),
-                (v) => {
-                  setRestSeconds(v);
-                  saveRestSeconds(v);
-                },
-              )}
-              {selectRow(
-                'weigh-in-every',
-                'Weigh in',
-                'The Weight card shows when it’s due',
-                weighIn,
-                [1, 2, 3, 4, 5, 6, 7].map((days) => [days, everyText(days)]),
-                (v) => {
-                  setWeighIn(v);
-                  saveWeighInEvery(v);
-                },
-              )}
-              {selectRow(
-                'water-goal',
-                'Water goal',
-                'The Water card on Calories',
-                waterGoalMl,
-                [1500, 2000, 2500, 3000, 3500, 4000].map((ml) => [
-                  ml,
-                  waterText(ml, waterUnit(unit)),
-                ]),
-                (v) => {
-                  setWaterGoalMl(v);
-                  saveWaterGoal(v);
-                },
-              )}
-              {switchRow(
-                'dark-mode',
-                'Dark mode',
-                "Starts with your phone's setting",
-                theme === 'dark',
-                (on) => setTheme(on ? 'dark' : 'light'),
-              )}
-              {switchRow(
-                'show-rir',
-                'Show RIR on sets',
-                'How many more reps you could have done',
-                showRir,
-                (on) => {
-                  setShowRir(on);
-                  saveRirShown(on);
-                },
-              )}
-              {switchRow(
-                'show-workout',
-                'Workout tab',
-                'Past workouts stay in History either way',
-                tabs.workout,
-                (on) => onTabChanged('workout', on),
-              )}
-              {switchRow(
-                'show-calories',
-                'Calories tab',
-                'Your entries are kept either way',
-                tabs.calories,
-                (on) => onTabChanged('calories', on),
-              )}
-              {switchRow(
-                'show-recipes',
-                'Recipes',
-                'On Calories and in Add food. Your recipes are kept either way',
-                recipesOn,
-                (on) => {
-                  setRecipesOn(on);
-                  showRecipes(on);
-                },
-              )}
-            </div>
-          </section>
-
-          <section aria-labelledby="data-title">
-            <h2 id="data-title" className="group-title">
-              Your data
-            </h2>
-            <div className="group">
-              {pageRow('My exercises', 'Ones the library is missing', () => onOpen('exercises'))}
-              {pageRow('Progress', 'Muscles trained, and sets this week', () => onOpen('progress'))}
-              {pageRow('Import workouts', "From another app's CSV export", () => onOpen('import'))}
-              <div className="row static">
-                <span className="row-text">
-                  Export data
-                  <span className="row-sub">
-                    All your workouts, food, weigh-ins, water and measurements, as a spreadsheet
+                {open === 'password' && (
+                  <div className="row-panel">
+                    <ChangePasswordForm
+                      token={token}
+                      onChanged={(t) => {
+                        onTokenChanged(t);
+                        setOpen(null);
+                        setNotice(t('accountScreen.passwordChangedOtherDevicesHave'));
+                      }}
+                    />
+                  </div>
+                )}
+                <div className="row static">
+                  <span className="row-text">
+                    {hasPassword || has2fa
+                      ? rich('accountScreen.twoFactorAuthenticationACode', [
+                          <span className="row-sub" />,
+                        ])
+                      : rich('accountScreen.twoFactorAuthenticationAddA', [
+                          <span className="row-sub" />,
+                        ])}
                   </span>
-                </span>
-                <button
-                  className="outline-btn"
-                  type="button"
-                  disabled={exporting.loading}
-                  onClick={handleExport}
-                >
-                  {exporting.loading ? 'Exporting…' : 'Export'}
-                </button>
+                  <span className={`status${has2fa ? ' on' : ''}`}>
+                    {has2fa ? t('accountScreen.on') : t('accountScreen.off')}
+                  </span>
+                  {(hasPassword || has2fa) && (
+                    <button
+                      className="outline-btn"
+                      type="button"
+                      aria-expanded={open === '2fa'}
+                      onClick={() => toggle('2fa')}
+                    >
+                      {open === '2fa'
+                        ? t('accountScreen.cancel')
+                        : has2fa
+                          ? t('accountScreen.turnOff')
+                          : t('accountScreen.turnOn')}
+                    </button>
+                  )}
+                </div>
+                {open === '2fa' && (
+                  <div className="row-panel">
+                    {has2fa ? (
+                      <TwoFactorDisable
+                        token={token}
+                        // Turning 2FA off signs out every session, this one included
+                        onDisabled={() => onSignedOut(t('accountScreen.twoFactorIsOffLog'))}
+                      />
+                    ) : (
+                      <TwoFactorSetup
+                        token={token}
+                        onTokenChanged={onTokenChanged}
+                        // Turning 2FA on signs out every session, this one included
+                        onEnabled={() => onSignedOut(t('accountScreen.twoFactorIsOnLog'))}
+                      />
+                    )}
+                  </div>
+                )}
               </div>
-              {pageRow('Privacy policy', 'What Repnetic keeps and who sees it', () =>
-                onOpen('privacy'),
-              )}
-              {pageRow('Terms', 'Plus, refunds, and training safely', () => onOpen('terms'))}
-            </div>
-            <ErrorMsg>{exporting.message}</ErrorMsg>
-          </section>
-
-          <section aria-labelledby="help-title">
-            <h2 id="help-title" className="group-title">
-              Help
-            </h2>
-            <div className="group help-links">
-              {pageRow('What’s coming up', 'What we’re working on next', () => setComingUp(true))}
-            </div>
-            <SupportForm token={token} email={profile?.email} />
+            </Fold>
+            <Fold
+              name="settings-data"
+              title={t('accountScreen.yourData')}
+              sub={t('accountScreen.exportPrivacyPolicyTerms')}
+            >
+              <div className="group">
+                <div className="row static">
+                  <span className="row-text">
+                    {exporting?.state === 'working'
+                      ? rich('accountScreen.exportDataYouCanLeave', [<span className="row-sub" />])
+                      : rich('accountScreen.exportDataAllYourWorkouts', [
+                          <span className="row-sub" />,
+                        ])}
+                  </span>
+                  <button
+                    className="outline-btn"
+                    type="button"
+                    disabled={exporting?.state === 'working'}
+                    onClick={() => startExport(token)}
+                  >
+                    {exporting?.state !== 'working'
+                      ? t('accountScreen.export')
+                      : exporting.percent === null
+                        ? t('accountScreen.exporting')
+                        : t('accountScreen.exporting2', { percent: exporting.percent })}
+                  </button>
+                </div>
+                {pageRow(
+                  t('accountScreen.privacyPolicy'),
+                  t('accountScreen.whatRepneticKeepsAndWho'),
+                  () => onOpen('privacy'),
+                )}
+                {pageRow(
+                  t('accountScreen.terms'),
+                  t('accountScreen.plusRefundsAndTrainingSafely'),
+                  () => onOpen('terms'),
+                )}
+              </div>
+              <ErrorMsg>{exporting?.state === 'failed' && exporting.message}</ErrorMsg>
+            </Fold>
+            <Fold
+              name="settings-help"
+              title={t('accountScreen.help')}
+              sub={t('accountScreen.whatsComingUpReportA')}
+            >
+              <div className="group">
+                {pageRow(
+                  t('accountScreen.whatsComingUp'),
+                  t('accountScreen.whatWereWorkingOnNext'),
+                  () => setComingUp(true),
+                )}
+              </div>
+              <SupportForm token={token} email={profile?.email} />
+            </Fold>
           </section>
           {comingUp && <ComingUp token={token} onClose={() => setComingUp(false)} />}
 
           {isAdmin && (
             <section aria-labelledby="admin-title">
               <h2 id="admin-title" className="group-title">
-                Admin
+                {t('accountScreen.admin')}
               </h2>
               <div className="group">
-                {pageRow('Manage users', 'Members, reset links and the exercise library', () =>
-                  onOpen('admin'),
+                {pageRow(
+                  t('accountScreen.manageUsers'),
+                  t('accountScreen.membersResetLinksAndThe'),
+                  () => onOpen('admin'),
                 )}
               </div>
             </section>
@@ -689,87 +789,86 @@ export default function AccountScreen({
 
           <div>
             {waiting > 0 && (
-              <p className="hint">
-                {waiting} {waiting === 1 ? 'workout is' : 'workouts are'} still waiting to upload.
-                Logging out keeps them on this device until you log in here again.
-              </p>
+              <p className="hint">{t('accountScreen.workoutsAreStillWaitingTo', { n: waiting })}</p>
             )}
             <button className="outline-btn wide" type="button" onClick={onLogOut}>
-              Log out
+              {t('accountScreen.logOut')}
             </button>
           </div>
 
-          <section className="card danger" aria-labelledby="danger-title">
-            <h2 id="danger-title" className="section-title">
-              Danger zone
-            </h2>
-            <div className="row static">
-              <span className="row-text">
-                Deactivate or delete account
-                <span className="row-sub">
-                  Deactivating can be undone. Deleting removes your account and all its data for
-                  good.
+          <Fold name="settings-leave" title={t('accountScreen.deactivateOrDeleteAccount')}>
+            <div className="group leave">
+              <div className="row static">
+                <span className="row-text">
+                  <span className="row-sub">
+                    {t('accountScreen.deactivatingCanBeUndoneDeleting')}
+                  </span>
                 </span>
-              </span>
-              <div className="head-actions">
-                <button
-                  className="outline-btn danger"
-                  type="button"
-                  aria-expanded={confirming === 'deactivate'}
-                  onClick={() => setConfirming('deactivate')}
-                >
-                  Deactivate
-                </button>
-                <button
-                  className="outline-btn danger"
-                  type="button"
-                  aria-expanded={confirming === 'delete'}
-                  onClick={() => setConfirming('delete')}
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-            {confirming && (
-              <div className="row-panel">
-                <form onSubmit={handleDelete}>
-                  <p className="hint">
-                    {confirming === 'delete'
-                      ? 'This deletes your account, workouts, food log and weigh-ins for good. It can’t be undone, so export your data first if you want a copy.'
-                      : 'This deactivates your account. You can reactivate it from the login screen.'}
-                    {!hasPassword && ` ${providerName(confirmWith)} asks you to confirm it's you.`}
-                  </p>
-                  {hasPassword && (
-                    <div className="field">
-                      <label htmlFor="delete-password">Password</label>
-                      <PasswordInput
-                        id="delete-password"
-                        autoComplete="current-password"
-                        value={deletePassword}
-                        onChange={(e) => setDeletePassword(e.target.value)}
-                      />
-                    </div>
-                  )}
-                  <ErrorMsg>{deleting.message}</ErrorMsg>
-                  <button className="login-btn danger" type="submit" disabled={deleting.loading}>
-                    {confirming === 'delete' ? 'Delete account forever' : 'Deactivate account'}
+                <div className="head-actions">
+                  <button
+                    className="outline-btn danger"
+                    type="button"
+                    aria-expanded={confirming === 'deactivate'}
+                    onClick={() => setConfirming('deactivate')}
+                  >
+                    {t('accountScreen.deactivate')}
                   </button>
                   <button
-                    className="link-btn"
+                    className="outline-btn danger"
                     type="button"
-                    disabled={deleting.loading}
-                    onClick={() => {
-                      setConfirming(null);
-                      setDeletePassword('');
-                      deleting.setMessage('');
-                    }}
+                    aria-expanded={confirming === 'delete'}
+                    onClick={() => setConfirming('delete')}
                   >
-                    Cancel
+                    {t('accountScreen.delete')}
                   </button>
-                </form>
+                </div>
               </div>
-            )}
-          </section>
+              {confirming && (
+                <div className="row-panel">
+                  <form onSubmit={handleDelete}>
+                    <p className="hint">
+                      {confirming === 'delete'
+                        ? t('accountScreen.thisDeletesYourAccountWorkouts')
+                        : t('accountScreen.thisDeactivatesYourAccountYou')}
+                      {!hasPassword &&
+                        t('accountScreen.asksYouToConfirmIts', {
+                          provider: providerName(confirmWith),
+                        })}
+                    </p>
+                    {hasPassword && (
+                      <div className="field">
+                        <label htmlFor="delete-password">{t('accountScreen.password')}</label>
+                        <PasswordInput
+                          id="delete-password"
+                          autoComplete="current-password"
+                          value={deletePassword}
+                          onChange={(e) => setDeletePassword(e.target.value)}
+                        />
+                      </div>
+                    )}
+                    <ErrorMsg>{deleting.message}</ErrorMsg>
+                    <button className="login-btn danger" type="submit" disabled={deleting.loading}>
+                      {confirming === 'delete'
+                        ? t('accountScreen.deleteAccountForever')
+                        : t('accountScreen.deactivateAccount')}
+                    </button>
+                    <button
+                      className="link-btn"
+                      type="button"
+                      disabled={deleting.loading}
+                      onClick={() => {
+                        setConfirming(null);
+                        setDeletePassword('');
+                        deleting.setMessage('');
+                      }}
+                    >
+                      {t('accountScreen.cancel')}
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
+          </Fold>
         </div>
       </div>
     </main>
@@ -782,17 +881,10 @@ function MeasureSheet({ which, token, onClose }) {
   const ref = useModal();
   // Body measurements: the cursor in the box, as that's what it's opened for. Weight waits for a tap
   useEffect(() => {
-    if (which === 'measurements')
+    if (which === 'body')
       return focusOnOpen(ref.current, ref.current.querySelector('#measurement'));
   }, [ref, which]);
   const today = dayKey(new Date());
-  const done = (
-    <div className="sheet-actions">
-      <button className="pill-btn filled" type="button" onClick={onClose}>
-        Done
-      </button>
-    </div>
-  );
   return (
     <dialog
       ref={ref}
@@ -804,13 +896,9 @@ function MeasureSheet({ which, token, onClose }) {
       onClick={closeOnBackdrop(onClose)}
     >
       {which === 'weight' ? (
-        <WeightCard token={token} date={today} isToday>
-          {done}
-        </WeightCard>
+        <WeightCard token={token} date={today} isToday onDone={onClose} />
       ) : (
-        <MeasurementsCard token={token} date={today} isToday>
-          {done}
-        </MeasurementsCard>
+        <MeasurementsCard token={token} date={today} isToday onDone={onClose} />
       )}
     </dialog>
   );

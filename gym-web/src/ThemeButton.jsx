@@ -1,5 +1,6 @@
 import { IconSwap, Moon, Sun } from './icons';
 import { setTheme, useTheme } from './theme';
+import { t } from './text';
 
 // Light or dark: in the top bar when signed in (NavBar), in the corner of the other pages
 export function ThemeToggle({ className }) {
@@ -8,7 +9,7 @@ export function ThemeToggle({ className }) {
     <button
       type="button"
       className={className}
-      aria-label="Dark mode"
+      aria-label={t('themeButton.darkMode')}
       aria-pressed={dark}
       onClick={() => setTheme(dark ? 'light' : 'dark')}
     >

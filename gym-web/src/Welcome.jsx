@@ -1,71 +1,91 @@
+import { getPlusPrice } from './api';
+import Barbell from './Barbell';
 import Brand from './Brand';
 import CaloriesCard from './CaloriesCard';
+import { Meter } from './CaloriesScreen';
 import Fold from './Fold';
-import { Calendar, Dumbbell, Grid, Timer, Users, Utensils } from './icons';
+import { Calendar, Check, Dumbbell, Grid, Timer, Users, Utensils } from './icons';
+import { money, priceText } from './plusPrice';
+import { ThemeToggle } from './ThemeButton';
+import useLoad from './useLoad';
+import { num, PLUS as UP, t } from './text';
 
 // Own macros make the target 2,350 kcal; the food eaten so far leaves 914
 const SAMPLE_PROFILE = { proteinTargetG: 180, carbsTargetG: 250, fatTargetG: 70 };
 const SAMPLE_FOOD = [{ kcal: 1436, proteinG: 121, carbsG: 148, fatG: 40 }];
+// As the What's working card has them: label, weeks, kg a week, as text
+const SAMPLE_FINDING = [
+  [t('welcome.n140GOrMore'), 6, 0.8, `${UP}${num(0.8)}\u00a0kg`],
+  [t('welcome.under140G'), 5, 0.2, `${UP}${num(0.2)}\u00a0kg`],
+];
+
+const FREE = [
+  t('welcome.everyWorkoutWithPrsAnd'),
+  t('welcome.foodCaloriesAndWater'),
+  t('welcome.aMapOfTheMuscles'),
+  t('welcome.n3RoutinesAnd5Exercises'),
+  t('welcome.worksWithNoSignal'),
+];
+const PLUS = [
+  t('welcome.everythingInFree'),
+  t('welcome.scanABarcodeToAdd'),
+  t('welcome.howToDoEachExercise'),
+  t('welcome.progressChartsForEveryExercise'),
+  t('welcome.whatsWorkingYourFoodNext'),
+  t('welcome.suggestedWeightsForEverySet'),
+  t('welcome.highProteinRecipes'),
+  t('welcome.n100RoutinesAnd200Exercises'),
+];
+const Includes = ({ list }) => (
+  <ul>
+    {list.map((item) => (
+      <li key={item}>
+        <Check size={16} />
+        {item}
+      </li>
+    ))}
+  </ul>
+);
 
 const FEATURES = [
-  [
-    Dumbbell,
-    'Every set, every PR',
-    'Log a set in a tap, and your personal bests are spotted for you as you go.',
-  ],
-  [
-    Utensils,
-    'Food and calories',
-    'Pick from popular foods or add your own, and watch protein, carbs and fat add up. Plus scans barcodes.',
-  ],
-  [
-    Grid,
-    'Ready-made plans',
-    'No routine yet? Start a proven split or a bodyweight plan on day one.',
-  ],
-  [
-    Calendar,
-    'Bring your history',
-    'Import your old workouts from another app’s CSV export, so you keep every PR.',
-  ],
-  [
-    Timer,
-    'Works with no signal',
-    'Keep logging in a basement gym. It all uploads when you’re back online.',
-  ],
-  [Users, 'Train with a PT', 'Your personal trainer can see your workouts and set your routines.'],
+  [Dumbbell, t('welcome.everySetEveryPr'), t('welcome.logASetInA')],
+  [Utensils, t('welcome.foodAndCalories'), t('welcome.pickFromPopularFoodsOr')],
+  [Grid, t('welcome.readyMadePlans'), t('welcome.noRoutineYetStartA')],
+  [Calendar, t('welcome.bringYourHistory'), t('welcome.importYourOldWorkoutsFrom')],
+  [Timer, t('welcome.worksWithNoSignal'), t('welcome.keepLoggingInABasement')],
+  [Users, t('welcome.trainWithAPt'), t('welcome.yourPersonalTrainerCanSee')],
 ];
 
 // What a signed-out visitor to the website sees at '/': what the app is, before being asked to log in.
 // The phone apps open on Log in (App.jsx)
 export default function Welcome({ onCreateAccount, onLogIn }) {
+  // From Stripe, so it's what they'd pay
+  const { data: price, error } = useLoad(() => getPlusPrice(), [], 'plus-price');
+  const each = price && money(price.amount, price.currency);
   return (
     <div className="admin-page">
       <header className="welcome-head">
         <Brand />
         <div className="head-actions">
           <button className="ghost-btn" type="button" onClick={onLogIn}>
-            Log in
+            {t('welcome.logIn')}
           </button>
           <button className="pill-btn filled" type="button" onClick={onCreateAccount}>
-            Sign up
+            {t('welcome.signUp')}
           </button>
         </div>
       </header>
       <main className="admin-content welcome">
         <section className="welcome-hero">
           <div>
-            <h1 className="welcome-title">Log your lifts and your food in one app.</h1>
-            <p className="welcome-lead">
-              Every set, every PR and every meal, side by side. Free to start, and it keeps working
-              when the gym has no signal.
-            </p>
+            <h1 className="welcome-title">{t('welcome.logYourLiftsAndYour')}</h1>
+            <p className="welcome-lead">{t('welcome.everySetEveryPrAnd')}</p>
             <div className="welcome-actions">
               <button className="pill-btn filled" type="button" onClick={onCreateAccount}>
-                Create a free account
+                {t('welcome.createAFreeAccount')}
               </button>
               <a className="outline-btn" href="/tools">
-                Try the free calculators
+                {t('welcome.tryTheFreeCalculators')}
               </a>
             </div>
           </div>
@@ -74,53 +94,47 @@ export default function Welcome({ onCreateAccount, onLogIn }) {
           <div
             className="welcome-preview"
             role="region"
-            aria-label="A look at the app"
+            aria-label={t('welcome.aLookAtTheApp')}
             tabIndex={0}
           >
-            <section className="card" inert>
-              <p className="eyebrow">19 December</p>
-              <h2 className="section-title">Push day</h2>
-              <dl className="share-stats">
-                <div>
-                  <dt>Duration</dt>
-                  <dd>52 min</dd>
-                </div>
-                <div>
-                  <dt>Sets</dt>
-                  <dd>15</dd>
-                </div>
-                <div>
-                  <dt>Volume</dt>
-                  <dd>5,860 kg</dd>
-                </div>
-              </dl>
-              <ol className="share-sections">
-                <li>
-                  <h3>Bench press</h3>
-                  <ul className="share-sets">
-                    <li>80 kg × 8</li>
-                    <li>80 kg × 8</li>
-                    <li>
-                      85 kg × 6 <span className="badge">PR</span>
-                    </li>
-                  </ul>
-                </li>
-                <li>
-                  <h3>Overhead press</h3>
-                  <ul className="share-sets">
-                    <li>45 kg × 8</li>
-                    <li>45 kg × 7</li>
-                    <li>45 kg × 6</li>
-                  </ul>
-                </li>
-              </ol>
+            <section className="card hero next-up" inert>
+              <div className="next-text">
+                <p className="row-sub">{t('welcome.upNext')}</p>
+                <h2 className="next-title">{t('welcome.pushDay')}</h2>
+              </div>
+              <Barbell side={[20, 10]} unit="kg" both />
+              <div className="next-text">
+                <p className="next-first">
+                  <strong>{t('welcome.benchPress80Kg')}</strong>
+                </p>
+              </div>
             </section>
-            <div inert>
+            <section className="card" inert>
+              <p className="row-sub">{t('welcome.whatsWorkingPartOfPlus')}</p>
+              <div className="finding">
+                <h3>{t('welcome.benchPressWentUpFaster')}</h3>
+                <dl className="bar-list">
+                  {SAMPLE_FINDING.map(([label, weeks, value, text]) => (
+                    <div key={label}>
+                      <dt>
+                        {label}
+                        <span className="bar-note">{t('welcome.weeks', { weeks })}</span>
+                      </dt>
+                      <dd>
+                        <Meter value={value} max={0.8} />
+                      </dd>
+                      <dd>{text}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            </section>
+            <div className="welcome-cals" inert>
               <CaloriesCard profile={SAMPLE_PROFILE} entries={SAMPLE_FOOD} />
             </div>
             <section className="card welcome-more" aria-labelledby="welcome-more">
               <h2 id="welcome-more" className="section-title">
-                Also in Repnetic
+                {t('welcome.alsoInRepnetic')}
               </h2>
               <ul>
                 {FEATURES.map(([Icon, title]) => (
@@ -136,50 +150,81 @@ export default function Welcome({ onCreateAccount, onLogIn }) {
 
         <section className="welcome-features" aria-labelledby="welcome-features">
           <h2 id="welcome-features" className="welcome-heading">
-            Everything a lifter tracks, in one place
+            {t('welcome.everythingALifterTracksIn')}
           </h2>
           <div className="welcome-grid">
             {FEATURES.map(([Icon, title, body]) => (
               <div key={title} className="card">
                 <Icon size={24} />
                 <h3>{title}</h3>
-                <p className="row-sub">{body}</p>
+                <p className="row-sub explain">{body}</p>
               </div>
             ))}
+          </div>
+        </section>
+
+        <section aria-labelledby="welcome-plans">
+          <h2 id="welcome-plans" className="welcome-heading">
+            {t('welcome.freeAndWhatPlusAdds')}
+          </h2>
+          <div className="plans">
+            <div className="card">
+              <h3 className="section-title">{t('welcome.free')}</h3>
+              <p className="plan-price">
+                <strong>$0</strong>
+              </p>
+              <Includes list={FREE} />
+              <button className="pill-btn filled" type="button" onClick={onCreateAccount}>
+                {t('welcome.createAFreeAccount')}
+              </button>
+            </div>
+            <div className="card hero">
+              <h3 className="section-title">{t('welcome.plus')}</h3>
+              <p className="plan-price">
+                {price ? (
+                  <>
+                    <strong>{each}</strong>
+                    {priceText(price).slice(each.length)}
+                  </>
+                ) : (
+                  error && t('welcome.youllSeeThePriceBefore')
+                )}
+              </p>
+              <Includes list={PLUS} />
+              <p className="row-sub explain">{t('welcome.startFreeThenUpgradeIn')}</p>
+            </div>
           </div>
         </section>
 
         <section className="card welcome-tools" aria-labelledby="welcome-tools">
           <div>
             <h2 id="welcome-tools" className="section-title">
-              Free gym calculators
+              {t('welcome.freeGymCalculators')}
             </h2>
-            <p className="row-sub">
-              Plates to load, your one-rep max, warm-up sets and daily calories. No account needed.
-            </p>
+            <p className="row-sub explain">{t('welcome.platesToLoadYourOne')}</p>
           </div>
           <a className="outline-btn" href="/tools">
-            Open the calculators
+            {t('welcome.openTheCalculators')}
           </a>
         </section>
 
         {/* Folded: few visitors need it on their first look */}
-        <Fold name="welcome-install" title="Add it to your home screen">
+        <Fold name="welcome-install" title={t('welcome.addItToYourHome')}>
           <div className="welcome-grid two">
             <div>
-              <h3>iPhone</h3>
-              <ol className="row-sub">
-                <li>Open repnetic.app in Safari.</li>
-                <li>Tap the Share button.</li>
-                <li>Tap Add to Home Screen.</li>
+              <h3>{t('welcome.iphone')}</h3>
+              <ol className="row-sub explain">
+                <li>{t('welcome.openRepneticAppInSafari')}</li>
+                <li>{t('welcome.tapTheShareButton')}</li>
+                <li>{t('welcome.tapAddToHomeScreen')}</li>
               </ol>
             </div>
             <div>
-              <h3>Android</h3>
-              <ol className="row-sub">
-                <li>Open repnetic.app in Chrome.</li>
-                <li>Tap the menu at the top right.</li>
-                <li>Tap Add to Home screen.</li>
+              <h3>{t('welcome.android')}</h3>
+              <ol className="row-sub explain">
+                <li>{t('welcome.openRepneticAppInChrome')}</li>
+                <li>{t('welcome.tapTheMenuAtThe')}</li>
+                <li>{t('welcome.tapAddToHomeScreen2')}</li>
               </ol>
             </div>
           </div>
@@ -187,18 +232,19 @@ export default function Welcome({ onCreateAccount, onLogIn }) {
 
         <section className="card welcome-end" aria-labelledby="welcome-end">
           <h2 id="welcome-end" className="welcome-heading">
-            Start with your next workout
+            {t('welcome.startWithYourNextWorkout')}
           </h2>
-          <p className="row-sub">Free to start. No card needed.</p>
+          <p className="row-sub explain">{t('welcome.freeToStartNoCard')}</p>
           <button className="pill-btn filled" type="button" onClick={onCreateAccount}>
-            Create a free account
+            {t('welcome.createAFreeAccount')}
           </button>
         </section>
 
         <footer className="welcome-foot">
-          <a href="/tools">Free calculators</a>
-          <a href="/privacy">Privacy policy</a>
-          <a href="/terms">Terms</a>
+          <a href="/tools">{t('welcome.freeCalculators')}</a>
+          <a href="/privacy">{t('welcome.privacyPolicy')}</a>
+          <a href="/terms">{t('welcome.terms')}</a>
+          <ThemeToggle className="theme-foot" />
         </footer>
       </main>
     </div>

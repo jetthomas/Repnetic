@@ -55,7 +55,9 @@ test('Export image saves the share card as a PNG named after the workout', async
   const png = new Blob(['png'], { type: 'image/png' });
   toBlob.mockResolvedValue(png);
   await exportImage();
-  await waitFor(() => expect(saveFile).toHaveBeenCalledWith('push-day-1.png', 'image/png', png));
+  await waitFor(() =>
+    expect(saveFile).toHaveBeenCalledWith('push-day-1.png', 'image/png', png, undefined),
+  );
   expect(toBlob.mock.calls[0][0].className).toBe('share-card');
   expect(toBlob.mock.calls[0][0].querySelector('.share-body')).not.toBeNull();
 });

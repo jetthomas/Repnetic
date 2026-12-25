@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { decimal } from './numberInput';
+import { decimal, inBox } from './numberInput';
 import plates, { KIT } from './plates';
 import useModal, { closeOnBackdrop } from './useModal';
+import { num, t } from './text';
 
 // Shows which plates go on each side of the bar for a weight, in the workout's unit
 export default function PlateSheet({ weight, unit, onClose }) {
@@ -16,14 +17,35 @@ export default function PlateSheet({ weight, unit, onClose }) {
       onCancel={onClose}
       onClick={closeOnBackdrop(onClose)}
     >
-      <h2 id="plates-title">Plates</h2>
+      <h2 id="plates-title">{t('plateSheet.plates')}</h2>
       <PlateCalculator weight={weight} unit={unit} />
       <div className="sheet-actions">
         <button className="pill-btn filled" type="button" onClick={onClose}>
-          Done
+          {t('plateSheet.done')}
         </button>
       </div>
     </dialog>
+  );
+}
+
+// Which bar, of the unit's usual ones
+export function BarSelect({ id, unit, value, onChange }) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{t('plateSheet.bar')}</label>
+      <select
+        id={id}
+        className="role-select"
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+      >
+        {KIT[unit].bars.map((b) => (
+          <option key={b} value={b}>
+            {b} {unit}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
 
@@ -34,6 +56,7 @@ export function PlateCalculator({ weight = '', unit }) {
   const [bar, setBar] = useState(kit.bars[0]);
   // The biggest plate to load, remembered on this device; smaller plates fill the gap
   const [top, setTop] = useState(() => Number(localStorage.getItem(kit.key)) || kit.plates[0]);
+  const typed = Number(target) > 0;
   const { side, total } = plates(
     Number(target) || 0,
     bar,
@@ -49,32 +72,18 @@ export function PlateCalculator({ weight = '', unit }) {
     <>
       <div className="plate-inputs">
         <div className="field">
-          <label htmlFor="plate-target">Weight ({unit})</label>
+          <label htmlFor="plate-target">{t('plateSheet.weight', { unit })}</label>
           <input
             id="plate-target"
             inputMode="decimal"
-            value={target}
+            value={inBox(target)}
             onChange={decimal(setTarget)}
           />
         </div>
-        <div className="field">
-          <label htmlFor="plate-bar">Bar</label>
-          <select
-            id="plate-bar"
-            className="role-select"
-            value={bar}
-            onChange={(e) => setBar(Number(e.target.value))}
-          >
-            {kit.bars.map((b) => (
-              <option key={b} value={b}>
-                {b} {unit}
-              </option>
-            ))}
-          </select>
-        </div>
+        <BarSelect id="plate-bar" unit={unit} value={bar} onChange={setBar} />
       </div>
       <div className="plate-have">
-        <span id="plate-have">Biggest plate</span>
+        <span id="plate-have">{t('plateSheet.biggestPlate')}</span>
         <div className="chips" role="group" aria-labelledby="plate-have">
           {kit.plates.map((p) => (
             <button
@@ -84,7 +93,7 @@ export function PlateCalculator({ weight = '', unit }) {
               aria-pressed={p === top}
               onClick={() => pick(p)}
             >
-              {p}
+              {num(p)}
             </button>
           ))}
         </div>
@@ -93,13 +102,19 @@ export function PlateCalculator({ weight = '', unit }) {
       <div className="plates" aria-hidden="true">
         {side.map((p, i) => (
           <span key={i} style={{ '--size': p / kit.plates[0] }}>
-            {p}
+            {num(p)}
           </span>
         ))}
       </div>
-      <p role="status">
-        {side.length ? `Each side: ${side.join(', ')}` : 'Just the bar.'}
-        {total !== Number(target) && ` That makes ${total} ${unit}, the closest these plates get.`}
+      <p role="status" className={typed ? undefined : 'row-sub explain'}>
+        {!typed
+          ? t('plateSheet.typeAWeight')
+          : side.length
+            ? t('plateSheet.eachSide', { list: side.map(num).join(', ') })
+            : t('plateSheet.justTheBar')}
+        {typed &&
+          total !== Number(target) &&
+          t('plateSheet.thatMakesTheClosestThese', { total, unit })}
       </p>
     </>
   );

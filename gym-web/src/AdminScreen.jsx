@@ -13,25 +13,35 @@ import ErrorMsg from './ErrorMsg';
 import MoreMenu from './MoreMenu';
 import { displayName, initials } from './names';
 import { userIdOf } from './outbox';
-import perDay, { lastDays, total } from './perDay';
+import perDay, { busiest, chartTop, lastDays, total } from './perDay';
 import SegmentedNav from './SegmentedNav';
 import Skeleton, { SkeletonRows } from './Skeleton';
 import useBackView from './useBackView';
 import useLoad from './useLoad';
-import { addDays, dateText } from './week';
+import { addDays, dayMonth } from './week';
+import { LOCALE, t } from './text';
+import rich from './rich';
 
 const TABS = [
-  { value: 'overview', label: 'Overview' },
-  { value: 'members', label: 'Members' },
-  { value: 'exercises', label: 'Exercises' },
-  { value: 'activity', label: 'Activity' },
+  { value: 'overview', label: t('adminScreen.overview') },
+  { value: 'members', label: t('adminScreen.members') },
+  { value: 'exercises', label: t('adminScreen.exercises') },
+  { value: 'activity', label: t('adminScreen.activity') },
 ];
 
 // One role each (KAN-28): what each is called in a sentence, on its badge, and in the ⋯ menu
 const ROLES = {
-  admin: { a: 'an admin', label: 'Admin', make: 'Make admin' },
-  pt: { a: 'a PT', label: 'PT', make: 'Make PT' },
-  member: { a: 'a member', label: 'Member', make: 'Make member' },
+  admin: {
+    a: t('adminScreen.anAdmin'),
+    label: t('adminScreen.admin'),
+    make: t('adminScreen.makeAdmin'),
+  },
+  pt: { a: t('adminScreen.aPt'), label: t('adminScreen.pt'), make: t('adminScreen.makePt') },
+  member: {
+    a: t('adminScreen.aMember'),
+    label: t('adminScreen.member'),
+    make: t('adminScreen.makeMember'),
+  },
 };
 const roleOf = (u) => (u.isAdmin ? 'admin' : u.isCoach ? 'pt' : 'member');
 
@@ -47,10 +57,10 @@ const needsAttention = (u) => failing(u) || unguarded(u) || idle(u);
 
 // The Members tab's filter chips: [value, label, who it shows]
 const FILTERS = [
-  ['all', 'All', () => true],
-  ['admins', 'Admins', (u) => u.isAdmin],
-  ['attention', 'Needs attention', needsAttention],
-  ['inactive', 'Deactivated', (u) => !u.active],
+  ['all', t('adminScreen.all'), () => true],
+  ['admins', t('adminScreen.admins'), (u) => u.isAdmin],
+  ['attention', t('adminScreen.needsAttention'), needsAttention],
+  ['inactive', t('adminScreen.deactivated'), (u) => !u.active],
 ];
 
 // A figure's change since the admin last opened this page: green + for more, red − for fewer.
@@ -62,7 +72,9 @@ function since(now, then) {
   return {
     up: more,
     text: `${more ? '+' : '−'}${n}`,
-    says: `${n} ${more ? 'more' : 'fewer'} since you last looked`,
+    says: more
+      ? t('adminScreen.moreSinceYouLastLooked', { number: n })
+      : t('adminScreen.fewerSinceYouLastLooked', { number: n }),
   };
 }
 
@@ -70,20 +82,21 @@ function since(now, then) {
 function trend(now, before) {
   if (now == null || !before) return null;
   const pct = Math.round((Math.abs(now - before) / before) * 100);
-  return `${pct}% ${now >= before ? 'more' : 'fewer'} than before`;
+  return now >= before
+    ? t('adminScreen.moreThanBefore', { percent: pct })
+    : t('adminScreen.fewerThanBefore', { percent: pct });
 }
 
 // On, Off, or a warning for an admin who has no second factor
 function TwoFactor({ user }) {
-  if (user.totpEnabled) return <span className="tfa on">2FA On</span>;
+  if (user.totpEnabled) return <span className="tfa on">{t('adminScreen.n2faOn')}</span>;
   if (user.isAdmin && user.active)
     return (
-      <span className="tfa warn" title="Admins should turn on two-factor">
-        2FA Off
-        <span className="visually-hidden"> (recommended for admins)</span>
+      <span className="tfa warn" title={t('adminScreen.adminsShouldTurnOnTwo')}>
+        {rich('adminScreen.n2faOffRecommendedForAdmins', [<span className="visually-hidden" />])}
       </span>
     );
-  return <span className="tfa">2FA Off</span>;
+  return <span className="tfa">{t('adminScreen.n2faOff')}</span>;
 }
 
 export default function AdminScreen({ token, lastLogin, failedSince }) {
@@ -151,39 +164,39 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
     const name = displayName(user);
     if (kind === 'reset')
       return {
-        title: `Email ${name} a reset link?`,
+        title: t('adminScreen.emailAResetLink', { name }),
         // The link turns 2FA off, so whoever reads that inbox gets in: check it's really them asking
-        body: `We'll email ${user.email} a link to choose a new password. It also turns off their two-factor, so only send it once you're sure it's really them asking.`,
-        confirmLabel: 'Send email',
+        body: t('adminScreen.wellEmailALinkTo', { email: user.email }),
+        confirmLabel: t('adminScreen.sendEmail'),
         run: () => handleReset(user.id),
       };
     if (kind === 'reactivate')
       return {
-        title: `Reactivate ${name}?`,
-        body: "They will be able to log in again, and we'll email them to say so.",
-        confirmLabel: 'Reactivate',
+        title: t('adminScreen.reactivate', { name }),
+        body: t('adminScreen.theyWillBeAbleTo'),
+        confirmLabel: t('adminScreen.reactivate2'),
         run: () =>
           save(
             user,
             () => reactivateUser(token, user.id),
             { active: true },
-            `${name} is active again`,
+            t('adminScreen.isActiveAgain', { name }),
           ),
       };
     const from = roleOf(user);
     // What changes for them, and for anyone who relied on the old role
     const lose = {
-      admin: ' They will no longer see every account or send reset links.',
-      pt: ' Their clients lose them as their PT, and their waiting invites are cancelled.',
+      admin: t('adminScreen.theyWillNoLongerSee'),
+      pt: t('adminScreen.theirClientsLoseThemAs'),
       member: '',
     }[from];
     const gain = {
-      admin: 'They will see every account and can send reset links.',
-      pt: 'They will get a Clients tab, and can invite members to be coached.',
-      member: 'They will have a member’s account only.',
+      admin: t('adminScreen.theyWillSeeEveryAccount'),
+      pt: t('adminScreen.theyWillGetAClients'),
+      member: t('adminScreen.theyWillHaveAMembers'),
     }[role];
     return {
-      title: `Make ${name} ${ROLES[role].a}?`,
+      title: t('adminScreen.make', { name, role: ROLES[role].a }),
       body: gain + lose,
       confirmLabel: ROLES[role].make,
       // Red when someone loses something
@@ -193,7 +206,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
           user,
           () => setRole(token, user.id, role),
           { isAdmin: role === 'admin', isCoach: role === 'pt' },
-          `${name} is now ${ROLES[role].a}`,
+          t('adminScreen.isNow', { name, role: ROLES[role].a }),
         ),
     };
   }
@@ -215,11 +228,15 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   // Reset links don't go to admins (the API refuses: the link turns 2FA off), so they get See member
   const fix = (u) =>
     u.isAdmin
-      ? ['See member', () => seeMembers(u), `See ${displayName(u)}`]
+      ? [
+          t('adminScreen.seeMember'),
+          () => seeMembers(u),
+          t('adminScreen.see', { name: displayName(u) }),
+        ]
       : [
-          'Send reset link',
+          t('adminScreen.sendResetLink'),
           () => setConfirming({ user: u, kind: 'reset' }),
-          `Send reset link to ${displayName(u)}`,
+          t('adminScreen.sendResetLinkTo', { name: displayName(u) }),
         ];
   const idleOnes = users?.filter(idle) ?? [];
   const attention = users
@@ -227,28 +244,39 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
         ...users.filter(failing).map((u) => ({
           key: `failing-${u.id}`,
           user: u,
-          title: `${displayName(u)} had ${u.failedLast7d} failed logins this week`,
+          title: t('adminScreen.hadFailedLoginsThisWeek', {
+            name: displayName(u),
+            n: u.failedLast7d,
+          }),
           who: u.isAdmin
-            ? 'An admin account: check it was them.'
-            : 'They may be locked out. Send a reset link if so.',
+            ? t('adminScreen.anAdminAccountCheckIt')
+            : t('adminScreen.theyMayBeLockedOut'),
           action: fix(u),
         })),
         ...users.filter(unguarded).map((u) => ({
           key: `unguarded-${u.id}`,
           user: u,
           title: u.isYou
-            ? 'Your admin account has no 2FA'
-            : `${displayName(u)} is an admin without 2FA`,
-          who: 'Anyone with the password can get in to Admin.',
-          action: ['See member', () => seeMembers(u), `See ${displayName(u)}`],
+            ? t('adminScreen.yourAdminAccountHasNo')
+            : t('adminScreen.isAnAdminWithout2fa', { name: displayName(u) }),
+          who: t('adminScreen.anyoneWithThePasswordCan'),
+          action: [
+            t('adminScreen.seeMember'),
+            () => seeMembers(u),
+            t('adminScreen.see', { name: displayName(u) }),
+          ],
         })),
         ...(idleOnes.length > 0
           ? [
               {
                 key: 'idle',
-                title: `${idleOnes.length} never signed in`,
-                who: 'Joined over 2 weeks ago',
-                action: ['See them', () => seeMembers(null), 'See who never signed in'],
+                title: t('adminScreen.neverSignedIn', { count: idleOnes.length }),
+                who: t('adminScreen.joinedOver2WeeksAgo'),
+                action: [
+                  t('adminScreen.seeThem'),
+                  () => seeMembers(null),
+                  t('adminScreen.seeWhoNeverSignedIn'),
+                ],
               },
             ]
           : []),
@@ -258,51 +286,60 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   // A figure's second line held on grey while the members load, so the tiles don't grow
   const waitNote = (
     <span className="skeleton-text" aria-hidden="true">
-      0 new this week
+      {t('adminScreen.n0NewThisWeek')}
     </span>
   );
   const count = (kind, from, to) => stats && total(perDay(stats, kind, from, to));
   const workouts = count('workout', month.from, month.to);
   const figures = [
     [
-      'Members',
+      t('adminScreen.members'),
       accounts,
       since(accounts, seen?.accounts),
-      users ? `${users.filter((u) => within(u.createdAt, 7)).length} new this week` : waitNote,
-    ],
-    [
-      'Active',
-      active,
-      since(active, seen?.active),
       users
-        ? `${users.filter((u) => within(u.lastLogin, 7)).length} signed in this week`
+        ? t('adminScreen.newThisWeek', {
+            count: users.filter((u) => within(u.createdAt, 7)).length,
+          })
         : waitNote,
     ],
     [
-      'Workouts, last 30 days',
+      t('adminScreen.active'),
+      active,
+      since(active, seen?.active),
+      users
+        ? t('adminScreen.signedInThisWeek', {
+            count: users.filter((u) => within(u.lastLogin, 7)).length,
+          })
+        : waitNote,
+    ],
+    [
+      t('adminScreen.workoutsLast30Days'),
       workouts,
       null,
       trend(workouts, count('workout', span.from, addDays(month.from, -1))),
     ],
-    ['Failed logins, last 30 days', count('login_failed', month.from, month.to), null, null],
+    [
+      t('adminScreen.failedLoginsLast30Days'),
+      count('login_failed', month.from, month.to),
+      null,
+      null,
+    ],
   ];
   // While the stats load, empty charts with their totals on grey (.waiting) hold their place
   const charts =
     stats || !statsError
       ? [
           {
-            title: 'Logins per day',
+            title: t('adminScreen.loginsPerDay'),
             data: perDay(stats ?? [], 'login', fortnight.from, fortnight.to),
           },
           {
-            title: 'Workouts per day',
+            title: t('adminScreen.workoutsPerDay'),
             data: perDay(stats ?? [], 'workout', fortnight.from, fortnight.to),
           },
         ]
       : [];
-  // Shared, so the two charts' bars compare; rounded up to even, so the middle gridline is whole
-  const chartMax =
-    2 * Math.ceil(Math.max(1, ...charts.flatMap((c) => c.data.map((d) => d.value))) / 2);
+  const chartMax = chartTop(charts);
 
   // The Overview's parts: side by side on a wide screen, each in its own fold on a phone
   const attentionBody = (
@@ -311,12 +348,17 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
       {users === undefined && !error && (
         <>
           <span className="visually-hidden" role="status">
-            Loading…
+            {t('adminScreen.loading')}
           </span>
-          <SkeletonRows rows={1} end={<span className="outline-btn">Send reset link</span>} />
+          <SkeletonRows
+            rows={1}
+            end={<span className="outline-btn">{t('adminScreen.sendResetLink')}</span>}
+          />
         </>
       )}
-      {users && attention.length === 0 && <p className="row-sub">Nothing needs you right now.</p>}
+      {users && attention.length === 0 && (
+        <p className="row-sub">{t('adminScreen.nothingNeedsYouRightNow')}</p>
+      )}
       {attention.length > 0 && (
         <ul className="list">
           {attention.map(({ key, user, title, who, action: [label, run, aria] }) => (
@@ -326,7 +368,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
                 <span className="row-sub">{who}</span>
                 {user && sentTo === user.id && (
                   <span className="row-sub" role="status">
-                    Reset link emailed to {user.email}. It works once, for 15 minutes.
+                    {t('adminScreen.resetLinkEmailedToIt', { email: user.email })}
                   </span>
                 )}
                 {user && rowError?.userId === user.id && (
@@ -342,7 +384,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
                 disabled={user != null && sendingTo === user.id}
                 onClick={run}
               >
-                {user != null && sendingTo === user.id ? 'Sending…' : label}
+                {user != null && sendingTo === user.id ? t('adminScreen.sending') : label}
               </button>
             </li>
           ))}
@@ -371,7 +413,6 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   );
   const kindAt = chartKind === 'login' ? 0 : 1;
   const chart = ({ title, data }) => {
-    const peak = data.reduce((a, b) => (b.value > a.value ? b : a));
     return (
       <BarChart
         key={title}
@@ -380,9 +421,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
         max={chartMax}
         total={total(data)}
         totalLabel="in 14 days"
-        summary={
-          peak.value ? `Busiest day: ${peak.label}, with ${peak.value}.` : 'None in these days.'
-        }
+        summary={busiest(data)}
       />
     );
   };
@@ -400,25 +439,34 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
         {announce}
       </p>
       <div className="page-head">
-        <h1 className="page-title">Admin</h1>
+        <h1 className="page-title">{t('adminScreen.admin')}</h1>
       </div>
       {lastLogin && (
         <p className="hint last-login" role="status">
-          Last logged in{' '}
-          {new Date(lastLogin).toLocaleString(undefined, {
-            weekday: 'short',
-            day: 'numeric',
-            month: 'short',
-            hour: 'numeric',
-            minute: '2-digit',
-          })}
-          .
-          {failedSince > 0 &&
-            ` ${failedSince} failed ${failedSince === 1 ? 'attempt' : 'attempts'} since then. If that wasn't you, change your password.`}
+          {failedSince > 0
+            ? t('adminScreen.lastLoggedInFailedSince', {
+                when: new Date(lastLogin).toLocaleString(LOCALE, {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'short',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                }),
+                n: failedSince,
+              })
+            : t('adminScreen.lastLoggedIn', {
+                when: new Date(lastLogin).toLocaleString(LOCALE, {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'short',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                }),
+              })}
         </p>
       )}
       <SegmentedNav
-        label="Admin sections"
+        label={t('adminScreen.adminSections')}
         sections
         className="admin-tabs"
         items={TABS}
@@ -430,13 +478,15 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
         <>
           <Fold
             name="admin-attention"
-            title="Needs attention"
+            title={t('adminScreen.needsAttention')}
             hero
             open
             note={
               users && (
                 <span className={attention.length ? 'fold-chip' : 'fold-note'}>
-                  {attention.length ? `${attention.length} to sort out` : 'All clear'}
+                  {attention.length
+                    ? t('adminScreen.toSortOut', { count: attention.length })
+                    : t('adminScreen.allClear')}
                 </span>
               )
             }
@@ -445,29 +495,35 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
           </Fold>
           <Fold
             name="admin-figures"
-            title="Figures"
+            title={t('adminScreen.figures')}
             open
-            note={accounts != null && <span className="fold-note">{accounts} members</span>}
+            note={
+              accounts != null && (
+                <span className="fold-note">{t('adminScreen.members2', { accounts })}</span>
+              )
+            }
           >
             {figureList}
           </Fold>
           {charts.length > 0 && (
             <Fold
               name="admin-activity"
-              title="Activity"
+              title={t('adminScreen.activity')}
               note={
                 <span className={stats ? 'fold-note' : 'fold-note waiting'}>
-                  {total(charts[kindAt].data)} {chartKind === 'login' ? 'logins' : 'workouts'}
+                  {chartKind === 'login'
+                    ? t('adminScreen.logins', { total: total(charts[kindAt].data) })
+                    : t('adminScreen.workouts', { total: total(charts[kindAt].data) })}
                 </span>
               }
             >
               <SegmentedNav
-                label="Chart"
+                label={t('adminScreen.chart')}
                 sections
                 className="fold-switch"
                 items={[
-                  { value: 'login', label: 'Logins' },
-                  { value: 'workout', label: 'Workouts' },
+                  { value: 'login', label: t('adminScreen.logins2') },
+                  { value: 'workout', label: t('adminScreen.workouts2') },
                 ]}
                 value={chartKind}
                 onChange={setChartKind}
@@ -485,7 +541,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
         <>
           <section className="card hero attention" aria-labelledby="attention-title">
             <h2 id="attention-title" className="card-title">
-              Needs attention
+              {t('adminScreen.needsAttention')}
             </h2>
             {attentionBody}
           </section>
@@ -502,18 +558,18 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
 
       {view === 'members' && (
         // No heading: the open Members tab just above already says it
-        <section className="admin-members" aria-label="Members">
+        <section className="admin-members" aria-label={t('adminScreen.members')}>
           <div className="section-head">
             <input
               className="admin-search"
               type="search"
-              placeholder="Search by name or email"
-              aria-label="Search members"
+              placeholder={t('adminScreen.searchByNameOrEmail')}
+              aria-label={t('adminScreen.searchMembers')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <div className="chips admin-filters" role="group" aria-label="Show">
+          <div className="chips admin-filters" role="group" aria-label={t('adminScreen.show')}>
             {FILTERS.map(([value, label, test]) => (
               <button
                 key={value}
@@ -530,8 +586,10 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
 
           <ErrorMsg>{error}</ErrorMsg>
           {users === undefined && !error && <Skeleton lines={4} />}
-          {users?.length === 0 && <p className="msg">No members yet</p>}
-          {users?.length > 0 && shown.length === 0 && <p className="msg">No matches</p>}
+          {users?.length === 0 && <p className="msg">{t('adminScreen.noMembersYet')}</p>}
+          {users?.length > 0 && shown.length === 0 && (
+            <p className="msg">{t('adminScreen.noMatches')}</p>
+          )}
 
           {shown?.length > 0 && (
             // On a phone each row stacks into a block of its own (index.css), hiding nothing
@@ -539,17 +597,17 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
               <table className="user-table">
                 <thead>
                   <tr>
-                    <th scope="col">Member</th>
-                    <th scope="col">Access</th>
-                    <th scope="col">Last login</th>
+                    <th scope="col">{t('adminScreen.member')}</th>
+                    <th scope="col">{t('adminScreen.access')}</th>
+                    <th scope="col">{t('adminScreen.lastLogin')}</th>
                     <th scope="col" className="num">
-                      Logins
+                      {t('adminScreen.logins2')}
                     </th>
                     <th scope="col" className="num">
-                      Workouts
+                      {t('adminScreen.workouts2')}
                     </th>
                     <th scope="col" className="actions">
-                      <span className="visually-hidden">Actions</span>
+                      <span className="visually-hidden">{t('adminScreen.actions')}</span>
                     </th>
                   </tr>
                 </thead>
@@ -568,11 +626,17 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
                             <div>
                               <div className="user-name">
                                 {displayName(u)}
-                                {u.isYou && <span className="you">(you)</span>}
-                                {!u.active && <span className="badge muted">Deactivated</span>}
+                                {u.isYou && <span className="you">{t('adminScreen.you')}</span>}
+                                {!u.active && (
+                                  <span className="badge muted">
+                                    {t('adminScreen.deactivated')}
+                                  </span>
+                                )}
                                 {u.failedLast7d >= 5 && (
                                   <span className="badge danger">
-                                    {u.failedLast7d} failed logins this week
+                                    {t('adminScreen.failedLoginsThisWeek', {
+                                      n: u.failedLast7d,
+                                    })}
                                   </span>
                                 )}
                               </div>
@@ -589,27 +653,29 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
                         <td>
                           {u.lastLogin ? (
                             <>
-                              <span className="cell-unit">Last login </span>
-                              {dateText(u.lastLogin, { day: 'numeric', month: 'short' })}
+                              <span className="cell-unit">{t('adminScreen.lastLogin')} </span>
+                              {dayMonth(u.lastLogin)}
                             </>
                           ) : (
-                            'Never logged in'
+                            t('adminScreen.neverLoggedIn')
                           )}
                         </td>
                         {/* The words show only on a phone, where the rows stack with no column titles */}
                         <td className="num">
                           {u.logins ?? 0}
-                          <span className="cell-unit">{u.logins === 1 ? ' login' : ' logins'}</span>
+                          <span className="cell-unit">
+                            {t('adminScreen.logins3', { n: u.logins })}
+                          </span>
                         </td>
                         <td className="num">
                           {u.workouts ?? 0}
                           <span className="cell-unit">
-                            {u.workouts === 1 ? ' workout' : ' workouts'}
+                            {t('adminScreen.workouts3', { n: u.workouts })}
                           </span>
                         </td>
                         <td className="actions">
                           {savingId === u.id || sendingTo === u.id ? (
-                            <span className="hint">Saving…</span>
+                            <span className="hint">{t('adminScreen.saving')}</span>
                           ) : (
                             !u.isYou && (
                               <MoreMenu
@@ -626,13 +692,13 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
                                             roleOf(u) !== 'member',
                                           ]),
                                         !u.isAdmin && [
-                                          'Send reset link',
+                                          t('adminScreen.sendResetLink'),
                                           () => setConfirming({ user: u, kind: 'reset' }),
                                         ],
                                       ]
                                     : [
                                         [
-                                          'Reactivate',
+                                          t('adminScreen.reactivate2'),
                                           () => setConfirming({ user: u, kind: 'reactivate' }),
                                         ],
                                       ]
@@ -647,7 +713,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
                           <td colSpan={6}>
                             {sentTo === u.id && (
                               <p className="hint" role="status">
-                                Reset link emailed to {u.email}. It works once, for 15 minutes.
+                                {t('adminScreen.resetLinkEmailedToIt', { email: u.email })}
                               </p>
                             )}
                             {rowError?.userId === u.id && (

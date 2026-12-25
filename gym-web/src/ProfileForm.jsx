@@ -1,18 +1,26 @@
 import { useState } from 'react';
-import { deleteHealth, saveHealth } from './api';
-import ConfirmDialog from './ConfirmDialog';
+import { saveHealth } from './api';
+import {
+  ActivityField,
+  BirthField,
+  GoalField,
+  HeightField,
+  KcalField,
+  MacroFields,
+  SexField,
+  WeightField,
+} from './CalorieFields';
+import DeleteHealthData from './DeleteHealthData';
 import ErrorMsg from './ErrorMsg';
-import Field from './Field';
-import { decimal, digits, rangeCheck } from './numberInput';
+import { numberOrNull } from './numberInput';
 import TargetNote from './TargetNote';
-import targets, { ACTIVITIES, GOALS } from './targets';
-import { bodyWeightCheck, fromKg, toKg, weightUnit } from './units';
+import targets, { ownMacros } from './targets';
+import { fromKg, toKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
+import { LOCALE, t } from './text';
 
-// '' -> null, '80' -> 80
-const number = (text) => (text === '' ? null : Number(text));
-
-// The questions behind the calorie target. Every one can be left blank
+// The questions behind the calorie target, to change it. Every one can be left blank. Setting it up
+// is in steps (CalorieSteps.jsx)
 export default function ProfileForm({ token, profile, today, onSaved, onCancel }) {
   const [goal, setGoal] = useState(profile?.goal ?? 'maintain');
   const [birthDate, setBirthDate] = useState(profile?.birthDate ?? '');
@@ -29,27 +37,22 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
   const [protein, setProtein] = useState(String(profile?.proteinTargetG ?? ''));
   const [carbs, setCarbs] = useState(String(profile?.carbsTargetG ?? ''));
   const [fat, setFat] = useState(String(profile?.fatTargetG ?? ''));
-  const [deleting, setDeleting] = useState(false);
   const { loading, message, run } = useSubmit();
 
   const answers = {
     goal,
     birthDate: birthDate || null,
     sex: sex || null,
-    heightCm: number(height),
+    heightCm: numberOrNull(height),
     weightKg: weight === '' ? null : toKg(Number(weight), unit),
-    activity: number(activity),
-    kcalTarget: number(own),
-    proteinTargetG: number(protein),
-    carbsTargetG: number(carbs),
-    fatTargetG: number(fat),
+    activity: numberOrNull(activity),
+    kcalTarget: numberOrNull(own),
+    proteinTargetG: numberOrNull(protein),
+    carbsTargetG: numberOrNull(carbs),
+    fatTargetG: numberOrNull(fat),
   };
   const target = targets(answers);
-  const ownMacros = [protein, carbs, fat].every((g) => g !== '');
-  // One or two of them: the API takes all three or none
-  const someMacros = !ownMacros && [protein, carbs, fat].some((g) => g !== '');
-  // All three, but making too few or too many calories for the API
-  const macroKcal = ownMacros && !(target?.kcal >= 800 && target?.kcal <= 10_000);
+  const macros = ownMacros(answers);
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -63,189 +66,72 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
 
   return (
     <form className="card profile-form" onSubmit={handleSubmit}>
-      <h2 className="card-title">Your calorie target</h2>
-      <p className="row-sub">
-        Used only to estimate your calories. Admins can't see any of it, and every answer is
-        optional.
-      </p>
+      <h2 className="card-title">{t('profileForm.yourCalorieTarget')}</h2>
+      <p className="row-sub">{t('profileForm.usedOnlyToEstimateYour')}</p>
       <div className="form-grid">
-        {/* Radio buttons drawn as one segmented bar */}
-        <fieldset className="field span-2">
-          <legend>Goal</legend>
-          <div className="segmented">
-            {GOALS.map(([value, label]) => (
-              <label key={value}>
-                <input
-                  type="radio"
-                  name="goal"
-                  value={value}
-                  checked={goal === value}
-                  onChange={() => setGoal(value)}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <Field
-          id="weight"
-          label={`Weight (${unit})`}
-          {...bodyWeightCheck(weight, unit)}
-          inputMode="decimal"
-          value={weight}
-          onChange={decimal(setWeight)}
-        />
-        <Field
-          id="height"
-          label="Height (cm)"
-          {...rangeCheck(height, 50, 272, 'Height must be 50 to 272 cm.')}
-          inputMode="decimal"
-          value={height}
-          onChange={decimal(setHeight)}
-        />
-        <div className="field">
-          <label htmlFor="birth-date">Date of birth</label>
-          <input
-            id="birth-date"
-            type="date"
-            max={today}
-            value={birthDate}
-            onChange={(e) => setBirthDate(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="sex">Sex</label>
-          <select
-            id="sex"
-            className="role-select"
-            value={sex}
-            onChange={(e) => setSex(e.target.value)}
-          >
-            <option value="">Prefer not to say</option>
-            <option value="female">Female</option>
-            <option value="male">Male</option>
-          </select>
-        </div>
-        <div className="field span-2">
-          <label htmlFor="activity">Activity level</label>
-          <select
-            id="activity"
-            className="role-select"
-            value={activity}
-            onChange={(e) => setActivity(e.target.value)}
-          >
-            <option value="">Choose…</option>
-            {ACTIVITIES.map((label, i) => (
-              <option key={label} value={i + 1}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <Field
+        <GoalField value={goal} onChange={setGoal} />
+        <WeightField id="weight" unit={unit} value={weight} onChange={setWeight} />
+        <HeightField id="height" value={height} onChange={setHeight} />
+        <BirthField value={birthDate} onChange={setBirthDate} />
+        <SexField id="sex" value={sex} onChange={setSex} />
+        <ActivityField id="activity" value={activity} onChange={setActivity} />
+        <KcalField
           id="own-target"
           className="field span-2"
-          label="Or set your own daily calories"
-          {...rangeCheck(own, 800, 10_000, 'A calorie target must be 800 to 10,000.')}
-          inputMode="numeric"
+          label={t('profileForm.orSetYourOwnDaily')}
           value={own}
-          onChange={digits(setOwn)}
+          onChange={setOwn}
         />
-        <fieldset className="field span-2">
-          <legend>Or set your own macros</legend>
-          <div className="field-pair">
-            {[
-              ['own-protein', 'Protein (g)', protein, setProtein],
-              ['own-carbs', 'Carbs (g)', carbs, setCarbs],
-              ['own-fat', 'Fat (g)', fat, setFat],
-            ].map(([id, label, value, set]) => (
-              <Field
-                key={id}
-                id={id}
-                label={label}
-                {...rangeCheck(value, 0, 1000, 'Must be 1,000 g or less.')}
-                inputMode="numeric"
-                value={value}
-                onChange={digits(set)}
-              />
-            ))}
-          </div>
-        </fieldset>
+        <MacroFields
+          legend={t('profileForm.orSetYourOwnMacros')}
+          macros={[
+            ['own-protein', t('profileForm.proteinG'), protein, setProtein],
+            ['own-carbs', t('profileForm.carbsG'), carbs, setCarbs],
+            ['own-fat', t('profileForm.fatG'), fat, setFat],
+          ]}
+        />
       </div>
       <div className="estimate" role="status">
-        {someMacros ? (
-          <p className="row-sub">Fill in protein, carbs and fat, or leave all three blank.</p>
-        ) : macroKcal ? (
-          <p className="field-error">Your macros must come to 800 to 10,000 calories.</p>
+        {macros.some ? (
+          <p className="row-sub">{t('profileForm.fillInProteinCarbsAnd')}</p>
+        ) : macros.bad ? (
+          <p className="field-error">{t('profileForm.yourMacrosMustComeTo')}</p>
         ) : target ? (
           <>
-            <p className="eyebrow">Your target</p>
+            <p className="eyebrow">{t('profileForm.yourTarget')}</p>
             <p className="estimate-value">
-              {target.kcal.toLocaleString()} <span>kcal a day.</span>
+              {target.kcal.toLocaleString(LOCALE)} <span>{t('profileForm.kcalADay')}</span>
             </p>
             <p className="row-sub">
-              {ownMacros
-                ? 'From your own macros: 4 kcal a gram of protein or carbs, 9 of fat.'
+              {macros.all
+                ? t('profileForm.fromYourOwnMacros4')
                 : own
-                  ? 'Your own number.'
-                  : 'An estimate; adjust it if your weight is not moving the way you want.'}
+                  ? t('profileForm.yourOwnNumber')
+                  : t('profileForm.anEstimateAdjustItIf')}
             </p>
             <TargetNote target={target} />
-            <p className="row-sub">
-              A general guide, not medical advice. Check with a doctor before a big change to how
-              you eat.
-            </p>
+            <p className="row-sub">{t('profileForm.aGeneralGuideNotMedical')}</p>
           </>
         ) : (
-          <p className="row-sub">
-            Fill in weight, height, date of birth and activity level for an estimate, or type your
-            own calories or macros.
-          </p>
+          <p className="row-sub">{t('profileForm.fillInWeightHeightDate')}</p>
         )}
       </div>
       <ErrorMsg>{message}</ErrorMsg>
       <div className="form-buttons">
         {profile && (
           <button className="outline-btn wide" type="button" onClick={onCancel}>
-            Cancel
+            {t('profileForm.cancel')}
           </button>
         )}
         <button
           className="login-btn"
           type="submit"
-          disabled={loading || !target || someMacros || macroKcal}
+          disabled={loading || !target || macros.some || macros.bad}
         >
-          {loading ? 'Saving…' : 'Save'}
+          {loading ? t('profileForm.saving') : t('profileForm.save')}
         </button>
       </div>
-      {profile && (
-        <div className="form-danger">
-          <button
-            className="outline-btn danger"
-            type="button"
-            onClick={() => setDeleting(true)}
-            disabled={loading}
-          >
-            Delete my health data
-          </button>
-        </div>
-      )}
-      {deleting && (
-        <ConfirmDialog
-          title="Delete your health data?"
-          body="Your answers, your weight log, your measurements, your water log, your saved meals and every food entry are deleted for good."
-          confirmLabel="Delete"
-          danger
-          onConfirm={() => {
-            setDeleting(false);
-            run(async () => {
-              await deleteHealth(token);
-              onSaved();
-            });
-          }}
-          onCancel={() => setDeleting(false)}
-        />
-      )}
+      {profile && <DeleteHealthData token={token} onDeleted={onSaved} />}
     </form>
   );
 }

@@ -1,5 +1,13 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+
+// index.html's one inline script, which sets light or dark before the page is drawn
+const [, themeScript] = readFileSync(new URL('./index.html', import.meta.url), 'utf8').match(
+  /<script>([^]*?)<\/script>/,
+);
+const themeHash = createHash('sha256').update(themeScript).digest('base64');
 
 // Sent with the built site (Cloudflare, and npm run preview). Not by the dev
 // server: React's hot reload runs an inline script that this policy refuses
@@ -8,7 +16,7 @@ const securityHeaders = {
     "default-src 'self'",
     // The site's own scripts, Apple's sign-in script, the captcha's, Cloudflare Web Analytics' (which
     // Cloudflare adds to the page and which reports to /cdn-cgi/rum here), and the barcode reader's WebAssembly
-    "script-src 'self' 'wasm-unsafe-eval' https://appleid.cdn-apple.com https://challenges.cloudflare.com https://static.cloudflareinsights.com",
+    `script-src 'self' 'sha256-${themeHash}' 'wasm-unsafe-eval' https://appleid.cdn-apple.com https://challenges.cloudflare.com https://static.cloudflareinsights.com`,
     // Profile pictures and the 2FA QR code are data: images
     "img-src 'self' data:",
     "connect-src 'self' https://www.googleapis.com https://appleid.apple.com",
@@ -69,8 +77,61 @@ const preloadSocialLogin = {
   },
 };
 
+// The app draws the whole page, so the browser waits for it before showing a new one: opening /tools or
+// /privacy then fades from one full page to the next (index.css), not by way of a blank one
+const drawWithApp = {
+  name: 'draw-with-app',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (html) =>
+      html.replace(
+        '<script type="module" crossorigin',
+        '<script type="module" blocking="render" crossorigin',
+      ),
+  },
+};
+
+// The pages that need no account, each with its own title, description and address in its HTML: search
+// engines and link previews read those before (or without) running the app. The titles are the ones
+// usePageTitle gives them. Cloudflare serves dist/tools.html at /tools
+const PUBLIC_PAGES = {
+  tools: [
+    'Free gym calculators: plates, one-rep max, warm-up, calories',
+    'Work out the plates for a weight, your one-rep max, your warm-up sets and your daily calories. Free, with no account.',
+  ],
+  privacy: ['Privacy policy', 'What Repnetic keeps about you, who sees it, and how to delete it.'],
+  terms: ['Terms', 'The terms for using Repnetic: Plus, refunds, and training safely.'],
+};
+
+const publicPages = {
+  name: 'public-pages',
+  // After Vite has put index.html in the bundle
+  generateBundle: {
+    order: 'post',
+    handler(_, bundle) {
+      const home = bundle['index.html']?.source;
+      const read = (pattern) => {
+        const found = home.match(pattern);
+        if (!found) this.error(`index.html has no ${pattern}`);
+        return found[1];
+      };
+      const title = read(/<title>(.*) \| Repnetic<\/title>/);
+      const description = read(/name="description"\s+content="([^"]*)"/);
+      for (const [page, [pageTitle, pageDescription]] of Object.entries(PUBLIC_PAGES))
+        this.emitFile({
+          type: 'asset',
+          fileName: `${page}.html`,
+          source: home
+            .replaceAll(`${title} | Repnetic`, `${pageTitle} | Repnetic`)
+            .replaceAll(description, pageDescription)
+            .replaceAll('"https://repnetic.app/"', `"https://repnetic.app/${page}"`),
+        });
+    },
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), preloadSocialLogin, cloudflareHeaders],
+  plugins: [react(), preloadSocialLogin, drawWithApp, cloudflareHeaders, publicPages],
   // Lists every built file, so the service worker can keep them all on install.
   // Not the default .vite/ folder: static servers often hide dot folders
   build: { manifest: 'asset-manifest.json' },

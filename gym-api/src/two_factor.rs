@@ -1,6 +1,11 @@
-use std::sync::Arc;
+use std::{net::SocketAddr, sync::Arc};
 
-use axum::{Json, extract::State, http::StatusCode, response::Response};
+use axum::{
+    Json,
+    extract::{ConnectInfo, State},
+    http::{HeaderMap, StatusCode},
+    response::Response,
+};
 use totp_rs::Secret;
 
 use crate::auth::{finish_login, member_row, require_password};
@@ -12,21 +17,25 @@ use crate::passwords::{
     decode_secret, hash_password, make_totp, recovery_code, seal_secret, totp_for, use_totp_code,
 };
 use crate::state::{
-    ApiResult, AppState, Conn, Db, all_rows, allow, bad_request, col, internal, one_row,
+    ApiResult, AppState, Conn, Db, all_rows, allow, bad_request, client_ip, col, internal, one_row,
     send_security_notice,
 };
+use crate::text::t;
 use crate::tokens::{challenge_key, make_token, read_token};
 
 pub async fn totp_setup(
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     AuthUser(user_id, mut db): AuthUser,
     Json(r): Json<PasswordOnly>, // Json must be the last argument
 ) -> ApiResult<Json<TotpSetup>> {
-    let row = require_password(&mut db, user_id, r.password).await?;
+    let ip = client_ip(peer.ip(), &headers);
+    let row = require_password(&mut db, user_id, ip, r.password).await?;
     let email: &str = col(&row, "Email")?;
     let enabled: bool = row.get("TotpEnabled").unwrap_or(false);
     if enabled {
-        return Err((StatusCode::CONFLICT, "Two-factor is already on.".into()));
+        return Err((StatusCode::CONFLICT, t("twoFactor.alreadyOn").into()));
     }
 
     let bytes = Secret::generate().as_bytes().to_vec();
@@ -53,16 +62,16 @@ pub async fn totp_confirm(
     let row = member_row(&mut db, user_id).await?;
     // This route has no rate limit, so it must not become a way to guess codes on a 2FA account
     if row.get::<bool, _>("TotpEnabled") == Some(true) {
-        return Err((StatusCode::CONFLICT, "Two-factor is already on.".into()));
+        return Err((StatusCode::CONFLICT, t("twoFactor.alreadyOn").into()));
     }
     let email: &str = col(&row, "Email")?;
     let secret: &str = row
         .get("TotpSecret")
-        .ok_or_else(|| bad_request("Start two-factor setup first."))?;
+        .ok_or_else(|| bad_request(t("twoFactor.startFirst")))?;
 
     let totp = totp_for(&state.totp_key, user_id, secret, email)?;
     if totp.check_current(&r.code).is_none() {
-        return Err(bad_request("That code didn't match. Try the newest one."));
+        return Err(bad_request(t("passwords.badCode")));
     }
     // Codes first, so a failure here leaves 2FA off rather than on with no way back in.
     // Only hashes are stored; the plain codes exist only in this one response
@@ -93,7 +102,7 @@ pub async fn totp_confirm(
     .await?
     .and_then(|r| r.get(0))
     .ok_or_else(|| internal("update returned no version"))?;
-    send_security_notice(&state, email, "Two-factor was turned on.");
+    send_security_notice(&state, email, t("mail.twoFactorOn"));
     let access_token = make_token(user_id, new_version, &state.jwt_secret).map_err(internal)?;
     Ok(Json(RecoveryCodes {
         codes,
@@ -109,7 +118,7 @@ pub async fn totp_verify(
     let expired = || {
         (
             StatusCode::UNAUTHORIZED,
-            "Your login expired. Log in again.".to_string(),
+            t("twoFactor.loginExpired").to_string(),
         )
     };
     let (id, _) =
@@ -119,7 +128,7 @@ pub async fn totp_verify(
     if !allow(&mut db, &format!("totp:{id}"), 60, 5).await? {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
-            "Too many tries. Wait a minute and try again.".into(),
+            t("shared.triesMinute").into(),
         ));
     }
 
@@ -155,13 +164,16 @@ pub async fn totp_verify(
 
 pub async fn totp_disable(
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     AuthUser(user_id, mut db): AuthUser,
     Json(r): Json<DisableRequest>,
 ) -> ApiResult<StatusCode> {
-    let row = require_password(&mut db, user_id, r.password).await?;
+    let ip = client_ip(peer.ip(), &headers);
+    let row = require_password(&mut db, user_id, ip, r.password).await?;
     let secret: &str = match (row.get::<bool, _>("TotpEnabled"), row.get("TotpSecret")) {
         (Some(true), Some(secret)) => secret,
-        _ => return Err((StatusCode::CONFLICT, "Two-factor is already off.".into())),
+        _ => return Err((StatusCode::CONFLICT, t("twoFactor.alreadyOff").into())),
     };
     let email: &str = col(&row, "Email")?;
     let totp = totp_for(&state.totp_key, user_id, secret, email)?;
@@ -179,7 +191,7 @@ pub async fn totp_disable(
     )
     .await
     .map_err(internal)?;
-    send_security_notice(&state, email, "Two-factor was turned off.");
+    send_security_notice(&state, email, t("mail.twoFactorOff"));
     Ok(StatusCode::OK)
 }
 

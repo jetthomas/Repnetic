@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { SocialLogin } from '@capgo/capacitor-social-login';
+import { t } from './text.js';
 
 // Sign in with Apple or Google, through their own sign-in sheets: native in the phone apps, a popup
 // on the website. A button shows once its ids are in the build's .env file (README, "Sign in with
@@ -63,7 +64,9 @@ export async function signInWith(provider) {
     ({ result } = await SocialLogin.login({ provider, options }));
   } catch (err) {
     if (err?.code === 'USER_CANCELLED') return null;
-    throw new Error(`${providerName(provider)} sign-in didn't work. Try again.`, { cause: err });
+    throw new Error(t('socialSignIn.signInDidntWorkTry', { provider: providerName(provider) }), {
+      cause: err,
+    });
   }
   // On the website the plugin keeps Google's tokens in localStorage, where they'd outlive logging
   // out: the next person on a shared computer could sign in with them. We only need them once.

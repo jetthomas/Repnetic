@@ -1,18 +1,22 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import {
   createRoutine,
   getBest,
+  getDraft,
   getExercises,
   getFood,
-  getLastSets,
+  getHealth,
   getMuscles,
   getRoutines,
   getWorkoutDays,
   getWorkouts,
+  getYear,
+  saveHealth,
 } from './api';
 import seed from '../../exercises.json';
 import { newDraft, saveDraft } from './Draft';
+import { startDraftSync, stopDraftSync } from './draftSync';
 import HomeScreen from './HomeScreen';
 import { flush, queue, queueFood } from './outbox';
 import { shortDate } from './week';
@@ -24,16 +28,18 @@ const page1 = Array.from({ length: 200 }, (_, i) => workout(1000 - i));
 const page2 = [workout(800), workout(5)];
 vi.mock('./api', () => ({
   addFood: vi.fn(), // the outbox sends waiting foods with it
+  getDraft: vi.fn(), // the workout in progress on another device
   getWorkouts: vi.fn(),
   getWorkoutDays: vi.fn(() => Promise.resolve([])),
+  getYear: vi.fn(() => Promise.resolve({ workouts: [] })),
   getWorkout: vi.fn((_t, id) => Promise.resolve({ ...workout(id), exercises: [] })),
   getExercises: vi.fn(() => Promise.resolve([])), // a workout's share card
   getMuscles: vi.fn(() => Promise.resolve([])),
   getHealth: vi.fn(() => Promise.resolve(null)),
+  saveHealth: vi.fn(() => Promise.resolve()),
   getFood: vi.fn(() => Promise.resolve([])),
   getRoutines: vi.fn(() => Promise.resolve([])),
-  getBest: vi.fn(() => Promise.resolve({})),
-  getLastSets: vi.fn(() => Promise.resolve([])), // a routine laid out on Start
+  getBest: vi.fn(() => Promise.resolve({ previous: [] })), // a routine laid out on Start
   createRoutine: vi.fn(() => Promise.resolve()), // a ready-made plan added
 }));
 // Braces: a function returned from beforeEach would be run as cleanup after each test
@@ -41,6 +47,9 @@ beforeEach(() => {
   getWorkouts.mockImplementation((_t, offset) => Promise.resolve(offset ? page2 : page1));
 });
 const renderHome = () => render(<HomeScreen token={token} showCalories showWorkout plus={false} />);
+// A member with nothing yet opens on the set-up (FirstDay.jsx)
+const later = async () =>
+  fireEvent.click(await screen.findByRole('button', { name: 'Do this later' }));
 const count = (text) => screen.queryAllByText(text).length;
 
 test('History shows the latest 5, then Show all and Show older', async () => {
@@ -63,6 +72,26 @@ test('History shows the latest 5, then Show all and Show older', async () => {
   expect(getWorkouts).toHaveBeenLastCalledWith(token, 200);
   // Page 2 was short, so there's nothing older
   expect(screen.queryByRole('button', { name: 'Show older workouts' })).toBeNull();
+});
+
+test('near the end of History, older workouts load by themselves', async () => {
+  let near;
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(tell) {
+        near = () => tell([{ isIntersecting: true }]);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  onTestFinished(() => vi.unstubAllGlobals());
+  renderHome();
+  fireEvent.click(await screen.findByRole('button', { name: 'Show all workouts' }));
+  await act(async () => near());
+  expect(getWorkouts).toHaveBeenLastCalledWith(token, 200);
+  expect(count('Workout 5')).toBe(1);
 });
 
 test('a failed Show older says why, and the message goes once you leave the home screen', async () => {
@@ -125,7 +154,7 @@ test('a History row says its sets and time as a phrase; the page title is for sc
   ]);
   renderHome();
   const history = await screen.findByRole('region', { name: 'History' });
-  expect(within(history).getByText('18 sets in 66 min')).toBeTruthy();
+  expect(within(history).getByText('18 sets in 1 h 6 min')).toBeTruthy();
   expect(within(history).getByText('1 set')).toBeTruthy();
   expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' }).className).toBe(
     'visually-hidden',
@@ -162,6 +191,7 @@ test('the last 7 days card: left out for a new member and with the Workout tab o
 
   getWorkouts.mockResolvedValue([]);
   renderHome();
+  await later();
   await screen.findByRole('button', { name: /plan/i });
   expect(recap()).toBeNull();
 });
@@ -229,10 +259,26 @@ test('the top is the routine done longest ago, and Start opens it as a workout',
   expect(screen.getAllByText('Bench Press').length).toBeGreaterThan(0);
 });
 
+test('in December Your 2026 comes under Up next, so a small phone shows Start workout', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 15, 12) });
+  onTestFinished(() => vi.useRealTimers());
+  getYear.mockResolvedValueOnce({
+    workouts: [2, 3, 4, 5, 6].map((d) => new Date(2026, 2, d, 12).toISOString()),
+    records: [],
+    lifts: [],
+  });
+  getRoutines.mockResolvedValueOnce(routines);
+  getWorkouts.mockResolvedValue(done);
+  renderHome();
+  const start = await screen.findByRole('button', { name: 'Start workout' });
+  const year = await screen.findByRole('button', { name: /^Your 2026/, disabled: false });
+  expect(start.compareDocumentPosition(year)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
 test('with Plus the top says the weight to try on the first exercise', async () => {
   getRoutines.mockResolvedValueOnce(routines);
   getWorkouts.mockResolvedValue(done);
-  getBest.mockResolvedValueOnce({ next: { up: true, topKg: 60 } });
+  getBest.mockResolvedValueOnce({ previous: [], next: { up: true, topKg: 60 } });
   render(<HomeScreen token={token} showCalories showWorkout plus />);
   await screen.findByText('Bench Press, 62.5 kg');
   expect(screen.getByText('Up from last time: you hit every rep.')).toBeTruthy();
@@ -246,6 +292,24 @@ test('Pick another routine opens the Workout tab', async () => {
   render(<HomeScreen token={token} showWorkout plus={false} onOpenWorkout={onOpenWorkout} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Pick another routine' }));
   expect(onOpenWorkout).toHaveBeenCalled();
+});
+
+test("Up next keeps its place until another device's workout is looked up, then shows that", async () => {
+  getRoutines.mockResolvedValueOnce(routines);
+  let answer;
+  getDraft.mockReturnValueOnce(new Promise((r) => (answer = r)));
+  const stop = startDraftSync(token);
+  renderHome();
+  await screen.findAllByText('Workout 999');
+  expect(top()).toBe('none');
+  const body = JSON.stringify({ ...newDraft(), clientId: 'c9', name: 'Leg day' });
+  await act(async () => answer({ draft: { clientId: 'c9', version: 1, body } }));
+  expect(screen.getByRole('region', { name: 'Leg day' }).textContent).toContain(
+    'Workout in progress, from another device',
+  );
+  stop();
+  stopDraftSync();
+  localStorage.clear();
 });
 
 test('no Up next with no routines, when they fail to load, or during a workout', async () => {
@@ -316,6 +380,7 @@ test('Your week has the streak, and says when there is none yet', async () => {
 
   getWorkouts.mockResolvedValue([]);
   renderHome(); // never trained
+  await later();
   expect(await screen.findByText('No streak yet')).toBeTruthy();
 });
 
@@ -323,23 +388,29 @@ test('a Start still loading is dropped once the member opens something else', as
   getRoutines.mockResolvedValueOnce(routines);
   getWorkouts.mockResolvedValue(done);
   let arrive;
-  getLastSets.mockReturnValueOnce(new Promise((r) => (arrive = r)));
+  getBest.mockReturnValue(new Promise((r) => (arrive = r)));
+  onTestFinished(() => getBest.mockResolvedValue({ previous: [] }));
   renderHome();
   await screen.findByRole('button', { name: 'Start workout' });
   fireEvent.click(start());
   fireEvent.click(screen.getByRole('button', { name: /^pull/ })); // a History row
   await screen.findByRole('button', { name: /Back/ });
-  await act(async () => arrive([]));
+  await act(async () => arrive({ previous: [] }));
   expect(screen.queryByLabelText('Workout name')).toBeNull();
   expect(screen.getByRole('button', { name: /Back/ })).toBeTruthy();
 });
 
+// The whole exercise library, for the plans; the set-up and the plans sheet each load it
+function withLibrary() {
+  getExercises.mockResolvedValue(seed.map((e, i) => ({ ...e, id: i + 1, secondaryMuscles: [] })));
+  onTestFinished(() => getExercises.mockResolvedValue([]));
+}
+
 test('a new member can add a ready-made plan from the Workout card, and its first routine goes to the top', async () => {
   getWorkouts.mockResolvedValue([]);
-  getExercises.mockResolvedValueOnce(
-    seed.map((e, i) => ({ ...e, id: i + 1, secondaryMuscles: [] })),
-  );
+  withLibrary();
   renderHome();
+  await later();
   fireEvent.click(await screen.findByRole('button', { name: 'Ready-made plans' }));
   getRoutines.mockResolvedValueOnce([{ id: 1, name: 'Full body A', exercises: [bench] }]);
   fireEvent.click(await screen.findByRole('button', { name: /^Add these/ }));
@@ -352,12 +423,56 @@ test('a new member can add a ready-made plan from the Workout card, and its firs
   ).toBeNull();
 });
 
+test('a new member sets up a plan and a calorie target, and is shown it only once', async () => {
+  localStorage.clear();
+  window.history.replaceState(null, '');
+  getWorkouts.mockResolvedValue([]);
+  getHealth.mockResolvedValue({ birthDate: '1998-05-14' });
+  onTestFinished(() => getHealth.mockResolvedValue(null));
+  withLibrary();
+  createRoutine.mockClear();
+  renderHome();
+  await screen.findByRole('heading', { name: 'What do you want to do?' });
+  const next = () => fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  fireEvent.click(screen.getByLabelText(/^Get stronger/));
+  next();
+  fireEvent.click(screen.getByLabelText('4'));
+  expect(await screen.findByText('Upper body, Lower body')).toBeTruthy();
+  next();
+  fireEvent.change(screen.getByLabelText('Weight (kg)'), { target: { value: '70' } });
+  fireEvent.change(screen.getByLabelText('Height (cm)'), { target: { value: '170' } });
+  next();
+  expect(screen.getByText('4 days a week, 3 to 5 sets of 5 to 8')).toBeTruthy();
+  // The second routine fails: trying again adds only that one
+  createRoutine.mockResolvedValueOnce().mockRejectedValueOnce(new Error('No signal.'));
+  const go = () => fireEvent.click(screen.getByRole('button', { name: 'Start with this plan' }));
+  go();
+  expect(await screen.findByText('No signal.')).toBeTruthy();
+  getRoutines.mockResolvedValueOnce([{ id: 1, name: 'Upper body', exercises: [bench] }]);
+  go();
+  await waitFor(() => expect(top()).toBe('Upper body'));
+  expect(createRoutine.mock.calls.map(([, r]) => r.name)).toEqual([
+    'Upper body',
+    'Lower body',
+    'Lower body',
+  ]);
+  expect(saveHealth.mock.calls[0][1]).toMatchObject({
+    goal: 'maintain',
+    birthDate: '1998-05-14',
+    weightKg: 70,
+    activity: 3,
+  });
+  cleanup();
+  // Everything deleted since: still not asked again
+  renderHome();
+  expect(await screen.findByRole('button', { name: 'Ready-made plans' })).toBeTruthy();
+});
+
 test('after a plan fails partway, the plans sheet counts the routines already added against the 3', async () => {
   getWorkouts.mockResolvedValue([]);
-  getExercises.mockResolvedValueOnce(
-    seed.map((e, i) => ({ ...e, id: i + 1, secondaryMuscles: [] })),
-  );
+  withLibrary();
   renderHome();
+  await later();
   fireEvent.click(await screen.findByRole('button', { name: 'Ready-made plans' }));
   // The first of the two is made, then the signal goes
   createRoutine.mockResolvedValueOnce().mockRejectedValueOnce(new Error('No signal. Try again.'));

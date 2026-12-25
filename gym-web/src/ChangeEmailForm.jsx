@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { changeEmail } from './api';
+import confirmation from './confirmation';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
 import PasswordInput from './PasswordInput';
-import { providerName, signInWith } from './socialSignIn';
+import { providerName } from './socialSignIn';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // The Account screen's Email row opens it. It only mails a link to the new address: the email
 // changes when that's opened. Confirmed like deleting: the password, or Apple or Google for a member
@@ -17,13 +19,9 @@ export default function ChangeEmailForm({ token, hasPassword, confirmWith, onSen
   function handleSubmit(event) {
     event.preventDefault();
     run(async () => {
-      let confirmation = { password };
-      if (!hasPassword) {
-        const proof = await signInWith(confirmWith);
-        if (!proof) return; // they closed the sheet
-        confirmation = { provider: proof.provider, idToken: proof.idToken };
-      }
-      await changeEmail(token, email, confirmation);
+      const proof = await confirmation(hasPassword, password, confirmWith);
+      if (!proof) return; // they closed the sheet
+      await changeEmail(token, email, proof);
       onSent(email.trim());
     });
   }
@@ -34,7 +32,7 @@ export default function ChangeEmailForm({ token, hasPassword, confirmWith, onSen
         <EmailField
           id="new-email"
           className={hasPassword ? 'field' : 'field span-2'}
-          label="New email address"
+          label={t('changeEmailForm.newEmailAddress')}
           autoComplete="email"
           value={email}
           maxLength={256}
@@ -42,7 +40,7 @@ export default function ChangeEmailForm({ token, hasPassword, confirmWith, onSen
         />
         {hasPassword && (
           <div className="field">
-            <label htmlFor="email-password">Password</label>
+            <label htmlFor="email-password">{t('changeEmailForm.password')}</label>
             <PasswordInput
               id="email-password"
               autoComplete="current-password"
@@ -55,11 +53,12 @@ export default function ChangeEmailForm({ token, hasPassword, confirmWith, onSen
       <ErrorMsg>{message}</ErrorMsg>
       <div className="panel-actions">
         <p className="hint">
-          We’ll email a link to it. Nothing changes until you open it.
-          {!hasPassword && ` ${providerName(confirmWith)} asks you to confirm it’s you.`}
+          {!hasPassword
+            ? t('changeEmailForm.wellEmailALinkTo', { provider: providerName(confirmWith) })
+            : t('changeEmailForm.wellEmailALinkTo2')}
         </p>
         <button className="pill-btn filled" type="submit" disabled={loading}>
-          {loading ? 'Sending…' : 'Send link'}
+          {loading ? t('changeEmailForm.sending') : t('changeEmailForm.sendLink')}
         </button>
       </div>
     </form>

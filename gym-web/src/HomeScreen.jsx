@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { getFood, getHealth, getRoutines, getWorkout, getWorkoutDays, getWorkouts } from './api';
 import CaloriesCard from './CaloriesCard';
 import ConfirmDialog from './ConfirmDialog';
 import { loadDraft, saveDraft } from './Draft';
+import { startedElsewhere, useDraftNews } from './draftSync';
 import ErrorMsg from './ErrorMsg';
+import FirstDay from './FirstDay';
 import FoodSheet from './FoodSheet';
 import { nextRoutine } from './nextRoutine';
 import NextUp, { NextUpWaiting } from './NextUp';
@@ -13,15 +15,20 @@ import ReadySplits from './ReadySplits';
 import RecapCard from './RecapCard';
 import { FREE_ROUTINES } from './RoutineList';
 import Skeleton from './Skeleton';
-import { dayKey, duration, shortDate } from './week';
+import targets from './targets';
+import { dayKey } from './week';
+import WorkoutRow from './WorkoutRow';
 import WeekCard from './WeekCard';
 import WorkoutCalendar from './WorkoutCalendar';
 import WorkoutCard from './WorkoutCard';
 import WorkoutDetail from './WorkoutDetail';
 import useBackView from './useBackView';
 import useLoad, { prefetch } from './useLoad';
+import useSubmit from './useSubmit';
 import useToday from './useToday';
 import WorkoutScreen from './WorkoutScreen';
+import YearReview from './YearReview';
+import { t } from './text';
 
 // The member's home screen: this week, the routine to do next, today's calories, the last 7 days, and
 // every workout done.
@@ -33,6 +40,7 @@ export default function HomeScreen({
   showWorkout,
   onOpenCalories,
   onOpenWorkout,
+  onOpenProgress,
   plus,
   ptInvites = 0,
   invites,
@@ -50,7 +58,8 @@ export default function HomeScreen({
   const [editId, setEditId, closeEditing] = useBackView('dashEdit', null);
   const [saved, setSaved] = useState(null);
   const [repeat, setRepeat] = useState(null); // a new workout laid out: "Do this again", or Start on the next routine
-  const [error, setError] = useState(''); // from Show older, or reopening a refused workout
+  const [error, setError] = useState(''); // from reopening a refused workout
+  const older = useSubmit();
   const waiting = useWaiting(token, 'workout');
   const refused = useRefused(token, 'workout');
   const [discarding, setDiscarding] = useState(false);
@@ -59,6 +68,9 @@ export default function HomeScreen({
   const [planning, setPlanning] = useState(false); // the ready-made plans sheet is open
   const [all, setAll] = useState(false); // History shows every workout loaded, not just the latest
   const [logging, setLogging] = useState(null); // the meal the food sheet is open for
+  // The set-up for a member with nothing here yet, answered or put off on this device
+  const firstKey = `first-day-${userIdOf(token)}`;
+  const [firstDone, setFirstDone] = useState(() => localStorage.getItem(firstKey) !== null);
 
   // Loads again when the member comes back to this screen.
   // list: History, a page of 200 at a time; more: there may be older ones. days: when every
@@ -107,18 +119,24 @@ export default function HomeScreen({
   // Up next: the workout in progress to go back to, else the next routine, else a plain Start. Only
   // the first can show before both lists load
   const draft = training ? loadDraft(userIdOf(token)) : null;
+  // Until `checked`, one may be in progress on another device; then this shows it too
+  const { checked, note } = useDraftNews();
+  // It was finished on another device: History has it now
+  useEffect(() => {
+    if (note) reload();
+  }, [note, reload]);
   const next = routines && workouts ? nextRoutine(routines, workouts) : null;
 
   // Another view, or back home; a message about the last one doesn't follow
   function show(next, options) {
     setError('');
+    older.setMessage('');
     if (next === 'home') closeView();
     else openView(next, options);
   }
 
-  async function showOlder() {
-    setError('');
-    try {
+  const showOlder = () =>
+    older.run(async () => {
       const page = await getWorkouts(token, workouts.length);
       // Merged by id: a workout saved meanwhile shifts the pages, which would repeat one
       history.setData((h) => ({
@@ -126,17 +144,14 @@ export default function HomeScreen({
         list: [...h.list, ...page.filter((p) => !h.list.some((w) => w.id === p.id))],
         more: page.length === 200,
       }));
-    } catch (err) {
-      setError(err.message);
-    }
-  }
+    });
 
   // A refused workout back on the workout screen, to fix (e.g. take out an exercise that was
   // deleted while it waited) and finish again, instead of losing every set in it
   function openRefused() {
     const me = userIdOf(token);
     if (loadDraft(me)) {
-      setError('Finish or discard the workout in progress first, then open this one.');
+      setError(t('homeScreen.finishOrDiscardTheWorkout'));
       return;
     }
     // Back as a workout typed in afterwards, with the length it had: as a live one its clock would
@@ -149,16 +164,32 @@ export default function HomeScreen({
       const minutes = ticks.length
         ? Math.round((Math.max(...ticks) - draft.startedAt) / 60000)
         : '';
-      return { ...draft, past: true, minutes: String(minutes) };
+      // Refused, so never saved: a new id, as the old one is over on their other devices
+      const clientId = crypto.randomUUID();
+      return { ...draft, clientId, past: true, minutes: String(minutes) };
     };
     if (reopen(token, (draft) => saveDraft(me, asPast(draft)))) show('active');
-    else setError("This one was saved by an older version of the app and can't be opened.");
+    else setError(t('homeScreen.thisOneWasSavedBy'));
   }
 
   // History's rows: a day picked on the calendar, else the latest 5 until Show all
   const onDay = calendar && picked;
   const listed = onDay ? workouts?.filter((w) => dayKey(new Date(w.date)) === picked) : workouts;
   const shown = onDay || all ? listed : listed?.slice(0, 5);
+  // Older workouts load by themselves before the end of the list is reached, or while the day picked
+  // is still further back. Show older workouts stays, for when that fails
+  const nearEnd = useRef(null);
+  const wantsOlder = onDay ? shown?.length === 0 : all;
+  const loadedSoFar = workouts?.length;
+  const loadOlder = useEffectEvent(showOlder);
+  useEffect(() => {
+    if (!wantsOlder || !nearEnd.current) return;
+    const seen = new IntersectionObserver(([end]) => end.isIntersecting && loadOlder(), {
+      rootMargin: '1000px',
+    });
+    seen.observe(nearEnd.current);
+    return () => seen.disconnect();
+  }, [wantsOlder, loadedSoFar, view]);
 
   if (editId && saved?.id === editId) {
     const done = () => {
@@ -200,9 +231,37 @@ export default function HomeScreen({
     );
   }
 
+  // Nothing here yet, and no PT's invite to answer first: the set-up, in the empty dashboard's place
+  if (
+    !firstDone &&
+    training &&
+    calories &&
+    checked &&
+    !draft &&
+    !waiting &&
+    !(invites ? invites.length : ptInvites) &&
+    workouts?.length === 0 &&
+    routines?.length === 0 &&
+    profile !== undefined &&
+    !(profile && targets(profile))
+  )
+    return (
+      <FirstDay
+        token={token}
+        profile={profile}
+        onDone={(changed) => {
+          localStorage.setItem(firstKey, '1');
+          setFirstDone(true);
+          if (!changed) return;
+          routineList.reload();
+          reloadProfile();
+        }}
+      />
+    );
+
   return (
     <main className="admin-content dashboard">
-      <h1 className="visually-hidden">Dashboard</h1>
+      <h1 className="visually-hidden">{t('homeScreen.dashboard')}</h1>
       <WeekCard
         dates={workouts ? (days ?? workouts.map((w) => w.date)) : history.error ? null : undefined}
         any={workouts?.length > 0}
@@ -211,10 +270,10 @@ export default function HomeScreen({
       {(invites ? invites.length : ptInvites) > 0 && (
         <PtInviteCard token={token} invites={invites} onChanged={onCoachChanged} />
       )}
-      {training && !draft && !history.error && !(workouts && routines !== undefined) && (
+      {training && !draft && !history.error && !(workouts && routines !== undefined && checked) && (
         <NextUpWaiting />
       )}
-      {next && !draft && (
+      {next && !draft && checked && (
         <NextUp
           token={token}
           plus={plus}
@@ -226,45 +285,52 @@ export default function HomeScreen({
           onPickOther={onOpenWorkout}
         />
       )}
-      {training && (draft || (workouts && routines !== undefined && !next)) && (
+      {training && (draft || (workouts && routines !== undefined && !next && checked)) && (
         <WorkoutCard
           draft={draft}
+          elsewhere={!!draft && startedElsewhere(userIdOf(token), draft)}
           any={workouts?.length > 0}
           onStart={() => show('active')}
           onPlans={routines?.length === 0 ? () => setPlanning(true) : undefined}
         />
       )}
+      {/* Under Up next: above it, Start workout went under the tab bar on a small phone */}
+      {training && <YearReview token={token} seasonal />}
+      {note && (
+        <p className="hint" role="status">
+          {note}
+        </p>
+      )}
       {waiting > 0 && (
         <p className="hint" role="status">
-          {waiting} {waiting === 1 ? 'workout is' : 'workouts are'} saved on this device and will
-          upload when you're back online.
+          {t('homeScreen.workoutsAreSavedOnThis', { n: waiting })}
         </p>
       )}
       {refused && (
         <section className="card" aria-labelledby="refused-title">
           <h2 id="refused-title" className="section-title">
-            A workout couldn't be saved
+            {t('homeScreen.aWorkoutCouldntBeSaved')}
           </h2>
           <ErrorMsg>{refused}</ErrorMsg>
           <div className="card-actions">
             <button className="outline-btn" type="button" onClick={openRefused}>
-              Open it to fix
+              {t('homeScreen.openItToFix')}
             </button>
             <button
               className="outline-btn danger"
               type="button"
               onClick={() => setDiscarding(true)}
             >
-              Discard it
+              {t('homeScreen.discardIt')}
             </button>
           </div>
         </section>
       )}
       {discarding && (
         <ConfirmDialog
-          title="Discard this workout?"
-          body="The server refused it, so it can't be saved. Discarding deletes it from this phone."
-          confirmLabel="Discard"
+          title={t('homeScreen.discardThisWorkout')}
+          body={t('homeScreen.theServerRefusedItSo')}
+          confirmLabel={t('homeScreen.discard')}
           danger
           onConfirm={() => {
             drop(token, 'workout');
@@ -277,7 +343,7 @@ export default function HomeScreen({
       {planning && (
         <ReadySplits
           token={token}
-          free={plus ? Infinity : FREE_ROUTINES - (routines?.length ?? 0)}
+          free={plus ? Infinity : FREE_ROUTINES - (routines?.filter((r) => !r.fromPt).length ?? 0)}
           onAdded={routineList.reload}
           onClose={() => setPlanning(false)}
         />
@@ -295,7 +361,7 @@ export default function HomeScreen({
           onClose={() => setLogging(null)}
         />
       )}
-      <ErrorMsg>{error || history.error}</ErrorMsg>
+      <ErrorMsg>{error || older.message || history.error}</ErrorMsg>
       {/* The cards' places held while History loads, so they come in where they'll stay */}
       {workouts === undefined && !history.error && (
         <div className="dash">
@@ -323,22 +389,29 @@ export default function HomeScreen({
             />
           )}
           {/* Nothing to show a new member yet, and left out with the Workout tab */}
-          {showWorkout && workouts.length > 0 && <RecapCard token={token} workouts={workouts} />}
+          {showWorkout && workouts.length > 0 && (
+            <RecapCard
+              token={token}
+              plus={plus}
+              workouts={workouts}
+              onOpenProgress={onOpenProgress}
+            />
+          )}
         </div>
       )}
       {workouts?.length > 0 && (
         <section className="home-history" aria-labelledby="history-title">
           <div className="section-head split-head">
             <h2 id="history-title" className="section-title">
-              History
+              {t('homeScreen.history')}
             </h2>
             <button
               className="outline-btn"
               type="button"
-              aria-label={calendar ? 'Close calendar' : undefined}
+              aria-label={calendar ? t('homeScreen.closeCalendar') : undefined}
               onClick={() => setCalendar(!calendar)}
             >
-              {calendar ? 'Close' : 'Calendar'}
+              {calendar ? t('homeScreen.close') : t('homeScreen.calendar')}
             </button>
           </div>
           {calendar && (
@@ -349,45 +422,33 @@ export default function HomeScreen({
             />
           )}
           {onDay && shown.length === 0 && (
-            <p className="hint">
-              That day is further back than History has loaded. Tap Show older workouts.
-            </p>
+            <p className="hint">{t('homeScreen.thatDayIsFurtherBack')}</p>
           )}
           <div className="list history">
             {shown.map((w) => (
-              <button
-                className="row"
-                type="button"
+              <WorkoutRow
                 key={w.id}
+                workout={w}
                 onClick={() => show(w.id)}
                 // A mouse resting on it: the workout loads before the click
                 onPointerEnter={(e) =>
                   e.pointerType === 'mouse' &&
                   prefetch(`workout-${w.id}`, () => getWorkout(token, w.id))
                 }
-              >
-                <span className="row-text">
-                  {w.name}
-                  <span className="row-sub">{shortDate(w.date)}</span>
-                </span>
-                <span className="row-end">
-                  {w.sets} {w.sets === 1 ? 'set' : 'sets'}
-                  {w.durationSec ? ` in ${duration(w.durationSec)}` : ''}
-                </span>
-              </button>
+              />
             ))}
           </div>
           {listed.length > shown.length && (
             <div className="card-actions">
               <button className="outline-btn" type="button" onClick={() => setAll(true)}>
-                Show all workouts
+                {t('homeScreen.showAllWorkouts')}
               </button>
             </div>
           )}
           {(onDay || all) && history.data.more && (
             <div className="card-actions">
-              <button className="outline-btn" type="button" onClick={showOlder}>
-                Show older workouts
+              <button className="outline-btn" type="button" ref={nearEnd} onClick={showOlder}>
+                {older.loading ? t('homeScreen.loading') : t('homeScreen.showOlderWorkouts')}
               </button>
             </div>
           )}

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DAYS, GOALS, splitFor } from './splits.js';
+import { DAYS, GOALS, splitFor, standInsFor } from './splits.js';
 
 // Every split id, from the days they fit; Body parts fits two, so once each
 const SPLITS = [...new Set(DAYS.flatMap(([, , splits]) => splits.map(([id]) => id)))];
@@ -88,4 +88,36 @@ test('every exercise in the plans has substitutes in the library to swap to, its
         assert.ok(e.options.length >= 3, e.name);
         assert.equal(e.options[0].id, e.exerciseId, e.name);
       }
+});
+
+test('a taken machine has its substitutes to swap to, and a way back', () => {
+  const names = (name, from) => {
+    const e = library.find((x) => x.name === name) ?? { id: 0, name };
+    return standInsFor({ ...e, from }, [{ id: 999, name: 'Pushups', mine: true }, ...library]).map(
+      (x) => (x.id === 999 ? 'the own one' : x.name),
+    );
+  };
+  const id = (name) => library.find((e) => e.name === name).id;
+  const bench = 'Barbell Bench Press - Medium Grip';
+  assert.deepEqual(names(bench), [
+    'Dumbbell Bench Press',
+    'Machine Bench Press',
+    'Smith Machine Bench Press',
+    'Pushups',
+  ]);
+  // Only ever a substitute: what it stands in for, and that one's others
+  assert.deepEqual(names('Smith Machine Bench Press'), [
+    bench,
+    'Dumbbell Bench Press',
+    'Machine Bench Press',
+    'Pushups',
+  ]);
+  // Romanian Deadlift's own list has no Barbell Deadlift, so the way back comes from the swap
+  assert.equal(names('Romanian Deadlift').includes('Barbell Deadlift'), false);
+  assert.equal(names('Romanian Deadlift', id('Barbell Deadlift'))[0], 'Barbell Deadlift');
+  // Already in the list: once
+  const back = names('Dumbbell Bench Press', id(bench));
+  assert.equal(back.filter((n) => n === bench).length, 1);
+  assert.deepEqual(names('Landmine Press'), []);
+  assert.ok(!names(bench).includes('the own one'));
 });

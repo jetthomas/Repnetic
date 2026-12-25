@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { everyText, weighInStatus } from './weighIn.js';
+import { everyText, weighInStatus, weightOn } from './weighIn.js';
 
 const today = '2026-11-30';
 
@@ -19,4 +19,15 @@ test('with no weigh-in yet there is nothing to count from', () => {
 
 test('the choices read as words', () => {
   assert.deepEqual([1, 2, 7].map(everyText), ['Every day', 'Every 2 days', 'Once a week']);
+});
+
+test('the weight on a day is the last weigh-in on or before it', () => {
+  const weights = [
+    { date: '2026-06-01', kg: 90 },
+    { date: '2026-11-29', kg: 80 },
+  ];
+  assert.equal(weightOn(weights, '2026-05-31'), undefined);
+  assert.equal(weightOn(weights, '2026-06-01'), 90);
+  assert.equal(weightOn(weights, '2026-11-28'), 90);
+  assert.equal(weightOn(weights, today), 80);
 });

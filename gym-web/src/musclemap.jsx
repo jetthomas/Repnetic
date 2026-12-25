@@ -1,10 +1,11 @@
 import { useId, useState } from 'react';
 import { getMuscles } from './api';
-import { MUSCLES, shade } from './muscles';
+import { Meter } from './CaloriesScreen';
+import { MUSCLES, WEEKLY_TARGET, muscleName, shade, weeklySets } from './muscles';
 import ErrorMsg from './ErrorMsg';
-import PlusLock from './PlusLock';
 import Skeleton from './Skeleton';
 import useLoad from './useLoad';
+import { t } from './text';
 
 // One half of each figure (x <= 100), as polygons per muscle; Figure draws each one again mirrored at x = 200 - x
 // prettier-ignore
@@ -131,7 +132,7 @@ export function Body({ shades, hovered, onHover }) {
         shades={shades}
         sheen={sheen}
         dx={0}
-        label="Front"
+        label={t('musclemap.front')}
         hovered={hovered}
         onHover={onHover}
       />
@@ -140,7 +141,7 @@ export function Body({ shades, hovered, onHover }) {
         shades={shades}
         sheen={sheen}
         dx={150}
-        label="Back"
+        label={t('musclemap.back')}
         hovered={hovered}
         onHover={onHover}
       />
@@ -151,90 +152,125 @@ export function Body({ shades, hovered, onHover }) {
 // Free members can look back 30 days; Plus up to a year (the API enforces the same limit)
 const RANGES = [7, 30, 90, 365];
 
-// A front and back body, each muscle shaded by how many sets hit it in the chosen number of days
+// A front and back body, each muscle shaded by how many sets a week hit it in the chosen number of
+// days. Plus: each muscle's sets a week against WEEKLY_TARGET beside it. Free: how many sets it had
 export default function MuscleMap({ token, plus }) {
-  const [days, setDays] = useState(30);
+  const [picked, setPicked] = useState(null);
+  const days = picked ?? (plus === false ? 30 : 7);
   const [hovered, setHovered] = useState(null); // the muscle under the pointer
-  // { chest: 24, ... }; undefined = still loading. useLoad keeps a year's sets arriving after a
-  // switch to 7 days from replacing them
-  const { data: sets, error } = useLoad(
-    () =>
-      getMuscles(token, days).then((rows) =>
-        Object.fromEntries(rows.map((r) => [r.muscle, r.sets])),
-      ),
+  // { days, rows: [{ muscle, sets }] }; undefined = still loading. With its own days, as another
+  // period picked shows the last answer until its own arrives
+  const { data, error } = useLoad(
+    () => getMuscles(token, days).then((rows) => ({ days, rows })),
     [token, days],
     `muscle-map-${days}`,
   );
 
-  if (error)
-    return <ErrorMsg>Couldn't load your progress. Check your signal and try again.</ErrorMsg>;
+  if (error) return <ErrorMsg>{t('musclemap.couldntLoadYourProgressCheck')}</ErrorMsg>;
   // Still loading: the bodies drawn unshaded and the list held by grey lines, so nothing moves
-  const shown = sets ?? {};
-  const trained = MUSCLES.filter((m) => shown[m] > 0).sort((a, b) => shown[b] - shown[a]);
-  const untrained = MUSCLES.filter((m) => !shown[m]);
-  const hoveredSets = shown[hovered] ?? 0;
+  const weekly = weeklySets(data?.rows ?? [], data?.days);
+  const aWeek = Object.fromEntries(weekly.map((r) => [r.muscle, r.sets]));
+  const counts = Object.fromEntries((data?.rows ?? []).map((r) => [r.muscle, r.sets]));
+  const trained = MUSCLES.filter((m) => counts[m] > 0).sort((a, b) => counts[b] - counts[a]);
+  const untrained = MUSCLES.filter((m) => !counts[m]);
+  const hoveredSets = (plus === false ? counts : aWeek)[hovered] ?? 0;
+  const averaged = plus !== false && days > 7;
 
   return (
     <section className="card hero" aria-labelledby="muscles-title">
       <h2 id="muscles-title" className="card-title">
-        Muscles trained
+        {t('musclemap.musclesTrained')}
       </h2>
-      <p className="row-sub">Sets in the last {days} days. The redder the muscle, the more sets.</p>
-      {plus !== false ? (
-        <select
-          className="role-select"
-          aria-label="Days to show"
-          disabled={!plus}
-          value={days}
-          onChange={(e) => setDays(Number(e.target.value))}
-        >
-          {RANGES.map((d) => (
-            <option key={d} value={d}>
-              Last {d} days
-            </option>
-          ))}
-        </select>
-      ) : (
-        <PlusLock token={token} feature="Looking back 90 or 365 days" />
-      )}
+      <p className="row-sub">
+        {averaged
+          ? t('musclemap.setsAWeekOnAverage', { days })
+          : t('musclemap.setsInTheLastDays', { days })}
+        {plus === false
+          ? t('musclemap.theRedderTheMuscleThe')
+          : t('musclemap.betweenTheDashedLinesTo', {
+              low: WEEKLY_TARGET.low,
+              high: WEEKLY_TARGET.high,
+            })}
+      </p>
+      <select
+        className="role-select"
+        aria-label={t('musclemap.daysToShow')}
+        disabled={plus === undefined}
+        value={days}
+        onChange={(e) => setPicked(Number(e.target.value))}
+      >
+        {RANGES.filter((d) => plus !== false || d <= 30).map((d) => (
+          <option key={d} value={d}>
+            {t('musclemap.lastDays', { days: d })}
+          </option>
+        ))}
+      </select>
       <div className="muscle-map">
         {/* The figure is a picture; the list beside it carries the same numbers as text */}
         <div className="muscle-figure" aria-hidden="true">
           <Body
-            shades={Object.fromEntries(MUSCLES.map((m) => [m, shade(shown[m] ?? 0)]))}
+            shades={Object.fromEntries(MUSCLES.map((m) => [m, shade(aWeek[m] ?? 0)]))}
             hovered={hovered}
             onHover={setHovered}
           />
           <p className="muscle-hover">
             {hovered ? (
               <>
-                <strong>{hovered}</strong>{' '}
+                <strong>{muscleName(hovered)}</strong>{' '}
                 {hoveredSets
-                  ? `${hoveredSets} ${hoveredSets === 1 ? 'set' : 'sets'}`
-                  : 'not trained'}
+                  ? t(averaged ? 'musclemap.setsAWeek' : 'musclemap.sets', { n: hoveredSets })
+                  : t('musclemap.notTrained2')}
               </>
+            ) : matchMedia('(hover: hover)').matches ? (
+              t('musclemap.pointAtAMuscleTo')
             ) : (
-              'Point at a muscle to see its name'
+              t('musclemap.tapAMuscleToSee')
             )}
           </p>
         </div>
-        <div>
-          {!sets && <Skeleton lines={6} />}
-          {sets && trained.length === 0 && (
-            <p className="hint">Nothing logged in the last {days} days.</p>
-          )}
-          <dl className="muscle-list">
-            {trained.map((m) => (
-              <div key={m}>
-                <dt>{m}</dt>
-                <dd>{shown[m]}</dd>
+        {!data ? (
+          <Skeleton lines={6} />
+        ) : plus === false ? (
+          <div>
+            {trained.length === 0 && (
+              <p className="hint">{t('musclemap.nothingLoggedInTheLast', { days })}</p>
+            )}
+            <dl className="muscle-list">
+              {trained.map((m) => (
+                <div key={m}>
+                  <dt>{muscleName(m)}</dt>
+                  <dd>{counts[m]}</dd>
+                </div>
+              ))}
+            </dl>
+            {untrained.length > 0 && trained.length > 0 && (
+              <p className="hint">
+                {t('musclemap.notTrained3', { list: untrained.map(muscleName).join(', ') })}
+              </p>
+            )}
+          </div>
+        ) : (
+          <dl className="bar-list">
+            {weekly.map((r) => (
+              <div key={r.muscle}>
+                <dt>
+                  {muscleName(r.muscle)}
+                  {/* Green on target, red over it */}
+                  <span
+                    className={`bar-note${r.sets > WEEKLY_TARGET.high ? ' over' : r.sets >= WEEKLY_TARGET.low ? ' on' : ''}`}
+                  >
+                    {r.note}
+                  </span>
+                </dt>
+                {/* The bar runs to a quarter past the target, so between the dashed lines is 10 to 20 */}
+                <dd className="target-band">
+                  <Meter value={r.sets} max={WEEKLY_TARGET.high * 1.25} />
+                </dd>
+                <dd>{r.sets}</dd>
               </div>
             ))}
           </dl>
-          {untrained.length > 0 && trained.length > 0 && (
-            <p className="hint">Not trained: {untrained.join(', ')}.</p>
-          )}
-        </div>
+        )}
       </div>
     </section>
   );

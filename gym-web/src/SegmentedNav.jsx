@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import Count from './Count';
 
 // Puts the pill under the open button; glide = false jumps there without the transition.
 // Returns whether a button is open, so the next move knows if there's somewhere to slide from
@@ -26,7 +27,7 @@ function place(nav, pill, glide) {
 }
 
 // A row of pill buttons with one white pill that slides behind the open one.
-// items: [{ value, label, icon? }]. It's navigation, so the open button is aria-current="page"; with
+// items: [{ value, label, icon?, count? }], count = new messages behind it. It's navigation, so the open button is aria-current="page"; with
 // `sections` (parts of one page, like Admin's) it's aria-pressed instead, as it opens no other page.
 // A value that matches no item (a page with no tab) hides the pill. onHover(value): a mouse is over it
 export default function SegmentedNav({
@@ -97,6 +98,7 @@ export default function SegmentedNav({
         >
           {item.icon}
           <span>{item.label}</span>
+          <Count n={item.count} />
         </button>
       ))}
     </nav>

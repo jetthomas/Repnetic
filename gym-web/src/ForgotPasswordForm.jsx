@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { forgotPassword } from './api';
-import Captcha from './Captcha';
+import LoginFoot from './LoginFoot';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
 import useCaptcha from './useCaptcha';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 export default function ForgotPasswordForm({ onBack, initialEmail = '' }) {
   const [email, setEmail] = useState(initialEmail);
@@ -16,28 +17,24 @@ export default function ForgotPasswordForm({ onBack, initialEmail = '' }) {
     run(async () => {
       await forgotPassword(email, captcha.take());
       // The API answers the same whether or not the email has an account
-      onBack(email, "If that email has an account, we've sent a reset link.");
+      onBack(email, t('forgotPasswordForm.ifThatEmailHasAn'));
     });
   }
 
   return (
     <main className="login-page">
       <form className="login-card" onSubmit={handleSubmit}>
-        <h1>Forgot password</h1>
+        <h1>{t('forgotPasswordForm.forgotPassword')}</h1>
 
         <EmailField value={email} onChange={(e) => setEmail(e.target.value)} />
 
         <ErrorMsg>{message}</ErrorMsg>
 
         <button className="login-btn" type="submit" disabled={loading}>
-          {loading ? 'Sending…' : 'Send reset link'}
+          {loading ? t('forgotPasswordForm.sending') : t('forgotPasswordForm.sendResetLink')}
         </button>
 
-        <button className="link-btn" type="button" onClick={() => onBack()} disabled={loading}>
-          Back to login
-        </button>
-
-        <Captcha key={captcha.tries} onToken={captcha.setToken} message={message} />
+        <LoginFoot onBack={onBack} loading={loading} captcha={captcha} message={message} />
       </form>
     </main>
   );

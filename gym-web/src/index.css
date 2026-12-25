@@ -104,7 +104,7 @@
   --input: oklch(0 0 0 / 16%);
   --field: oklch(0 0 0 / 45%); /* 3.3:1 on a card */
   --ring: oklch(0.35 0 0);
-  --destructive: oklch(0.55 0.2 27);
+  --destructive: oklch(0.53 0.2 27); /* 4.7:1 on --muted, a menu's rows */
   --positive: oklch(0.52 0.15 150);
   /* Darker, so the macro numbers read on white (4.5:1) */
   --protein: #2560c8;
@@ -127,10 +127,17 @@
 }
 
 /* Switching theme (theme.js): the new page is wiped open over the old, so no cross-fade between them */
-::view-transition-old(root),
-::view-transition-new(root) {
+.theme-wipe::view-transition-old(root),
+.theme-wipe::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+}
+
+/* A link to a page of its own (/tools, /privacy, /terms): one page fades into the next */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
 }
 
 /* ---------- Base ---------- */
@@ -388,7 +395,8 @@ label:has(> input[type='file']:focus-visible) {
 .back-btn {
   /* Its own size at the left, even inside a grid page like Calories that stretches its children */
   justify-self: start;
-  margin: 0 0 16px -12px;
+  margin-block: 0 16px;
+  margin-inline: -12px 0;
 }
 
 /* Text links */
@@ -412,7 +420,8 @@ label:has(> input[type='file']:focus-visible) {
 
 /* Under a field ("Forgot password?"): at its right edge, the text lined up with the box */
 .field > .link-btn {
-  margin: 8px -8px 0 auto;
+  margin-block: 8px 0;
+  margin-inline: auto -8px;
 }
 
 /* Dashed: adds a row to the card above it (+ Add set, + Add food) */
@@ -436,7 +445,7 @@ label:has(> input[type='file']:focus-visible) {
   position: absolute;
   color: var(--muted-foreground);
   top: 50%;
-  right: 4px;
+  inset-inline-end: 4px;
   transform: translateY(-50%);
   display: flex;
   padding: 12px;
@@ -585,6 +594,26 @@ fieldset.field .field {
   color: var(--muted-foreground);
 }
 
+/* A sentence that explains: read, not glanced at, so at the size of the page's text, and short enough
+   a line to read on a wide screen. Dates and a row's details keep the small one */
+.row-sub.explain {
+  max-width: 65ch;
+  font-size: 1rem;
+  line-height: 1.5;
+  text-wrap: pretty; /* no word alone on the last line */
+}
+
+/* Every box's hint. Unset, each browser picks its own grey: 2.3:1 on an iPhone in light mode */
+::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+/* No routines yet: as far from New routine as from + Ready-made plans */
+.none-yet {
+  margin: 16px 0;
+}
+
 /* A hint that opens a form (deactivate or delete): flush with the labels, with room before them */
 form > .hint:first-child {
   margin: 0 0 16px;
@@ -713,7 +742,7 @@ form > .hint:first-child {
 }
 
 .password-wrap input {
-  padding-right: 52px;
+  padding-inline-end: 52px;
 }
 
 /* A tick box with its label: "Stay logged in", "Unilateral", the muscle boxes */
@@ -781,6 +810,11 @@ form > .hint:first-child {
 
 .switch:active {
   background-size: 34px 26px;
+}
+
+.switch:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* Windows High Contrast drops the knob (a gradient) and the fill, so on and off would look the
@@ -938,7 +972,8 @@ form > .hint:first-child {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .theme-btn:hover {
+  .theme-btn:hover,
+  .theme-foot:hover {
     background: var(--accent);
   }
 }
@@ -1179,6 +1214,15 @@ form > .hint:first-child {
   color: var(--muted-foreground);
 }
 
+/* On Create account it's above the fields */
+.social-login.first {
+  margin: 24px 0;
+}
+
+.social-login.first .or {
+  margin-top: 12px;
+}
+
 /* A line either side of "or" */
 .social-login .or::before,
 .social-login .or::after {
@@ -1189,6 +1233,22 @@ form > .hint:first-child {
 
 .social-login .login-btn {
   margin-top: 0;
+}
+
+/* The server is down, over the fields of Log in and Create account (ServerDown.jsx) */
+.server-down {
+  margin: 20px 0;
+  padding: 16px;
+  background: var(--accent);
+  border-radius: 12px;
+}
+
+.server-down .row-sub {
+  margin: 4px 0 16px;
+}
+
+.server-down a {
+  color: var(--foreground);
 }
 
 /* ---------- Two-factor ---------- */
@@ -1254,7 +1314,8 @@ form > .hint:first-child {
 .skip-link {
   position: absolute;
   /* Over the wordmark: the bar's own left edge, centred in its height */
-  inset: env(safe-area-inset-top) auto 0 max(var(--gutter), (100% - 1152px) / 2);
+  inset-block: env(safe-area-inset-top) 0;
+  inset-inline: max(var(--gutter), (100% - 1152px) / 2) auto;
   z-index: 1;
   height: fit-content;
   margin-block: auto;
@@ -1423,7 +1484,8 @@ main:focus {
   align-items: center;
   gap: 12px;
   min-height: 44px;
-  padding: 4px 4px 4px 24px;
+  padding-block: 4px;
+  padding-inline: 24px 4px;
   font-size: 1.0625rem; /* 17px */
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -1474,7 +1536,7 @@ main:focus {
   }
 
   .nav-account {
-    padding-left: 4px;
+    padding-inline-start: 4px;
   }
 }
 
@@ -1493,7 +1555,8 @@ main:focus {
 
   /* Slimmer, so its track doesn't touch the 64px bar's edges */
   .nav-account {
-    padding: 4px 4px 4px 16px;
+    padding-block: 4px;
+    padding-inline: 16px 4px;
   }
 
   .nav-links {
@@ -1565,7 +1628,7 @@ main:focus {
   }
 
   .nav-account {
-    padding-left: 4px;
+    padding-inline-start: 4px;
   }
 }
 
@@ -1633,6 +1696,11 @@ main:focus {
 
 .next-up .barbell {
   margin-block: 8px;
+}
+
+/* What became of a workout, between two cards (HomeScreen.jsx) */
+.dashboard > .hint {
+  margin: 16px 4px;
 }
 
 /* No bar between the two texts */
@@ -1764,6 +1832,11 @@ main:focus {
   gap: 16px;
 }
 
+/* An exercise's name and its Progress button on one line: a long name wraps beside it */
+.narrow .split-head {
+  flex-wrap: nowrap;
+}
+
 /* A phone: the button goes under the text, so the text isn't squeezed into a narrow column */
 @media (max-width: 480px) {
   .card.split {
@@ -1773,7 +1846,7 @@ main:focus {
 }
 
 .admin-content > section + section {
-  margin-top: 40px;
+  margin-top: 16px;
 }
 
 /* A card that folds from its title row (Fold.jsx): Admin's Overview on a phone */
@@ -1782,7 +1855,7 @@ main:focus {
 }
 
 .fold + .fold {
-  margin-top: 12px;
+  margin-top: 16px;
 }
 
 .fold > summary {
@@ -1808,9 +1881,38 @@ main:focus {
   margin: 0;
 }
 
+/* With a line under the title (Account's settings) */
+.fold hgroup {
+  min-width: 0;
+  padding: 12px 0;
+}
+
+.fold hgroup .row-sub {
+  margin: 0;
+}
+
+/* Rows in a fold run edge to edge, on the card itself: no box in a box */
+.fold .group {
+  margin: 0 -20px;
+  background: none;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+
+.fold-body:has(> .group:last-child) {
+  padding-bottom: 0;
+}
+
+/* The support form under Help's row */
+.fold-body > form.card {
+  padding: 8px 0 0;
+  background: none;
+  border: none;
+}
+
 /* What it says while closed, on the right before Show */
 .fold-note {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: 0.875rem;
   white-space: nowrap;
   color: var(--muted-foreground);
@@ -1828,7 +1930,7 @@ main:focus {
 }
 
 .fold-chip {
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: 4px 12px;
   font-size: 0.8125rem;
   white-space: nowrap;
@@ -1836,26 +1938,25 @@ main:focus {
   border-radius: 999px;
 }
 
-/* Says whether a title row opens or closes what's under it. Screen readers skip it: the row says
-   so itself */
+/* Whether a title row opens or closes what's under it (ShowWord.jsx) */
 .show-word {
   flex: none;
   min-width: 36px;
   font-size: 0.875rem;
   font-weight: 600;
-  text-align: right;
+  text-align: end;
 }
 
 .show-word:only-of-type {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .show-word::after {
-  content: 'Show';
+  content: attr(data-show);
 }
 
 [open] > summary > .show-word::after {
-  content: 'Hide';
+  content: attr(data-hide);
 }
 
 .fold-body {
@@ -1919,7 +2020,7 @@ main:focus {
   padding: 12px 20px;
   font-size: 1rem;
   color: var(--foreground);
-  text-align: left;
+  text-align: start;
   background: none;
   border: none;
   cursor: pointer;
@@ -1955,6 +2056,12 @@ main:focus {
   font-size: 0.8125rem;
   line-height: 1.45;
   color: var(--muted-foreground);
+}
+
+/* On a row that opens a page or a pop-up. Screen readers skip it: the row is a button */
+.open-word {
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 /* A readable line length for a row's description on a wide screen */
@@ -2168,7 +2275,7 @@ button.row:focus-visible {
 
 /* Beside an account count: how it changed since the admin last opened the page (green +, red −) */
 .stat-change {
-  margin-left: 8px;
+  margin-inline-start: 8px;
   font-size: 0.875rem;
   font-weight: 600;
 }
@@ -2195,7 +2302,8 @@ button.row:focus-visible {
 }
 
 .section-head .link-btn {
-  margin: 0 0 0 auto;
+  margin-block: 0;
+  margin-inline: auto 0;
 }
 
 .admin-search {
@@ -2203,9 +2311,10 @@ button.row:focus-visible {
   flex: 1 1 140px;
   max-width: 320px;
   /* Pushes the search and what follows it to the right of the title */
-  margin-left: auto;
+  margin-inline-start: auto;
   min-width: 0;
-  padding: 8px 16px 8px 40px;
+  padding-block: 8px;
+  padding-inline: 40px 16px;
   font-size: max(1rem, 1em);
   background: var(--surface)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a3' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M21 21l-4.5-4.5'/%3E%3C/svg%3E")
@@ -2237,18 +2346,18 @@ button.row:focus-visible {
 .user-table td {
   padding: 16px 12px;
   font-weight: 400;
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
 }
 
 .user-table th:first-child,
 .user-table td:first-child {
-  padding-left: 20px;
+  padding-inline-start: 20px;
 }
 
 .user-table th:last-child,
 .user-table td:last-child {
-  padding-right: 20px;
+  padding-inline-end: 20px;
 }
 
 .user-table thead {
@@ -2268,7 +2377,7 @@ button.row:focus-visible {
 
 .user-table .actions,
 .user-table .num {
-  text-align: right;
+  text-align: end;
 }
 
 /* "logins", "Last login": only on a phone, where the rows stack with no column titles */
@@ -2322,12 +2431,12 @@ button.row:focus-visible {
   padding-block: 0;
   font: inherit;
   color: var(--foreground);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
 .fold + .card-link {
-  margin-top: 12px;
+  margin-top: 16px;
 }
 
 .admin-status + .card-link {
@@ -2384,11 +2493,6 @@ button.row:focus-visible {
   font-weight: 600;
 }
 
-/* Account > Help: What's coming up, then the email form */
-.help-links {
-  margin-bottom: 12px;
-}
-
 /* The admin's line breaks, kept */
 .notice-body {
   white-space: pre-line;
@@ -2423,7 +2527,7 @@ button.row:focus-visible {
 }
 
 .chip-count {
-  margin-left: 8px;
+  margin-inline-start: 8px;
   font-weight: 400;
 }
 
@@ -2443,7 +2547,7 @@ button.row:focus-visible {
 
 .msg.row-error {
   margin: 0;
-  text-align: left;
+  text-align: start;
 }
 
 .user-cell {
@@ -2527,7 +2631,8 @@ button.row:focus-visible {
 }
 
 .role-select {
-  padding: 8px 32px 8px 16px;
+  padding-block: 8px;
+  padding-inline: 16px 32px;
   font-size: max(1rem, 1em);
   font-weight: 600;
   background: var(--surface)
@@ -2627,7 +2732,7 @@ button.row:focus-visible {
   }
 
   .user-table .num {
-    text-align: left;
+    text-align: start;
   }
 
   .user-table .cell-unit {
@@ -2637,7 +2742,7 @@ button.row:focus-visible {
   /* Last login, logins and workouts: one small line, not three body-size ones */
   .user-table tbody tr:not(.detail-row) > td:is(:nth-child(3), :nth-child(4), :nth-child(5)) {
     display: inline-block;
-    margin-right: 16px;
+    margin-inline-end: 16px;
     font-size: 0.8125rem;
     color: var(--muted-foreground);
   }
@@ -2648,13 +2753,13 @@ button.row:focus-visible {
   }
 
   .user-table tbody tr:not(.detail-row) > :first-child {
-    padding-right: 48px;
+    padding-inline-end: 48px;
   }
 
   .user-table tr > td.actions {
     position: absolute;
     top: 12px;
-    right: 12px;
+    inset-inline-end: 12px;
     margin: 0;
   }
 }
@@ -2685,7 +2790,7 @@ button.row:focus-visible {
   color: var(--muted-foreground);
 }
 .chart-total span {
-  margin-right: 8px;
+  margin-inline-end: 8px;
   font-size: 2.5rem;
   color: var(--foreground);
   font-weight: 700;
@@ -2706,19 +2811,19 @@ button.row:focus-visible {
   height: 150px;
   margin-top: 28px;
   /* Room for the gridline numbers */
-  padding-left: 28px;
+  padding-inline-start: 28px;
 }
 /* Same scale as .bar, so a line at --v: 1 sits level with the tallest possible bar */
 .grid-line {
   position: absolute;
-  left: 28px;
-  right: 0;
+  inset-inline-start: 28px;
+  inset-inline-end: 0;
   bottom: calc((100% - 16px) * var(--v));
   border-top: 1px solid var(--border);
 }
 .grid-line span {
   position: absolute;
-  right: calc(100% + 8px);
+  inset-inline-end: calc(100% + 8px);
   transform: translateY(-50%);
   font-size: 0.75rem;
   color: var(--muted-foreground);
@@ -2756,7 +2861,7 @@ button.row:focus-visible {
   display: flex;
   justify-content: space-between;
   margin-top: 8px;
-  padding-left: 28px;
+  padding-inline-start: 28px;
   font-size: 0.75rem;
   color: var(--muted-foreground);
 }
@@ -2770,6 +2875,20 @@ button.row:focus-visible {
 
 .exercise-form {
   max-width: 560px;
+}
+
+/* An exercise to pick, with How to beside it for the ones with steps (ExerciseSearch.jsx) */
+.exercise-pick {
+  display: flex;
+  align-items: center;
+}
+
+.exercise-pick + .exercise-pick {
+  border-top: 1px solid var(--border);
+}
+
+.exercise-pick > .ghost-btn {
+  margin-inline: 0 8px;
 }
 
 /* The two groups of muscle checkboxes on the create-exercise form */
@@ -2814,6 +2933,20 @@ button.row:focus-visible {
 .account-cards {
   display: grid;
   gap: 16px;
+}
+
+/* The folds under Settings, closer together than the cards */
+.settings {
+  display: grid;
+  gap: 12px;
+}
+
+.settings .group-title {
+  margin-bottom: 0;
+}
+
+.settings .fold {
+  margin: 0;
 }
 
 .profile-card {
@@ -2891,7 +3024,7 @@ button.row:focus-visible {
     align-items: center;
     gap: 4px 16px;
     padding: 16px;
-    text-align: left;
+    text-align: start;
   }
 
   .profile-avatar {
@@ -2917,13 +3050,15 @@ button.row:focus-visible {
 
   .profile-links {
     justify-content: flex-start;
-    margin: 4px 0 0 -8px;
+    margin-block: 4px 0;
+    margin-inline: -8px 0;
   }
 }
 
 /* Security, Preferences...: a short grey label over each group of rows */
 .account-cards .group-title {
-  margin: 8px 0 8px 4px;
+  margin-block: 8px;
+  margin-inline: 4px 0;
 }
 
 /* Shown for 3 s after a photo saves; fades out over the last 0.15 s */
@@ -2957,6 +3092,96 @@ button.row:focus-visible {
   box-shadow: none;
 }
 
+/* Upgrade: as the page opens a light runs round its edge twice, then a faint rim stays. Drawn twice,
+   a sharp line (::after) and a soft one round it (.rim-glow); --rim is how far outside the edge */
+.plus .pill-btn.rim {
+  --rim: 0px;
+  position: relative;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+}
+
+/* In light mode the button is white, so the light runs in a dark gap outside it */
+:root[data-theme='light'] .plus .pill-btn.rim {
+  --rim: 4px;
+  box-shadow:
+    0 0 0 2px var(--primary),
+    0 0 0 3px rgb(255 255 255 / 0.3);
+}
+
+.rim::after,
+.rim-glow {
+  position: absolute;
+  inset: calc(-1 * var(--rim));
+  border-radius: 999px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The blur is on the box around the soft ring: on the ring itself, its mask would cut the blur off */
+.rim-glow {
+  filter: blur(4px);
+}
+
+/* A cone of light with its middle masked out, so only the ring shows */
+.rim::after,
+.rim-glow::before {
+  content: '';
+  background: conic-gradient(
+      from var(--spin),
+      transparent 0 50%,
+      rgb(255 255 255 / 0.3) 68%,
+      #ffffff 86%,
+      transparent 92%
+    )
+    border-box;
+  border: 1.5px solid transparent;
+  mask:
+    linear-gradient(#000 0 0) padding-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+.rim-glow::before {
+  position: absolute;
+  inset: 0;
+  border-width: 4px;
+  border-radius: inherit;
+}
+
+@property --spin {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rim::after {
+    animation:
+      rim-show 3.6s linear,
+      rim-spin 3.6s linear;
+  }
+
+  .rim-glow {
+    animation: rim-show 3.6s linear;
+  }
+
+  .rim-glow::before {
+    animation: rim-spin 3.6s linear;
+  }
+}
+
+@keyframes rim-show {
+  10%,
+  80% {
+    opacity: 1;
+  }
+}
+
+@keyframes rim-spin {
+  to {
+    --spin: 720deg;
+  }
+}
+
 .plus .outline-btn {
   color: var(--primary-foreground);
   border-color: color-mix(in oklab, var(--primary-foreground) 30%, transparent);
@@ -2986,18 +3211,9 @@ button.row:focus-visible {
   }
 }
 
-.card.danger {
-  border-color: color-mix(in oklab, var(--destructive) 40%, transparent);
-}
-
-.card.danger > .row {
-  margin-top: 8px;
-  border-top: none;
-}
-
 /* A phone: Deactivate and Delete go under the text instead of squeezing it */
 @media (max-width: 480px) {
-  .card.danger > .row {
+  .leave > .row {
     grid-auto-flow: row;
     justify-items: start;
   }
@@ -3113,10 +3329,31 @@ html:has(dialog:modal) {
   margin-top: 8px;
 }
 
+.sheet .picks + .upgrade-terms {
+  margin-top: 16px;
+}
+
 .upgrade-terms a {
   font-weight: 600;
   color: var(--foreground);
   text-underline-offset: 3px;
+}
+
+/* The two workouts to pick from (DraftAsk.jsx). Only their buttons are tapped, so the rows don't
+   reach past the text as History's do */
+.draft-pick {
+  margin-top: 16px;
+}
+
+.draft-pick > .row {
+  width: 100%;
+  margin-inline: 0;
+  padding-inline: 0;
+  border-radius: 0; /* it would clip the line between them */
+}
+
+.draft-pick > .row + .row::before {
+  inset-inline: 0;
 }
 
 .sheet-actions {
@@ -3147,6 +3384,17 @@ html:has(dialog:modal) {
 .field.with-scan > .scan-btn {
   grid-row: 2;
   grid-column: 2;
+}
+
+/* Under the foods found on Add food: how many more there are, or that there are none */
+.found-note {
+  margin: 0;
+  padding: 12px 16px;
+}
+
+.found-note .row-sub {
+  display: block;
+  margin-top: 4px;
 }
 
 /* Servings on Add food (FoodSheet.jsx): its word where a box's label goes, the − 2 + on the right */
@@ -3237,7 +3485,7 @@ html:has(dialog:modal) {
 
 .scan-lock {
   position: absolute;
-  right: -4px;
+  inset-inline-end: -4px;
   bottom: -4px;
   width: 16px;
   height: 16px;
@@ -3254,7 +3502,7 @@ html:has(dialog:modal) {
 .scan-btn.locked .tip {
   position: absolute;
   bottom: calc(100% + 8px);
-  right: 0;
+  inset-inline-end: 0;
   width: max-content;
   max-width: 240px;
   padding: 8px 12px;
@@ -3284,7 +3532,8 @@ html:has(dialog:modal) {
   margin-top: 16px;
 }
 
-.menu-list + .sheet-actions .pill-btn {
+.menu-list + .sheet-actions .pill-btn,
+.exercise-list + .sheet-actions .pill-btn {
   flex: 1;
 }
 
@@ -3297,7 +3546,7 @@ html:has(dialog:modal) {
   padding: 0 16px;
   font-size: 1rem;
   font-weight: 500;
-  text-align: left;
+  text-align: start;
   color: var(--foreground);
   background: var(--muted);
   border: 1px solid var(--input);
@@ -3340,6 +3589,11 @@ html:has(dialog:modal) {
   margin-top: 12px;
 }
 
+/* A long exercise's name wraps beside Close, rather than push it under (SwapSheet, HowTo, the picker) */
+.sheet .split-head {
+  flex-wrap: nowrap;
+}
+
 /* The title level with Close: the gap .sheet h2 leaves under it would lift it */
 .sheet.picker .section-head h2 {
   margin: 0;
@@ -3371,12 +3625,12 @@ html:has(dialog:modal) {
 
 .sheet.picker .admin-search {
   max-width: none;
-  margin-left: 0;
+  margin-inline-start: 0;
 }
 
 /* Members has no title for the search to sit right of */
 .admin-members .admin-search {
-  margin-left: 0;
+  margin-inline-start: 0;
 }
 
 /* Ready-made plans (ReadySplits.jsx): each exercise on one light line, its name (which opens its
@@ -3389,7 +3643,7 @@ html:has(dialog:modal) {
 .recipe-sheet ul,
 .recipe-sheet ol {
   margin: 0 0 20px;
-  padding-left: 20px;
+  padding-inline-start: 20px;
   font-size: 0.9375rem;
   line-height: 1.5;
 }
@@ -3401,6 +3655,80 @@ html:has(dialog:modal) {
 /* The recipe editor (RecipeEditor.jsx): the method clear of the ingredients and their total above */
 .recipe-method {
   margin-top: 20px;
+}
+
+/* How to do an exercise (HowTo.jsx): in its own pop-up, or in the exercise picker's */
+.how-to-sheet {
+  width: min(100% - 32px, 480px);
+  max-height: min(100svh - 32px, 720px);
+}
+
+.sheet .how-to p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.how-to strong {
+  color: var(--foreground);
+}
+
+.how-to ol {
+  display: grid;
+  gap: 20px;
+  margin: 20px 0 0;
+  padding: 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  list-style: none;
+  counter-reset: step;
+}
+
+.how-to li {
+  position: relative;
+  padding-inline-start: 32px;
+}
+
+.how-to li::before {
+  position: absolute;
+  inset-inline-start: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  font-stretch: 75%;
+  line-height: 1.37;
+  counter-increment: step;
+  content: counter(step);
+}
+
+.sheet .how-to li p,
+.sheet .how-to ol + p,
+.sheet .how-to p + p {
+  margin-top: 8px;
+}
+
+.sheet .how-to li p {
+  font-size: 0.8125rem;
+}
+
+/* The picker's: Back over the name, and the button that adds it always in view under the steps */
+.back-to-list {
+  margin-block: 0 8px;
+  margin-inline: -12px 0;
+}
+
+/* Down over the sheet's own padding, or the steps would show below it */
+.how-to-add {
+  --edge: calc(24px + env(safe-area-inset-bottom));
+
+  position: sticky;
+  bottom: calc(-1 * var(--edge));
+  margin: 24px -24px calc(-1 * var(--edge));
+  padding: 16px 24px var(--edge);
+  background: var(--card);
+  border-top: 1px solid var(--border);
+}
+
+.how-to-add > .pill-btn {
+  width: 100%;
 }
 
 .plan-head {
@@ -3431,7 +3759,8 @@ html:has(dialog:modal) {
   flex: 1;
   min-width: 0;
   min-height: 44px;
-  padding: 0 24px 0 0;
+  padding-block: 0;
+  padding-inline: 0 24px;
   font: inherit;
   font-size: 0.9375rem;
   font-weight: 500;
@@ -3451,7 +3780,7 @@ html:has(dialog:modal) {
 
 .plan-swap svg {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   pointer-events: none;
 }
 
@@ -3501,7 +3830,7 @@ html:has(dialog:modal) {
   }
 
   .plan-row .remove-set {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 }
 
@@ -3515,6 +3844,11 @@ html:has(dialog:modal) {
   gap: 16px;
   max-width: calc(672px + 2 * var(--gutter));
   padding-bottom: 120px;
+}
+
+/* A past workout (WorkoutDetail.jsx, ClientWorkout.jsx): as wide as a live one */
+.admin-content.narrow {
+  max-width: calc(672px + 2 * var(--gutter));
 }
 
 /* The grid's gap spaces the cards here, not the admin page's section margin */
@@ -3537,6 +3871,325 @@ html:has(dialog:modal) {
 .my-recipes,
 .client-list {
   margin-top: 16px;
+}
+
+/* The number of new messages (Count.jsx): on a tab, a button, and "2 new" on the PT tab's card */
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: #fff;
+  background: var(--plate-red);
+  border-radius: 999px;
+}
+
+.split-head > .count {
+  height: 24px;
+  padding: 0 12px;
+}
+
+/* On the corner of the tab, and of a client's speech bubble; a ring of the page parts it from both */
+.nav-links .count,
+.chat-btn .count {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  box-shadow: 0 0 0 2px var(--background);
+}
+
+/* On the bottom bar, the corner of the icon */
+@media (max-width: 999px) {
+  .nav-links .count {
+    top: 4px;
+    inset-inline-end: auto;
+    inset-inline-start: calc(50% + 4px);
+  }
+}
+
+.chat-btn {
+  position: relative;
+}
+
+.chat-btn .count {
+  top: -4px;
+  inset-inline-end: -4px;
+  box-shadow: 0 0 0 2px var(--card);
+}
+
+/* End, the speech bubble and Open after a client's name; just Cancel after an invite's */
+.food-row.client-row {
+  display: flex;
+}
+
+.client-row .row-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A long email is cut short rather than broken mid-word beside the buttons */
+.client-row .row-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What a PT can see, and who reads the messages: two paragraphs, not one */
+.pt-sees .row-sub + .row-sub {
+  margin-top: 8px;
+}
+
+/* The newest message, on the PT tab's Messages card (CoachScreen.jsx) */
+.chat-last {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 0 0;
+}
+
+.chat-last > .row-sub {
+  margin: 0;
+}
+
+.chat-peek {
+  display: -webkit-box;
+  margin: 4px 0 16px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* ---------- Messages (Chat.jsx) ---------- */
+
+.report-chat .field {
+  margin-top: 16px;
+}
+
+/* Its title and its box stay put; only the messages between them scroll */
+.sheet.chat[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(100% - 32px, 560px);
+  height: min(100svh - 32px, 640px);
+  overflow: hidden;
+}
+
+.chat > .section-head {
+  flex: none;
+  flex-wrap: nowrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sheet.chat h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat .head-actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+/* Runs up from the bottom, so it opens on the newest and stays there as the keyboard comes up */
+.chat-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  min-height: 0;
+  padding: 8px 0 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.chat-scroll:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.chat-list {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.chat-older {
+  align-self: center;
+}
+
+.sheet.chat .chat-empty {
+  max-width: 28ch;
+  margin: auto;
+  text-align: center;
+}
+
+.sheet.chat .chat-day {
+  margin: 16px 0 8px;
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+/* A message, and to the left of the member's own its ⋯. The button is taller than a one-line
+   message: it reaches into the gaps rather than push the lines apart */
+.bubble-row {
+  display: flex;
+  align-items: center;
+}
+
+.bubble-row.mine {
+  justify-content: flex-end;
+}
+
+.bubble-row .ghost-btn {
+  margin: -4px 0;
+}
+
+.sheet.chat .bubble {
+  max-width: 80%;
+  padding: 8px 16px;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+  line-height: 1.4;
+  white-space: pre-line;
+  color: var(--foreground);
+  background: var(--muted);
+  /* Forced colours drop the background */
+  outline: 1px solid transparent;
+  border-radius: 20px;
+}
+
+.sheet.chat .bubble.end {
+  border-end-start-radius: 4px;
+}
+
+.sheet.chat .bubble.mine {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.sheet.chat .bubble.mine.end {
+  border-end-end-radius: 4px;
+  border-end-start-radius: 20px;
+}
+
+/* After .mine: a deleted one looks the same from either side */
+.sheet.chat .bubble.deleted {
+  color: var(--muted-foreground);
+  background: none;
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+}
+
+/* When it was sent, then "Sent", "Read 9:21 am", or what went wrong and its two buttons */
+.sheet.chat .bubble-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0 4px 8px;
+  font-size: 0.75rem;
+}
+
+.sheet.chat .bubble-time.mine {
+  align-self: flex-end;
+  justify-content: flex-end;
+}
+
+.sheet.chat .bubble-time strong {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.sheet.chat .bubble-time.bad {
+  gap: 0;
+  margin-inline-end: -8px;
+  font-size: 0.8125rem;
+  color: var(--destructive);
+}
+
+/* Over the box while a message is being changed: that they may have seen it, and Cancel */
+.chat-editing {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.chat-editing strong {
+  color: var(--foreground);
+}
+
+.chat-editing + .chat-box {
+  padding-top: 8px;
+  border-top: 0;
+}
+
+.chat-box {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* One line, growing with what's typed; a browser that can't grow it shows two */
+.chat-box textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 136px;
+  padding: 8px 16px;
+  field-sizing: content;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--foreground);
+  resize: none;
+  background: var(--surface);
+  border: 1px solid var(--field);
+  border-radius: 22px;
+}
+
+.chat-box textarea:focus-visible {
+  border-color: var(--ring);
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 1px var(--ring);
+}
+
+.chat .msg {
+  flex: none;
+  margin: 0 0 12px;
+  text-align: center;
+}
+
+.chat > .row-sub {
+  flex: none;
+  margin-top: 8px;
+}
+
+.sheet.chat .chat-over {
+  flex: none;
+  padding-top: 16px;
+  text-align: center;
+  border-top: 1px solid var(--border);
 }
 
 /* The crash screen (CrashScreen.jsx): one centred panel with the big Reload button */
@@ -3630,7 +4283,7 @@ html:has(dialog:modal) {
   overflow: hidden;
 }
 
-.exercise:first-child {
+.workout-item:first-child .exercise {
   margin-top: 0;
 }
 
@@ -3646,7 +4299,17 @@ html:has(dialog:modal) {
   column-gap: 12px;
 }
 
+/* The handle ends the row, after the ⋯ */
+.exercise-head:has(.grip) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.exercise-head .grip {
+  margin-inline: -12px;
+}
+
 .exercise-head .check {
+  grid-column: 1;
   justify-self: start;
   margin: 4px 0 0;
 }
@@ -3665,7 +4328,7 @@ html:has(dialog:modal) {
   width: 100%;
   min-height: 68px;
   padding: 0 16px;
-  text-align: left;
+  text-align: start;
   color: inherit;
   background: none;
   border: none;
@@ -3685,6 +4348,32 @@ html:has(dialog:modal) {
   margin: 0;
   font-weight: 400;
   font-stretch: 100%;
+}
+
+/* Its handle lies over the row's end, in line with the open exercise's */
+.workout-item {
+  position: relative;
+}
+
+.exercise-row + .grip {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 12px;
+  margin-block: auto;
+}
+
+.exercise-row:has(+ .grip) button {
+  padding-inline-end: 64px;
+}
+
+@media (max-width: 480px) {
+  .exercise-row + .grip {
+    inset-inline-end: 4px;
+  }
+
+  .exercise-row:has(+ .grip) button {
+    padding-inline-end: 56px;
+  }
 }
 
 /* A mark per set; many of them shrink rather than squeeze the name */
@@ -3774,7 +4463,7 @@ html:has(dialog:modal) {
 /* The ⋯ lines up with the card's edge */
 .routine-item .ghost-btn,
 .exercise-head .ghost-btn:last-child {
-  margin-right: -12px;
+  margin-inline-end: -12px;
 }
 
 /* A bodyweight exercise's body weight, under its name, the number large. The note about added weight
@@ -3901,7 +4590,8 @@ html:has(dialog:modal) {
 
 /* Clear of the tick, so a slip off it doesn't remove the set */
 .set-table td.remove-cell {
-  padding: 4px 0 4px 8px;
+  padding-block: 4px;
+  padding-inline: 8px 0;
 }
 
 /* A set just removed (ExerciseCard.jsx): its name on the left, Undo where the × was */
@@ -3910,7 +4600,7 @@ html:has(dialog:modal) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-left: 8px;
+  padding-inline-start: 8px;
   font-size: 0.875rem;
   color: var(--muted-foreground);
 }
@@ -3931,11 +4621,13 @@ html:has(dialog:modal) {
 }
 
 .set-table tr:is(.done, .now) > :first-child {
-  border-radius: 12px 0 0 12px;
+  border-start-start-radius: 12px;
+  border-end-start-radius: 12px;
 }
 
 .set-table tr:is(.done, .now) > :last-child {
-  border-radius: 0 12px 12px 0;
+  border-start-end-radius: 12px;
+  border-end-end-radius: 12px;
 }
 
 .set-table tr.done input {
@@ -3993,7 +4685,267 @@ html:has(dialog:modal) {
   }
 
   .routine-item .ghost-btn {
-    margin-left: auto;
+    margin-inline-start: auto;
+  }
+}
+
+/* The handle beside an exercise's name, held to drag it (useReorder.js) */
+.grip {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--muted-foreground);
+  background: none;
+  border: 0;
+  border-radius: 12px;
+  cursor: grab;
+  /* A finger on it drags the row, not the page, and picks no text */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.grip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
+}
+
+/* On a phone the name has a line of its own: the handle ends it, level with the ⋯ under it */
+@media (max-width: 480px) {
+  .routine-item {
+    position: relative;
+  }
+
+  .routine-item .row-text {
+    padding-inline-end: 40px;
+  }
+
+  .routine-item .grip {
+    position: absolute;
+    top: 0;
+    inset-inline-end: -12px;
+  }
+}
+
+/* While one is dragged every row closes up to its name, 48px (ROW in useReorder.js), so the whole
+   routine is in reach. The boxes stay where they are, unseen, and fade back in as the rows open */
+.lifted .routine-item {
+  position: relative;
+  grid-template-rows: 100%;
+  height: 48px;
+  min-height: 0;
+  padding-block: 0;
+}
+
+.lifted .routine-item .row-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lifted :is(.routine-num, .ghost-btn, .superset-link) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lifted .superset-link {
+  height: 0;
+  min-height: 0;
+  padding-block: 0;
+  overflow: hidden;
+  border-width: 0;
+}
+
+.lifted .routine-errors {
+  display: none;
+}
+
+.lifted .grip,
+html:has(.lifted) {
+  cursor: grabbing;
+}
+
+/* Nothing below the list answers a second finger: an exercise added mid-drag would be lost on the drop */
+.lifted ~ * {
+  pointer-events: none;
+}
+
+/* "Superset" beside the names that move together, only while dragging */
+.tied {
+  display: none;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.lifted .tied {
+  display: block;
+}
+
+@media (max-width: 480px) {
+  .lifted :is(.row-text, .tied) {
+    line-height: 48px;
+  }
+
+  .lifted .grip {
+    height: 48px;
+  }
+
+  .lifted .tied {
+    position: absolute;
+    top: 0;
+    inset-inline-end: 36px;
+  }
+
+  .lifted .routine-item:has(.tied) .row-text {
+    padding-inline-end: 120px;
+  }
+}
+
+/* The one in the hand is a raised card over the rest; a superset is one card */
+.held {
+  z-index: 1;
+  isolation: isolate;
+}
+
+.held::before {
+  content: '';
+  position: absolute;
+  inset: 0 -12px;
+  z-index: -1;
+  background: var(--accent);
+  border-radius: 12px;
+  box-shadow: 0 16px 24px -8px rgba(0, 0, 0, 0.6);
+}
+
+.held + :is(.superset-link, .superset-note) + .held::before {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+.held:has(+ :is(.superset-link, .superset-note) + .held)::before {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  box-shadow: none;
+}
+
+/* A workout's exercises, dragged the same way: closed up to their names on a card of their own. The open
+   one keeps what's in it (a set's Undo, a note being typed), cut off below its name */
+.workout-list {
+  position: relative;
+}
+
+.workout-list.lifted::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: calc(var(--rows) * 48px + 16px);
+  margin-top: -8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.lifted .workout-item {
+  height: 48px;
+  padding-inline-end: 40px;
+}
+
+.lifted .workout-item:has(.tied) {
+  padding-inline-end: 128px;
+}
+
+.lifted .workout-item .grip {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 12px;
+  height: 48px;
+  margin: 0;
+}
+
+.lifted .workout-item .tied {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 64px;
+  line-height: 48px;
+}
+
+.lifted .workout-item .exercise {
+  height: 48px;
+  margin: 0;
+  padding: 0 16px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.lifted .exercise > :not(.exercise-head) {
+  opacity: 0;
+}
+
+.lifted .exercise-head {
+  display: block;
+}
+
+.lifted .exercise-row button {
+  min-height: 48px;
+  padding-inline-end: 16px;
+  pointer-events: none;
+}
+
+.lifted :is(.exercise-row-text, .exercise-head .section-title) {
+  overflow: hidden;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 48px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lifted
+  :is(
+    .exercise-row .row-sub,
+    .set-pips,
+    .superset-note,
+    .exercise-head > .ghost-btn,
+    .exercise-head .check
+  ) {
+  display: none;
+}
+
+.workout-item.held::before {
+  inset-inline: 8px;
+}
+
+@media (max-width: 480px) {
+  .lifted .workout-item .grip {
+    inset-inline-end: 4px;
+  }
+
+  .lifted .workout-item .tied {
+    inset-inline-end: 56px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .routine-rows:not(.lifted) :is(.routine-num, .ghost-btn, .superset-link) {
+    transition:
+      scale 100ms var(--ease-out),
+      opacity 150ms var(--ease-out);
+  }
+
+  /* The gap opens where it will land */
+  .lifted :is(.routine-item, .workout-item):not(.held) {
+    transition: translate 200ms var(--ease-out);
+  }
+
+  /* What's under the open exercise's name comes back as it opens again */
+  .workout-list:not(.lifted)
+    :is(.barbell, .barbell-text, .body-weight, .exercise-tip, .set-table, .best-chip) {
+    transition: opacity 150ms var(--ease-out);
   }
 }
 
@@ -4084,6 +5036,83 @@ html:has(dialog:modal) {
 
 /* Finish takes the full width; Discard sits well below it as a quiet text button, so it's never the
    thumb's target at the end of a session (it still asks first) */
+/* Can't connect (Reconnect.jsx) and a finished export (ExportNote.jsx): over any page, above the rest
+   bar and the phone's tabs. In .rest-bar's colours, with its buttons */
+.float-notes {
+  position: fixed;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 5;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+}
+
+.admin-page:has(.rest-bar) .float-notes {
+  bottom: calc(80px + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 999px) {
+  .admin-page:has(> .nav) .float-notes {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+
+  .admin-page:has(> .nav):has(.rest-bar) .float-notes {
+    bottom: calc(152px + env(safe-area-inset-bottom));
+  }
+}
+
+.float-note {
+  display: flex;
+  align-items: center;
+  padding-block: 8px;
+  padding-inline: 20px 8px;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-radius: 24px;
+  box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.7);
+}
+
+.float-note-text {
+  display: grid;
+  flex: 1;
+  margin-inline-end: 12px;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.float-note :focus-visible {
+  outline-color: var(--primary-foreground);
+}
+
+.float-note .rest-btn {
+  flex: none;
+}
+
+/* The seconds change without the words around them moving */
+.retry-in {
+  font-variant-numeric: tabular-nums;
+}
+
+.retry-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.offline-note {
+  margin: 0;
+  padding: 8px var(--gutter) 0;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
 .finish-row.stacked {
   flex-direction: column;
   align-items: center;
@@ -4105,7 +5134,8 @@ html:has(dialog:modal) {
   display: flex;
   align-items: center;
   gap: 0;
-  padding: 4px 4px 4px 12px;
+  padding-block: 4px;
+  padding-inline: 12px 4px;
   white-space: nowrap;
   color: var(--primary-foreground);
   background: var(--primary);
@@ -4209,7 +5239,7 @@ html:has(.rest-bar) {
   }
 
   .set-table td + td {
-    padding-left: 4px;
+    padding-inline-start: 4px;
   }
 
   .set-table thead th:first-child {
@@ -4218,6 +5248,17 @@ html:has(.rest-bar) {
 
   .set-table thead th:nth-child(2) {
     width: 56px;
+  }
+
+  /* Few languages have a word as short as Set */
+  :root:not([lang='en']) .set-table thead th {
+    font-size: 0.6875rem;
+    font-stretch: 75%;
+    white-space: nowrap;
+  }
+
+  :root:not([lang='en']) .set-table thead th:first-child {
+    width: 36px;
   }
 
   .set-table .prev {
@@ -4422,7 +5463,7 @@ html:has(.rest-bar) {
 /* The numbered sets on a finished workout */
 .set-list {
   margin: 12px 0 0;
-  padding-left: 24px;
+  padding-inline-start: 24px;
   line-height: 1.8;
   font-variant-numeric: tabular-nums;
 }
@@ -4510,6 +5551,30 @@ html:has(.rest-bar) {
   font-variant-numeric: tabular-nums;
 }
 
+/* The Progress page before a first workout: the body unshaded, and Start */
+.new-progress .muscle-figure {
+  max-width: 260px;
+}
+
+.new-progress .card-title {
+  margin-top: 16px;
+}
+
+.new-progress .start {
+  margin-top: 16px;
+}
+
+/* Free members: all that Plus adds to Progress, once, at the end */
+.more-plus ul {
+  margin: 12px 0 20px;
+  padding-inline-start: 20px;
+  line-height: 1.5;
+}
+
+.more-plus .pill-btn {
+  width: 100%;
+}
+
 /* ---------- Plate calculator (PlateSheet.jsx) ---------- */
 
 .plate-inputs {
@@ -4534,7 +5599,7 @@ html:has(.rest-bar) {
   gap: 4px;
   min-height: 96px;
   margin: 16px 0 8px;
-  padding-left: 24px;
+  padding-inline-start: 24px;
   /* The bar itself, drawn as a line through the middle */
   background: linear-gradient(var(--input), var(--input)) center / 100% 6px no-repeat;
 }
@@ -4623,7 +5688,7 @@ html:has(.rest-bar) {
   .plan-num,
   .fold-switch .seg-nav-btn,
   .field .segmented label,
-  .superset-link {
+  button.superset-link {
     min-height: 44px;
   }
 
@@ -4637,6 +5702,32 @@ html:has(.rest-bar) {
 
   .set-type::before {
     inset: 0 -8px;
+  }
+
+  :is(.home-link, .switch-label) {
+    position: relative;
+  }
+
+  .home-link::before,
+  .switch-label::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+
+  .workout-name {
+    padding-block: 12px 4px;
+    margin-block: -12px -4px;
+  }
+
+  .workout-name:focus-visible {
+    box-shadow: inset 0 -3px 0 var(--ring);
+    outline: 2px solid transparent;
+  }
+
+  .welcome-foot a {
+    padding-block: 16px;
+    margin-block: -16px;
   }
 
   /* The gap stands in for the space before an arrow, which a flex box drops */
@@ -4676,7 +5767,7 @@ html:has(.rest-bar) {
    page's edge, as the back button does */
 @media (max-width: 480px) {
   .head-actions > .ghost-btn:first-child {
-    margin-left: -12px;
+    margin-inline-start: -12px;
   }
 }
 
@@ -4927,7 +6018,7 @@ html:has(.rest-bar) {
 
 /* A ⋯ at the end of a food or meal lines up with the card's edge, as on an exercise */
 .food-row > .ghost-btn.icon {
-  margin-right: -12px;
+  margin-inline-end: -12px;
 }
 
 /* The day on the Calories page (Meal.jsx): its meals, then Recipes, straight on the page with a line
@@ -4944,11 +6035,55 @@ html:has(.rest-bar) {
 
 /* The ⋯'s dots end at the page's edge, over the +s */
 .calories.day .head-actions > .ghost-btn.icon {
-  margin-right: -12px;
+  margin-inline-end: -12px;
 }
 
 .day-list:empty {
   display: none;
+}
+
+/* A food's macros show in its menu; beside it on a computer (below), where there's room */
+.meal-foods .macro-line {
+  display: none;
+}
+
+/* A computer: what's left, the target note, swaps and water on the left, the day's meals on the right.
+   Margins, not a row gap: the rows with nothing in them would each add one */
+@media (min-width: 1000px) {
+  .calories.day {
+    grid-template-rows: repeat(7, auto) 1fr;
+    grid-template-columns: 400px minmax(0, 1fr);
+    gap: 0 48px;
+    max-width: calc(1152px + 2 * var(--gutter));
+  }
+
+  .calories.day > * {
+    grid-column: 1;
+    margin-bottom: 24px;
+  }
+
+  .calories.day > .page-head {
+    grid-column: 1 / -1;
+    margin-bottom: 24px;
+  }
+
+  .calories.day > .day-list {
+    grid-row: 2 / -1;
+    grid-column: 2;
+  }
+
+  .calories.day .meal:first-child {
+    padding-top: 0;
+  }
+
+  .meal-foods .macro-line {
+    display: flex;
+    margin-top: 4px;
+  }
+
+  .meal-foods .macro-kcal {
+    display: none;
+  }
 }
 
 .meal {
@@ -4984,7 +6119,7 @@ html:has(.rest-bar) {
   font: inherit;
   letter-spacing: inherit;
   color: inherit;
-  text-align: left;
+  text-align: start;
   background: none;
   border: none;
   cursor: pointer;
@@ -5024,7 +6159,7 @@ html:has(.rest-bar) {
   margin-inline: -12px;
   padding: 8px 12px;
   font-size: 0.9375rem;
-  text-align: left;
+  text-align: start;
   overflow-wrap: anywhere;
   color: inherit;
   background: none;
@@ -5159,6 +6294,12 @@ html:has(.rest-bar) {
   padding: 0 12px;
 }
 
+.water .link-btn {
+  min-height: 44px;
+  margin-block: 4px 0;
+  margin-inline: -8px 0;
+}
+
 /* The list under the trend, to take a wrong weigh-in out of */
 .weigh-ins-title {
   margin: 24px 0 4px;
@@ -5191,7 +6332,7 @@ html:has(.rest-bar) {
   position: relative;
   height: 120px;
   /* Room for the weights at the left, lined up with the dates in .bar-axis */
-  margin-left: 28px;
+  margin-inline-start: 28px;
   border-block: 1px solid var(--border);
   /* A finger dragged sideways reads the line; up and down still scrolls the page */
   touch-action: pan-y;
@@ -5234,7 +6375,7 @@ html:has(.rest-bar) {
 
 .trend-label {
   position: absolute;
-  right: calc(100% + 8px);
+  inset-inline-end: calc(100% + 8px);
   font-size: 0.75rem;
   color: var(--muted-foreground);
   transform: translateY(-50%);
@@ -5246,6 +6387,217 @@ html:has(.rest-bar) {
 
 .trend-label.bottom {
   top: 100%;
+}
+
+/* ---------- Forms in steps (Steps.jsx): the calorie set-up, a new member's first day ---------- */
+
+.step-bar {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  margin: 0 0 8px;
+}
+
+.step-bar i {
+  height: 4px;
+  background: var(--muted);
+  border-radius: 2px;
+}
+
+.step-bar i.at {
+  background: var(--foreground);
+}
+
+.step-count {
+  margin: 0 0 24px;
+}
+
+.step-title {
+  margin: 0 0 16px;
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* They take focus as their step opens, for a screen reader: nothing to see */
+.step-title:focus,
+.first-day .page-title:focus {
+  outline: none;
+}
+
+.step-lead {
+  margin: -8px 0 16px;
+}
+
+.step-note {
+  margin: 16px 0 0;
+}
+
+/* One choice a row, its whole width to tap (also the ways to pay for Plus) */
+.picks {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  cursor: pointer;
+}
+
+.first-day .pick {
+  background: var(--card);
+}
+
+.pick input {
+  flex: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 2px solid var(--field);
+  border-radius: 50%;
+  outline: none;
+  cursor: pointer;
+}
+
+.pick:has(:checked) {
+  background: var(--accent);
+  border-color: var(--foreground);
+}
+
+.pick input:checked {
+  border: 6px solid var(--foreground);
+}
+
+.pick:has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.pick strong {
+  display: block;
+  font-weight: 600;
+}
+
+.pick .row-sub {
+  display: block;
+  margin: 4px 0 0;
+}
+
+.step-foot {
+  display: flex;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.step-foot > * {
+  flex: 1;
+  min-height: 48px;
+}
+
+/* The daily calories in big, and the macros under them */
+.big-kcal {
+  margin: 8px 0 0;
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.big-kcal small {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted-foreground);
+}
+
+.macro-three {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 16px 0 0;
+}
+
+.macro-three dt {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.macro-three dd {
+  margin: 4px 0 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.macro-three + .target-note {
+  margin-top: 16px;
+}
+
+/* The first day is the whole screen: its own bar, with Do this later, in place of the tabs */
+.admin-page:has(.first-day) > .nav:not(.first-nav) {
+  display: none;
+}
+
+.first-nav .nav-right {
+  grid-column: 3;
+}
+
+.first-day form {
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.first-day .page-title {
+  margin: 0 0 16px;
+}
+
+.first-day .card {
+  margin-top: 24px;
+}
+
+.first-day .card.hero {
+  margin-top: 0;
+}
+
+.first-day .hero + .card {
+  margin-top: 12px;
+}
+
+.first-plan {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 16px 0 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.first-plan strong {
+  display: block;
+  font-weight: 600;
+}
+
+.first-plan .row-sub {
+  display: block;
+  margin: 4px 0 0;
+}
+
+.first-end {
+  margin: 12px 0 0;
+  text-align: center;
 }
 
 /* The target form's Cancel and Save, side by side and the same width */
@@ -5277,7 +6629,8 @@ html:has(.rest-bar) {
 }
 
 /* The not-medical-advice line under the estimate's own note */
-.estimate .row-sub + .row-sub {
+.estimate .row-sub + .row-sub,
+.estimate .field-error + .row-sub {
   margin-top: 8px;
 }
 
@@ -5361,6 +6714,17 @@ html:has(.rest-bar) {
   padding: 16px var(--gutter) 0;
 }
 
+/* A phone: Log in and Sign up stay beside the logo in the languages with longer words for them */
+@media (max-width: 480px) {
+  .welcome-head {
+    gap: 8px;
+  }
+
+  .welcome-head .pill-btn {
+    padding-inline: 16px;
+  }
+}
+
 .welcome {
   display: grid;
   gap: 64px;
@@ -5410,30 +6774,8 @@ html:has(.rest-bar) {
   gap: 16px;
 }
 
-.welcome-preview .share-stats {
-  margin: 16px 0;
-  padding: 12px 0;
-}
-
-.welcome-preview .share-stats div + div {
-  padding-left: 16px;
-}
-
-.welcome-preview .share-stats dd {
-  font-size: 1.375rem;
-}
-
-.welcome-preview .badge {
-  margin-left: 4px;
-}
-
-/* Smaller set chips, so each exercise's sets stay on one line on a phone */
-.welcome-preview .share-sets {
-  font-size: 0.875rem;
-}
-
-.welcome-preview .share-sets li {
-  padding: 4px 8px;
+.welcome-preview .finding h3 {
+  font-size: 1.125rem;
 }
 
 .welcome-preview .outline-btn {
@@ -5487,7 +6829,7 @@ html:has(.rest-bar) {
   display: grid;
   gap: 4px;
   margin: 8px 0 0;
-  padding-left: 20px;
+  padding-inline-start: 20px;
 }
 
 .welcome-tools {
@@ -5496,6 +6838,65 @@ html:has(.rest-bar) {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+}
+
+/* Free next to Plus: the price, what's in it, then its button or line level at the bottom */
+.plans {
+  display: grid;
+  gap: 16px;
+}
+
+.plans .card {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.plans h3 {
+  margin: 0;
+}
+
+/* Its height is kept while the price loads, so nothing under it moves */
+.plan-price {
+  min-height: 2.5rem;
+  margin: 4px 0 0;
+  color: var(--muted-foreground);
+}
+
+.plan-price strong {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 2.5rem;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.plans ul {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.plans li {
+  display: flex;
+  gap: 12px;
+  line-height: 1.35;
+}
+
+.plans li svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--muted-foreground);
+}
+
+.plans ul + * {
+  margin: auto 0 0;
+}
+
+.plans .pill-btn {
+  min-height: 48px;
 }
 
 .welcome-end {
@@ -5520,6 +6921,7 @@ html:has(.rest-bar) {
 .welcome-foot {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 20px;
   font-size: 0.875rem;
 }
@@ -5528,7 +6930,41 @@ html:has(.rest-bar) {
   color: var(--muted-foreground);
 }
 
+.theme-foot {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-inline-start: auto;
+  padding: 0;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
 @media (min-width: 768px) {
+  .plans {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  /* Two cards beside the pitch are enough */
+  .welcome-cals {
+    display: none;
+  }
+
+  /* Half the page wide, so the bar goes under the routine's name, not beside it */
+  .welcome-preview .next-up:has(.barbell) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .welcome-preview .next-up .barbell {
+    grid-row: auto;
+    grid-column: 1;
+    margin: 12px -24px;
+  }
+
   .welcome-hero,
   .welcome-grid.two {
     grid-template-columns: 1fr 1fr;
@@ -5579,11 +7015,6 @@ html:has(.rest-bar) {
     scroll-snap-type: x mandatory;
     scroll-padding-inline: var(--gutter);
     scrollbar-width: none;
-  }
-
-  /* A thousands-of-kg volume fits its third */
-  .welcome-preview .share-stats {
-    grid-template-columns: auto auto auto;
   }
 
   .welcome-preview > * {
@@ -5781,13 +7212,14 @@ html:has(.rest-bar) {
   display: none;
 }
 
-.recap > .hint:last-child {
-  margin-bottom: 0;
-}
-
 .recap > .outline-btn {
   align-self: start;
   margin-bottom: 20px;
+}
+
+.recap > .outline-btn.wide {
+  align-self: stretch;
+  margin: 20px 0 0;
 }
 
 .recap > .stat-row {
@@ -5853,6 +7285,19 @@ html:has(.rest-bar) {
   min-height: 52px;
 }
 
+/* The offer of phone notifications: no more than its words, so its buttons need the gap */
+.push-card > .card-actions {
+  padding-top: 24px;
+}
+
+.push-card > ol {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding-inline-start: 20px;
+  font-size: 0.875rem;
+}
+
 /* Protein, carbs and fat on the calories card, each in its colour */
 .macro-tiles {
   display: grid;
@@ -5902,6 +7347,51 @@ html:has(.rest-bar) {
 
 .macro-tiles .meter {
   height: 5px;
+}
+
+/* A client's page, for their PT (ClientOverview.jsx): its cards as far apart as the dashboard's */
+.client-over {
+  display: grid;
+  gap: 16px;
+}
+
+.client-over > * {
+  min-width: 0;
+}
+
+.client-over .stat-row {
+  margin: 16px 0 8px;
+}
+
+/* "Nothing logged on this day.", clear of the title and buttons over it */
+.client-empty {
+  margin-top: 12px;
+}
+
+.client-meals {
+  margin-top: 16px;
+}
+
+/* The card's edge is right under the last meal, so no line there */
+.client-meals .meal:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+/* A food to look at: Calories' own row is a button */
+.client-meals .meal-foods li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+/* A routine a PT added, in the client's list and in the PT's */
+.row-sub.from-pt {
+  margin-top: 4px;
+  font-weight: 600;
+  color: var(--foreground);
 }
 
 /* The dashboard's calories (CaloriesCard.jsx): a ring per macro, with what's left and each macro
@@ -6021,6 +7511,227 @@ html:has(.rest-bar) {
   }
 }
 
+/* Your lifts (YourLifts.jsx): one lift's line over 12 weeks, then the lifts to pick from */
+.lifts h3 {
+  margin: 20px 0 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.lift-now {
+  margin: 4px 0 0;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.lift-now strong {
+  margin-inline-end: 4px;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.lift-chart {
+  display: block;
+  width: 100%;
+  height: 120px;
+  margin-top: 16px;
+  /* The dots at the ends reach past its edges */
+  overflow: visible;
+  cursor: pointer;
+  /* A sideways swipe is the chart's; up and down still scrolls the page */
+  touch-action: pan-y;
+}
+
+.lift-chart path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.lift-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.lift-line {
+  stroke: var(--foreground);
+  stroke-width: 2;
+}
+
+.lift-ring {
+  stroke: var(--card);
+  stroke-width: 14;
+}
+
+.lift-dot {
+  stroke: var(--foreground);
+  stroke-width: 10;
+}
+
+.lift-dot.best {
+  stroke: var(--plate-red);
+}
+
+.lift-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.lift-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.lift-key::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: var(--plate-red);
+  border-radius: 50%;
+}
+
+.lift-rows {
+  margin: 20px -12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lift-rows li > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  font: inherit;
+  text-align: start;
+  color: var(--foreground);
+  background: none;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.lift-rows li > button[aria-pressed='true'] {
+  background: var(--accent);
+}
+
+.lift-rows .row-sub {
+  display: block;
+  margin: 0;
+}
+
+.lift-rows strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lift-rows li > button:hover {
+    background: var(--accent);
+  }
+}
+
+@media (min-width: 900px) {
+  .lifts-in {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: 40px;
+    align-items: start;
+  }
+
+  .lift-chart {
+    height: 180px;
+  }
+}
+
+/* Personal records (RecordsCard.jsx): Your lifts' rows, one opening to its chart in the same block */
+.record-new {
+  color: var(--plate-red-text);
+}
+
+.records li.open {
+  background: var(--accent);
+  border-radius: 12px;
+}
+
+.record-more {
+  padding: 4px 12px 16px;
+}
+
+.record-more .lift-chart {
+  height: 96px;
+  margin-top: 8px;
+  cursor: default;
+}
+
+.record-more .lift-ring {
+  stroke: var(--accent);
+}
+
+.record-more .row-sub {
+  margin: 12px 0 0;
+}
+
+.record-more .row-sub:first-child {
+  margin: 0 0 12px;
+}
+
+.record-more .hint {
+  margin: 0;
+}
+
+.record-more .hint > p {
+  margin: 0 0 12px;
+}
+
+/* The Upgrade pop-up's list, opened from inside this one: browsers style a list in a list otherwise */
+.record-more dialog ul {
+  margin-block: 1em;
+  list-style: disc;
+}
+
+.working .hint + .card-actions {
+  padding-top: 16px;
+}
+
+.records .card-actions {
+  margin-top: 12px;
+}
+
+@media (min-width: 900px) {
+  .records li > button > span {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+  }
+
+  /* As wide on every row, so the dates line up */
+  .records li > button > strong {
+    min-width: 5rem;
+    text-align: end;
+  }
+
+  .record-more .lift-chart {
+    height: 140px;
+  }
+}
+
 /* Progress: name, bar and count per muscle */
 .bar-list {
   display: grid;
@@ -6051,12 +7762,12 @@ html:has(.rest-bar) {
 }
 
 .bar-list dd:last-child {
-  text-align: right;
+  text-align: end;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-/* "2 to go" under a muscle's name (Sets this week): its own line, in sentence case where dt capitalises */
+/* "2 to go" under a muscle's name (Muscles trained): its own line, in sentence case where dt capitalises */
 .bar-list .bar-note {
   display: block;
   color: var(--muted-foreground);
@@ -6073,7 +7784,114 @@ html:has(.rest-bar) {
   color: var(--plate-red-text);
 }
 
-/* Sets this week: red bars, with dashed lines at 10 and 20 sets (40% and 80% of the bar) */
+/* What's working: a sentence, what it measures and two bars, the lower one grey */
+.findings {
+  display: grid;
+  margin-top: 16px;
+}
+
+.finding + .finding {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.finding h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.finding .row-sub {
+  margin: 4px 0 0;
+}
+
+.finding .bar-list {
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.finding .bar-list > div {
+  grid-template-columns: 7rem minmax(0, 1fr) 4rem;
+}
+
+.finding .bar-list > div + div {
+  --macro: var(--muted-foreground);
+}
+
+.finding .bar-list dt {
+  text-transform: none;
+}
+
+.finding .bar-list dd:last-child {
+  white-space: nowrap;
+}
+
+.lifts > .hint,
+.working > .hint {
+  margin: 20px 0 0;
+}
+
+.lifts > .hint p,
+.working > .hint p {
+  margin: 0 0 12px;
+}
+
+.lifts .msg,
+.records .msg,
+.working .msg {
+  margin: 12px 0 0;
+}
+
+.so-far {
+  margin: 20px 0 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.so-far + .row-sub {
+  margin-top: 4px;
+}
+
+/* The weeks so far, as the dashboard's days */
+.week-days.six {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  max-width: 360px;
+  margin: 12px 0 16px;
+}
+
+.week-days.six li {
+  justify-items: start;
+}
+
+/* Side by side, their sentences, measures and bars level with each other */
+@media (min-width: 1000px) {
+  .findings {
+    grid-template-rows: repeat(3, auto);
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    column-gap: 32px;
+    margin-top: 20px;
+  }
+
+  .finding {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 3;
+  }
+
+  .finding + .finding {
+    margin-top: 0;
+    padding-block: 0;
+    padding-inline: 32px 0;
+    border-top: 0;
+    border-inline-start: 1px solid var(--border);
+  }
+}
+
+/* Muscles trained: red bars, with dashed lines at 10 and 20 sets (40% and 80% of the bar) */
 .target-band {
   position: relative;
   --macro: var(--plate-red);
@@ -6600,7 +8418,7 @@ p.superset-link {
   margin-top: 12px;
   border-collapse: collapse;
   font-size: 0.8125rem;
-  text-align: left;
+  text-align: start;
 }
 
 .import-columns th,
@@ -6630,7 +8448,7 @@ p.superset-link {
 
 /* The column name, as the file's header spells it */
 .import-columns td:first-child {
-  padding-right: 16px;
+  padding-inline-end: 16px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -6692,7 +8510,7 @@ p.superset-link {
 }
 .policy ul {
   margin: 0 0 8px;
-  padding-left: 20px;
+  padding-inline-start: 20px;
 }
 /* The card's own padding ends it, not a gap meant for the next paragraph */
 .policy > :last-child {
@@ -6820,6 +8638,290 @@ a.ghost-btn {
   text-decoration: none;
 }
 
+/* ---------- Year in review (YearReview.jsx) ---------- */
+
+.year-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  margin: 0 0 16px;
+  padding: 12px 20px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: start;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  cursor: pointer;
+}
+
+.year-row strong {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-stretch: 75%;
+  letter-spacing: -0.01em;
+}
+
+.year-row .row-sub {
+  display: block;
+  font-weight: 400;
+}
+
+/* The year is still loading: its place on grey */
+.year-row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The whole screen on a phone: Close at the top right, Share across the bottom */
+.year-sheet {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: calc(68px + env(safe-area-inset-top)) 0 0;
+  overflow-y: auto;
+  color: var(--foreground);
+  background: var(--background);
+  border: 0;
+  overscroll-behavior: contain;
+}
+
+.year-sheet[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.year-sheet::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+  opacity: calc(1 - var(--sheet-pull, 0));
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.year-actions {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  margin-top: auto;
+  padding: 12px 16px calc(24px + env(safe-area-inset-bottom));
+  background: var(--background);
+}
+
+.year-actions .outline-btn {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  inset-inline-end: 16px;
+  background: var(--background);
+}
+
+.year-actions .pill-btn {
+  width: 100%;
+  min-height: 52px;
+}
+
+/* On a computer, or a phone on its side, the picture is in a pop-up with both buttons under it */
+@media (min-width: 640px) {
+  .year-sheet {
+    width: fit-content;
+    height: fit-content;
+    max-height: calc(100svh - 32px);
+    margin: auto;
+    padding: 16px 16px 0;
+    background: var(--card);
+    border-radius: 20px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+  }
+
+  .year-sheet .year-card {
+    width: 360px;
+    border-radius: 12px;
+  }
+
+  .year-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 16px 0;
+    background: var(--card);
+  }
+
+  .year-actions .outline-btn {
+    position: static;
+    background: transparent;
+  }
+
+  .year-actions .pill-btn {
+    width: auto;
+    min-height: 44px;
+  }
+}
+
+/* The picture: 9:16, exported at 3x (ExportImage.js) for a phone's story. A narrower phone gets a
+   narrower one */
+.year-card {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  width: min(360px, 100%);
+  height: 640px;
+  padding: 24px 24px 20px;
+  color: var(--foreground);
+  background: var(--background);
+  font-family: var(--font-body);
+}
+
+.year-card h1 {
+  margin: 0 0 16px;
+  font-size: 2.5rem;
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+/* What's drawn inside takes these (YearDots). The opacity fades a day not trained to --muted */
+.year-dots {
+  display: block;
+  flex-shrink: 0;
+  width: 100%;
+  font-size: 12px;
+  fill: var(--muted-foreground);
+  stroke: var(--plate-red);
+  stroke-opacity: 0.17;
+}
+
+:root[data-theme='light'] .year-dots {
+  stroke-opacity: 0.055;
+}
+
+.year-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px 0;
+  margin-inline: 32px 0;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.year-key i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--foreground);
+}
+
+.year-key .pr {
+  margin-inline-start: 8px;
+  background: var(--plate-red);
+}
+
+.year-lifted {
+  margin-top: auto;
+}
+
+.year-lifted p {
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.year-lifted strong {
+  margin-inline-end: 4px;
+  font-size: 3rem;
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.year-lifted .row-sub {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.year-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.3fr;
+  margin: 16px 0 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--border);
+}
+
+.year-stats dt {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.year-stats dd {
+  margin: 4px 0 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1.1;
+}
+
+.year-lifts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 0.875rem;
+}
+
+.year-lifts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.year-lifts dt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.year-lifts dd {
+  flex-shrink: 0;
+  margin: 0;
+  font-weight: 700;
+}
+
+.year-muscle dt {
+  color: var(--muted-foreground);
+}
+
+.year-card footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 12px;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.year-card .nav-brand {
+  font-size: 0.9375rem;
+  color: var(--foreground);
+}
+
+.year-card .logo-mark {
+  width: 28px;
+  height: 28px;
+}
+
 /* ---------- Share images (WorkoutShareCard.jsx, CaloriesShareCard in CaloriesScreen.jsx) ---------- */
 
 /* Exported at 1.6x (ExportImage.js): 675 x 843.75 becomes 1080 x 1350, 4:5. Taller if there are
@@ -6867,8 +8969,8 @@ a.ghost-btn {
 }
 
 .share-stats div + div {
-  padding-left: 24px;
-  border-left: 1px solid var(--border);
+  padding-inline-start: 24px;
+  border-inline-start: 1px solid var(--border);
 }
 
 .share-stats dt {
@@ -6999,7 +9101,7 @@ a.ghost-btn {
     content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9' / '';
     position: absolute;
     top: 0;
-    left: 0;
+    inset-inline-start: 0;
     width: 100%;
     text-align: center;
     white-space: pre;
@@ -7035,6 +9137,13 @@ a.ghost-btn {
     padding: 28px 24px calc(24px + env(safe-area-inset-bottom));
   }
 
+  /* As tall as a sheet can be, whatever is in it, and closer to the edges */
+  .sheet.chat[open] {
+    width: 100%;
+    height: calc(var(--visible, 100svh) - 48px - env(safe-area-inset-top));
+    padding: 28px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+
   .card-sheet > .card {
     padding-top: 28px;
     padding-bottom: calc(20px + env(safe-area-inset-bottom));
@@ -7067,6 +9176,64 @@ a.ghost-btn {
 
 @keyframes sheet-up {
   from {
+    translate: 0 100%;
+  }
+}
+
+/* A pop-up on its way out (sheetLeave.js): the whole screen, over everything, and nothing in it can
+   be tapped */
+.leaving {
+  width: 0;
+  height: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+}
+
+/* It keeps its scroll, as a browser gives any open pop-up; :where, so a sheet's own overflow wins */
+:where(.leaving > *) {
+  overflow: auto;
+}
+
+/* It leaves the way it came: back down on a phone, faded on a wider screen. Quicker than it opened,
+   as whoever closed it is done with it */
+@media (prefers-reduced-motion: no-preference) {
+  .leaving::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+    animation: fade-out 150ms var(--ease-out) forwards;
+  }
+
+  .leaving > :is(.sheet, .card-sheet) {
+    animation: pop-out 150ms var(--ease-out) forwards;
+  }
+}
+
+@media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
+  .leaving > :is(.sheet, .card-sheet) {
+    animation-name: sheet-down;
+  }
+}
+
+/* What was already on show in it doesn't come in again */
+.leaving > * * {
+  animation-name: none !important;
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+
+@keyframes sheet-down {
+  to {
     translate: 0 100%;
   }
 }
@@ -7106,4 +9273,132 @@ a.ghost-btn {
   .nav-links {
     border-top: 1px solid var(--border);
   }
+}
+
+/* The Weight card's goal (GoalWeight.jsx), and its line on the trend */
+.goal-set {
+  width: 100%;
+  margin-block: 16px;
+}
+
+.goal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-block: 16px;
+  padding: 12px 0;
+  border-block: 1px solid var(--border);
+}
+
+.goal-row p {
+  margin: 0;
+}
+
+.goal-row strong {
+  font-weight: 600;
+}
+
+.goal-edit {
+  margin-top: 16px;
+}
+
+.goal-more {
+  display: flex;
+  gap: 16px;
+}
+
+.trend-goal {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
+  height: 0;
+  border-top: 1px dashed var(--muted-foreground);
+}
+
+.trend-goal span {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+/* Reminders (Account, App): what a reminder's own settings are, under its switch */
+.remind {
+  padding: 4px 0 12px;
+}
+
+.remind .row {
+  border: 0;
+}
+
+.day-picks {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  padding: 0 8px;
+}
+
+.day-picks button {
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.day-picks span {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin: auto;
+  border: 1px solid var(--input);
+  border-radius: 50%;
+}
+
+.day-picks [aria-pressed='true'] span {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: transparent;
+}
+
+/* What people type runs the way its own words do, whatever language the app is in */
+.bubble,
+.notes-text,
+textarea {
+  unicode-bidi: plaintext;
+}
+
+/* Only English writes each word of a muscle's name with a capital */
+:root:not([lang='en']) :is(.muscle-hover strong, .muscle-list dt, .bar-list dt) {
+  display: inline-block;
+  text-transform: none;
+}
+:root:not([lang='en']) :is(.muscle-hover strong, .muscle-list dt, .bar-list dt)::first-letter {
+  text-transform: uppercase;
+}
+
+/* Arabic reads from the right. What is measured or drawn from the left still is: charts and the bar */
+[dir='rtl'] :is(.bars, .bar-axis, .trend-plot, .barbell, .lift-axis, .year-dots) {
+  direction: ltr;
+}
+[dir='rtl'] .lift-axis span {
+  direction: rtl;
+  unicode-bidi: isolate;
+}
+
+/* The knob is drawn in the background, which has no side of its own to follow */
+[dir='rtl'] .switch {
+  transform: scaleX(-1);
+}
+
+[dir='rtl'] .role-select {
+  background-position: left 12px center;
 }

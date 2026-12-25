@@ -12,6 +12,11 @@ test('a workout in progress says which one and how far it got, with Resume', () 
   expect(screen.getByRole('button').textContent).toBe('Resume workout');
 });
 
+test('one started on another device says so', () => {
+  card({ draft: { name: 'Leg day', exercises: [] }, elsewhere: true });
+  expect(screen.getByText('Workout in progress, from another device')).toBeTruthy();
+});
+
 test('with no workouts yet, a ready-made plan comes first when there are no routines', () => {
   card({ any: false, onPlans: vi.fn() });
   expect(screen.getByRole('region', { name: 'Workout' })).toBeTruthy();

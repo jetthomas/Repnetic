@@ -1,3 +1,5 @@
+import { LOCALE } from './text.js';
+
 // The daily water goal in ml, kept on this device like the weigh-in schedule; set in Account
 export const waterGoal = () => Number(localStorage.getItem('water-goal-ml')) || 2000;
 export const saveWaterGoal = (ml) => localStorage.setItem('water-goal-ml', ml);
@@ -10,4 +12,4 @@ export const toMl = (amount, unit) => (unit === 'oz' ? Math.round(amount * ML_PE
 // The quick-add amounts in ml: a glass and a bottle (8 and 16 oz in lb mode)
 export const amounts = (unit) => (unit === 'oz' ? [237, 473] : [250, 500]);
 // "2,000 ml" or "68 oz"
-export const waterText = (ml, unit) => `${fromMl(ml, unit).toLocaleString()} ${unit}`;
+export const waterText = (ml, unit) => `${fromMl(ml, unit).toLocaleString(LOCALE)} ${unit}`;

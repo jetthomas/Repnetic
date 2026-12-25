@@ -1,4 +1,5 @@
 import useModal from './useModal';
+import { t } from './text';
 
 // `busy`: another of the same action is still going, so the yes waits for it (Cancel still works)
 export default function ConfirmDialog({
@@ -17,7 +18,7 @@ export default function ConfirmDialog({
       <p>{body}</p>
       <div className="sheet-actions">
         <button className="pill-btn" type="button" onClick={onCancel}>
-          Cancel
+          {t('confirmDialog.cancel')}
         </button>
         <button
           className={`pill-btn filled${danger ? ' danger' : ''}`}

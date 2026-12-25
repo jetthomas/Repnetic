@@ -1,11 +1,12 @@
 import useFieldError from './useFieldError';
 import FieldError from './FieldError';
+import { t } from './text';
 
 // A 6-digit authenticator code box; onChange gets the digits, not the event. Its error shows as the
 // member types (useFieldError)
 export default function CodeInput({ onChange, ...props }) {
   const errorId = `${props.id}-error`;
-  const error = (props.value ?? '').length < 6 ? 'Enter the 6-digit code.' : '';
+  const error = (props.value ?? '').length < 6 ? t('codeInput.enterThe6DigitCode') : '';
   const field = useFieldError({
     error,
     errorId,

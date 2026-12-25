@@ -6,12 +6,12 @@ import FieldError from './FieldError';
 import Field from './Field';
 import { Check } from './icons';
 import MoreMenu, { MenuSheet } from './MoreMenu';
-import { decimal, digits, rangeCheck } from './numberInput';
+import { decimal, digits, inBox } from './numberInput';
 import { isOneSided } from './oneSided';
 import { KIT, sideFor } from './plates';
-import { validSet } from './setLimits';
+import { repsCheck, setWeightCheck, validSet } from './setLimits';
 import { LETTER, SET_TYPES, setLabel, typeName } from './setTypes';
-import { bodyWeightCheck, fromKg, maxWeight, toKg } from './units';
+import { bodyWeightCheck, fromKg, toKg } from './units';
 import useFieldError from './useFieldError';
 import useSubmit from './useSubmit';
 import warmups from './warmups';
@@ -26,6 +26,8 @@ import {
   withUnilateral,
   withWarmups,
 } from './workout';
+import { num, PLUS, t } from './text';
+import rich from './rich';
 
 // The rests an exercise's menu offers, in seconds; short ones for curls and raises
 const REST_CHOICES = [30, 45, 60, 90, 120, 180, 240, 300];
@@ -36,24 +38,31 @@ const REST_CHOICES = [30, 45, 60, 90, 120, 180, 240, 300];
 // change(exercise) to it; `onTick(j)` ticks or unticks set j, which WorkoutScreen does because it
 // also checks for a PR and starts the rest. `onMoveUp`, `onMoveDown` and `onSuperset` are left out
 // when there's no exercise that side. `onRemoveLastSet` is the × of its only set, which takes the
-// exercise with it, so WorkoutScreen asks first. On a bodyweight exercise, `bodyKg` is the workout's
-// body weight (null = not known yet), and `onBodyWeight(kg)` saves one typed in
+// exercise with it, so WorkoutScreen asks first. `onHowTo` shows its steps, or Plus (`plus` false);
+// left out when it has none. `onSwap` puts
+// another in its place, till a set is ticked. On a bodyweight exercise, `bodyKg` is the workout's
+// body weight (null = not known yet), and `onBodyWeight(kg)` saves one typed in. `handle` drags it
+// (DragHandle.jsx); none when it's the only exercise
 export default function ExerciseCard({
   exercise,
+  plus,
   unit,
   showRir,
   past,
   suggestion,
   bodyKg,
   onBodyWeight,
+  onHowTo,
   onChange,
   onTick,
   onPlates,
   onSuperset,
+  onSwap,
   onMoveUp,
   onMoveDown,
   onRemove,
   onRemoveLastSet,
+  handle,
 }) {
   // The set just removed, which its row offers to put back for 5 seconds
   const [removed, setRemoved] = useState(null);
@@ -108,11 +117,18 @@ export default function ExerciseCard({
         <MoreMenu
           name={e.name}
           actions={[
+            onHowTo && [
+              t('exerciseCard.howTo'),
+              onHowTo,
+              false,
+              false,
+              !plus && t('exerciseCard.plus'),
+            ],
             // A typed-in workout has no rests to time
             !past && <RestPick key="rest" exercise={e} />,
-            e.equipment === 'barbell' && ['Plates', () => onPlates(loaded)],
+            e.equipment === 'barbell' && [t('exerciseCard.plates'), () => onPlates(loaded)],
             warmupSets.length > 0 && [
-              'Add warm-up sets',
+              t('exerciseCard.addWarmUpSets'),
               () => {
                 setRemoved(null); // new rows before its place would put it back in the wrong one
                 onChange((x) => withWarmups(x, warmupSets));
@@ -120,19 +136,24 @@ export default function ExerciseCard({
             ],
             noteOpen || e.notes
               ? [
-                  'Remove note',
+                  t('exerciseCard.removeNote'),
                   () => {
                     setNoteOpen(false);
                     onChange((x) => ({ ...x, notes: '' }));
                   },
                 ]
-              : ['Add a note', () => setNoteOpen(true)],
-            onSuperset && [e.withNext ? 'Split superset' : 'Superset with next', onSuperset],
-            onMoveUp && ['Move up', onMoveUp],
-            onMoveDown && ['Move down', onMoveDown],
-            ['Remove exercise', onRemove, true],
+              : [t('exerciseCard.addANote'), () => setNoteOpen(true)],
+            onSuperset && [
+              e.withNext ? t('exerciseCard.splitSuperset') : t('exerciseCard.supersetWithNext'),
+              onSuperset,
+            ],
+            onMoveUp && [t('exerciseCard.moveUp'), onMoveUp],
+            onMoveDown && [t('exerciseCard.moveDown'), onMoveDown],
+            !anyDone && [t('exerciseCard.swapExercise'), onSwap],
+            [t('exerciseCard.removeExercise'), onRemove, true],
           ]}
         />
+        {handle}
         {sides && (
           <label className="check">
             <input
@@ -144,7 +165,7 @@ export default function ExerciseCard({
                 onChange((x) => withUnilateral(x, ev.target.checked));
               }}
             />
-            Unilateral
+            {t('exerciseCard.unilateral')}
           </label>
         )}
       </div>
@@ -153,10 +174,10 @@ export default function ExerciseCard({
           <Barbell side={side} unit={unit} />
           <p className="row-sub barbell-text">
             {side.length > 0
-              ? `Each side ${side.join(' + ')}`
+              ? t('exerciseCard.eachSide', { list: side.map(num).join(' + ') })
               : Number(loaded) > 0
-                ? 'Just the bar'
-                : 'Type a weight to see the plates'}
+                ? t('exerciseCard.justTheBar')
+                : t('exerciseCard.typeAWeightToSee')}
           </p>
         </>
       )}
@@ -164,12 +185,12 @@ export default function ExerciseCard({
         (bodyKg != null ? (
           <p className="body-weight">
             <span>
-              <strong>
-                {fromKg(bodyKg, unit)} {unit}
-              </strong>{' '}
-              body weight
+              {rich('exerciseCard.bodyWeight', [<strong />], {
+                weight: fromKg(bodyKg, unit),
+                unit,
+              })}
             </span>{' '}
-            <span>Added weight goes in +{unit}</span>
+            <span>{t('exerciseCard.addedWeightGoesIn', { unit })}</span>
           </p>
         ) : (
           <BodyWeightAsk unit={unit} onSave={onBodyWeight} />
@@ -177,23 +198,23 @@ export default function ExerciseCard({
       {suggestion && (
         <p className="exercise-tip">
           {suggestion.up
-            ? `Try ${fromKg(suggestion.kg, unit)} ${unit} today: you hit every rep last time.`
-            : `Stay at ${fromKg(suggestion.kg, unit)} ${unit} today, and aim to hit every rep.`}
+            ? t('exerciseCard.tryTodayYouHitEvery', { weight: fromKg(suggestion.kg, unit), unit })
+            : t('exerciseCard.stayAtTodayAndAim', { weight: fromKg(suggestion.kg, unit), unit })}
         </p>
       )}
       <table className="set-table">
         <thead>
           <tr>
-            <th scope="col">Set</th>
-            <th scope="col">Previous</th>
-            <th scope="col">{bodyweight ? `+${unit}` : unit}</th>
-            <th scope="col">Reps</th>
-            {showRir && <th scope="col">RIR</th>}
+            <th scope="col">{t('exerciseCard.set')}</th>
+            <th scope="col">{t('exerciseCard.previous')}</th>
+            <th scope="col">{bodyweight ? PLUS + unit : unit}</th>
+            <th scope="col">{t('exerciseCard.reps')}</th>
+            {showRir && <th scope="col">{t('exerciseCard.rir')}</th>}
             <th scope="col">
-              <span className="visually-hidden">Done</span>
+              <span className="visually-hidden">{t('exerciseCard.done')}</span>
             </th>
             <th scope="col">
-              <span className="visually-hidden">Remove</span>
+              <span className="visually-hidden">{t('exerciseCard.remove')}</span>
             </th>
           </tr>
         </thead>
@@ -228,10 +249,14 @@ export default function ExerciseCard({
       </table>
       {best && (
         <p className="best-chip">
-          New best:{' '}
           {Number(best.weight) === 0
-            ? `${best.reps} reps`
-            : `${bodyweight ? '+' : ''}${best.weight} ${unit} for ${best.reps}`}
+            ? t('exerciseCard.newBestReps', { reps: best.reps })
+            : t('exerciseCard.newBestFor', {
+                plus: bodyweight ? PLUS : '',
+                weight: Number(best.weight),
+                unit,
+                reps: best.reps,
+              })}
         </p>
       )}
       {(noteOpen || e.notes) && (
@@ -240,8 +265,8 @@ export default function ExerciseCard({
           className="exercise-notes"
           rows={1}
           maxLength={500}
-          aria-label={`Notes on ${e.name}`}
-          placeholder="Add a note"
+          aria-label={t('exerciseCard.notesOn', { name: e.name })}
+          placeholder={t('exerciseCard.addANote')}
           autoFocus={!e.notes}
           // Out from behind the bottom tabs, where a new one can open
           onFocus={(ev) => ev.target.scrollIntoView({ block: 'nearest' })}
@@ -250,7 +275,7 @@ export default function ExerciseCard({
         />
       )}
       <button className="add-btn" type="button" onClick={() => onChange(withNewSet)}>
-        + Add set
+        {t('exerciseCard.addSet')}
       </button>
     </section>
   );
@@ -263,16 +288,19 @@ function RemovedRow({ removed, cols, onUndo }) {
     <tr className="set-removed">
       <td colSpan={cols}>
         <div>
-          Set {removed.label} removed
-          <button
-            className="outline-btn"
-            type="button"
-            aria-label={`Undo removing set ${removed.label}`}
-            autoFocus
-            onClick={onUndo}
-          >
-            Undo
-          </button>
+          {rich(
+            'exerciseCard.setRemovedUndo',
+            [
+              <button
+                className="outline-btn"
+                type="button"
+                aria-label={t('exerciseCard.undoRemovingSet', { label: removed.label })}
+                autoFocus
+                onClick={onUndo}
+              />,
+            ],
+            { label: removed.label },
+          )}
         </div>
       </td>
     </tr>
@@ -292,10 +320,17 @@ export function ExerciseRow({ exercise: e, unit, onOpen }) {
           {e.name}{' '}
           <span className="row-sub">
             {n > 0 && done === n
-              ? 'Done'
-              : `${n} ${n === 1 ? 'set' : 'sets'}${last ? `, last ${lastTime(last, isBodyweight(e.equipment), unit)}` : ''}`}
+              ? t('exerciseCard.done')
+              : last
+                ? t('exerciseCard.setsLast', {
+                    n,
+                    last: lastTime(last, isBodyweight(e.equipment), unit),
+                  })
+                : t('exerciseCard.sets', { n })}
           </span>
-          {done > 0 && done < n && <span className="visually-hidden">, {done} done</span>}
+          {done > 0 && done < n && (
+            <span className="visually-hidden">{t('exerciseCard.done2', { done })}</span>
+          )}
         </span>
         <span className="set-pips" aria-hidden="true">
           {e.sets.map((s, j) => (
@@ -309,8 +344,8 @@ export function ExerciseRow({ exercise: e, unit, onOpen }) {
 
 // "80 × 8" from last time; "+10 × 8" when the 10 was added to the member's body weight
 function lastTime(prev, bodyweight, unit) {
-  const plus = bodyweight && prev.weightKg > 0 ? '+' : '';
-  return `${plus}${fromKg(prev.weightKg, unit)}\u00a0× ${prev.reps}`;
+  const plus = bodyweight && prev.weightKg > 0 ? PLUS : '';
+  return `${plus}${num(fromKg(prev.weightKg, unit))}\u00a0× ${prev.reps}`;
 }
 
 // "Rest between sets 1:30" in the menu: its own rest, or the default. The dropdown lies unseen over
@@ -320,17 +355,20 @@ function RestPick({ exercise: e }) {
   const [, picked] = useReducer((n) => n + 1, 0);
   return (
     <label className="menu-item rest-pick">
-      Rest between sets
-      <span className="menu-hint">{clock((ownRest(e.id) || restSeconds()) * 1000)}</span>
+      {rich('exerciseCard.restBetweenSets', [<span className="menu-hint" />], {
+        time: clock((ownRest(e.id) || restSeconds()) * 1000),
+      })}
       <select
-        aria-label={`Rest after ${e.name}`}
+        aria-label={t('exerciseCard.restAfter', { name: e.name })}
         value={ownRest(e.id)}
         onChange={(ev) => {
           setOwnRest(e.id, Number(ev.target.value));
           picked();
         }}
       >
-        <option value={0}>Default ({clock(restSeconds() * 1000)})</option>
+        <option value={0}>
+          {t('exerciseCard.default', { time: clock(restSeconds() * 1000) })}
+        </option>
         {REST_CHOICES.map((s) => (
           <option key={s} value={s}>
             {clock(s * 1000)}
@@ -357,14 +395,14 @@ function BodyWeightAsk({ unit, onSave }) {
       >
         <Field
           id={id}
-          label={`Your body weight (${unit})`}
+          label={t('exerciseCard.yourBodyWeight', { unit })}
           {...bodyWeightCheck(weight, unit)}
           inputMode="decimal"
-          value={weight}
+          value={inBox(weight)}
           onChange={decimal(setWeight)}
         />
         <button className="outline-btn" type="submit" disabled={loading || !(Number(weight) > 0)}>
-          {loading ? 'Saving…' : 'Save'}
+          {loading ? t('exerciseCard.saving') : t('exerciseCard.save')}
         </button>
       </form>
       <ErrorMsg>{message}</ErrorMsg>
@@ -394,21 +432,14 @@ function SetRow({
   const [menu, setMenu] = useState(false);
   // As typed, like validSet; a blank box is fine, as ticking fills it from its hint
   const id = useId();
-  const max = maxWeight(unit);
-  const weightCheck = rangeCheck(
-    s.weight,
-    0,
-    max,
-    `Weight must be 0 to ${max.toLocaleString()} ${unit}.`,
-  );
-  const repsCheck = rangeCheck(s.reps, 1, 1000, 'Reps must be 1 to 1,000.');
+  const checks = { weight: setWeightCheck(s.weight, unit), reps: repsCheck(s.reps) };
   const weight = useFieldError({
-    ...weightCheck,
+    ...checks.weight,
     errorId: `${id}-weight`,
     onChange: decimal((v) => onChange({ weight: v })),
   });
   const reps = useFieldError({
-    ...repsCheck,
+    ...checks.reps,
     errorId: `${id}-reps`,
     onChange: digits((v) => onChange({ reps: v })),
   });
@@ -419,7 +450,7 @@ function SetRow({
           <button
             className={`set-type ${s.type ?? ''}`}
             type="button"
-            aria-label={`Set ${label}: ${typeName(s.type)}. Change type`}
+            aria-label={t('exerciseCard.setChangeType', { label, type: typeName(s.type) })}
             aria-haspopup="dialog"
             onClick={() => setMenu(true)}
           >
@@ -427,13 +458,13 @@ function SetRow({
           </button>
           {menu && (
             <MenuSheet
-              name={`Set ${label}`}
+              name={t('exerciseCard.setName', { label })}
               actions={SET_TYPES.map(([type, name]) => [
                 name,
                 () => onChange({ type }),
                 false,
                 false,
-                type === (s.type ?? null) ? 'Now' : LETTER[type],
+                type === (s.type ?? null) ? t('exerciseCard.now') : LETTER[type],
               ])}
               onClose={() => setMenu(false)}
             />
@@ -444,10 +475,14 @@ function SetRow({
           <input
             inputMode="decimal"
             enterKeyHint="next"
-            aria-label={`Set ${label} ${bodyweight ? 'added weight' : 'weight'} in ${unit}`}
+            aria-label={
+              bodyweight
+                ? t('exerciseCard.setAddedWeightIn', { label, unit })
+                : t('exerciseCard.setWeightIn', { label, unit })
+            }
             // What ticking would log: today's target, else last time's, else 0 added
-            placeholder={ready.weight}
-            value={s.weight}
+            placeholder={inBox(ready.weight)}
+            value={inBox(s.weight)}
             readOnly={s.done}
             {...weight.props}
           />
@@ -456,7 +491,7 @@ function SetRow({
           <input
             inputMode="numeric"
             enterKeyHint="next"
-            aria-label={`Set ${label} reps`}
+            aria-label={t('exerciseCard.setReps', { label })}
             placeholder={prev?.reps ?? targetReps ?? ''}
             value={s.reps}
             readOnly={s.done}
@@ -468,7 +503,7 @@ function SetRow({
             <input
               inputMode="numeric"
               enterKeyHint="next"
-              aria-label={`Set ${label} reps in reserve`}
+              aria-label={t('exerciseCard.setRepsInReserve', { label })}
               placeholder={goal.rir ?? ''}
               value={s.rir}
               readOnly={s.done}
@@ -484,7 +519,7 @@ function SetRow({
             className="tick"
             type="button"
             aria-pressed={s.done}
-            aria-label={`Set ${label} done`}
+            aria-label={t('exerciseCard.setDone', { label })}
             // Nothing to log until there's a weight and at least 1 rep
             disabled={!s.done && !validSet(ready, unit)}
             onClick={onTick}
@@ -496,7 +531,7 @@ function SetRow({
           <button
             className="remove-set"
             type="button"
-            aria-label={`Remove set ${label}`}
+            aria-label={t('exerciseCard.removeSet', { label })}
             onClick={onRemove}
           >
             ×
@@ -508,10 +543,10 @@ function SetRow({
         <tr className="set-error">
           <td colSpan={showRir ? 7 : 6}>
             <FieldError id={`${id}-weight`} shown={weight.shown}>
-              {weightCheck.error}
+              {checks.weight.error}
             </FieldError>
             <FieldError id={`${id}-reps`} shown={reps.shown}>
-              {repsCheck.error}
+              {checks.reps.error}
             </FieldError>
           </td>
         </tr>

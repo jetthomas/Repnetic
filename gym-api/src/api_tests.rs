@@ -12,11 +12,13 @@ use std::{
     },
 };
 
+use chrono::Datelike;
 use lettre::{AsyncSmtpTransport, Tokio1Executor};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
 use crate::passwords::{MAX_TOTP_FAILURES, decode_secret, make_totp, open_secret, totp_key};
+use crate::push::tests::{AUTH, open, phone};
 use crate::social::{
     Apple, Provider, check_link_password, link_or_create, owner_of,
     tests::{EC_KEY, id_token, key_set},
@@ -176,9 +178,10 @@ async fn fake_apple_and_google(calls: Calls) -> String {
         // The Plus price's product (plus_product), and the subscriptions sync_customer reads
         .route(
             "/stripe/prices/{id}",
-            get(|| async {
-                Json(json!({ "product": "prod_plus", "unit_amount": 999, "currency": "aud",
-                    "recurring": { "interval": "month", "interval_count": 1 } }))
+            get(|Path(id): Path<String>| async move {
+                let (amount, every) = if id == "price_year" { (7900, "year") } else { (999, "month") };
+                Json(json!({ "id": id, "product": "prod_plus", "unit_amount": amount, "currency": "aud",
+                    "recurring": { "interval": every, "interval_count": 1 } }))
             }),
         )
         // Two pages: a newer ended one, then the active Plus one, which a sync that read only the
@@ -257,6 +260,21 @@ async fn fake_apple_and_google(calls: Calls) -> String {
                 }
             }),
         )
+        // A checkout: the member's customer, no payment page still open, and a new one
+        .route(
+            "/stripe/customers",
+            post(|| async { Json(json!({ "id": "cus_new" })) }),
+        )
+        .route(
+            "/stripe/checkout/sessions",
+            get(|| async { Json(json!({ "data": [] })) }).post({
+                let calls = calls.clone();
+                move |Form(f): Sent| async move {
+                    calls.lock().unwrap().push(("stripe-checkout", f));
+                    Json(json!({ "url": "https://checkout.stripe.com/pay" }))
+                }
+            }),
+        )
         // Stripe's customer update, as confirm_email sends it
         .route(
             "/stripe/customers/{id}",
@@ -302,10 +320,11 @@ async fn api() -> Api {
         mail_from: "Repnetic <tests@example.com>".parse().unwrap(),
         error_mail_to: Some("errors@test.invalid".into()),
         support_mail_to: "support@test.invalid".into(),
-        http: reqwest::Client::new(),
+        http: crate::state::http_client(),
         stripe_key: "sk_test_none".into(),
         stripe_url: format!("{fake}/stripe"),
         stripe_price_id: "price_none".into(),
+        stripe_yearly_price_id: Some("price_year".into()),
         stripe_webhook_secret: "whsec_none".into(),
         food_user_agent: "RepneticTests/1.0".into(),
         google: Some(Provider::google(
@@ -322,7 +341,7 @@ async fn api() -> Api {
         .await
         .unwrap()
         .execute(
-            "DELETE FROM dbo.RateLimits WHERE Bucket IN (N'mail-anon', N'support')",
+            "DELETE FROM dbo.RateLimits WHERE Bucket IN (N'mail-anon', N'support', N'report')",
             &[],
         )
         .await
@@ -463,12 +482,22 @@ impl Api {
     async fn signed_up(&self) -> (i32, String, String) {
         let ip = new_ip();
         let email = format!("member-{}@test.invalid", unique());
-        let body = json!({ "firstName": "Test", "lastName": "Member", "email": email, "password": PASSWORD });
+        let body = json!({ "firstName": "Test", "lastName": "Member", "email": email, "password": PASSWORD, "birthDate": "1990-05-17" });
         let (status, text) = self
             .call(Method::POST, "/auth/register", None, &ip, Some(body))
             .await;
         assert_eq!(status, StatusCode::OK, "{text}");
         let id = self.user_id(&email).await.expect("the new member's row");
+        // So each test starts with no health profile
+        connect(&self.state)
+            .await
+            .unwrap()
+            .execute(
+                "UPDATE dbo.Users SET PendingBirthDate = NULL WHERE Id = @P1",
+                &[&id],
+            )
+            .await
+            .unwrap();
         let token = make_verify_token(id, &self.state.jwt_secret).unwrap();
         let (status, text) = self
             .call(
@@ -613,8 +642,7 @@ async fn a_new_member_confirms_their_email_then_logs_in() {
     let api = api().await;
     let ip = new_ip();
     let email = format!("member-{}@test.invalid", unique());
-    let body =
-        json!({ "firstName": "New", "lastName": "Member", "email": email, "password": PASSWORD });
+    let body = json!({ "firstName": "New", "lastName": "Member", "email": email, "password": PASSWORD, "birthDate": "1990-05-17" });
     assert_eq!(
         api.call(
             Method::POST,
@@ -733,6 +761,70 @@ async fn exercise_notes_are_saved() {
     assert_eq!(status, StatusCode::OK);
     let (_, detail) = api.by(&a, Method::GET, &path, None).await;
     assert_eq!(detail["exercises"][0]["notes"], Value::Null);
+}
+
+// Plus members read a shared exercise's steps in order. The list says which have any, to everyone;
+// a member's own never do
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn plus_members_read_how_to_do_a_shared_exercise() {
+    let api = api().await;
+    let (plus, free) = (api.member().await, api.member().await);
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "UPDATE dbo.Users SET MembershipStatus = 'active' WHERE Id = @P1",
+        &[&plus.id],
+    )
+    .await
+    .unwrap();
+    // CI's database has no library, so two of its own: one with steps, one without
+    let mut shared = Vec::new();
+    for steps in [Some("Lie down.\nPress it up. Tip: go slowly."), None] {
+        let row = one_row(
+            &mut db,
+            "INSERT INTO dbo.Exercises (Name, Instructions) OUTPUT INSERTED.Id VALUES (@P1, @P2)",
+            &[&format!("Steps {}", client_id()), &steps],
+        )
+        .await
+        .unwrap();
+        shared.push(row.and_then(|r| r.get::<i32, _>(0)).unwrap());
+    }
+    let own = api.own_exercise(&plus, "Own press").await;
+    // The app never gives one steps; if one had some, they'd still not be read here
+    db.execute(
+        "UPDATE dbo.Exercises SET Instructions = 'Private.' WHERE Id = @P1",
+        &[&own],
+    )
+    .await
+    .unwrap();
+    let path = |id: i32| format!("/exercises/{id}/how-to");
+
+    let (status, body) = api.by(&plus, Method::GET, &path(shared[0]), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body,
+        json!({ "steps": ["Lie down.", "Press it up. Tip: go slowly."] })
+    );
+    let (status, _) = api.by(&free, Method::GET, &path(shared[0]), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "it's a Plus feature");
+    for id in [shared[1], own] {
+        let (status, _) = api.by(&plus, Method::GET, &path(id), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    let (_, list) = api.by(&free, Method::GET, "/exercises", None).await;
+    let how_to = |id: i32| {
+        let list = list.as_array().unwrap();
+        list.iter().find(|e| e["id"] == id).unwrap()["howTo"].clone()
+    };
+    assert_eq!([how_to(shared[0]), how_to(shared[1])], [true, false]);
+    // Not left for the other tests to come across
+    db.execute(
+        "DELETE FROM dbo.Exercises WHERE Id IN (@P1, @P2)",
+        &[&shared[0], &shared[1]],
+    )
+    .await
+    .unwrap();
 }
 
 // The exercise picker's Recent list: newest first, each exercise once, and only the member's own
@@ -1209,6 +1301,15 @@ async fn a_birth_date_given_at_sign_up_is_saved_once_the_email_is_confirmed() {
     let email = format!("member-{}@test.invalid", unique());
     let body = |d: &str| json!({ "firstName": "New", "lastName": "Member", "email": email, "password": PASSWORD, "birthDate": d });
     let register = |d: String| api.call(Method::POST, "/auth/register", None, &ip, Some(body(&d)));
+    let mut none = body("");
+    none.as_object_mut().unwrap().remove("birthDate");
+    assert_eq!(
+        api.call(Method::POST, "/auth/register", None, &ip, Some(none))
+            .await
+            .0,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "no date at all"
+    );
     let ten = (chrono::Utc::now().date_naive() - chrono::Months::new(120)).to_string();
     for (date, why) in [
         ("2999-01-01".to_string(), "not born yet"),
@@ -1323,7 +1424,7 @@ async fn water_is_one_total_a_day_that_only_its_member_sees() {
     for body in [
         put(today, -1),
         put(today, 10_001),
-        put(today - chrono::Duration::days(730), 500),
+        put(today - chrono::Duration::days(4000), 500),
     ] {
         let (status, _) = api.by(&a, Method::PUT, "/me/water", body).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -1373,7 +1474,7 @@ async fn a_measurement_is_one_value_a_day_and_part_that_only_its_member_sees() {
         put(today, "neck", 40.0),
         put(today, "waist", 9.9),
         put(today, "waist", 300.1),
-        put(today - chrono::Duration::days(730), "waist", 80.0),
+        put(today - chrono::Duration::days(4000), "waist", 80.0),
     ] {
         let (status, _) = api.by(&a, Method::PUT, path, body).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -1999,25 +2100,41 @@ async fn a_member_still_billed_cant_leave_even_if_the_webhook_was_missed() {
     assert_eq!(profile["plus"], true, "and Stripe's answer was saved");
 }
 
-// The upgrade pop-up shows the price Stripe will charge, read from Stripe, to members only
+// The upgrade pop-up and the website's home page show the price Stripe will charge, read from Stripe
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn the_plus_price_comes_from_stripe() {
     let api = api().await;
-    let m = api.member().await;
-    let (status, price) = api.by(&m, Method::GET, "/billing/price", None).await;
-    assert_eq!(status, StatusCode::OK, "{price}");
-    assert_eq!(
-        price,
-        json!({ "amount": 999, "currency": "aud", "interval": "month", "intervalCount": 1 })
-    );
+    // No login: a visitor to the home page sees it too
     let anyone = api
         .http
         .get(format!("{}/billing/price", api.base))
         .send()
         .await
         .unwrap();
-    assert_eq!(anyone.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(anyone.status(), StatusCode::OK);
+    assert_eq!(
+        anyone.json::<Value>().await.unwrap(),
+        json!({ "amount": 999, "currency": "aud", "interval": "month", "intervalCount": 1,
+            "yearly": { "amount": 7900, "currency": "aud", "interval": "year", "intervalCount": 1 } })
+    );
+
+    // No body is an app from before yearly: monthly
+    for (body, price) in [
+        (None, "price_none"),
+        (Some(json!({ "yearly": false })), "price_none"),
+        (Some(json!({ "yearly": true })), "price_year"),
+    ] {
+        let m = api.member().await;
+        let (status, page) = api.by(&m, Method::POST, "/billing/checkout", body).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let calls = api.apple_calls.lock().unwrap();
+        let (_, sent) = calls
+            .iter()
+            .rfind(|(k, _)| *k == "stripe-checkout")
+            .unwrap();
+        assert_eq!(sent["line_items[0][price]"], price);
+    }
 }
 
 // Admins list, make and turn off discount codes; Stripe keeps them. Members can't, a code in use is
@@ -2204,6 +2321,333 @@ async fn plus_extras_come_only_from_the_server() {
     assert_eq!(bests["next"]["up"], false, "short of the routine's 10");
 }
 
+// What's working (/me/insights): a row a week of the member's own food next to their own training.
+// Free members get only what counts their weeks
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn insights_put_a_weeks_food_next_to_its_training() {
+    let api = api().await;
+    let a = api.member().await;
+    let b = api.member().await;
+    let press = api.own_exercise(&a, "Insights press").await;
+    let pull_up = api.own_exercise(&a, "Insights pull-up").await;
+    let theirs = api.own_exercise(&b, "Insights theirs").await;
+    // Noon last week and the week before, on the Monday
+    let today = chrono::Utc::now().date_naive();
+    let monday = today - chrono::Duration::days(today.weekday().num_days_from_monday().into());
+    let weeks_ago = |n: i64| monday - chrono::Duration::weeks(n);
+    let trained = async |m: &Member, date: String, exercises: Value| {
+        let mut w = workout(&client_id(), press);
+        w["date"] = json!(date);
+        w["exercises"] = exercises;
+        let (status, text) = api.by(m, Method::POST, "/workouts", Some(w)).await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+    };
+    let ate = async |m: &Member, date: chrono::NaiveDate, kcal: i32, protein: f64| {
+        let food = json!({ "date": date, "meal": "lunch", "name": "Rice", "kcal": kcal,
+            "proteinG": protein });
+        let (status, text) = api.by(m, Method::POST, "/me/food", Some(food)).await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+    };
+    trained(
+        &a,
+        format!("{}T12:00:00Z", weeks_ago(1)),
+        json!([
+            { "exerciseId": press, "sets": [
+                { "weightKg": 100.0, "reps": 30, "type": "warmup" },
+                { "weightKg": 60.0, "reps": 15 },
+                { "weightKg": 50.0, "reps": 15, "side": "L" },
+                { "weightKg": 50.0, "reps": 15, "side": "R" },
+            ] },
+            { "exerciseId": pull_up, "sets": [{ "weightKg": 10.0, "reps": 6, "bodyWeightKg": 80.0 }] },
+        ]),
+    )
+    .await;
+    // 23:30 on the Sunday before that in UTC, which is already Monday 10 hours ahead
+    let sunday = weeks_ago(1) - chrono::Duration::days(1);
+    trained(
+        &a,
+        format!("{sunday}T23:30:00Z"),
+        json!([{ "exerciseId": press, "sets": [{ "weightKg": 70.0, "reps": 15 }] }]),
+    )
+    .await;
+    // Two foods on one day and one on another: averaged over 2 days, not 3 foods or 7 days
+    ate(&a, weeks_ago(1), 1500, 100.0).await;
+    ate(&a, weeks_ago(1), 500, 20.0).await;
+    ate(&a, sunday + chrono::Duration::days(7), 1000, 60.0).await;
+    // Someone else's
+    ate(&b, weeks_ago(1), 9000, 900.0).await;
+    trained(
+        &b,
+        format!("{}T12:00:00Z", weeks_ago(1)),
+        json!([{ "exerciseId": theirs, "sets": [{ "weightKg": 200.0, "reps": 5 }] }]),
+    )
+    .await;
+
+    let get = async |offset: i32| {
+        let path = format!("/me/insights?offset={offset}");
+        let (status, body) = api.by(&a, Method::GET, &path, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    };
+    let free = get(0).await;
+    assert_eq!(free["weeks"].as_array().unwrap().len(), 16);
+    assert_eq!(
+        free["weeks"][14],
+        json!({ "week": weeks_ago(1), "foodDays": 2, "workouts": 1,
+            "avgKcal": null, "avgProteinG": null, "sets": null }),
+        "free: only what counts a week"
+    );
+    assert_eq!(
+        (&free["lifts"], &free["profile"]),
+        (&Value::Null, &Value::Null)
+    );
+
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "UPDATE dbo.Users SET MembershipStatus = 'active' WHERE Id = @P1",
+        &[&a.id],
+    )
+    .await
+    .unwrap();
+    let plus = get(0).await;
+    assert_eq!(
+        plus["weeks"][14],
+        json!({ "week": weeks_ago(1), "foodDays": 2, "workouts": 1,
+            "avgKcal": 1500.0, "avgProteinG": 90.0, "sets": 3.0 }),
+        "no warm-up, and left and right are one set"
+    );
+    assert_eq!(
+        plus["weeks"][13],
+        json!({ "week": weeks_ago(2), "foodDays": 0, "workouts": 1,
+            "avgKcal": null, "avgProteinG": null, "sets": 1.0 }),
+        "a week with no food"
+    );
+    assert_eq!(plus["weeks"][15]["workouts"], 0, "this week");
+    let lifts = plus["lifts"].as_array().unwrap();
+    let bests = |i: usize| {
+        let all = lifts[i]["est1rmKg"].as_array().unwrap();
+        assert_eq!(all.len(), 16);
+        (all[13].as_f64(), all[14].as_f64())
+    };
+    assert_eq!(lifts.len(), 2, "not another member's: {lifts:?}");
+    assert_eq!(lifts[0]["name"], "Insights press", "most done first");
+    assert_eq!(bests(0), (Some(105.0), Some(90.0)));
+    assert_eq!(bests(1), (None, Some(108.0)), "with the body weight");
+
+    // In Sydney that Sunday night is Monday, so both workouts are in one week. Not run in the hours
+    // Sydney's week has turned over and UTC's hasn't, when the rows are a week along
+    let ahead = get(600).await;
+    if ahead["weeks"][15]["week"] == json!(monday) {
+        assert_eq!(ahead["weeks"][14]["workouts"], 2);
+        assert_eq!(ahead["weeks"][13]["workouts"], 0);
+    }
+}
+
+// Personal records (/me/records), on the free plan: the best of every exercise, newest first, by
+// the same rules as a PR alert. Warm-ups and other members' sets never count, a record done again
+// keeps its first day, and a pull-up goes by reps until one with weight added beats it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn records_are_each_exercises_best_by_the_pr_rules() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let (status, none) = api.by(&a, Method::GET, "/me/records", None).await;
+    assert_eq!((status, none), (StatusCode::OK, json!([])));
+    let press = api.own_exercise(&a, "Record press").await;
+    let pull_up = api.own_exercise(&a, "Record pull-up").await;
+    let push_up = api.own_exercise(&a, "Record push-up").await;
+    let theirs = api.own_exercise(&b, "Their press").await;
+    let log = async |m: &Member, day: &str, exercise: i32, sets: Value| {
+        let mut w = workout(&client_id(), exercise);
+        w["date"] = json!(format!("2026-06-{day}T09:00:00Z"));
+        w["exercises"][0]["sets"] = sets;
+        let (status, text) = api.by(m, Method::POST, "/workouts", Some(w)).await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+    };
+    // 90 kg × 6 (108 kg) beats the heavier 100 kg × 1 (103.3), and is done again on the 9th
+    log(
+        &a,
+        "01",
+        press,
+        json!([{ "weightKg": 100.0, "reps": 1 }, { "weightKg": 100.0, "reps": 1 }]),
+    )
+    .await;
+    log(
+        &a,
+        "05",
+        press,
+        json!([
+            { "weightKg": 140.0, "reps": 5, "type": "warmup" },
+            { "weightKg": 90.0, "reps": 6 }
+        ]),
+    )
+    .await;
+    log(&a, "09", press, json!([{ "weightKg": 90.0, "reps": 6 }])).await;
+    // 12 reps at 80 kg (112) beats 5 kg added for 6 (102)
+    log(
+        &a,
+        "03",
+        pull_up,
+        json!([
+            { "weightKg": 5.0, "reps": 6, "bodyWeightKg": 80.0 },
+            { "weightKg": 0.0, "reps": 10, "bodyWeightKg": 80.0 }
+        ]),
+    )
+    .await;
+    log(
+        &a,
+        "07",
+        pull_up,
+        json!([{ "weightKg": 0.0, "reps": 12, "bodyWeightKg": 80.0 }]),
+    )
+    .await;
+    // No body weight saved: its one-rep max is 0, so only reps tell
+    log(
+        &a,
+        "02",
+        push_up,
+        json!([{ "weightKg": 0.0, "reps": 20 }, { "weightKg": 0.0, "reps": 25 }]),
+    )
+    .await;
+    log(&b, "08", theirs, json!([{ "weightKg": 200.0, "reps": 5 }])).await;
+
+    let (status, list) = api.by(&a, Method::GET, "/me/records", None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let ids: Vec<_> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["exerciseId"].as_i64().unwrap() as i32)
+        .collect();
+    assert_eq!(ids, [pull_up, press, push_up], "{list}");
+    assert_eq!(list[0]["reps"], 12);
+    assert_eq!(list[0]["est1rmKg"], Value::Null);
+    assert_eq!(list[0]["at"], "2026-06-07T09:00:00Z");
+    assert_eq!(list[0]["beatEarlier"], true);
+    assert_eq!(
+        list[0]["heaviest"],
+        json!({ "weightKg": 5.0, "reps": 6, "at": "2026-06-03T09:00:00Z" })
+    );
+    assert_eq!(list[1]["name"], "Record press");
+    assert!(
+        (list[1]["est1rmKg"].as_f64().unwrap() - 108.0).abs() < 1e-9,
+        "{list}"
+    );
+    assert_eq!(list[1]["reps"], Value::Null);
+    assert_eq!(list[1]["at"], "2026-06-05T09:00:00Z", "the first time");
+    assert_eq!(
+        list[1]["heaviest"],
+        json!({ "weightKg": 100.0, "reps": 1, "at": "2026-06-01T09:00:00Z" })
+    );
+    assert_eq!(list[2]["reps"], 25);
+    assert_eq!(list[2]["beatEarlier"], false, "a first time is no PR");
+    assert_eq!(list[2]["heaviest"], Value::Null);
+
+    // The one-rep max is the very number the PR alert has to beat
+    let (_, best) = api
+        .by(&a, Method::GET, &format!("/exercises/{press}/best"), None)
+        .await;
+    assert_eq!(best["e1rmKg"], list[1]["est1rmKg"]);
+
+    // 20 kg added for 8 (126.7) beats 12 reps: from then on it's a weight
+    log(
+        &a,
+        "10",
+        pull_up,
+        json!([{ "weightKg": 20.0, "reps": 8, "bodyWeightKg": 80.0 }]),
+    )
+    .await;
+    let (_, list) = api.by(&a, Method::GET, "/me/records", None).await;
+    assert_eq!(list[0]["reps"], Value::Null);
+    assert!((list[0]["est1rmKg"].as_f64().unwrap() - 100.0 * 38.0 / 30.0).abs() < 1e-9);
+}
+
+// The year in one picture (/me/year), on the free plan: only this member's working sets, only the
+// year asked for, and a PR by the alert's rules, which look back past New Year
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_year_counts_its_own_working_sets_and_prs() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let press = api.own_exercise(&a, "Year press").await;
+    let pull_up = api.own_exercise(&a, "Year pull-up").await;
+    let push_up = api.own_exercise(&a, "Year push-up").await;
+    let theirs = api.own_exercise(&b, "Year theirs").await;
+    let log = async |m: &Member, at: &str, exercise: i32, sets: Value| {
+        let mut w = workout(&client_id(), exercise);
+        w["date"] = json!(at);
+        w["exercises"][0]["sets"] = sets;
+        let (status, text) = api.by(m, Method::POST, "/workouts", Some(w)).await;
+        assert_eq!(status, StatusCode::CREATED, "{text}");
+    };
+    // The year before, in Sydney (UTC+11): 23:30 on 31 December
+    let before = json!([{ "weightKg": 90.0, "reps": 6 }]);
+    log(&a, "2024-12-31T12:30:00Z", press, before).await;
+    // 00:30 on 1 January there: no better than last year's, and its warm-up is
+    log(
+        &a,
+        "2024-12-31T13:30:00Z",
+        press,
+        json!([
+            { "weightKg": 200.0, "reps": 5, "type": "warmup" },
+            { "weightKg": 90.0, "reps": 6 }
+        ]),
+    )
+    .await;
+    let beats = json!([{ "weightKg": 100.0, "reps": 6 }]);
+    log(&a, "2025-03-05T09:00:00Z", press, beats).await;
+    // 80 kg of the member and nothing added: volume, but no weight to show as a best lift
+    let pull_ups = json!([{ "weightKg": 0.0, "reps": 10, "bodyWeightKg": 80.0 }]);
+    log(&a, "2025-04-05T09:00:00Z", pull_up, pull_ups).await;
+    // No body weight saved: a PR by its reps
+    for (at, reps) in [("2025-05-05T09:00:00Z", 20), ("2025-05-07T09:00:00Z", 25)] {
+        let sets = json!([{ "weightKg": 0.0, "reps": reps }]);
+        log(&a, at, push_up, sets).await;
+    }
+    // The first set with a body weight, on fewer reps: nothing to beat on that measure yet, so no PR
+    let first = json!([{ "weightKg": 0.0, "reps": 5, "bodyWeightKg": 80.0 }]);
+    log(&a, "2025-05-09T09:00:00Z", push_up, first).await;
+    // The next year, and someone else's
+    let heavy = json!([{ "weightKg": 150.0, "reps": 5 }]);
+    log(&a, "2025-12-31T13:30:00Z", press, heavy.clone()).await;
+    log(&b, "2025-06-01T09:00:00Z", theirs, heavy).await;
+
+    let path = "/me/year?from=2024-12-31T13:00:00.000Z&to=2025-12-31T13:00:00.000Z";
+    let (status, year) = api.by(&a, Method::GET, path, None).await;
+    assert_eq!(status, StatusCode::OK, "{year}");
+    assert_eq!(year["workouts"].as_array().unwrap().len(), 6, "{year}");
+    let mut records = year["records"].as_array().unwrap().clone();
+    records.sort_by_key(|at| at.to_string());
+    assert_eq!(
+        records,
+        ["2025-03-05T09:00:00Z", "2025-05-07T09:00:00Z"],
+        "a first time, an equal and a warm-up are none"
+    );
+    assert_eq!(year["durationSec"], 6 * 3600);
+    assert_eq!(
+        year["volumeKg"],
+        90.0 * 6.0 + 100.0 * 6.0 + 80.0 * 10.0 + 80.0 * 5.0
+    );
+    assert_eq!(
+        year["lifts"],
+        json!([{ "name": "Year press", "est1rmKg": 120.0 }])
+    );
+    assert_eq!(year["muscle"], "chest");
+
+    // Nothing logged, and more than a year asked for
+    let path = "/me/year?from=2020-01-01T00:00:00Z&to=2021-01-01T00:00:00Z";
+    let (_, none) = api.by(&a, Method::GET, path, None).await;
+    assert_eq!(
+        none,
+        json!({ "workouts": [], "records": [], "durationSec": 0, "volumeKg": 0.0,
+            "lifts": [], "muscle": null })
+    );
+    let path = "/me/year?from=2020-01-01T00:00:00Z&to=2025-01-01T00:00:00Z";
+    let (status, _) = api.by(&a, Method::GET, path, None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
 // The Plus progress chart has a point per workout and when it began, so the app labels each in the
 // member's own time zone. Two workouts on one Sydney day stay two points, not one
 #[tokio::test]
@@ -2253,9 +2697,9 @@ async fn progress_has_a_point_per_workout_with_its_start_time() {
         ],
         "{points}"
     );
-    // Oldest first, and still the gym's day for apps from before `at`
+    // Oldest first
     assert!(points[0]["est1rmKg"].as_f64() < points[1]["est1rmKg"].as_f64());
-    assert_eq!(points[0]["day"], "2026-06-01");
+    assert_eq!(points[0]["reps"], Value::Null, "every set had a weight");
 }
 
 #[tokio::test]
@@ -2293,6 +2737,13 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
             json!({ "date": today, "part": "waist", "cm": 80.0 }),
         ),
         (Method::POST, "/routines", routine),
+        // As would these
+        (Method::PUT, "/me/draft", draft(&client_id(), 0, "{}")),
+        (
+            Method::PUT,
+            "/me/reminders",
+            json!({ "zone": "UTC", "weigh": { "hour": 7 } }),
+        ),
     ] {
         let (status, text) = api.by(&a, method, path, Some(body)).await;
         assert!(status.is_success(), "{path}: {status} {text}");
@@ -2308,6 +2759,16 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     )
     .await
     .unwrap();
+
+    // And what they wrote to each other
+    db.execute(
+        "INSERT INTO dbo.Messages (LinkId, FromCoach, Body, SendId)
+         SELECT Id, 1, 'Hello', 'erase' FROM dbo.Coaching WHERE ClientId = @P1",
+        &[&a.id],
+    )
+    .await
+    .unwrap();
+    add_phone(&api, &a, "http://127.0.0.1:9/erase").await;
 
     // Leaving with Plus spends the billing budget; this member never joined, so make their count here
     db.execute(
@@ -2338,6 +2799,17 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     .await
     .unwrap();
     assert_eq!(links, 0, "their PT links went too");
+    let left = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.Messages m
+         WHERE NOT EXISTS (SELECT 1 FROM dbo.Coaching c WHERE c.Id = m.LinkId)
+            OR m.SendId = 'erase'",
+        &[],
+    )
+    .await
+    .unwrap();
+    assert_eq!(left, 0, "and the messages in them");
+    assert_eq!(phones(&api, &a).await, 0, "and the phones they notified");
     // Their rate-limit counts name them by email (the sign-up's confirmation mail made one). Checked
     // before the login below, which counts a try against the now unknown email like any other
     let named = count_rows(
@@ -2384,6 +2856,49 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     .await
     .unwrap();
     assert_eq!(water, 0, "their water went too");
+    let drafts = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM dbo.WorkoutDrafts WHERE UserId = @P1",
+        &[&a.id],
+    )
+    .await
+    .unwrap();
+    assert_eq!(drafts, 0, "and the workout in progress");
+}
+
+// Importing an export brings back a log from years ago: food, weigh-ins, water and measurements
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_log_from_years_ago_can_be_put_back() {
+    let api = api().await;
+    let a = api.member().await;
+    let day = (chrono::Utc::now().date_naive() - chrono::Duration::days(3 * 365)).to_string();
+    let soup = json!({ "name": "Soup", "kcal": 200, "proteinG": 8.0, "carbsG": 20.0, "fatG": 6.0 });
+    for (method, path, body) in [
+        (
+            Method::POST,
+            "/me/food/many",
+            json!({ "date": day, "meal": "lunch", "foods": [soup] }),
+        ),
+        (
+            Method::PUT,
+            "/me/weights",
+            json!({ "date": day, "kg": 80.0 }),
+        ),
+        (Method::PUT, "/me/water", json!({ "date": day, "ml": 500 })),
+        (
+            Method::PUT,
+            "/me/measurements",
+            json!({ "date": day, "part": "waist", "cm": 80.0 }),
+        ),
+    ] {
+        let (status, text) = api.by(&a, method, path, Some(body)).await;
+        assert!(status.is_success(), "{path}: {status} {text}");
+    }
+    let (_, export) = api.by(&a, Method::GET, "/me/export", None).await;
+    for kind in ["food", "bodyWeights", "water", "measurements"] {
+        assert_eq!(export[kind][0]["date"], json!(day), "{kind}");
+    }
 }
 
 // One food, then two at once: each comes back on its day, in its meal, with its own numbers
@@ -2911,6 +3426,12 @@ async fn an_export_has_everything_200_workouts_a_page() {
     assert!(first["food"][0]["date"].as_str() < first["food"][4999]["date"].as_str());
     assert_eq!(second["workouts"][0]["name"], "Bulk 201");
     assert_eq!(second["more"], false);
+    // Counted only when asked: an app from before it takes everything but `more` for a list
+    assert!(first.get("pages").is_none());
+    let (_, counted) = api
+        .by(&m, Method::GET, "/me/export?page=0&count=true", None)
+        .await;
+    assert_eq!(counted["pages"], 2);
     assert_eq!(page(-1).await.0, StatusCode::BAD_REQUEST);
 }
 
@@ -3614,6 +4135,680 @@ async fn invite_id(api: &Api, m: &Member) -> i64 {
     mine["invites"][0]["id"].as_i64().expect("an invite")
 }
 
+// Makes `pt` a PT with `client` as their accepted client; returns the link's id
+async fn coached(api: &Api, pt: &Member, client: &Member) -> i64 {
+    api.grant(pt, "IsCoach").await;
+    let invite = json!({ "email": client.email });
+    api.by(pt, Method::POST, "/coach/clients", Some(invite))
+        .await;
+    let id = invite_id(api, client).await;
+    let accept = format!("/me/coach/{id}/accept");
+    let (status, text) = api.by(client, Method::POST, &accept, None).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    id
+}
+
+fn routine_of(name: &str, exercise_id: i32) -> Value {
+    json!({ "name": name, "exercises": [{ "exerciseId": exercise_id, "sets": 3 }] })
+}
+
+// The PT adds, changes and deletes; the client sees each change in their own list. A routine keeps
+// saying who added it, whoever edits it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_pt_edits_their_clients_routines() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let press = api.own_exercise(&sam, "Coached press").await;
+    let at = format!("/coach/clients/{link}/routines");
+    let (status, _) = api
+        .by(
+            &sam,
+            Method::POST,
+            "/routines",
+            Some(routine_of("Mine", press)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, text) = api
+        .by(&pt, Method::POST, &at, Some(routine_of("Theirs", press)))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+
+    let names = |list: &Value| -> Vec<(String, bool)> {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .map(|r| {
+                (
+                    r["name"].as_str().unwrap().to_string(),
+                    r["fromPt"].as_bool().unwrap(),
+                )
+            })
+            .collect()
+    };
+    let (_, seen) = api.by(&pt, Method::GET, &at, None).await;
+    let (_, own) = api.by(&sam, Method::GET, "/routines", None).await;
+    assert_eq!(seen, own, "the PT sees what the client sees");
+    assert_eq!(
+        names(&own),
+        [("Mine".into(), false), ("Theirs".into(), true)]
+    );
+    // It's the client's routine, not one of the PT's own
+    assert_eq!(
+        api.by(&pt, Method::GET, "/routines", None).await.1,
+        json!([])
+    );
+
+    // Either routine can be changed, and stays whose it was
+    for (i, name) in [(0, "Mine 2"), (1, "Theirs 2")] {
+        let path = format!("{at}/{}", own[i]["id"]);
+        let (status, text) = api
+            .by(&pt, Method::PUT, &path, Some(routine_of(name, press)))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+    }
+    let (_, own) = api.by(&sam, Method::GET, "/routines", None).await;
+    assert_eq!(
+        names(&own),
+        [("Mine 2".into(), false), ("Theirs 2".into(), true)]
+    );
+
+    let gone = format!("{at}/{}", own[1]["id"]);
+    assert_eq!(
+        api.by(&pt, Method::DELETE, &gone, None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        api.by(&pt, Method::DELETE, &gone, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, own) = api.by(&sam, Method::GET, "/routines", None).await;
+    assert_eq!(names(&own), [("Mine 2".into(), false)]);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_pt_sets_targets_but_not_the_clients_answers() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let at = format!("/coach/clients/{link}/targets");
+    let today = chrono::Utc::now().date_naive();
+    let targets = |rest: Value| {
+        let mut p = json!({ "goal": "bulk", "kcalTarget": 2200 });
+        p.as_object_mut()
+            .unwrap()
+            .extend(rest.as_object().unwrap().clone());
+        Some(p)
+    };
+
+    // The first save of all can be the PT's
+    assert_eq!(
+        api.by(&pt, Method::GET, &at, None).await,
+        (StatusCode::OK, Value::Null)
+    );
+    let (status, text) = api.by(&pt, Method::PUT, &at, targets(json!({}))).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let (_, health) = api.by(&sam, Method::GET, "/me/health", None).await;
+    assert_eq!(health["kcalTarget"], 2200);
+
+    let mine = json!({ "goal": "lose", "birthDate": "1990-05-04", "sex": "female", "heightCm": 170.0,
+        "activity": 3, "kcalTarget": 1800, "weightKg": 70.5, "today": today });
+    let (status, text) = api.by(&sam, Method::PUT, "/me/health", Some(mine)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let (_, seen) = api.by(&pt, Method::GET, &at, None).await;
+    assert_eq!(
+        (&seen["goal"], &seen["kcalTarget"], &seen["weightKg"]),
+        (&json!("lose"), &json!(1800), &json!(70.5))
+    );
+    for answer in ["birthDate", "sex", "heightCm", "activity"] {
+        assert_eq!(seen[answer], Value::Null, "{answer} is the client's own");
+    }
+
+    // Whatever else the PT sends is dropped, a weigh-in too
+    let sneaky = json!({ "birthDate": "2001-01-01", "sex": "male", "heightCm": 200.0, "activity": 5,
+        "weightKg": 99.0, "today": today, "proteinTargetG": 150, "carbsTargetG": 220, "fatTargetG": 80 });
+    let (status, text) = api.by(&pt, Method::PUT, &at, targets(sneaky)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let (_, health) = api.by(&sam, Method::GET, "/me/health", None).await;
+    assert_eq!(
+        health,
+        json!({ "goal": "bulk", "birthDate": "1990-05-04", "sex": "female", "heightCm": 170.0,
+            "activity": 3, "kcalTarget": 2200, "proteinTargetG": 150, "carbsTargetG": 220,
+            "fatTargetG": 80, "weightKg": 70.5 })
+    );
+    let (status, _) = api
+        .by(&pt, Method::PUT, &at, Some(json!({ "kcalTarget": 100 })))
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "the same limits as the client's"
+    );
+}
+
+// The PT reads exactly what the client reads. Nobody else's: another client's workout isn't there
+// under this one's link, and what the app says stays private has no route
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_pt_reads_their_clients_log() {
+    let api = api().await;
+    let (pt, sam, kim) = (api.member().await, api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let kims = coached(&api, &pt, &kim).await;
+    let today = chrono::Utc::now().date_naive().to_string();
+    let press = api.own_exercise(&sam, "Logged press").await;
+    let body = Some(workout(&client_id(), press));
+    let done = api.by(&sam, Method::POST, "/workouts", body).await.1["id"].clone();
+    let food = json!({ "date": today, "meal": "lunch", "name": "Oats", "kcal": 300 });
+    api.by(&sam, Method::POST, "/me/food", Some(food)).await;
+    let kg = json!({ "date": today, "kg": 70.5 });
+    api.by(&sam, Method::PUT, "/me/weights", Some(kg)).await;
+
+    let base = format!("/coach/clients/{link}");
+    for (theirs, own) in [
+        ("/workouts".to_string(), "/workouts".to_string()),
+        (format!("/workouts/{done}"), format!("/workouts/{done}")),
+        (
+            format!("/food?date={today}"),
+            format!("/me/food?date={today}"),
+        ),
+        ("/weights".to_string(), "/me/weights".to_string()),
+    ] {
+        let (status, seen) = api
+            .by(&pt, Method::GET, &format!("{base}{theirs}"), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{theirs}: {seen}");
+        assert_eq!(seen, api.by(&sam, Method::GET, &own, None).await.1);
+        assert!(seen.is_object() || seen.as_array().unwrap().len() == 1);
+    }
+    // The second page is empty, and a year the app can't take is refused as for the client
+    let next = format!("{base}/workouts?offset=1");
+    assert_eq!(api.by(&pt, Method::GET, &next, None).await.1, json!([]));
+    let odd = format!("{base}/food?date=0001-01-01");
+    let (status, _) = api.by(&pt, Method::GET, &odd, None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let wrong = format!("/coach/clients/{kims}/workouts/{done}");
+    let (status, _) = api.by(&pt, Method::GET, &wrong, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // Looking is all there is
+    let path = format!("{base}/workouts/{done}");
+    let (status, _) = api.by(&pt, Method::DELETE, &path, None).await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    for private in ["water", "measurements", "avatar", "health"] {
+        let path = format!("{base}/{private}?date={today}");
+        let (status, _) = api.by(&pt, Method::GET, &path, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{private}");
+    }
+}
+
+// Another PT, a plain member, a link that was never accepted, one that ended, and a client who
+// closed their account: nobody gets in, on any route
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn only_the_active_links_own_pt_reaches_a_client() {
+    let api = api().await;
+    let (pt, other, sam, kim) = (
+        api.member().await,
+        api.member().await,
+        api.member().await,
+        api.member().await,
+    );
+    let link = coached(&api, &pt, &sam).await;
+    coached(&api, &other, &kim).await;
+    let press = api.own_exercise(&sam, "Private press").await;
+    let at = format!("/coach/clients/{link}/routines");
+    api.by(&pt, Method::POST, &at, Some(routine_of("Plan", press)))
+        .await;
+    let (_, before) = api.by(&sam, Method::GET, "/routines", None).await;
+    let routine = before[0]["id"].as_i64().unwrap();
+    let body = Some(workout(&client_id(), press));
+    let done = api.by(&sam, Method::POST, "/workouts", body).await.1["id"].clone();
+    let today = chrono::Utc::now().date_naive().to_string();
+
+    let refused = |who, link: i64, expected: StatusCode| {
+        let api = &api;
+        let (done, today) = (&done, &today);
+        async move {
+            let base = format!("/coach/clients/{link}");
+            let body = Some(routine_of("Taken", press));
+            let one = format!("{base}/routines/{routine}");
+            for (method, path, body) in [
+                (Method::GET, format!("{base}/routines"), None),
+                (Method::POST, format!("{base}/routines"), body.clone()),
+                (Method::PUT, one.clone(), body),
+                (Method::DELETE, one, None),
+                (Method::GET, format!("{base}/targets"), None),
+                (Method::GET, format!("{base}/workouts"), None),
+                (Method::GET, format!("{base}/workouts/{done}"), None),
+                (Method::GET, format!("{base}/food?date={today}"), None),
+                (Method::GET, format!("{base}/weights"), None),
+                (
+                    Method::PUT,
+                    format!("{base}/targets"),
+                    Some(json!({ "kcalTarget": 2000 })),
+                ),
+            ] {
+                let (status, text) = api.by(who, method.clone(), &path, body).await;
+                assert_eq!(status, expected, "{method} {path}: {text}");
+                if expected == StatusCode::GONE {
+                    assert_eq!(text, "Client not found.", "{method} {path}");
+                }
+            }
+        }
+    };
+    refused(&other, link, StatusCode::GONE).await;
+    refused(&sam, link, StatusCode::FORBIDDEN).await;
+    // The other PT's own client is no way in to Sam's routine
+    let theirs = api.by(&other, Method::GET, "/coach/clients", None).await.1[0]["id"].clone();
+    let (status, _) = api
+        .by(
+            &other,
+            Method::DELETE,
+            &format!("/coach/clients/{theirs}/routines/{routine}"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let mut db = connect(&api.state).await.unwrap();
+    for active in [0, 1] {
+        db.execute(
+            "UPDATE dbo.Users SET Active = @P1 WHERE Id = @P2",
+            &[&active, &sam.id],
+        )
+        .await
+        .unwrap();
+        if active == 0 {
+            refused(&pt, link, StatusCode::GONE).await;
+        }
+    }
+    assert_eq!(
+        api.by(&sam, Method::GET, "/routines", None).await.1,
+        before,
+        "nothing changed"
+    );
+
+    let end = format!("/me/coach/{link}/end");
+    api.by(&sam, Method::POST, &end, None).await;
+    refused(&pt, link, StatusCode::GONE).await;
+
+    // An invite still waiting isn't a way in either
+    let new = api.member().await;
+    api.by(
+        &pt,
+        Method::POST,
+        "/coach/clients",
+        Some(json!({ "email": new.email })),
+    )
+    .await;
+    refused(&pt, invite_id(&api, &new).await, StatusCode::GONE).await;
+}
+
+// What a member writes in the chat, as the app sends it
+fn note(text: &str) -> Option<Value> {
+    Some(json!({ "text": text, "sendId": client_id() }))
+}
+
+// Both ends write and read, each sees their own as theirs, and reading one shows its sender "Read"
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_pt_and_their_client_message_each_other() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let at = format!("/chats/{link}/messages");
+    let read = format!("/chats/{link}/read");
+    let unread = |m| api.by(m, Method::GET, "/chats/unread", None);
+    let chat = |m| api.by(m, Method::GET, &at, None);
+
+    let (status, empty) = chat(&sam).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        empty,
+        json!({ "messages": [], "more": false, "ended": false })
+    );
+
+    let hello = note("  Sore shoulder 💪🏽\nShould I rest?  ");
+    let (status, sent) = api.by(&sam, Method::POST, &at, hello.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{sent}");
+    assert_eq!(sent["text"], "Sore shoulder 💪🏽\nShould I rest?");
+    assert_eq!(
+        (&sent["mine"], &sent["readAt"]),
+        (&json!(true), &Value::Null)
+    );
+    // Sent again, as a phone that never heard the answer would: still one
+    let (status, again) = api.by(&sam, Method::POST, &at, hello).await;
+    assert_eq!((status, &again), (StatusCode::OK, &sent));
+
+    let (_, theirs) = chat(&pt).await;
+    assert_eq!(theirs["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(theirs["messages"][0]["mine"], false);
+    let one = |coach: bool| json!([{ "id": link, "coach": coach, "count": 1 }]);
+    assert_eq!(unread(&pt).await.1, one(true), "looking isn't reading");
+    assert_eq!(unread(&sam).await.1, json!([]), "nobody's own count");
+    // The writer can't mark their own message read
+    let up_to = Some(json!({ "upTo": sent["id"] }));
+    api.by(&sam, Method::PUT, &read, up_to.clone()).await;
+    assert_eq!(chat(&sam).await.1["messages"][0]["readAt"], Value::Null);
+    let (status, _) = api.by(&pt, Method::PUT, &read, up_to).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(unread(&pt).await.1, json!([]));
+    assert!(chat(&sam).await.1["messages"][0]["readAt"].is_string());
+
+    api.by(&pt, Method::POST, &at, note("Rest it this week."))
+        .await;
+    assert_eq!(unread(&sam).await.1, one(false));
+    let (_, mine) = api.by(&sam, Method::GET, "/me/coach", None).await;
+    assert_eq!(mine["active"]["last"]["text"], "Rest it this week.");
+    assert_eq!(mine["active"]["last"]["mine"], false);
+
+    for bad in ["   ".to_string(), "a".repeat(2001), "a\u{202E}b".into()] {
+        let (status, _) = api.by(&sam, Method::POST, &at, note(&bad)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    let long = "é".repeat(2000);
+    let (status, sent) = api.by(&sam, Method::POST, &at, note(&long)).await;
+    assert_eq!((status, sent["text"] == long), (StatusCode::OK, true));
+}
+
+// Only the writer changes or deletes a message, and both see what it says now
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_message_can_be_edited_and_deleted_by_its_writer() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let at = format!("/chats/{link}/messages");
+    let (_, sent) = api.by(&sam, Method::POST, &at, note("Bench 80")).await;
+    assert_eq!(sent["edited"], false);
+    let one = format!("{at}/{}", sent["id"]);
+    let words = |text: &str| Some(json!({ "text": text }));
+    let theirs = || async { api.by(&pt, Method::GET, &at, None).await.1["messages"][0].clone() };
+
+    for (method, body) in [(Method::PUT, words("Mine now")), (Method::DELETE, None)] {
+        let (status, _) = api.by(&pt, method, &one, body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "not the PT's to change");
+    }
+    let (status, _) = api.by(&sam, Method::PUT, &one, words("  ")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, now) = api.by(&sam, Method::PUT, &one, words(" Bench 85 ")).await;
+    assert_eq!((status, &now["text"]), (StatusCode::OK, &json!("Bench 85")));
+    let seen = theirs().await;
+    assert_eq!(
+        (&seen["text"], &seen["edited"], &seen["id"]),
+        (&json!("Bench 85"), &json!(true), &sent["id"])
+    );
+
+    let unread = |n: usize| {
+        let (api, pt) = (&api, &pt);
+        async move {
+            let (_, chats) = api.by(pt, Method::GET, "/chats/unread", None).await;
+            assert_eq!(chats.as_array().unwrap().len(), n);
+        }
+    };
+    unread(1).await;
+    let (status, _) = api.by(&sam, Method::DELETE, &one, None).await;
+    assert_eq!(status, StatusCode::OK);
+    unread(0).await;
+    assert_eq!(theirs().await["text"], "", "its place stays, not its words");
+    for (method, body) in [(Method::PUT, words("Back")), (Method::DELETE, None)] {
+        let (status, text) = api.by(&sam, method, &one, body).await;
+        assert_eq!(
+            (status, text),
+            (
+                StatusCode::NOT_FOUND,
+                json!("That message has been deleted.")
+            )
+        );
+    }
+
+    // Once the coaching has ended the client reads what's left, and changes none of it
+    let (_, sent) = api.by(&sam, Method::POST, &at, note("Bye")).await;
+    let end = format!("/me/coach/{link}/end");
+    api.by(&sam, Method::POST, &end, None).await;
+    let one = format!("{at}/{}", sent["id"]);
+    let (status, _) = api.by(&sam, Method::PUT, &one, words("Hi")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+// The app's open question: answered at once when it's behind, otherwise as something happens
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_wait_is_answered_as_a_message_is_sent_read_edited_or_deleted() {
+    let api = api().await;
+    let (pt, sam, kim) = (api.member().await, api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let at = format!("/chats/{link}/messages");
+    let wait = async |who, seen: &Value| {
+        let path = format!("/chats/wait?seen={seen}");
+        let (status, news) = api.by(who, Method::GET, &path, None).await;
+        assert_eq!(status, StatusCode::OK, "{news}");
+        news["seen"].clone()
+    };
+    let soon = std::time::Duration::from_secs(5);
+    let (first, other) = (wait(&pt, &json!(0)).await, wait(&kim, &json!(0)).await);
+
+    let (_, sent) = api.by(&sam, Method::POST, &at, note("Hi")).await;
+    let one = format!("{at}/{}", sent["id"]);
+    // It happened between two waits: the next one doesn't miss it
+    let mut seen = tokio::time::timeout(soon, wait(&pt, &first)).await.unwrap();
+    assert_ne!(seen, first);
+    for (who, method, path, body) in [
+        (&sam, Method::POST, at.clone(), note("Again")),
+        (
+            &sam,
+            Method::PUT,
+            one.clone(),
+            Some(json!({ "text": "Hey" })),
+        ),
+        (
+            &pt,
+            Method::PUT,
+            format!("/chats/{link}/read"),
+            Some(json!({ "upTo": sent["id"] })),
+        ),
+        (&sam, Method::DELETE, one.clone(), None),
+    ] {
+        let act = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            api.by(who, method.clone(), &path, body).await
+        };
+        let answered = tokio::time::timeout(soon, async { tokio::join!(wait(&pt, &seen), act).0 });
+        let now = answered.await.expect("the wait ends with the change");
+        assert_ne!(now, seen, "{method} {path}");
+        seen = now;
+    }
+    // Someone else's chat is no news
+    let quiet =
+        tokio::time::timeout(std::time::Duration::from_millis(500), wait(&kim, &other)).await;
+    assert!(quiet.is_err());
+    let res = api.http.get(format!("{}/chats/wait", api.base)).send();
+    assert_eq!(res.await.unwrap().status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_long_chat_comes_a_page_at_a_time() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "INSERT INTO dbo.Messages (LinkId, FromCoach, Body, SendId)
+         SELECT @P1, 1, value, value FROM GENERATE_SERIES(1, 101)",
+        &[&(link as i32)],
+    )
+    .await
+    .unwrap();
+    let mut seen = Vec::new();
+    let mut before = String::new();
+    for (size, more) in [(50, true), (50, true), (1, false)] {
+        let path = format!("/chats/{link}/messages{before}");
+        let (_, page) = api.by(&sam, Method::GET, &path, None).await;
+        let list = page["messages"].as_array().unwrap().clone();
+        assert_eq!((list.len(), &page["more"]), (size, &json!(more)));
+        before = format!("?before={}", list[0]["id"]);
+        seen.splice(0..0, list);
+    }
+    let texts: Vec<_> = seen.iter().map(|m| m["text"].as_str().unwrap()).collect();
+    let all: Vec<_> = (1..=101).map(|n| n.to_string()).collect();
+    assert_eq!(texts, all);
+}
+
+// Only the two people in a chat reach it. Ending it shuts the PT out at once; the client keeps what
+// was said, can't add to it, and clears it when they like
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn ending_coaching_leaves_the_messages_to_the_client_alone() {
+    let api = api().await;
+    let (pt, sam, kim) = (api.member().await, api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let chat = format!("/chats/{link}");
+    let at = format!("{chat}/messages");
+    let refused = |who, how: &'static str| {
+        let (api, chat, at) = (&api, &chat, &at);
+        async move {
+            for (method, path, body) in [
+                (Method::GET, at.clone(), None),
+                (Method::POST, at.clone(), note("Hi")),
+                (
+                    Method::PUT,
+                    format!("{at}/1"),
+                    Some(json!({ "text": "Hi" })),
+                ),
+                (Method::DELETE, format!("{at}/1"), None),
+                (
+                    Method::PUT,
+                    format!("{chat}/read"),
+                    Some(json!({ "upTo": i32::MAX })),
+                ),
+                (
+                    Method::POST,
+                    format!("{chat}/report"),
+                    Some(json!({ "why": "" })),
+                ),
+                (Method::DELETE, chat.clone(), None),
+            ] {
+                let (status, text) = api.by(who, method.clone(), &path, body).await;
+                assert_eq!(status, StatusCode::NOT_FOUND, "{how}: {method} {path}");
+                assert_eq!(text, "This chat has ended.", "{how}: {method} {path}");
+            }
+        }
+    };
+    api.by(&pt, Method::POST, &at, note("See you Monday")).await;
+    api.by(&sam, Method::POST, &at, note("Great")).await;
+    refused(&kim, "someone else").await;
+    for m in [&pt, &sam] {
+        let (status, _) = api.by(m, Method::DELETE, &chat, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "not while it's going on");
+    }
+
+    // A client who deactivated is out of their PT's reach until they come back
+    let mut db = connect(&api.state).await.unwrap();
+    for active in [0, 1] {
+        db.execute(
+            "UPDATE dbo.Users SET Active = @P1 WHERE Id = @P2",
+            &[&active, &sam.id],
+        )
+        .await
+        .unwrap();
+        let (_, waiting) = api.by(&pt, Method::GET, "/chats/unread", None).await;
+        assert_eq!(waiting.as_array().unwrap().len() as i32, active);
+        if active == 0 {
+            refused(&pt, "deactivated").await;
+        }
+    }
+
+    let end = format!("/me/coach/{link}/end");
+    api.by(&sam, Method::POST, &end, None).await;
+    refused(&pt, "ended").await;
+    assert_eq!(
+        api.by(&pt, Method::GET, "/chats/unread", None).await.1,
+        json!([])
+    );
+    let (_, kept) = api.by(&sam, Method::GET, &at, None).await;
+    assert_eq!(kept["ended"], true);
+    assert_eq!(kept["messages"].as_array().unwrap().len(), 2);
+    let (status, _) = api.by(&sam, Method::POST, &at, note("Still there?")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, account) = api.by(&sam, Method::GET, "/account", None).await;
+    assert_eq!(
+        (&account["hasPt"], &account["pastPt"]),
+        (&json!(false), &json!(true))
+    );
+    let (_, mine) = api.by(&sam, Method::GET, "/me/coach", None).await;
+    assert_eq!(mine["active"], Value::Null);
+    assert_eq!(mine["past"][0]["id"], link);
+    assert!(mine["past"][0]["endedAt"].is_string());
+
+    let (status, _) = api.by(&sam, Method::DELETE, &chat, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, account) = api.by(&sam, Method::GET, "/account", None).await;
+    assert_eq!(account["pastPt"], false);
+    assert_eq!(
+        api.by(&sam, Method::GET, "/me/coach", None).await.1["past"],
+        json!([])
+    );
+}
+
+// The chat goes to support with who's who, and answers go to whoever reported it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_reported_chat_is_emailed_to_support() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let word = format!("rude-{}", unique());
+    api.by(
+        &pt,
+        Method::POST,
+        &format!("/chats/{link}/messages"),
+        note(&word),
+    )
+    .await;
+    let report = format!("/chats/{link}/report");
+    let why = Some(json!({ "why": "Not okay." }));
+    for _ in 0..3 {
+        let (status, text) = api.by(&sam, Method::POST, &report, why.clone()).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    }
+    assert!(api.mailed_times("support@test.invalid", &word, 3).await);
+    let mail = api.mail.lock().unwrap().join("\n");
+    assert!(mail.contains(&format!("Reply-To: {}", sam.email)), "{mail}");
+    assert!(mail.contains(&format!("(member {})", pt.id)) && mail.contains("Not okay."));
+    let (status, _) = api.by(&sam, Method::POST, &report, why).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+// A free member's 3 are their own: the PT's come on top. And the PT's own exercises stay the PT's
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn pt_routines_dont_use_a_free_members_slots() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let at = format!("/coach/clients/{link}/routines");
+    let press = api.own_exercise(&sam, "Slot press").await;
+    let add = |who, path, exercise| {
+        let body = Some(routine_of("One more", exercise));
+        let api = &api;
+        async move { api.by(who, Method::POST, path, body).await.0 }
+    };
+    assert_eq!(add(&pt, &at, press).await, StatusCode::CREATED);
+    for _ in 0..3 {
+        assert_eq!(add(&sam, "/routines", press).await, StatusCode::CREATED);
+    }
+    assert_eq!(add(&sam, "/routines", press).await, StatusCode::FORBIDDEN);
+    assert_eq!(add(&pt, &at, press).await, StatusCode::CREATED);
+
+    let theirs = api.own_exercise(&pt, "PT's own press").await;
+    assert_eq!(add(&pt, &at, theirs).await, StatusCode::BAD_REQUEST);
+}
+
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn a_pt_invites_a_member_who_accepts_and_later_ends_it() {
@@ -3972,7 +5167,7 @@ async fn taking_pt_away_ends_their_links() {
     );
     assert_eq!(
         api.by(&sam, Method::GET, "/me/coach", None).await.1,
-        json!({ "invites": [], "active": null })
+        json!({ "invites": [], "active": null, "past": [] })
     );
     assert_eq!(
         api.by(&kim, Method::GET, "/account", None).await.1["ptInvites"],
@@ -4038,11 +5233,10 @@ async fn a_client_who_ended_it_stays_blocked_at_a_new_email() {
     assert_eq!(clients().await.1, json!([]), "Sam's block didn't");
 }
 
-// The Admin screen from before roles, kept a release: making a PT an admin ends their PT role and
-// links, as the role menu does
+// Making a PT an admin ends their PT role and their links to clients
 #[tokio::test]
 #[ignore = "needs SQL Server"]
-async fn the_old_admin_switch_keeps_one_role_each() {
+async fn a_pt_made_an_admin_loses_their_clients() {
     let api = api().await;
     let (admin, pt, sam) = (api.member().await, api.member().await, api.member().await);
     api.grant(&admin, "IsAdmin").await;
@@ -4058,9 +5252,9 @@ async fn the_old_admin_switch_keeps_one_role_each() {
     api.by(&sam, Method::POST, &format!("/me/coach/{id}/accept"), None)
         .await;
 
-    let switch = async |m: &Member, on: bool| {
-        let path = format!("/admin/users/{}/admin", m.id);
-        api.by(&admin, Method::PUT, &path, Some(json!({ "isAdmin": on })))
+    let give = async |m: &Member, role: &str| {
+        let path = format!("/admin/users/{}/role", m.id);
+        api.by(&admin, Method::PUT, &path, Some(json!({ "role": role })))
             .await
     };
     let roles = async || {
@@ -4074,17 +5268,17 @@ async fn the_old_admin_switch_keeps_one_role_each() {
             .clone();
         (row["isAdmin"].clone(), row["isCoach"].clone())
     };
-    assert_eq!(switch(&pt, true).await.0, StatusCode::OK);
+    assert_eq!(give(&pt, "admin").await.0, StatusCode::OK);
     assert_eq!(roles().await, (json!(true), json!(false)));
     assert_eq!(
         api.by(&sam, Method::GET, "/me/coach", None).await.1["active"],
         Value::Null,
         "their client's link ended"
     );
-    assert_eq!(switch(&pt, false).await.0, StatusCode::OK);
+    assert_eq!(give(&pt, "member").await.0, StatusCode::OK);
     assert_eq!(roles().await, (json!(false), json!(false)));
     assert_eq!(
-        switch(&admin, false).await.0,
+        give(&admin, "member").await.0,
         StatusCode::BAD_REQUEST,
         "not your own"
     );
@@ -4129,6 +5323,70 @@ async fn old_unanswered_invites_are_deleted() {
     .filter_map(|r| r.get::<&str, _>(0).map(String::from))
     .collect();
     assert_eq!(left, vec![new, sam.email]);
+}
+
+// Changing email says when an address is taken, so a member gets a few tries at it, not a way to go
+// through a list of addresses. One already taken spends a try too
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_member_can_only_ask_about_a_few_addresses() {
+    let api = api().await;
+    let (m, other) = (api.member().await, api.member().await);
+    let ask = async |who: &Member, email: &str| {
+        let body = json!({ "email": email, "password": PASSWORD });
+        api.by(who, Method::POST, "/account/email", Some(body))
+            .await
+            .0
+    };
+    for _ in 0..5 {
+        assert_eq!(ask(&m, &other.email).await, StatusCode::CONFLICT);
+    }
+    assert_eq!(
+        ask(&m, &other.email).await,
+        StatusCode::TOO_MANY_REQUESTS,
+        "a 6th"
+    );
+    assert_eq!(
+        ask(&other, &m.email).await,
+        StatusCode::CONFLICT,
+        "their own tries, not everyone's"
+    );
+}
+
+// A stolen session doesn't get more guesses at the password than logging in does: the same 10 tries,
+// which the login screen then counts too. From another address the member can still change it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn guessing_the_password_inside_an_account_is_limited_like_logging_in() {
+    let api = api().await;
+    let m = api.member().await;
+    let change = async |ip: &str, current: &str| {
+        let body = json!({ "current": current, "new": "another-Long-one-7!" });
+        api.call(
+            Method::POST,
+            "/auth/password",
+            Some(&m.token),
+            ip,
+            Some(body),
+        )
+        .await
+        .0
+    };
+    let thief = new_ip();
+    for _ in 0..10 {
+        assert_eq!(change(&thief, "wrong").await, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(
+        change(&thief, PASSWORD).await,
+        StatusCode::TOO_MANY_REQUESTS,
+        "an 11th, even the right one"
+    );
+    assert_eq!(
+        api.login(&m.email, PASSWORD, &thief, false).await.status(),
+        StatusCode::UNAUTHORIZED,
+        "nor at login"
+    );
+    assert_eq!(change(&m.ip, PASSWORD).await, StatusCode::OK);
 }
 
 #[tokio::test]
@@ -4611,6 +5869,29 @@ async fn a_date_of_birth_is_asked_once_of_a_member_who_never_gave_one() {
     .await
     .unwrap();
     assert_eq!(account().await["ageChecked"], true);
+
+    // One from the calorie form that makes them under 16 doesn't: they're asked, like anyone else
+    let young = api.member().await;
+    let account = async || api.by(&young, Method::GET, "/account", None).await.1;
+    let mut db = connect(&api.state).await.unwrap();
+    set_user(&mut db, young.id).await.unwrap();
+    db.execute(
+        "INSERT INTO dbo.Profiles (UserId, BirthDate) VALUES (@P1, @P2)",
+        &[&young.id, &ten],
+    )
+    .await
+    .unwrap();
+    assert_eq!(account().await["ageChecked"], false);
+    // And the form refuses it now, as sign-up does
+    let form = async |d: String| {
+        let body = json!({ "goal": "maintain", "birthDate": d });
+        api.by(&young, Method::PUT, "/me/health", Some(body)).await
+    };
+    let (status, text) = form(ten.to_string()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(text.to_string().contains("16 or over"), "{text}");
+    assert_eq!(form("1996-05-17".into()).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(account().await["ageChecked"], true);
 }
 
 // Forgot password works for a deactivated member too, and tells them how to get back in
@@ -4761,4 +6042,548 @@ async fn a_dispute_is_emailed_to_the_owner() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
     assert!(api.mailed("support@test.invalid", &charge).await);
+}
+
+// A pretend push service on a spare port. It keeps what it's sent, by address, and answers 410 to an
+// address starting with /gone, as the real ones do for a browser that took its permission back
+type Posts = Arc<Mutex<Vec<(String, axum::http::HeaderMap, Vec<u8>)>>>;
+async fn fake_push_service() -> (String, Posts) {
+    let posts = Posts::default();
+    let kept = posts.clone();
+    let app = axum::Router::new().fallback(
+        move |uri: axum::http::Uri, headers: axum::http::HeaderMap, body: axum::body::Bytes| {
+            let path = uri.path().to_string();
+            let status = if path.starts_with("/gone") {
+                StatusCode::GONE
+            } else {
+                StatusCode::CREATED
+            };
+            kept.lock().unwrap().push((path, headers, body.to_vec()));
+            std::future::ready(status)
+        },
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    (base, posts)
+}
+
+// A phone that said yes, put straight in the table: the API itself takes only real push services
+async fn add_phone(api: &Api, m: &Member, endpoint: &str) -> p256::SecretKey {
+    let (own, p256dh) = phone();
+    connect(&api.state)
+        .await
+        .unwrap()
+        .execute(
+            "INSERT INTO dbo.PushDevices (UserId, SessionVersion, Endpoint, P256dh, Auth)
+             SELECT Id, SessionVersion, @P2, @P3, @P4 FROM dbo.Users WHERE Id = @P1",
+            &[&m.id, &format!("{endpoint}/{}", m.id), &p256dh, &AUTH],
+        )
+        .await
+        .unwrap();
+    own
+}
+
+async fn phones(api: &Api, m: &Member) -> i32 {
+    let mut db = connect(&api.state).await.unwrap();
+    let count = "SELECT COUNT(*) FROM dbo.PushDevices WHERE UserId = @P1";
+    count_rows(&mut db, count, &[&m.id]).await.unwrap()
+}
+
+// Longer than PAUSE in push.rs, with room for a slow test machine
+const ANNOUNCED: std::time::Duration = std::time::Duration::from_secs(5);
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_message_notifies_the_other_ones_phone_and_never_says_what_it_says() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let at = format!("/chats/{link}/messages");
+    let (service, posts) = fake_push_service().await;
+    let own = add_phone(&api, &sam, &format!("{service}/sam")).await;
+    add_phone(&api, &sam, &format!("{service}/gone")).await;
+    add_phone(&api, &pt, &format!("{service}/pt")).await;
+
+    // Two in a row are one notification, on the client's phones and not on the PT's own
+    let first = note("Bench 82.5 today");
+    api.by(&pt, Method::POST, &at, first.clone()).await;
+    api.by(&pt, Method::POST, &at, note("Then rest")).await;
+    tokio::time::sleep(ANNOUNCED).await;
+    let mut sent = std::mem::take(&mut *posts.lock().unwrap());
+    sent.sort_by(|a, b| a.0.cmp(&b.0));
+    let to: Vec<_> = sent.iter().map(|(path, ..)| path.clone()).collect();
+    assert_eq!(
+        to,
+        [format!("/gone/{}", sam.id), format!("/sam/{}", sam.id)]
+    );
+    let (_, headers, body) = &sent[1];
+    assert_eq!(headers["content-encoding"], "aes128gcm");
+    assert_eq!(headers["topic"], format!("chat-{link}").as_str());
+    assert_eq!(headers["ttl"], "86400");
+    assert!(
+        headers["authorization"]
+            .to_str()
+            .unwrap()
+            .starts_with("vapid t=")
+    );
+    // All of it, so nothing of the message can be in there
+    assert_eq!(
+        open(&own, body),
+        json!({ "title": "2 new messages from Test", "body": "Tap to read it", "chat": link, "page": "coach", "unread": 2 })
+    );
+    assert_eq!(
+        phones(&api, &sam).await,
+        1,
+        "the one that's gone is forgotten"
+    );
+
+    // Sent again by a phone that never heard the answer: the same message, so no second notification.
+    // Nor for one that's read, or deleted, straight away
+    api.by(&pt, Method::POST, &at, first).await;
+    let (_, read) = api.by(&pt, Method::POST, &at, note("Read at once")).await;
+    let up_to = Some(json!({ "upTo": read["id"] }));
+    api.by(&sam, Method::PUT, &format!("/chats/{link}/read"), up_to)
+        .await;
+    let (_, wrong) = api.by(&pt, Method::POST, &at, note("Oops")).await;
+    let wrong = format!("{at}/{}", wrong["id"]);
+    api.by(&pt, Method::DELETE, &wrong, None).await;
+    // The client's answer reaches the PT, by name, and opens their Clients page
+    api.by(&sam, Method::POST, &at, note("Will do")).await;
+    tokio::time::sleep(ANNOUNCED).await;
+    let sent = std::mem::take(&mut *posts.lock().unwrap());
+    let to: Vec<_> = sent.iter().map(|(path, ..)| path.clone()).collect();
+    assert_eq!(to, [format!("/pt/{}", pt.id)]);
+
+    // Logged out: nothing more on that phone, though its row is still there
+    api.by(&sam, Method::POST, "/auth/logout", None).await;
+    assert_eq!(phones(&api, &sam).await, 1);
+    api.by(&pt, Method::POST, &at, note("Are you there?")).await;
+    tokio::time::sleep(ANNOUNCED).await;
+    assert_eq!(posts.lock().unwrap().len(), 0);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_browser_gets_only_the_notifications_of_who_is_logged_in_there() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let (_, key) = api.by(&a, Method::GET, "/me/push", None).await;
+    assert_eq!(key["key"].as_str().unwrap().len(), 87, "65 bytes: {key}");
+    let (_, p256dh) = phone();
+    let device = |endpoint: &str, auth: &str| {
+        Some(json!({ "endpoint": endpoint, "expirationTime": null,
+            "keys": { "p256dh": p256dh, "auth": auth } }))
+    };
+    let real = format!("https://web.push.apple.com/{}", unique());
+
+    for (endpoint, auth) in [
+        ("http://127.0.0.1:1433/", AUTH),
+        ("https://example.com/push", AUTH),
+        (real.as_str(), "short"),
+    ] {
+        let body = device(endpoint, auth);
+        let (status, text) = api.by(&a, Method::POST, "/me/push", body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{endpoint}: {text}");
+    }
+    let add = async |m: &Member, endpoint: &str| {
+        api.by(m, Method::POST, "/me/push", device(endpoint, AUTH))
+            .await
+    };
+    let remove = |m| {
+        api.by(
+            m,
+            Method::DELETE,
+            "/me/push",
+            Some(json!({ "endpoint": real })),
+        )
+    };
+
+    // Asked each time the app opens, and still one
+    for _ in 0..2 {
+        assert_eq!(add(&a, &real).await.0, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(phones(&api, &a).await, 1);
+    // Someone else can't turn it off, but logging in there makes it theirs
+    remove(&b).await;
+    assert_eq!(phones(&api, &a).await, 1);
+    add(&b, &real).await;
+    assert_eq!((phones(&api, &a).await, phones(&api, &b).await), (0, 1));
+    assert_eq!(remove(&b).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(phones(&api, &b).await, 0);
+
+    // Only the 10 newest are kept
+    for n in 0..12 {
+        add(&a, &format!("{real}-{n}")).await;
+    }
+    assert_eq!(phones(&api, &a).await, 10);
+    let res = api.http.get(format!("{}/me/push", api.base)).send();
+    assert_eq!(res.await.unwrap().status(), StatusCode::UNAUTHORIZED);
+}
+
+fn draft(client_id: &str, version: i32, body: &str) -> Value {
+    json!({ "clientId": client_id, "version": version, "body": body })
+}
+
+// What GET /me/draft answers a device holding `have`
+async fn draft_of(api: &Api, m: &Member, have: &str) -> Value {
+    let (status, found) = api
+        .by(m, Method::GET, &format!("/me/draft?have={have}"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    found
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_workout_in_progress_is_carried_on_on_another_device() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let id = client_id();
+    let nothing = json!({ "draft": null, "finished": false, "discarded": false });
+    assert_eq!(draft_of(&api, &a, "").await, nothing);
+    let put = async |m: &Member, id: &str, version: i32, body: &str| {
+        api.by(m, Method::PUT, "/me/draft", Some(draft(id, version, body)))
+            .await
+    };
+
+    // Started on the phone, one set ticked on the iPad
+    let (status, saved) = put(&a, &id, 0, r#"{"sets":4}"#).await;
+    assert_eq!((status, &saved["version"]), (StatusCode::OK, &json!(1)));
+    let (_, saved) = put(&a, &id, 1, r#"{"sets":5}"#).await;
+    assert_eq!(saved["version"], 2);
+    // The phone hasn't seen that yet: refused, not saved over it. Nor is another workout
+    for (other, version) in [(id.clone(), 1), (id.clone(), 0), (client_id(), 0)] {
+        let (status, _) = put(&a, &other, version, r#"{"sets":0}"#).await;
+        assert_eq!(status, StatusCode::CONFLICT, "from version {version}");
+    }
+    let found = draft_of(&api, &a, &id).await;
+    assert_eq!(found["draft"], draft(&id, 2, r#"{"sets":5}"#));
+    // Nobody else sees it, saves over it or throws it away
+    assert_eq!(draft_of(&api, &b, &id).await, nothing);
+    let discard = async |m: &Member, id: &str| {
+        let path = format!("/me/draft/{id}");
+        api.by(m, Method::DELETE, &path, None).await
+    };
+    discard(&b, &id).await;
+    assert_eq!(put(&b, &id, 2, "{}").await.0, StatusCode::CONFLICT);
+    assert_eq!(draft_of(&api, &a, &id).await, found);
+
+    // Discarded: the other device is told, and can't bring it back
+    assert_eq!(discard(&a, &id).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(
+        draft_of(&api, &a, &id).await,
+        json!({ "draft": null, "finished": false, "discarded": true })
+    );
+    for version in [0, 2] {
+        assert_eq!(put(&a, &id, version, "{}").await.0, StatusCode::CONFLICT);
+    }
+    // One the server never had isn't "discarded": the device keeps it
+    assert_eq!(draft_of(&api, &a, &client_id()).await, nothing);
+
+    // The next one takes its place, and is gone once it's finished
+    let next = client_id();
+    assert_eq!(put(&a, &next, 0, "{}").await.0, StatusCode::OK);
+    let press = api.own_exercise(&a, "Draft press").await;
+    let (status, text) = api
+        .by(&a, Method::POST, "/workouts", Some(workout(&next, press)))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+    assert_eq!(
+        draft_of(&api, &a, &next).await,
+        json!({ "draft": null, "finished": true, "discarded": false })
+    );
+    // A save that was still on its way can't bring it back either
+    for version in [0, 1] {
+        assert_eq!(put(&a, &next, version, "{}").await.0, StatusCode::CONFLICT);
+    }
+    assert_eq!(put(&a, &client_id(), 0, "{}").await.0, StatusCode::OK);
+
+    let (status, _) = put(&a, "not-an-id", 0, "{}").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = put(&a, &client_id(), 0, &"x".repeat(100_001)).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+// A goal weight is its member's own: saving the calorie answers, as an app from before it does, leaves
+// it alone, their PT never sees it, and "Delete my health data" clears it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_goal_weight_is_kept_apart_from_the_calorie_answers() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let goal = async || api.by(&sam, Method::GET, "/me/goal-weight", None).await.1;
+    let set = async |kg: Value| {
+        let body = Some(json!({ "kg": kg }));
+        api.by(&sam, Method::PUT, "/me/goal-weight", body).await.0
+    };
+    assert_eq!(goal().await, json!({ "kg": null }));
+    assert_eq!(set(json!(72.5)).await, StatusCode::NO_CONTENT);
+    for bad in [json!(19), json!(501)] {
+        assert_eq!(set(bad).await, StatusCode::BAD_REQUEST);
+    }
+    let answers = Some(json!({ "goal": "lose", "heightCm": 180.0 }));
+    api.by(&sam, Method::PUT, "/me/health", answers).await;
+    let targets = format!("/coach/clients/{link}/targets");
+    let kcal = Some(json!({ "goal": "lose", "kcalTarget": 2000 }));
+    api.by(&pt, Method::PUT, &targets, kcal).await;
+    assert_eq!(goal().await, json!({ "kg": 72.5 }));
+    let (_, seen) = api.by(&pt, Method::GET, &targets, None).await;
+    assert!(!seen.to_string().contains("72.5"), "{seen}");
+
+    assert_eq!(set(Value::Null).await, StatusCode::NO_CONTENT);
+    assert_eq!(goal().await, json!({ "kg": null }));
+    set(json!(72.5)).await;
+    api.by(&sam, Method::DELETE, "/me/health", None).await;
+    assert_eq!(goal().await, json!({ "kg": null }));
+}
+
+// Makes the member's reminders due now, so send_due sends them
+async fn reminders_due(api: &Api, m: &Member, ago_minutes: i32) {
+    connect(&api.state)
+        .await
+        .unwrap()
+        .execute(
+            "UPDATE dbo.Reminders SET NextAt = DATEADD(MINUTE, -@P2, SYSUTCDATETIME()) WHERE UserId = @P1",
+            &[&m.id, &ago_minutes],
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_reminder_goes_once_and_not_to_someone_who_has_done_it() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let save =
+        async |m: &Member, body: Value| api.by(m, Method::PUT, "/me/reminders", Some(body)).await.0;
+    let both = json!({ "zone": "Australia/Sydney", "lb": true,
+        "train": { "days": "1234567", "hour": 18 }, "weigh": { "hour": 7 } });
+    for (field, bad) in [
+        ("zone", json!("Mars/Olympus")),
+        ("train", json!({ "days": "", "hour": 18 })),
+        ("train", json!({ "days": "531", "hour": 18 })),
+        ("train", json!({ "days": "18", "hour": 18 })),
+        ("weigh", json!({ "hour": 24 })),
+    ] {
+        let mut body = both.clone();
+        body[field] = bad;
+        assert_eq!(save(&a, body).await, StatusCode::BAD_REQUEST, "{field}");
+    }
+    assert_eq!(save(&a, both.clone()).await, StatusCode::NO_CONTENT);
+    assert_eq!(
+        api.by(&a, Method::GET, "/me/reminders", None).await.1,
+        json!({ "train": { "days": "1234567", "hour": 18 }, "weigh": { "hour": 7 } })
+    );
+    let off = json!({ "train": null, "weigh": null });
+    assert_eq!(api.by(&b, Method::GET, "/me/reminders", None).await.1, off);
+
+    let press = api.own_exercise(&a, "Reminded press").await;
+    let pull = Some(routine_of("Pull day", press));
+    api.by(&a, Method::POST, "/routines", pull).await;
+    let yesterday = (chrono::Utc::now() - chrono::Duration::days(2)).date_naive();
+    let kg = Some(json!({ "date": yesterday.to_string(), "kg": 74.2 }));
+    api.by(&a, Method::PUT, "/me/weights", kg).await;
+    let (service, posts) = fake_push_service().await;
+    let own = add_phone(&api, &a, &format!("{service}/a")).await;
+
+    // Three API processes looking at the same moment
+    reminders_due(&api, &a, 1).await;
+    let due = crate::reminders::send_due;
+    let (x, y, z) = tokio::join!(due(&api.state), due(&api.state), due(&api.state));
+    assert!(x.is_ok() && y.is_ok() && z.is_ok());
+    tokio::time::sleep(ANNOUNCED).await;
+    let mut sent = std::mem::take(&mut *posts.lock().unwrap());
+    sent.sort_by_key(|(_, headers, _)| headers["topic"].to_str().unwrap().to_string());
+    let said: Vec<_> = sent.iter().map(|(.., body)| open(&own, body)).collect();
+    assert_eq!(
+        said,
+        [
+            json!({ "title": "Time to train", "body": "Pull day is next. 1 exercise.", "remind": "train" }),
+            json!({ "title": "Time to weigh in", "body": "Your last one was 163.6 lb.", "remind": "weigh" }),
+        ]
+    );
+    for (_, headers, _) in &sent {
+        assert_eq!(
+            headers["ttl"], "3600",
+            "no use to a phone switched on tomorrow"
+        );
+    }
+
+    let quiet = async |why: &str| {
+        due(&api.state).await.unwrap();
+        tokio::time::sleep(ANNOUNCED).await;
+        assert_eq!(posts.lock().unwrap().len(), 0, "{why}");
+    };
+    quiet("each has moved on to its next time").await;
+    reminders_due(&api, &a, 120).await;
+    quiet("two hours late is no use to anyone").await;
+    // Done today, in the member's own time zone
+    let done = Some(workout(&client_id(), press));
+    api.by(&a, Method::POST, "/workouts", done).await;
+    let sydney: chrono_tz::Tz = "Australia/Sydney".parse().unwrap();
+    let today = chrono::Utc::now().with_timezone(&sydney).date_naive();
+    let kg = Some(json!({ "date": today.to_string(), "kg": 74.0 }));
+    api.by(&a, Method::PUT, "/me/weights", kg).await;
+    reminders_due(&api, &a, 1).await;
+    quiet("trained and weighed in already").await;
+
+    assert_eq!(
+        save(&a, json!({ "zone": "UTC", "weigh": { "hour": 7 } })).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        api.by(&a, Method::GET, "/me/reminders", None).await.1,
+        json!({ "train": null, "weigh": { "hour": 7 } })
+    );
+}
+
+// Answers follow the app that asks (X-Language). What's sent to a member follows the language saved on
+// their account, whoever caused it: an admin or a PT whose own app is in English
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_member_is_answered_and_written_to_in_their_language() {
+    let api = api().await;
+    let (m, admin, pt) = (api.member().await, api.member().await, api.member().await);
+    let asked_in = async |language: &str| {
+        let wrong = json!({ "email": m.email, "password": "not-the-password" });
+        let res = api
+            .http
+            .post(format!("{}/auth/login", api.base))
+            .header("X-Forwarded-For", new_ip())
+            .header("X-Language", language)
+            .json(&wrong)
+            .send()
+            .await
+            .unwrap();
+        res.text().await.unwrap()
+    };
+    assert_eq!(asked_in("de").await, "E-Mail oder Passwort ist falsch.");
+    assert_eq!(asked_in("xx").await, "Wrong email or password.");
+
+    let pick = async |code: &str| {
+        let body = Some(json!({ "language": code }));
+        api.by(&m, Method::PUT, "/account/language", body).await.0
+    };
+    let saved = async || api.by(&m, Method::GET, "/account", None).await.1["language"].clone();
+    assert_eq!(saved().await, Value::Null, "nobody has picked one yet");
+    assert_eq!(pick("xx").await, StatusCode::BAD_REQUEST);
+    assert_eq!(pick("de").await, StatusCode::NO_CONTENT);
+    assert_eq!(saved().await, "de");
+
+    api.grant(&admin, "IsAdmin").await;
+    let link = format!("/admin/users/{}/reset-link", m.id);
+    api.by(&admin, Method::POST, &link, None).await;
+    assert!(api.mailed(&m.email, "Der Link gilt 15 Minuten.").await);
+
+    let weigh = json!({ "zone": "UTC", "lb": false, "weigh": { "hour": 7 } });
+    api.by(&m, Method::PUT, "/me/reminders", Some(weigh)).await;
+    let before = (chrono::Utc::now() - chrono::Duration::days(2)).date_naive();
+    let kg = Some(json!({ "date": before.to_string(), "kg": 74.2 }));
+    api.by(&m, Method::PUT, "/me/weights", kg).await;
+    let (service, posts) = fake_push_service().await;
+    let own = add_phone(&api, &m, &format!("{service}/m")).await;
+    reminders_due(&api, &m, 1).await;
+    crate::reminders::send_due(&api.state).await.unwrap();
+    let chat = coached(&api, &pt, &m).await;
+    let at = format!("/chats/{chat}/messages");
+    api.by(&pt, Method::POST, &at, note("Hi")).await;
+    tokio::time::sleep(ANNOUNCED).await;
+    let sent = std::mem::take(&mut *posts.lock().unwrap());
+    let said: Vec<_> = sent
+        .iter()
+        .map(|(.., body)| open(&own, body))
+        .map(|n| (n["title"].clone(), n["body"].clone()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (
+                json!("Zeit zum Wiegen"),
+                json!("Beim letzten Mal waren es 74,2 kg.")
+            ),
+            (json!("Neue Nachricht von Test"), json!("Zum Lesen tippen")),
+        ]
+    );
+}
+
+// A time zone this version doesn't know (its name dropped in an update, say), or days nothing falls on:
+// the member behind it still gets theirs, and the broken one is out of the way until tomorrow
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_reminder_that_cannot_be_read_does_not_stop_the_others() {
+    let api = api().await;
+    let (a, b, c) = (api.member().await, api.member().await, api.member().await);
+    let (service, posts) = fake_push_service().await;
+    let weigh = json!({ "zone": "UTC", "weigh": { "hour": 7 } });
+    // The broken ones came due first, so they're looked at first
+    for (m, minutes) in [(&a, 30), (&b, 20), (&c, 1)] {
+        let body = Some(weigh.clone());
+        api.by(m, Method::PUT, "/me/reminders", body).await;
+        add_phone(&api, m, &service).await;
+        reminders_due(&api, m, minutes).await;
+    }
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "UPDATE dbo.Reminders SET Zone = 'Mars/Olympus' WHERE UserId = @P1;
+         UPDATE dbo.Reminders SET Days = '' WHERE UserId = @P2;",
+        &[&a.id, &b.id],
+    )
+    .await
+    .unwrap();
+    crate::reminders::send_due(&api.state).await.unwrap();
+    tokio::time::sleep(ANNOUNCED).await;
+    let to: Vec<_> = posts.lock().unwrap().iter().map(|p| p.0.clone()).collect();
+    assert_eq!(to, [format!("/{}", c.id)]);
+    for m in [&a, &b] {
+        let tomorrow = count_rows(
+            &mut db,
+            "SELECT COUNT(*) FROM dbo.Reminders WHERE UserId = @P1
+             AND NextAt BETWEEN DATEADD(HOUR, 23, SYSUTCDATETIME()) AND DATEADD(HOUR, 25, SYSUTCDATETIME())",
+            &[&m.id],
+        )
+        .await
+        .unwrap();
+        assert_eq!(tomorrow, 1, "tried again then");
+    }
+}
+
+// A browser that only wants reminders gets no word of a message
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_phone_that_said_no_to_messages_only_gets_reminders() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let (service, posts) = fake_push_service().await;
+    let own = add_phone(&api, &sam, &format!("{service}/sam")).await;
+    connect(&api.state)
+        .await
+        .unwrap()
+        .execute(
+            "INSERT INTO dbo.PushDevices (UserId, SessionVersion, Endpoint, P256dh, Auth, Messages)
+             SELECT UserId, SessionVersion, CONCAT(Endpoint, '-quiet'), P256dh, Auth, 0
+             FROM dbo.PushDevices WHERE UserId = @P1;
+             DELETE FROM dbo.PushDevices WHERE UserId = @P1 AND Messages = 1;",
+            &[&sam.id],
+        )
+        .await
+        .unwrap();
+    let at = format!("/chats/{link}/messages");
+    api.by(&pt, Method::POST, &at, note("Hello")).await;
+    let weigh = Some(json!({ "zone": "UTC", "weigh": { "hour": 7 } }));
+    api.by(&sam, Method::PUT, "/me/reminders", weigh).await;
+    reminders_due(&api, &sam, 1).await;
+    crate::reminders::send_due(&api.state).await.unwrap();
+    tokio::time::sleep(ANNOUNCED).await;
+    let sent = std::mem::take(&mut *posts.lock().unwrap());
+    let said: Vec<_> = sent.iter().map(|(.., body)| open(&own, body)).collect();
+    assert_eq!(
+        said,
+        [
+            json!({ "title": "Time to weigh in", "body": "Tap to log your weight.", "remind": "weigh" })
+        ]
+    );
 }

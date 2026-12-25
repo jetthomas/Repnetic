@@ -8,7 +8,10 @@ use tiberius::Row;
 
 use crate::models::Credentials;
 use crate::passwords::{DUMMY_HASH, fits, password_matches};
-use crate::state::{ApiResult, AppState, Db, allow, col, one_row, record, take_or_connect};
+use crate::state::{
+    ApiResult, AppState, Db, TAG, allow, col, may_try_password, one_row, record, take_or_connect,
+};
+use crate::text::t;
 use crate::tokens::{read_token, session_valid};
 
 pub const PLUS_STATUSES: [&str; 3] = ["active", "trialing", "past_due"];
@@ -21,12 +24,15 @@ pub fn has_plus(row: &Row) -> bool {
 }
 
 // Checks the token and that the account is still active;
-// returns (user id, is admin, has Plus, is a PT, connection)
+// returns (user id, is admin, has Plus, is a PT, connection). tag: the connection sees only this
+// member's rows from here on (row-level security), so no route can forget to say whose they are.
+// Only a PT's stays untagged: it's tagged as their client instead (coaching.rs, as_client)
 pub async fn authenticate(
     parts: &Parts,
     state: &AppState,
+    tag: bool,
 ) -> Result<(i32, bool, bool, bool, Db), (StatusCode, String)> {
-    let unauthorized = || (StatusCode::UNAUTHORIZED, "not logged in".to_string());
+    let unauthorized = || (StatusCode::UNAUTHORIZED, t("app.notLoggedIn").to_string());
     let header = parts
         .headers
         .get(AUTHORIZATION)
@@ -37,13 +43,15 @@ pub async fn authenticate(
     // A deleted (deactivated) account's token stops working straight away, and so does
     // any token from before the last logout, password reset, 2FA change or reactivation
     let mut db = take_or_connect(state, &parts.extensions).await?;
-    let row = one_row(
-        &mut db,
-        "SELECT Active, IsAdmin, IsCoach, SessionVersion, MembershipStatus FROM dbo.Users WHERE Id = @P1",
-        &[&id],
-    )
-    .await?
-    .ok_or_else(unauthorized)?;
+    let member = "SELECT Active, IsAdmin, IsCoach, SessionVersion, MembershipStatus FROM dbo.Users WHERE Id = @P1";
+    let sql = if tag {
+        &format!("{TAG}; {member}") // one trip to the database, not two
+    } else {
+        member
+    };
+    let row = one_row(&mut db, sql, &[&id])
+        .await?
+        .ok_or_else(unauthorized)?;
     if !session_valid(&row, ver) {
         return Err(unauthorized());
     }
@@ -63,7 +71,7 @@ impl FromRequestParts<Arc<AppState>> for AuthUser {
         parts: &mut Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        let (id, _, _, _, db) = authenticate(parts, state).await?;
+        let (id, _, _, _, db) = authenticate(parts, state, true).await?;
         Ok(AuthUser(id, db))
     }
 }
@@ -77,9 +85,9 @@ impl FromRequestParts<Arc<AppState>> for AdminUser {
         parts: &mut Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        let (id, is_admin, _, _, db) = authenticate(parts, state).await?;
+        let (id, is_admin, _, _, db) = authenticate(parts, state, true).await?;
         if !is_admin {
-            return Err((StatusCode::FORBIDDEN, "Admins only.".to_string()));
+            return Err((StatusCode::FORBIDDEN, t("admin.adminsOnly").to_string()));
         }
         Ok(AdminUser(id, db))
     }
@@ -95,7 +103,7 @@ impl FromRequestParts<Arc<AppState>> for Member {
         parts: &mut Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        let (id, _, plus, _, db) = authenticate(parts, state).await?;
+        let (id, _, plus, _, db) = authenticate(parts, state, true).await?;
         Ok(Member(id, plus, db))
     }
 }
@@ -110,12 +118,9 @@ impl FromRequestParts<Arc<AppState>> for PlusUser {
         parts: &mut Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        let (id, _, plus, _, db) = authenticate(parts, state).await?;
+        let (id, _, plus, _, db) = authenticate(parts, state, true).await?;
         if !plus {
-            return Err((
-                StatusCode::FORBIDDEN,
-                "Upgrade to Plus to use this.".to_string(),
-            ));
+            return Err((StatusCode::FORBIDDEN, t("billing.plusOnly").to_string()));
         }
         Ok(PlusUser(id, db))
     }
@@ -131,9 +136,9 @@ impl FromRequestParts<Arc<AppState>> for CoachUser {
         parts: &mut Parts,
         state: &Arc<AppState>,
     ) -> Result<Self, Self::Rejection> {
-        let (id, _, _, is_coach, db) = authenticate(parts, state).await?;
+        let (id, _, _, is_coach, db) = authenticate(parts, state, false).await?;
         if !is_coach {
-            return Err((StatusCode::FORBIDDEN, "PTs only.".to_string()));
+            return Err((StatusCode::FORBIDDEN, t("coaching.ptsOnly").to_string()));
         }
         Ok(CoachUser(id, db))
     }
@@ -167,7 +172,7 @@ pub async fn verify_credentials(db: &mut Db, c: &Credentials, ip: IpAddr) -> Api
     let unauthorized = || {
         (
             StatusCode::UNAUTHORIZED,
-            "Wrong email or password.".to_string(),
+            t("account.wrongLogin").to_string(),
         )
     };
     let email = c.email.to_lowercase();
@@ -200,10 +205,8 @@ pub async fn verify_credentials(db: &mut Db, c: &Credentials, ip: IpAddr) -> Api
     )
     .await?
         && stored.is_some();
-    // Every try counts, right or wrong: the limit can't be read without spending one.
-    // 10 tries at one account from one IP, then one more every 90 s. Keyed by IP as well,
-    // so a stranger guessing at a member's email only locks out their own address, not the member
-    if !allow(db, &format!("login:{id}:{ip}"), 90, 10).await? {
+    // Every try counts, right or wrong: the limit can't be read without spending one
+    if !may_try_password(db, id, ip).await? {
         return Err(unauthorized());
     }
     if !ok {

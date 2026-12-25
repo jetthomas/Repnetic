@@ -1,11 +1,16 @@
 import { Capacitor } from '@capacitor/core';
 import { StrictMode } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import './theme.js';
 import { reportError } from './api.js';
 import App from './App.jsx';
 import CrashScreen from './CrashScreen.jsx';
+import { DIR, LANGUAGE } from './text.js';
+
+document.documentElement.lang = LANGUAGE;
+document.documentElement.dir = DIR;
 
 // Production only: in development the worker would keep serving old files while you edit.
 // Not in the phone apps (iPhone, and Android later): they carry their own files, and their web views
@@ -22,10 +27,14 @@ window.addEventListener('unhandledrejection', (e) => reportError('rejection', e.
 // has logged out since in a later page: load it afresh, which asks the server who is signed in
 window.addEventListener('pageshow', (e) => e.persisted && window.location.reload());
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <CrashScreen>
-      <App />
-    </CrashScreen>
-  </StrictMode>,
+// Drawn before this script ends, not a moment after: the browser waits for the script before it shows the
+// page (vite.config.js), so the fade from the last one never starts on a blank page
+flushSync(() =>
+  createRoot(document.getElementById('root')).render(
+    <StrictMode>
+      <CrashScreen>
+        <App />
+      </CrashScreen>
+    </StrictMode>,
+  ),
 );

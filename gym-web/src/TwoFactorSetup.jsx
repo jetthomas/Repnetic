@@ -5,6 +5,8 @@ import ErrorMsg from './ErrorMsg';
 import useSubmit from './useSubmit';
 import PasswordInput from './PasswordInput';
 import saveFile from './saveFile';
+import { t } from './text';
+import rich from './rich';
 
 // The Account screen's two-factor row opens it with "Turn on", straight at the password, and its
 // Cancel closes it
@@ -36,7 +38,7 @@ export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
   if (codes) {
     return (
       <div className="recovery-codes">
-        <p className="hint">Save these codes. Each one gets you in once if you lose your phone.</p>
+        <p className="hint">{t('twoFactorSetup.saveTheseCodesEachOne')}</p>
         <pre className="secret-key">{codes.join('\n')}</pre>
         <button
           className="link-btn"
@@ -46,10 +48,10 @@ export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
             saveFile('repnetic-recovery-codes.txt', 'text/plain', codes.join('\n')).catch(() => {})
           }
         >
-          Download
+          {t('twoFactorSetup.download')}
         </button>
         <button className="login-btn" type="button" onClick={onEnabled}>
-          I've saved them
+          {t('twoFactorSetup.iveSavedThem')}
         </button>
       </div>
     );
@@ -58,11 +60,9 @@ export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
   if (!setup) {
     return (
       <form onSubmit={start}>
-        <p className="hint">
-          Enter your password, then scan the code it shows with your authenticator app.
-        </p>
+        <p className="hint">{t('twoFactorSetup.enterYourPasswordThenScan')}</p>
         <div className="field">
-          <label htmlFor="setup-password">Password</label>
+          <label htmlFor="setup-password">{t('twoFactorSetup.password')}</label>
           <PasswordInput
             id="setup-password"
             autoComplete="current-password"
@@ -72,7 +72,7 @@ export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
         </div>
         <ErrorMsg>{message}</ErrorMsg>
         <button className="login-btn" type="submit" disabled={loading}>
-          {loading ? 'Starting…' : 'Continue'}
+          {loading ? t('twoFactorSetup.starting') : t('twoFactorSetup.continue')}
         </button>
       </form>
     );
@@ -80,28 +80,26 @@ export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
 
   return (
     <form onSubmit={confirm}>
-      <p className="hint">
-        Scan this with your authenticator app, then enter the 6-digit code it shows.
-      </p>
+      <p className="hint">{t('twoFactorSetup.scanThisWithYourAuthenticator')}</p>
       <img
         className="qr"
         src={`data:image/png;base64,${setup.qr}`}
-        alt="QR code for your authenticator app"
+        alt={t('twoFactorSetup.qrCodeForYourAuthenticator')}
         width="200"
         height="200"
       />
       <p className="hint">
-        Can't scan? Enter this key:{' '}
-        {/* groups of 4 are easier to type; authenticator apps ignore the spaces */}
-        <span className="secret-key">{setup.secret.match(/.{1,4}/g).join(' ')}</span>
+        {rich('twoFactorSetup.cantScanEnterThisKey', [<span className="secret-key" />], {
+          list: setup.secret.match(/.{1,4}/g).join(' '),
+        })}
       </p>
       <div className="field">
-        <label htmlFor="setup-code">6-digit code</label>
+        <label htmlFor="setup-code">{t('twoFactorSetup.n6DigitCode')}</label>
         <CodeInput id="setup-code" value={code} onChange={setCode} />
       </div>
       <ErrorMsg>{message}</ErrorMsg>
       <button className="login-btn" type="submit" disabled={loading}>
-        {loading ? 'Checking…' : 'Turn on two-factor'}
+        {loading ? t('twoFactorSetup.checking') : t('twoFactorSetup.turnOnTwoFactor')}
       </button>
     </form>
   );

@@ -1,4 +1,4 @@
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure, getConfig } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 import { forgetLoads } from './src/useLoad';
 
@@ -24,6 +24,21 @@ globalThis.IntersectionObserver ??= class {
 };
 if (!document.fonts)
   Object.defineProperty(document, 'fonts', { value: { ready: Promise.resolve() } });
+
+// findBy… and waitFor answer the moment something shows, which on a busy machine (CI) is before React has
+// run that page's effects: its Back listener, who's signed in, its loads. Let those finish first, as they
+// have long before a person could tap. Kept from here: a test's fake timers may replace setImmediate
+const nextTurn = globalThis.setImmediate;
+const { asyncWrapper } = getConfig();
+configure({
+  asyncWrapper: (wait) =>
+    asyncWrapper(async () => {
+      const found = await wait();
+      // The effects, a load's answer, the screen drawn with it, and that screen's effects: a turn each
+      for (let turn = 0; turn < 5; turn++) await new Promise((done) => nextTurn(done));
+      return found;
+    }),
+});
 
 // Each test starts on an empty page with nothing saved on the "phone"
 afterEach(() => {

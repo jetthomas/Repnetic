@@ -44,16 +44,18 @@ test('uses, and the last day once there is one', () => {
 
 test('what a member would pay', () => {
   const price = { amount: 999, currency: 'aud', interval: 'month', intervalCount: 1 };
+  // "A$9.99" unless the computer is set to Australia
+  const line = (...args) => savingLine(price, ...args).replaceAll('A$', '$');
   assert.equal(
-    savingLine(price, 20, 'repeating', 3),
+    line(20, 'repeating', 3),
     'Members pay $7.99 instead of $9.99 a month for 3 months, then $9.99.',
   );
   assert.equal(
-    savingLine(price, 100, 'once'),
+    line(100, 'once'),
     'Members pay $0 instead of $9.99 for their first payment, then $9.99 a month.',
   );
   assert.equal(
-    savingLine(price, 15, 'forever'),
+    line(15, 'forever'),
     'Members pay $8.49 instead of $9.99 a month, for as long as they stay.',
     '849.15 cents rounds to 849',
   );

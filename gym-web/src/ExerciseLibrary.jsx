@@ -17,15 +17,18 @@ import PlusLock from './PlusLock';
 import Skeleton from './Skeleton';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // Free members add this many of their own; the API checks it too
 const FREE_OWN_EXERCISES = 5;
 
 // ", and from the 12 routines it's in"
 const inRoutines = (n) => {
-  if (n === null) return ", and from any routine it's in";
-  if (n === 0) return ". It isn't in any routine";
-  return n === 1 ? ", and from the 1 routine it's in" : `, and from the ${n} routines it's in`;
+  if (n === null) return t('exerciseLibrary.andFromAnyRoutineIts');
+  if (n === 0) return t('exerciseLibrary.itIsntInAnyRoutine');
+  return n === 1
+    ? t('exerciseLibrary.andFromThe1Routine')
+    : t('exerciseLibrary.andFromTheRoutinesIts', { number: n });
 };
 
 // Search, add, edit and delete exercises. On the Admin screen it's the shared library every member
@@ -91,20 +94,20 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
     <section
       className="card hero"
       aria-labelledby={mine ? undefined : `${id}-title`}
-      aria-label={mine ? 'Your exercises' : undefined}
+      aria-label={mine ? t('exerciseLibrary.yourExercises') : undefined}
     >
       {/* Mine: its own page's heading names it, so here just what it's for and the Add button */}
       <div className={mine ? 'section-head split-head' : 'section-head'}>
         <div>
           {!mine && (
             <h2 id={`${id}-title`} className="card-title">
-              Exercises
+              {t('exerciseLibrary.exercises')}
             </h2>
           )}
           <p className="row-sub">
             {mine
-              ? 'Add one the library is missing, with the muscles it works. Only you see it.'
-              : 'Search and manage your library.'}
+              ? t('exerciseLibrary.addOneTheLibraryIs')
+              : t('exerciseLibrary.searchAndManageYourLibrary')}
           </p>
         </div>
         {!editing && (
@@ -131,7 +134,7 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
                   aria-controls={`${id}-results`}
                   onClick={() => setOpen(!open)}
                 >
-                  {open ? 'Hide list' : 'Show list'}
+                  {open ? t('exerciseLibrary.hideList') : t('exerciseLibrary.showList')}
                 </button>
               </>
             )}
@@ -141,7 +144,7 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
                 type="button"
                 onClick={() => setEditing({})}
               >
-                Add exercise
+                {t('exerciseLibrary.addExercise')}
               </button>
             )}
           </>
@@ -164,7 +167,7 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
           <div id={`${id}-results`} className={mine ? undefined : 'drop-in'} hidden={!open}>
             {exercises === undefined && !loadError && <Skeleton lines={1} />}
             {mine && exercises?.length === 0 && (
-              <p className="row-sub">You haven't added any yet.</p>
+              <p className="row-sub">{t('exerciseLibrary.youHaventAddedAnyYet')}</p>
             )}
             {exercises?.length > 0 && (
               <ExerciseRows
@@ -175,20 +178,27 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
                 onPick={setEditing}
               />
             )}
-            {full && <PlusLock token={token} feature="Adding more than 5 exercises of your own" />}
+            {full && (
+              <PlusLock
+                token={token}
+                feature={t('exerciseLibrary.addingMoreThanExercisesOf', {
+                  max: FREE_OWN_EXERCISES,
+                })}
+              />
+            )}
           </div>
         </>
       )}
 
       {deleting && (
         <ConfirmDialog
-          title={`Delete ${deleting.name}?`}
+          title={t('exerciseLibrary.delete', { name: deleting.name })}
           body={
             mine
-              ? "It's removed from your list and from any routine it's in. One that's in a logged workout can't be deleted."
-              : `It's removed for every member${inRoutines(routines)}. Exercises already in a logged workout can't be deleted.`
+              ? t('exerciseLibrary.itsRemovedFromYourList')
+              : t('exerciseLibrary.itsRemovedForEveryMember', { inRoutines: inRoutines(routines) })
           }
-          confirmLabel="Delete"
+          confirmLabel={t('exerciseLibrary.delete2')}
           danger
           busy={removal.loading}
           onConfirm={handleDelete}

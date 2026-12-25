@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Eye, EyeOff, IconSwap } from './icons';
 import FieldError from './FieldError';
 import useFieldError from './useFieldError';
+import { t } from './text';
 
 // A required password box with a show/hide button and a Caps Lock warning; other props go to the
 // <input>. Its error shows as the member types (useFieldError): blank by default, or `error` and
@@ -11,7 +12,7 @@ export default function PasswordInput({ error, wait, ...props }) {
   const [caps, setCaps] = useState(false);
   const capsId = `${props.id}-caps`;
   const errorId = `${props.id}-error`;
-  const message = error ?? (props.value === '' ? 'Enter your password.' : '');
+  const message = error ?? (props.value === '' ? t('passwordInput.enterYourPassword') : '');
 
   // Keep any aria-describedby passed in (the password hint) and add the Caps Lock one
   const describedBy =
@@ -61,14 +62,14 @@ export default function PasswordInput({ error, wait, ...props }) {
           type="button"
           className="eye-btn"
           onClick={() => setShow(!show)}
-          aria-label={show ? 'Hide password' : 'Show password'}
+          aria-label={show ? t('passwordInput.hidePassword') : t('passwordInput.showPassword')}
         >
           <IconSwap on={show} onIcon={<EyeOff />} offIcon={<Eye />} />
         </button>
       </div>
       {caps && (
         <p className="caps-lock" id={capsId} role="status">
-          Caps Lock is on
+          {t('passwordInput.capsLockIsOn')}
         </p>
       )}
       <FieldError id={errorId} shown={field.shown}>

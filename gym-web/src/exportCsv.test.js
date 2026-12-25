@@ -13,9 +13,12 @@ test('a section each for workouts, calories, body weight, water and measurements
       {
         name: 'Push day',
         date: '2026-11-20T12:00:00',
+        durationSec: 3725,
+        notes: 'Felt strong',
         exercises: [
           {
             name: 'Bench press',
+            notes: 'Pause at the bottom',
             sets: [
               { weightKg: 80, reps: 8, rir: 2, side: null, type: 'warmup' },
               { weightKg: 80, reps: 7, rir: null, side: null, type: null },
@@ -45,10 +48,10 @@ test('a section each for workouts, calories, body weight, water and measurements
   });
   assert.deepEqual(out, [
     'Workouts',
-    'Date,Workout,Exercise,Set,Set type,Side,Weight (kg),Body weight (kg),Reps,RIR',
-    '2026-11-20,Push day,Bench press,1,Warm-up,,80,,8,2',
-    '2026-11-20,Push day,Bench press,2,,,80,,7,',
-    '2026-11-20,Push day,Pullups,1,,,20,80,6,',
+    'Date,Workout,Exercise,Set,Set type,Side,Weight (kg),Body weight (kg),Reps,RIR,Notes,Start time,Duration,Superset,Workout notes',
+    '2026-11-20,Push day,Bench press,1,Warm-up,,80,,8,2,Pause at the bottom,12:00,1:02:05,,Felt strong',
+    '2026-11-20,Push day,Bench press,2,,,80,,7,,,12:00,1:02:05,,',
+    '2026-11-20,Push day,Pullups,1,,,20,80,6,,,12:00,1:02:05,,',
     '',
     'Calories',
     'Date,Meal,Food,kcal,Protein (g),Carbs (g),Fat (g)',

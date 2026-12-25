@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { putName } from './api';
 import ErrorMsg from './ErrorMsg';
-import Field from './Field';
+import NameFields from './NameFields';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // The Account screen's Name row opens it, and its Cancel closes it
 export default function ChangeNameForm({ token, profile, onChanged }) {
@@ -22,31 +23,12 @@ export default function ChangeNameForm({ token, profile, onChanged }) {
   return (
     <form onSubmit={handleSubmit}>
       <div className="form-grid">
-        <Field
-          id="edit-first-name"
-          label="First name"
-          error={firstName.trim() ? '' : 'Enter your first name.'}
-          autoComplete="given-name"
-          value={firstName}
-          maxLength={100}
-          onChange={(e) => setFirstName(e.target.value)}
-          required
-        />
-        <Field
-          id="edit-last-name"
-          label="Last name"
-          error={lastName.trim() ? '' : 'Enter your last name.'}
-          autoComplete="family-name"
-          value={lastName}
-          maxLength={100}
-          onChange={(e) => setLastName(e.target.value)}
-          required
-        />
+        <NameFields first={firstName} last={lastName} onFirst={setFirstName} onLast={setLastName} />
       </div>
       <ErrorMsg>{message}</ErrorMsg>
       <div className="panel-actions">
         <button className="pill-btn filled" type="submit" disabled={loading}>
-          {loading ? 'Saving…' : 'Save'}
+          {loading ? t('changeNameForm.saving') : t('changeNameForm.save')}
         </button>
       </div>
     </form>

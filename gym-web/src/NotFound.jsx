@@ -1,3 +1,6 @@
+import { t } from './text';
+import rich from './rich';
+
 // Shown at any address the app doesn't have: a lifter stuck at the bottom of a squat, the bar
 // bending and wobbling. The drawing is decoration; the words say what happened
 export default function NotFound() {
@@ -28,13 +31,8 @@ export default function NotFound() {
         <path className="drop" d="M84 30Q80 36 84 38Q88 36 84 30Z" />
         <path className="drop" d="M117 26Q113 32 117 34Q121 32 117 26Z" />
       </svg>
-      <p>
-        <strong>Failed rep.</strong> This page didn&apos;t go up.
-      </p>
-      <p>
-        There&apos;s nothing at this address. Check it for typos, or rack it and head back to
-        Repnetic.
-      </p>
+      <p>{rich('notFound.failedRepThisPageDidnt', [<strong />])}</p>
+      <p>{t('notFound.theresNothingAtThisAddress')}</p>
     </article>
   );
 }

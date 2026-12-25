@@ -47,7 +47,7 @@ async fn send(state: &AppState, req: reqwest::RequestBuilder) -> ApiResult<Value
     let status = res.status();
     let body: Value = res.json().await.map_err(internal)?;
     if !status.is_success() {
-        // Logged in full on the server; the member only sees "server error"
+        // Logged in full on the server; the member only sees t("shared.server")
         return Err(internal(format!(
             "Stripe answered {status}: {}",
             body["error"]["message"]

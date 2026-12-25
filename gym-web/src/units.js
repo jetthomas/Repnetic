@@ -1,5 +1,6 @@
 import { rangeCheck } from './numberInput.js';
 import { roundToTenth } from './utils.js';
+import { LOCALE, t } from './text.js';
 
 // Weights are stored in kg; a member who picks lb in Settings sees and types lb instead
 export const KG_PER_LB = 0.45359237;
@@ -21,8 +22,22 @@ export const toKg = (weight, unit) =>
 // { error, wait } for a body weight typed in `unit` (rangeCheck): the API takes 20 to 500 kg
 export function bodyWeightCheck(text, unit) {
   const [min, max] = [fromKg(20, unit), fromKg(500, unit)];
-  return rangeCheck(text, min, max, `Weight must be ${min} to ${max.toLocaleString()} ${unit}.`);
+  return rangeCheck(
+    text,
+    min,
+    max,
+    t('units.weightMustBeTo', { min, max: max.toLocaleString(LOCALE), unit }),
+  );
 }
+
+export const heightCheck = (text) => rangeCheck(text, 50, 272, t('units.heightMustBe50To'));
+
+// A weight and a height typed, and both in range: enough for a calorie target (AboutFields, Steps.jsx)
+export const aboutDone = ({ weight, height }) =>
+  weight !== '' &&
+  height !== '' &&
+  !bodyWeightCheck(weight, weightUnit()).error &&
+  !heightCheck(height).error;
 
 // A weight from the API as a weight box holds it: the number shown, and the exact kg behind it for
 // setKg below. Built only here, so the shown number always matches what setKg compares it with

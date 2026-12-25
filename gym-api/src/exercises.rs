@@ -5,12 +5,14 @@ use axum::{
 };
 use serde_json::{Value, json};
 
-use crate::extractors::{AdminUser, AuthUser, Member};
+use crate::extractors::{AdminUser, AuthUser, Member, PlusUser};
 use crate::models::{Exercise, ExerciseQuery, NewExercise};
 use crate::passwords::{fits, plain};
 use crate::state::{
     ApiResult, Db, all_rows, bad_request, batch, change_own, col, count_rows, insert_id, internal,
+    one_row,
 };
+use crate::text::t;
 
 // The 17 muscle names free-exercise-db uses; admin-added exercises pick from the same list
 pub const MUSCLES: [&str; 17] = [
@@ -37,13 +39,13 @@ pub const MUSCLES: [&str; 17] = [
 pub fn check_exercise(e: &NewExercise) -> Result<&str, String> {
     let name = e.name.trim();
     if name.is_empty() || !fits(name, 100) {
-        return Err("Exercise name must be 1 to 100 characters.".into());
+        return Err(t("exercises.nameLength").into());
     }
     if !plain(name, false) || e.equipment.as_deref().is_some_and(|q| !plain(q, false)) {
-        return Err("Names can't contain hidden or control characters.".into());
+        return Err(t("shared.hiddenInNames").into());
     }
     if e.primary_muscles.is_empty() {
-        return Err("Pick at least one main muscle.".into());
+        return Err(t("exercises.needMuscle").into());
     }
     let all: Vec<&String> = e
         .primary_muscles
@@ -51,15 +53,15 @@ pub fn check_exercise(e: &NewExercise) -> Result<&str, String> {
         .chain(&e.secondary_muscles)
         .collect();
     if all.iter().any(|m| !MUSCLES.contains(&m.as_str())) {
-        return Err("Pick muscles from the list.".into());
+        return Err(t("exercises.badMuscle").into());
     }
     // The table's key is (exercise, muscle), so each muscle may appear once in total
     let unique: std::collections::HashSet<&String> = all.iter().copied().collect();
     if unique.len() != all.len() {
-        return Err("Each muscle can only be picked once.".into());
+        return Err(t("exercises.muscleTwice").into());
     }
     if e.equipment.as_deref().is_some_and(|q| !fits(q, 30)) {
-        return Err("Equipment must be 30 characters or fewer.".into());
+        return Err(t("exercises.equipmentLength").into());
     }
     Ok(name)
 }
@@ -74,13 +76,12 @@ pub async fn list_exercises(
     let muscle = f.muscle.unwrap_or_default();
     // No name is over 100 characters, so a longer search can't match anything
     if !fits(&q, 100) || (!muscle.is_empty() && !MUSCLES.contains(&muscle.as_str())) {
-        return Err(bad_request(
-            "Search up to 100 characters, and pick a muscle from the list.",
-        ));
+        return Err(bad_request(t("exercises.badSearch")));
     }
     let rows = all_rows(
         &mut db,
-        "SELECT e.Id, e.Name, e.Equipment, e.OwnerUserId, m.Muscle, m.Role
+        "SELECT e.Id, e.Name, e.Equipment, e.OwnerUserId, m.Muscle, m.Role,
+                CAST(IIF(e.Instructions IS NULL, 0, 1) AS BIT) AS HowTo
          FROM dbo.Exercises e
          LEFT JOIN dbo.ExerciseMuscles m ON m.ExerciseId = e.Id
          WHERE (e.OwnerUserId IS NULL OR e.OwnerUserId = @P3)
@@ -103,6 +104,7 @@ pub async fn list_exercises(
                 primary_muscles: vec![],
                 secondary_muscles: vec![],
                 mine: r.get::<i32, _>("OwnerUserId") == Some(user_id),
+                how_to: col(r, "HowTo")?,
             });
         }
         if let (Some(e), Some(m), Some(role)) = (
@@ -118,6 +120,21 @@ pub async fn list_exercises(
         }
     }
     Ok(Json(out))
+}
+
+// How to do a shared exercise, step by step (Plus). A route of its own, as the steps come to over half
+// a megabyte and the list is downloaded with each workout
+pub async fn how_to(PlusUser(_, mut db): PlusUser, Path(id): Path<i32>) -> ApiResult<Json<Value>> {
+    let row = one_row(
+        &mut db,
+        "SELECT Instructions FROM dbo.Exercises
+         WHERE Id = @P1 AND OwnerUserId IS NULL AND Instructions IS NOT NULL",
+        &[&id],
+    )
+    .await?
+    .ok_or((StatusCode::NOT_FOUND, t("exercises.noSteps").to_string()))?;
+    let steps: Vec<&str> = col::<&str>(&row, "Instructions")?.lines().collect();
+    Ok(Json(json!({ "steps": steps })))
 }
 
 // Writes an exercise's muscle rows in one statement; the caller has already cleared any old ones.
@@ -162,7 +179,7 @@ async fn check_name_free(db: &mut Db, owner: i32, id: i32, name: &str) -> ApiRes
     )
     .await?;
     if taken > 0 {
-        return Err(bad_request("There's already an exercise with that name."));
+        return Err(bad_request(t("exercises.nameTaken")));
     }
     Ok(())
 }
@@ -199,7 +216,7 @@ async fn replace_exercise(
         "UPDATE dbo.Exercises SET Name = @P2, Equipment = @P3
          WHERE Id = @P1 AND ISNULL(OwnerUserId, 0) = @P4",
         &[&id, &name, &e.equipment, &owner],
-        "Exercise not found.",
+        t("exercises.notFound"),
     )
     .await?;
     db.execute(
@@ -222,13 +239,12 @@ async fn remove_exercise(db: &mut Db, owner: i32, id: i32) -> ApiResult<StatusCo
         .await
         .map(|r| r.total());
     match done {
-        Ok(0) => Err((StatusCode::NOT_FOUND, "Exercise not found.".into())),
+        Ok(0) => Err((StatusCode::NOT_FOUND, t("exercises.notFound").into())),
         Ok(_) => Ok(StatusCode::NO_CONTENT),
         // 547 = a foreign key stopped it: the exercise is in a logged workout
-        Err(tiberius::error::Error::Server(e)) if e.code() == 547 => Err((
-            StatusCode::CONFLICT,
-            "This exercise is in a logged workout, so it can't be deleted.".into(),
-        )),
+        Err(tiberius::error::Error::Server(e)) if e.code() == 547 => {
+            Err((StatusCode::CONFLICT, t("exercises.logged").into()))
+        }
         Err(e) => Err(internal(e)),
     }
 }
@@ -292,13 +308,10 @@ pub async fn create_my_exercise(
     )
     .await?;
     if !plus && count >= FREE_OWN_EXERCISES {
-        return Err((
-            StatusCode::FORBIDDEN,
-            "Free members can add 5 exercises of their own. Upgrade to Plus for more.".into(),
-        ));
+        return Err((StatusCode::FORBIDDEN, t("exercises.freeLimit").into()));
     }
     if count >= MAX_OWN_EXERCISES {
-        return Err(bad_request("You can add up to 200 exercises of your own."));
+        return Err(bad_request(t("exercises.limit")));
     }
     let status = save_exercise(&mut db, user_id, &e).await?;
     batch(&mut db, "COMMIT").await?;

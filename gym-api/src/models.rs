@@ -20,6 +20,12 @@ pub struct BirthDateAnswer {
     pub birth_date: NaiveDate,
 }
 
+// PUT /account/language: one of FILES in text.rs
+#[derive(Deserialize)]
+pub struct LanguageChoice {
+    pub language: String,
+}
+
 // The privacy policy a member read to its end and accepted: its Last updated date
 #[derive(Deserialize)]
 pub struct PrivacyAcceptance {
@@ -92,6 +98,14 @@ pub struct PlusPrice {
     pub currency: String,
     pub interval: String,
     pub interval_count: i64,
+    // The other way to pay for Plus, when there is one (STRIPE_YEARLY_PRICE_ID)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub yearly: Option<Box<PlusPrice>>,
+}
+// POST /billing/checkout. No body (an app from before yearly) = monthly
+#[derive(Deserialize)]
+pub struct CheckoutChoice {
+    pub yearly: bool,
 }
 #[derive(Serialize)]
 pub struct MuscleSets {
@@ -116,9 +130,8 @@ pub struct NewUser {
     pub password: String,
     #[serde(default)]
     pub captcha: Option<String>,
-    // Optional, for the calorie target; saved to the member's health profile
-    #[serde(default)]
-    pub birth_date: Option<NaiveDate>,
+    // For the calorie target; saved to the member's health profile
+    pub birth_date: NaiveDate,
 }
 
 #[derive(Serialize, Default)]
@@ -210,7 +223,7 @@ pub struct SocialLogin {
     pub last_name: Option<String>,
     #[serde(default)]
     pub remember: bool,
-    // Sent again after "Account is deactivated." to switch it back on
+    // Sent again after t("account.deactivated") to switch it back on
     #[serde(default)]
     pub reactivate: bool,
     // Sent again with the account's password when the first answer was 409: linking a sign-in to
@@ -388,10 +401,12 @@ pub struct RoutineItem {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Routine {
     pub id: i32,
     pub name: String,
     pub exercises: Vec<RoutineExercise>,
+    pub from_pt: bool, // added by the member's PT (KAN-28)
 }
 
 #[derive(Serialize)]
@@ -438,6 +453,7 @@ pub struct Exercise {
     pub primary_muscles: Vec<String>,
     pub secondary_muscles: Vec<String>,
     pub mine: bool, // the member added it themselves (Settings → My exercises); only they see it
+    pub how_to: bool, // GET /exercises/{id}/how-to has steps for it
 }
 
 #[derive(Serialize)]
@@ -489,12 +505,6 @@ pub struct Claims {
     pub ver: i32,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AdminFlag {
-    pub is_admin: bool,
-}
-
 // The Admin screen's role menu (KAN-28): "admin", "pt" or "member"
 #[derive(Deserialize)]
 pub struct RoleChange {
@@ -520,10 +530,14 @@ pub struct Profile {
     pub privacy_accepted: Option<NaiveDate>,
     // False until they've given a date of birth, which the app then asks for
     pub age_checked: bool,
+    // The language they picked for the app; none picked yet leaves each device in its own
+    pub language: Option<String>,
     // PT coaching (KAN-28): this account is a PT; it has a PT now; invites to it waiting for an answer
     pub is_coach: bool,
     pub has_pt: bool,
     pub pt_invites: i32,
+    // Messages kept from coaching that has ended: the PT tab stays for them
+    pub past_pt: bool,
     // What's new: the live announcement, only until this member closes it (notices.rs)
     pub announcement: Option<Notice>,
 }
@@ -573,6 +587,19 @@ pub struct HealthProfile {
     pub today: Option<NaiveDate>, // the member's own date, which can differ from the server's
 }
 
+impl HealthProfile {
+    // What a member's PT may see and send: not their date of birth, sex, height or activity (KAN-28)
+    pub fn without_answers(self) -> Self {
+        HealthProfile {
+            birth_date: None,
+            sex: None,
+            height_cm: None,
+            activity: None,
+            ..self
+        }
+    }
+}
+
 #[derive(Deserialize)]
 pub struct DayQuery {
     pub date: NaiveDate,
@@ -590,10 +617,97 @@ pub struct RecentFoodQuery {
 pub struct ProgressPoint {
     // When the workout began (UTC); the app shows its day in the member's own time zone
     pub at: DateTime<Utc>,
-    // That day in the gym's time zone, for apps from before `at` (a phone can run the previous
-    // build for one open after a deploy); drop it the release after
-    pub day: String,
     pub est_1rm_kg: f64,
+    // Most reps in a set with no added weight, None with none: what a pull-up's chart draws
+    pub reps: Option<i32>,
+}
+
+// GET /me/records: the member's best on one exercise, over every workout they've logged
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Record {
+    pub exercise_id: i32,
+    pub name: String,
+    pub equipment: Option<String>,
+    // When the workout it was first done in began (UTC)
+    pub at: DateTime<Utc>,
+    // One of the two: the best estimated one-rep max or, when that set had no weight added (a
+    // pull-up, a push-up), the most reps in a set like it
+    pub est_1rm_kg: Option<f64>,
+    pub reps: Option<i32>,
+    // There was an earlier workout to beat: a first time is no PR (isPr in progression.js)
+    pub beat_earlier: bool,
+    // None when nothing was ever lifted but the member themselves
+    pub heaviest: Option<HeaviestSet>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeaviestSet {
+    pub weight_kg: f64, // on a bodyweight exercise, what was added
+    pub reps: i32,
+    pub at: DateTime<Utc>,
+}
+
+// GET /me/year: when the member's year starts and ends (the next one's start), on their own clock
+#[derive(Deserialize)]
+pub struct YearQuery {
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YearReview {
+    // When each workout of the year began, and of those, each with a PR
+    pub workouts: Vec<DateTime<Utc>>,
+    pub records: Vec<DateTime<Utc>>,
+    pub duration_sec: i64,
+    pub volume_kg: f64,
+    pub lifts: Vec<YearLift>,   // the 3 best, by estimated one-rep max
+    pub muscle: Option<String>, // the one with the most sets
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct YearLift {
+    pub name: String,
+    pub est_1rm_kg: f64,
+}
+
+// How many minutes the member's clock is ahead of UTC, so a week starts at their own midnight
+#[derive(Deserialize)]
+pub struct InsightsQuery {
+    pub offset: Option<i32>,
+}
+
+// GET /me/insights: the last weeks' food next to their training, oldest first, this week last
+#[derive(Serialize)]
+pub struct Insights {
+    pub weeks: Vec<WeekInsight>,
+    // Plus only, None (null) for everyone else: the exercises done in the most workouts, and the
+    // member's goal and targets, which the app works the protein target out from
+    pub lifts: Option<Vec<LiftWeeks>>,
+    pub profile: Option<HealthProfile>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WeekInsight {
+    pub week: NaiveDate, // its Monday
+    pub food_days: i32,
+    pub workouts: i32,
+    // Plus only. The averages are over the days with food, so None with no food as well
+    pub avg_kcal: Option<f64>,
+    pub avg_protein_g: Option<f64>,
+    pub sets: Option<f64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiftWeeks {
+    pub name: String,
+    pub est_1rm_kg: Vec<Option<f64>>, // the best in each of `weeks`, None in one without it
 }
 
 #[derive(Deserialize)]
@@ -637,6 +751,9 @@ pub struct FoodEntry {
 pub struct ExportQuery {
     #[serde(default)]
     pub page: i32,
+    // Whether to count the pages. Only when asked: an app from before it can't read the answer
+    #[serde(default)]
+    pub count: bool,
 }
 
 // GET /me/export: everything the member has logged, a page at a time, for the Account screen's download
@@ -650,6 +767,9 @@ pub struct Export {
     pub measurements: Vec<Measurement>,
     // There may be an older page
     pub more: bool,
+    // How many pages there are in all, for how far along the download is
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pages: Option<i32>,
 }
 
 #[derive(Serialize)]
@@ -756,6 +876,18 @@ pub struct CoachLink {
     pub id: i32,
     pub name: String, // their name, or their email if they gave none
     pub since: DateTime<Utc>,
+    // Only on `past`
+    pub ended_at: Option<DateTime<Utc>>,
+    // The chat's newest message, if there is one
+    pub last: Option<LastMessage>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastMessage {
+    pub mine: bool,
+    pub text: String, // '' = deleted
+    pub sent_at: DateTime<Utc>,
 }
 
 // GET /me/coach
@@ -763,4 +895,164 @@ pub struct CoachLink {
 pub struct MyCoach {
     pub invites: Vec<CoachLink>,
     pub active: Option<CoachLink>,
+    // Coaching that has ended and left messages, which the member keeps until they delete them
+    pub past: Vec<CoachLink>,
+}
+
+// A message as the one asking sees it: `mine` is who wrote it, `read_at` when the other one saw it.
+// text '' = its writer deleted it
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Message {
+    pub id: i32,
+    pub mine: bool,
+    pub text: String,
+    pub send_id: String,
+    pub sent_at: DateTime<Utc>,
+    pub read_at: Option<DateTime<Utc>>,
+    pub edited: bool,
+}
+
+// GET /chats/{id}/messages: a page of them, oldest first
+#[derive(Serialize)]
+pub struct Chat {
+    pub messages: Vec<Message>,
+    pub more: bool,  // there are older ones
+    pub ended: bool, // the coaching has: to read, not to write in
+}
+
+#[derive(Deserialize)]
+pub struct ChatQuery {
+    pub before: Option<i32>, // a message's id: the page of older ones
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewMessage {
+    pub text: String,
+    pub send_id: String,
+}
+
+// PUT /chats/{id}/messages/{message}
+#[derive(Deserialize)]
+pub struct EditMessage {
+    pub text: String,
+}
+
+// GET /chats/wait: the number its last answer gave, 0 the first time
+#[derive(Serialize, Deserialize)]
+pub struct News {
+    #[serde(default)]
+    pub seen: u64,
+}
+
+// PUT /chats/{id}/read: every message up to this one has been on screen
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadUpTo {
+    pub up_to: i32,
+}
+
+#[derive(Deserialize)]
+pub struct Report {
+    pub why: String, // may be blank
+}
+
+// GET /chats/unread: one per chat with new messages. coach: the one asking is its PT
+#[derive(Serialize)]
+pub struct Unread {
+    pub id: i32,
+    pub coach: bool,
+    pub count: i32,
+}
+
+// GET /me/push: the key a browser needs before it can ask for notifications (push.rs)
+#[derive(Serialize)]
+pub struct PushKey {
+    pub key: String,
+}
+
+// POST /me/push: a browser's subscription, as its toJSON() gives it
+#[derive(Deserialize)]
+pub struct PushDevice {
+    pub endpoint: String,
+    pub keys: PushDeviceKeys,
+    // False on one that only wants reminders. Missing (an app from before reminders) = messages
+    #[serde(default = "yes")]
+    pub messages: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Deserialize)]
+pub struct PushDeviceKeys {
+    pub p256dh: String,
+    pub auth: String,
+}
+
+// DELETE /me/push
+#[derive(Deserialize)]
+pub struct PushGone {
+    pub endpoint: String,
+}
+
+// GET and PUT /me/reminders: null = off. `zone` is the phone's time zone ("Australia/Sydney"), for the
+// hours, and `lb` whether it shows weights in pounds; both only when saving
+#[derive(Serialize, Deserialize)]
+pub struct Reminders {
+    pub train: Option<TrainReminder>,
+    pub weigh: Option<WeighReminder>,
+    #[serde(default, skip_serializing)]
+    pub zone: String,
+    #[serde(default, skip_serializing)]
+    pub lb: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct TrainReminder {
+    pub days: String, // "135": Monday, Wednesday and Friday
+    pub hour: i32,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct WeighReminder {
+    pub hour: i32,
+}
+
+// GET and PUT /me/goal-weight; null = none
+#[derive(Serialize, Deserialize)]
+pub struct GoalWeight {
+    pub kg: Option<f64>,
+}
+
+// The workout in progress (drafts.rs). `body` is the app's own JSON, kept as it's sent: only the
+// member's own devices read it
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    pub client_id: String,
+    pub version: i32,
+    pub body: String,
+}
+
+// GET /me/draft?have=<clientId>
+#[derive(Deserialize)]
+pub struct DraftQuery {
+    pub have: Option<String>,
+}
+
+// `finished` and `discarded` are about the one asked for (`have`)
+#[derive(Serialize)]
+pub struct DraftState {
+    pub draft: Option<Draft>,
+    pub finished: bool,
+    pub discarded: bool,
+}
+
+// PUT /me/draft
+#[derive(Serialize)]
+pub struct DraftSaved {
+    pub version: i32,
 }

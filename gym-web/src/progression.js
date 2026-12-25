@@ -28,12 +28,13 @@ export const e1rm = (kg, reps) => kg * (1 + reps / 30);
 // Whether a set ({ kg, reps }) is a PR: it beats the best before this workout and `others`, the
 // working sets ticked in it so far. A loaded set is judged on its estimated one-rep max. One with no
 // weight (a pull-up, a dip) is judged on its reps, since its one-rep max is always 0. `best` and
-// `bestReps` come from /exercises/{id}/best; null = nothing to beat yet, so a first time is no PR
+// `bestReps` come from /exercises/{id}/best; null = nothing to beat yet, so a first time is no PR. Nor
+// is the first with a body weight saved: `best` is 0 when every one before it had none
 export function isPr(set, others, best, bestReps) {
   if (set.kg === 0) {
     const reps = others.filter((s) => s.kg === 0).map((s) => s.reps);
     return bestReps != null && set.reps > Math.max(bestReps, ...reps);
   }
   const lifts = others.map((s) => e1rm(s.kg, s.reps));
-  return best != null && e1rm(set.kg, set.reps) > Math.max(best, ...lifts);
+  return best > 0 && e1rm(set.kg, set.reps) > Math.max(best, ...lifts);
 }

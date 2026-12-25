@@ -28,6 +28,7 @@ use crate::state::{
     ApiResult, AppState, Conn, Db, bad_request, client_ip, col, insert_id, internal, one_row,
     send_security_notice,
 };
+use crate::text::t;
 
 pub const GOOGLE_KEYS: &str = "https://www.googleapis.com/oauth2/v3/certs";
 pub const APPLE_KEYS: &str = "https://appleid.apple.com/auth/keys";
@@ -141,12 +142,8 @@ async fn verify(state: &AppState, p: &Provider, token: &str) -> ApiResult<IdClai
         .json()
         .await
         .map_err(internal)?;
-    check_id_token(token, &keys, p).ok_or_else(|| {
-        (
-            StatusCode::UNAUTHORIZED,
-            "That sign-in didn't work. Try again.".to_string(),
-        )
-    })
+    check_id_token(token, &keys, p)
+        .ok_or_else(|| (StatusCode::UNAUTHORIZED, t("social.failed").to_string()))
 }
 
 // The service by the name the app sent, if .env sets it up
@@ -156,7 +153,7 @@ fn provider<'a>(state: &'a AppState, name: &str) -> ApiResult<&'a Provider> {
         "apple" => state.apple.as_ref().map(|a| &a.id),
         _ => None,
     }
-    .ok_or_else(|| bad_request("That sign-in isn't set up."))
+    .ok_or_else(|| bad_request(t("social.notSetUp")))
 }
 
 // The token's email, when the service vouches that the person owns it
@@ -198,7 +195,7 @@ pub(crate) async fn owner_of(db: &mut Db, email: &str) -> ApiResult<Option<Row>>
 
 // The sign-in found one account by email and that account has since changed its email
 fn email_moved() -> (StatusCode, String) {
-    bad_request("Your account changed while you were signing in. Try again.")
+    bad_request(t("social.accountChanged"))
 }
 
 // Links the Apple or Google account to `existing` (owner_of), or makes a new member.
@@ -256,9 +253,9 @@ pub(crate) async fn link_or_create(
     // A new way into an account that was already there: its owner hears about it, as with a new password
     if existing {
         let what = if provider == "apple" {
-            "Sign in with Apple was added to your account."
+            t("mail.appleAdded")
         } else {
-            "Sign in with Google was added to your account."
+            t("mail.googleAdded")
         };
         send_security_notice(state, email, what);
     }
@@ -301,7 +298,7 @@ async fn apple_refresh_token(
     let unfinished = || {
         (
             StatusCode::BAD_GATEWAY,
-            "Apple sign-in didn't finish. Try again.".to_string(),
+            t("social.appleUnfinished").to_string(),
         )
     };
     let code = code.ok_or_else(unfinished)?;
@@ -368,8 +365,7 @@ pub async fn revoke_apple(state: &AppState, client_id: &str, refresh: &str) {
 }
 
 // The 409 the website reads as "ask for the password, then send the sign-in again with it"
-const LINK_NEEDS_PASSWORD: &str =
-    "This email already has a Repnetic password. Enter it to add this sign-in to your account.";
+const LINK_NEEDS_PASSWORD: &str = "social.needsPassword";
 
 // Linking Apple or Google to a confirmed account that has a password needs that password. Whoever
 // confirmed the email may not be whoever chose the password (someone signs up with your address and
@@ -388,7 +384,7 @@ pub(crate) async fn check_link_password(
         return Ok(());
     }
     let password =
-        password.ok_or_else(|| (StatusCode::CONFLICT, LINK_NEEDS_PASSWORD.to_string()))?;
+        password.ok_or_else(|| (StatusCode::CONFLICT, t(LINK_NEEDS_PASSWORD).to_string()))?;
     // The login's own check, with its per-account limit: this is a password guess like any other
     let c = Credentials {
         email: email.to_string(),
@@ -414,9 +410,7 @@ pub async fn social_login(
     let id = match find_login(&mut db, &r.provider, &claims.sub).await? {
         Some(id) => id,
         None => {
-            let email = verified_email(&claims).ok_or_else(|| {
-                bad_request("Your Apple or Google account didn't share a confirmed email.")
-            })?;
+            let email = verified_email(&claims).ok_or_else(|| bad_request(t("social.noEmail")))?;
             // Before Apple's one-time code is swapped: it can't be swapped twice, and the sign-in is
             // sent again once the member has typed the password
             let ip = client_ip(peer.ip(), &headers);
@@ -449,7 +443,7 @@ pub async fn social_login(
     let mut member = account(&mut db, id).await?;
     if !member.active {
         if !r.reactivate {
-            return Err((StatusCode::FORBIDDEN, "Account is deactivated.".into()));
+            return Err((StatusCode::FORBIDDEN, t("account.deactivated").into()));
         }
         // As reactivate_account: the version bump keeps tokens from before the deactivation dead
         db.execute(
@@ -470,16 +464,15 @@ pub async fn confirm_member(
     state: &AppState,
     db: &mut Db,
     user_id: i32,
+    ip: IpAddr,
     c: Confirmation,
 ) -> ApiResult<Row> {
     let (Some(name), Some(token)) = (c.provider, c.id_token) else {
-        return require_password(db, user_id, c.password).await;
+        return require_password(db, user_id, ip, c.password).await;
     };
     let claims = verify(state, provider(state, &name)?, &token).await?;
     if find_login(db, &name, &claims.sub).await? != Some(user_id) {
-        return Err(bad_request(
-            "That Apple or Google account isn't the one linked to Repnetic.",
-        ));
+        return Err(bad_request(t("social.otherAccount")));
     }
     member_row(db, user_id).await
 }

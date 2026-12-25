@@ -1,6 +1,7 @@
 {
   "editor.formatOnSave": true,
   "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "gradle.nestedProjects": ["gym-web/android"],
   "[rust]": {
     "editor.defaultFormatter": "rust-lang.rust-analyzer"
   }

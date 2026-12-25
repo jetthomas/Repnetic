@@ -271,6 +271,11 @@ IF COL_LENGTH('dbo.Profiles', 'ProteinTargetG') IS NULL
     ALTER TABLE dbo.Profiles ADD ProteinTargetG INT NULL, CarbsTargetG INT NULL, FatTargetG INT NULL;
 GO
 
+-- The body weight a member is aiming for (the Weight card); NULL = none
+IF COL_LENGTH('dbo.Profiles', 'GoalKg') IS NULL
+    ALTER TABLE dbo.Profiles ADD GoalKg FLOAT NULL;
+GO
+
 -- Sign in with Apple or Google. A member who joined that way has no password: PasswordHash is NULL
 -- until they choose one with Forgot password
 IF COLUMNPROPERTY(OBJECT_ID('dbo.Users'), 'PasswordHash', 'AllowsNull') = 0
@@ -317,8 +322,12 @@ BEGIN
     DELETE FROM dbo.Events WHERE UserId = @UserId;
     DELETE FROM dbo.WaterIntake WHERE UserId = @UserId;
     DELETE FROM dbo.BodyMeasurements WHERE UserId = @UserId;
+    DELETE FROM dbo.PushDevices WHERE UserId = @UserId;
+    DELETE FROM dbo.Reminders WHERE UserId = @UserId;
+    DELETE FROM dbo.WorkoutDrafts WHERE UserId = @UserId;
     -- PT coaching: their links either way, and invites sent to their email (KAN-28). By email only
-    -- while no client took it: an email can move to another member, whose links and blocks it isn't
+    -- while no client took it: an email can move to another member, whose links and blocks it isn't.
+    -- Their messages cascade, both ends' of them
     DELETE FROM dbo.Coaching WHERE CoachId = @UserId OR ClientId = @UserId
         OR (Email = @Email AND ClientId IS NULL);
     -- Their rate-limit counts, which name them by id or email (the per-IP ones aren't theirs alone).
@@ -328,7 +337,8 @@ BEGIN
     DELETE FROM dbo.RateLimits
     WHERE Bucket LIKE CONCAT(N'login:', @UserId, N':%')
        OR Bucket IN (CONCAT(N'totp:', @UserId), CONCAT(N'invite:', @UserId), CONCAT(N'workouts:', @UserId),
-           CONCAT(N'imports:', @UserId), CONCAT(N'billing:', @UserId), N'mail:' + @Email, N'forgot:' + @Email)
+           CONCAT(N'imports:', @UserId), CONCAT(N'billing:', @UserId),
+           CONCAT(N'chat:', @UserId), CONCAT(N'report:', @UserId), N'mail:' + @Email, N'forgot:' + @Email)
        OR LEFT(Bucket, LEN(N'mail:' + @Email + N':')) = N'mail:' + @Email + N':'
        OR LEFT(Bucket, LEN(N'forgot:' + @Email + N':')) = N'forgot:' + @Email + N':';
     DELETE FROM dbo.Users WHERE Id = @UserId;
@@ -385,6 +395,12 @@ IF COL_LENGTH('dbo.Users', 'AgeChecked') IS NULL
     ALTER TABLE dbo.Users ADD AgeChecked BIT NOT NULL CONSTRAINT DF_Users_AgeChecked DEFAULT 0;
 GO
 
+-- The language picked in Account > App ("de"), which emails and notifications follow too. NULL = never
+-- picked one, so English. The codes are in gym-api/src/text.rs, which checks them
+IF COL_LENGTH('dbo.Users', 'Language') IS NULL
+    ALTER TABLE dbo.Users ADD Language VARCHAR(5) NULL;
+GO
+
 -- Sign-ups whose email was never confirmed go after 30 days: nobody can log in to one, and the address
 -- may be someone else's. Run by the API's hourly clean-up. A login, an admin or a payment means it was
 -- used after all, so it stays. Rows of any other kind stop the delete (their foreign keys), which
@@ -438,6 +454,50 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Coaching_OneActive')
     CREATE UNIQUE INDEX UX_Coaching_OneActive ON dbo.Coaching (ClientId) WHERE Status = 'active';
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Coaching_OneInvite')
     CREATE UNIQUE INDEX UX_Coaching_OneInvite ON dbo.Coaching (CoachId, Email) WHERE Status = 'invited';
+GO
+-- Messages between a PT and their client (messages.rs). They belong to the link, and go with it when
+-- either deletes their account. FromCoach: the PT wrote it. ReadAt: when the other one first saw it.
+-- SendId is the app's own id for a message, so one that is sent twice is stored once.
+-- A message its writer deleted stays as a row with Body '', shown as "Message deleted"
+IF OBJECT_ID('dbo.Messages', 'U') IS NULL
+    CREATE TABLE dbo.Messages (
+        Id INT IDENTITY(1,1) NOT NULL,
+        LinkId INT NOT NULL REFERENCES dbo.Coaching(Id) ON DELETE CASCADE,
+        FromCoach BIT NOT NULL,
+        Body NVARCHAR(2000) NOT NULL,
+        SendId VARCHAR(36) NOT NULL,
+        SentAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+        ReadAt DATETIME2 NULL,
+        PRIMARY KEY (LinkId, Id),  -- a chat's messages side by side, in order
+        CONSTRAINT UX_Messages_Send UNIQUE (LinkId, FromCoach, SendId)
+    );
+GO
+-- 1 = its writer changed the words after sending it, which the chat says
+IF COL_LENGTH('dbo.Messages', 'Edited') IS NULL
+    ALTER TABLE dbo.Messages ADD Edited BIT NOT NULL DEFAULT 0;
+GO
+-- How many are unread, asked at each message and every 25 seconds while the app is open
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Messages_Unread')
+    CREATE INDEX IX_Messages_Unread ON dbo.Messages (LinkId, FromCoach) WHERE ReadAt IS NULL;
+GO
+-- The browsers a member gets phone notifications on (push.rs). Endpoint is the address its maker's push
+-- service gave it; P256dh and Auth seal what's sent there. SessionVersion is the member's when they
+-- turned it on: once theirs moves on (a log out, a new password) nothing more is sent
+IF OBJECT_ID('dbo.PushDevices', 'U') IS NULL
+    CREATE TABLE dbo.PushDevices (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        UserId INT NOT NULL REFERENCES dbo.Users(Id),
+        SessionVersion INT NOT NULL,
+        Endpoint VARCHAR(1000) COLLATE Latin1_General_BIN2 NOT NULL,  -- capitals matter in it
+        P256dh VARCHAR(100) NOT NULL,
+        Auth VARCHAR(30) NOT NULL,
+        CONSTRAINT UX_PushDevices_Endpoint UNIQUE (Endpoint),
+        INDEX IX_PushDevices_UserId (UserId)
+    );
+GO
+-- A routine the member's PT added: it says so in the app, and doesn't use up a free member's 3
+IF COL_LENGTH('dbo.Routines', 'SetByCoach') IS NULL
+    ALTER TABLE dbo.Routines ADD SetByCoach BIT NOT NULL DEFAULT 0;
 GO
 -- Invites nobody answered, and declined ones, go after 30 days. An invite can hold the email of
 -- someone who never joined, and they never agreed to us keeping it. Run by the API's hourly clean-up.
@@ -501,4 +561,41 @@ IF OBJECT_ID('dbo.UpcomingFeatures', 'U') IS NULL
         Title NVARCHAR(80) NOT NULL,
         Body NVARCHAR(200) NOT NULL
     );
+GO
+-- The workout in progress, so a member can carry on with it on another device (KAN-17). One each, as
+-- the app's own JSON. Version goes up with each save. Body NULL: discarded, kept so their other
+-- devices know, until the next workout takes its place
+IF OBJECT_ID('dbo.WorkoutDrafts', 'U') IS NULL
+    CREATE TABLE dbo.WorkoutDrafts (
+        UserId INT NOT NULL PRIMARY KEY REFERENCES dbo.Users(Id),
+        ClientId VARCHAR(36) NOT NULL,
+        Version INT NOT NULL,
+        Body NVARCHAR(MAX) NULL,
+        UpdatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+    );
+GO
+-- 0 = this browser said yes to reminders only, not to messages
+IF COL_LENGTH('dbo.PushDevices', 'Messages') IS NULL
+    ALTER TABLE dbo.PushDevices ADD Messages BIT NOT NULL DEFAULT 1;
+GO
+-- Reminders to train and to weigh in (reminders.rs), one row per member and kind; no row = off. Days:
+-- '135' is Monday, Wednesday and Friday. AtHour is the hour in Zone, the phone's time zone. NextAt is
+-- the next one, in UTC, moved on as each is sent. Lb: the phone shows weights in pounds
+IF OBJECT_ID('dbo.Reminders', 'U') IS NULL
+    CREATE TABLE dbo.Reminders (
+        UserId INT NOT NULL REFERENCES dbo.Users(Id),
+        Kind VARCHAR(5) NOT NULL,  -- train or weigh
+        Days VARCHAR(7) NOT NULL,
+        AtHour INT NOT NULL,
+        Zone VARCHAR(50) NOT NULL,
+        Lb BIT NOT NULL,
+        NextAt DATETIME2 NOT NULL,
+        PRIMARY KEY (UserId, Kind),
+        INDEX IX_Reminders_NextAt (NextAt)
+    );
+GO
+-- How to do each shared exercise (Plus), a step a line; NULL = none, as for members' own. Filled in by
+-- exercise-steps.sql, run after this
+IF COL_LENGTH('dbo.Exercises', 'Instructions') IS NULL
+    ALTER TABLE dbo.Exercises ADD Instructions NVARCHAR(MAX) NULL;
 GO

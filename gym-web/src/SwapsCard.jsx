@@ -4,12 +4,14 @@ import { mealLabel, total } from './meals';
 import { lowProteinHighFat, MEAL_IDEAS, swapsFor } from './swaps';
 import useSubmit from './useSubmit';
 import { roundToTenth } from './utils';
+import { lower, t } from './text';
+import rich from './rich';
 // "120 kcal  11 g protein  2 g fat", spaced apart, for one food or a whole meal
 const summary = (foods) => (
   <span className="macro-line">
-    <span className="macro-kcal">{total(foods, 'kcal')}&nbsp;kcal</span>
-    <span>{roundToTenth(total(foods, 'proteinG'))}&nbsp;g protein</span>
-    <span>{roundToTenth(total(foods, 'fatG'))}&nbsp;g fat</span>
+    <span className="macro-kcal">{t('swapsCard.kcal', { total: total(foods, 'kcal') })}</span>
+    <span>{t('swapsCard.gProtein', { grams: roundToTenth(total(foods, 'proteinG')) })}</span>
+    <span>{t('swapsCard.gFat', { grams: roundToTenth(total(foods, 'fatG')) })}</span>
   </span>
 );
 
@@ -23,25 +25,29 @@ export default function SwapsCard({ token, date, entries, onChanged }) {
   return (
     <section className="card" aria-labelledby="swaps-title">
       <h2 id="swaps-title" className="card-title">
-        Better swaps
+        {t('swapsCard.betterSwaps')}
       </h2>
-      <p className="row-sub">
-        Some of this food is high in fat and low in protein. These give you more protein for the
-        calories.
-      </p>
+      <p className="row-sub">{t('swapsCard.someOfThisFoodIs')}</p>
       {swaps.length > 0 && (
         <ul className="list">
           {swaps.map(({ food, swap }) => (
             <li className="food-row" key={food.id}>
               <span className="row-text">
-                {food.name} to {swap.name}
-                <span className="row-sub">From {summary([food])}</span>
-                <span className="row-sub">To {summary([swap])}</span>
+                {rich(
+                  'swapsCard.toFromTo',
+                  [<span className="row-sub" />, <span className="row-sub" />],
+                  {
+                    name: food.name,
+                    name2: swap.name,
+                    summary: summary([food]),
+                    summary2: summary([swap]),
+                  },
+                )}
               </span>
               <button
                 className="ghost-btn"
                 type="button"
-                aria-label={`Swap ${food.name} for ${swap.name}`}
+                aria-label={t('swapsCard.swapFor', { name: food.name, name2: swap.name })}
                 disabled={loading}
                 onClick={() =>
                   run(async () => {
@@ -50,13 +56,13 @@ export default function SwapsCard({ token, date, entries, onChanged }) {
                   })
                 }
               >
-                Swap
+                {t('swapsCard.swap')}
               </button>
             </li>
           ))}
         </ul>
       )}
-      <h3 className="group-title">High-protein meal ideas</h3>
+      <h3 className="group-title">{t('swapsCard.highProteinMealIdeas')}</h3>
       <ul className="list">
         {MEAL_IDEAS.map((idea) => (
           <li className="food-row" key={idea.name}>
@@ -76,7 +82,7 @@ export default function SwapsCard({ token, date, entries, onChanged }) {
                 })
               }
             >
-              Add to {mealLabel(idea.meal).toLowerCase()}
+              {t('swapsCard.addTo', { meal: lower(mealLabel(idea.meal)) })}
             </button>
           </li>
         ))}

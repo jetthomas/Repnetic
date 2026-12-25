@@ -8,16 +8,19 @@ use axum::{
 use chrono::{Datelike, NaiveDate};
 use serde_json::{Value, json};
 
+use crate::auth::check_age;
 use crate::extractors::{AuthUser, PlusUser};
 use crate::models::{
-    BodyWeight, DayQuery, Food, FoodEntry, HealthProfile, Measurement, NewFood, NewFoods,
-    NewRecipe, NewSavedMeal, RecentFoodQuery, SavedMeal, Water,
+    BodyWeight, DayQuery, Food, FoodEntry, GoalWeight, HealthProfile, Measurement, NewFood,
+    NewFoods, NewRecipe, NewSavedMeal, RecentFoodQuery, SavedMeal, Water,
 };
 use crate::passwords::{fits, plain};
 use crate::state::{
     ApiResult, AppState, Db, all_rows, allow, bad_request, batch, change_own, col, count_rows,
-    insert_id, internal, one_row, set_user,
+    insert_id, internal, one_row,
 };
+use crate::text::t;
+use crate::workouts::is_client_id;
 use tiberius::Row;
 
 // Everything here is health information: every query is tied to the member's own id from the token,
@@ -25,61 +28,66 @@ use tiberius::Row;
 
 const GOALS: [&str; 4] = ["lose", "maintain", "lean_bulk", "bulk"];
 const MEALS: [&str; 4] = ["breakfast", "lunch", "dinner", "snacks"];
-const NO_MEAL: &str = "Pick a meal from the list.";
-const WEIGHT_KG: std::ops::RangeInclusive<f64> = 20.0..=500.0;
-const BAD_WEIGHT: &str = "Weight must be 20 to 500 kg.";
-const BAD_DATE: &str = "That date is out of range.";
-const NO_ENTRY: &str = "Entry not found.";
-const NO_RECIPE: &str = "Recipe not found.";
+const NO_MEAL: &str = "nutrition.badMeal";
+pub const WEIGHT_KG: std::ops::RangeInclusive<f64> = 20.0..=500.0;
+const HEIGHT_CM: std::ops::RangeInclusive<f64> = 50.0..=272.0;
+const KCAL_TARGET: std::ops::RangeInclusive<i32> = 800..=10_000;
+const MACRO_TARGET_G: std::ops::RangeInclusive<i32> = 0..=1000;
+const BAD_WEIGHT: &str = "nutrition.badWeight";
+const BAD_DATE: &str = "nutrition.badDate";
+const NO_ENTRY: &str = "nutrition.noEntry";
+const NO_RECIPE: &str = "nutrition.noRecipe";
 // Caps so one account can't fill the database's disk
 const DAY_LIMIT: i32 = 100; // foods logged on one day
-const DAY_FULL: &str = "That day is full: 100 entries is the limit.";
+const DAY_FULL: &str = "nutrition.dayFull";
 const MAX_SAVED_MEALS: i32 = 100;
 const MAX_RECIPES: i32 = 100;
 const MEAL_FOODS: usize = 30; // foods sent at once, or kept in one saved meal
 
-// Far-off years make the database driver panic, and no member was born in 1850
+// Keeps dates sensible: no member was born in 1850
 pub fn sane(d: NaiveDate) -> bool {
     (1900..=2100).contains(&d.year())
 }
 
-// Foods and weigh-ins are logged for today or the days just gone. Any year would get round DAY_LIMIT:
-// 100 foods on each of 70,000 days. A day ahead too, for members whose date is ahead of UTC's
+// Foods and weigh-ins go back ten years, so importing an export brings back an old log (newLog in
+// importCsv.js has the same limit). Any year would get round DAY_LIMIT: 100 foods on each of 70,000
+// days. A day ahead too, for members whose date is ahead of UTC's
 fn recent(d: NaiveDate) -> bool {
     let today = chrono::Utc::now().date_naive();
-    (today - chrono::Duration::days(366)..=today + chrono::Duration::days(1)).contains(&d)
+    (today - chrono::Duration::days(3653)..=today + chrono::Duration::days(1)).contains(&d)
 }
-const NOT_RECENT: &str = "Pick a day in the last year.";
+const NOT_RECENT: &str = "nutrition.notRecent";
 
 // Every field is optional; this only rejects values that make no sense
 pub fn check_profile(p: &HealthProfile) -> Result<(), &'static str> {
     if p.goal.as_deref().is_some_and(|g| !GOALS.contains(&g)) {
-        return Err("Pick a goal from the list.");
+        return Err(t("nutrition.badGoal"));
     }
     if p.sex
         .as_deref()
         .is_some_and(|s| s != "male" && s != "female")
     {
-        return Err("Sex must be male, female or left blank.");
+        return Err(t("nutrition.badSex"));
     }
-    if p.birth_date.is_some_and(|d| !sane(d)) {
-        return Err(BAD_DATE);
+    // The same rule as sign-up, or this would be a way round it
+    if let Some(born) = p.birth_date {
+        check_age(born)?;
     }
     // `today` files a weigh-in, so it gets the same window as put_weight
     if p.today.is_some_and(|d| !recent(d)) {
-        return Err(NOT_RECENT);
+        return Err(t(NOT_RECENT));
     }
-    if p.height_cm.is_some_and(|h| !(50.0..=272.0).contains(&h)) {
-        return Err("Height must be 50 to 272 cm.");
+    if p.height_cm.is_some_and(|h| !HEIGHT_CM.contains(&h)) {
+        return Err(t("nutrition.badHeight"));
     }
     if p.weight_kg.is_some_and(|w| !WEIGHT_KG.contains(&w)) {
-        return Err(BAD_WEIGHT);
+        return Err(t(BAD_WEIGHT));
     }
     if p.activity.is_some_and(|a| !(1..=5).contains(&a)) {
-        return Err("Pick an activity level from the list.");
+        return Err(t("nutrition.badActivity"));
     }
-    if p.kcal_target.is_some_and(|k| !(800..=10_000).contains(&k)) {
-        return Err("A calorie target must be 800 to 10,000.");
+    if p.kcal_target.is_some_and(|k| !KCAL_TARGET.contains(&k)) {
+        return Err(t("nutrition.badTarget"));
     }
     // Own macros: all three or none, and the calories they make in the same range as kcal_target
     match (p.protein_target_g, p.carbs_target_g, p.fat_target_g) {
@@ -87,15 +95,15 @@ pub fn check_profile(p: &HealthProfile) -> Result<(), &'static str> {
         (Some(protein), Some(carbs), Some(fat)) => {
             if [protein, carbs, fat]
                 .iter()
-                .any(|g| !(0..=1000).contains(g))
+                .any(|g| !MACRO_TARGET_G.contains(g))
             {
-                return Err("Each macro must be 0 to 1,000 g.");
+                return Err(t("nutrition.badMacroTarget"));
             }
-            if !(800..=10_000).contains(&(4 * protein + 4 * carbs + 9 * fat)) {
-                return Err("Your macros must come to 800 to 10,000 calories.");
+            if !KCAL_TARGET.contains(&(4 * protein + 4 * carbs + 9 * fat)) {
+                return Err(t("nutrition.macroTotal"));
             }
         }
-        _ => return Err("Fill in protein, carbs and fat, or leave all three blank."),
+        _ => return Err(t("nutrition.allMacros")),
     }
     Ok(())
 }
@@ -103,17 +111,17 @@ pub fn check_profile(p: &HealthProfile) -> Result<(), &'static str> {
 // The limits every stored food meets, whether a member typed it or it came from a barcode
 fn check_food_values(name: &str, kcal: i32, grams: [f64; 3]) -> Result<(), &'static str> {
     if name.is_empty() || !fits(name, 100) {
-        return Err("Food name must be 1 to 100 characters.");
+        return Err(t("nutrition.foodName"));
     }
     if !plain(name, false) {
-        return Err("Food name can't contain hidden or control characters.");
+        return Err(t("nutrition.foodHidden"));
     }
     if !(0..=10_000).contains(&kcal) {
-        return Err("Calories must be 0 to 10,000.");
+        return Err(t("nutrition.badCalories"));
     }
     // NaN fails every comparison, so this rejects it too
     if grams.iter().any(|g| !(0.0..=2000.0).contains(g)) {
-        return Err("Macros must be 0 to 2,000 g.");
+        return Err(t("nutrition.badMacros"));
     }
     Ok(())
 }
@@ -123,17 +131,13 @@ pub fn check_food(f: &NewFood) -> Result<&str, &'static str> {
     let name = f.name.trim();
     check_food_values(name, f.kcal, [f.protein_g, f.carbs_g, f.fat_g])?;
     if !MEALS.contains(&f.meal.as_str()) {
-        return Err(NO_MEAL);
+        return Err(t(NO_MEAL));
     }
     if !sane(f.date) {
-        return Err(BAD_DATE);
+        return Err(t(BAD_DATE));
     }
-    // crypto.randomUUID() in the browser: 36 characters of hex and dashes
-    if f.client_id
-        .as_deref()
-        .is_some_and(|c| c.len() != 36 || !c.chars().all(|ch| ch.is_ascii_hexdigit() || ch == '-'))
-    {
-        return Err("clientId must be a UUID");
+    if f.client_id.as_deref().is_some_and(|c| !is_client_id(c)) {
+        return Err(t("app.badClientId"));
     }
     Ok(name)
 }
@@ -141,7 +145,7 @@ pub fn check_food(f: &NewFood) -> Result<&str, &'static str> {
 // Checks foods sent as a list (several logged at once, or a saved meal); returns their trimmed names
 fn check_food_list(foods: &[Food]) -> Result<Vec<&str>, &'static str> {
     if foods.is_empty() || foods.len() > MEAL_FOODS {
-        return Err("A meal holds 1 to 30 foods.");
+        return Err(t("nutrition.mealSize"));
     }
     foods
         .iter()
@@ -157,10 +161,10 @@ fn check_food_list(foods: &[Food]) -> Result<Vec<&str>, &'static str> {
 pub fn check_saved_meal(m: &NewSavedMeal) -> Result<(&str, Vec<&str>), &'static str> {
     let name = m.name.trim();
     if name.is_empty() || !fits(name, 100) {
-        return Err("Meal name must be 1 to 100 characters.");
+        return Err(t("nutrition.mealName"));
     }
     if !plain(name, false) {
-        return Err("Meal name can't contain hidden or control characters.");
+        return Err(t("nutrition.mealHidden"));
     }
     Ok((name, check_food_list(&m.foods)?))
 }
@@ -170,20 +174,20 @@ pub fn check_saved_meal(m: &NewSavedMeal) -> Result<(&str, Vec<&str>), &'static 
 pub fn check_recipe(r: &NewRecipe) -> Result<(&str, &str, Vec<&str>), &'static str> {
     let name = r.name.trim();
     if name.is_empty() || !fits(name, 80) {
-        return Err("Recipe name must be 1 to 80 characters.");
+        return Err(t("nutrition.recipeName"));
     }
     if !plain(name, false) {
-        return Err("Recipe name can't contain hidden or control characters.");
+        return Err(t("nutrition.recipeHidden"));
     }
     if !(1..=50).contains(&r.servings) {
-        return Err("A recipe makes 1 to 50 servings.");
+        return Err(t("nutrition.servings"));
     }
     let method = r.method.trim();
     if !fits(method, 2000) {
-        return Err("The method must be 2,000 characters or fewer.");
+        return Err(t("nutrition.methodLength"));
     }
     if !plain(method, true) {
-        return Err("The method can't contain hidden characters.");
+        return Err(t("nutrition.methodHidden"));
     }
     Ok((name, method, check_food_list(&r.foods)?))
 }
@@ -203,9 +207,13 @@ pub fn to_food(r: &Row) -> ApiResult<Food> {
 pub async fn get_health(
     AuthUser(user_id, mut db): AuthUser,
 ) -> ApiResult<Json<Option<HealthProfile>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
+    health_of(&mut db, user_id).await.map(Json)
+}
+
+// For the member's own route above, and their PT's (coaching.rs), on a connection tagged with them
+pub async fn health_of(db: &mut Db, user_id: i32) -> ApiResult<Option<HealthProfile>> {
     let row = one_row(
-        &mut db,
+        db,
         "SELECT p.Goal, p.BirthDate, p.Sex, p.HeightCm, p.Activity, p.KcalTarget,
            p.ProteinTargetG, p.CarbsTargetG, p.FatTargetG,
            (SELECT TOP 1 Kg FROM dbo.BodyWeights b WHERE b.UserId = p.UserId ORDER BY b.[Date] DESC) AS WeightKg
@@ -213,7 +221,7 @@ pub async fn get_health(
         &[&user_id],
     )
     .await?;
-    Ok(Json(row.map(|r| HealthProfile {
+    Ok(row.map(|r| HealthProfile {
         goal: r.get::<&str, _>("Goal").map(str::to_string),
         birth_date: r.get("BirthDate"),
         sex: r.get::<&str, _>("Sex").map(str::to_string),
@@ -225,7 +233,40 @@ pub async fn get_health(
         fat_target_g: r.get("FatTargetG"),
         weight_kg: r.get("WeightKg"),
         today: None,
-    })))
+    }))
+}
+
+// A PT's change: the goal and the targets only. Anything else they send is dropped: the client's
+// answers and weigh-ins are theirs
+pub async fn save_targets(db: &mut Db, user_id: i32, p: HealthProfile) -> ApiResult<()> {
+    let p = HealthProfile {
+        weight_kg: None,
+        today: None,
+        ..p.without_answers()
+    };
+    check_profile(&p).map_err(bad_request)?;
+    // Locked like put_health's row
+    db.execute(
+        "BEGIN TRANSACTION;
+         UPDATE dbo.Profiles WITH (UPDLOCK, HOLDLOCK) SET Goal = @P2, KcalTarget = @P3,
+                ProteinTargetG = @P4, CarbsTargetG = @P5, FatTargetG = @P6
+         WHERE UserId = @P1;
+         IF @@ROWCOUNT = 0
+            INSERT INTO dbo.Profiles (UserId, Goal, KcalTarget, ProteinTargetG, CarbsTargetG, FatTargetG)
+            VALUES (@P1, @P2, @P3, @P4, @P5, @P6);
+         COMMIT;",
+        &[
+            &user_id,
+            &p.goal,
+            &p.kcal_target,
+            &p.protein_target_g,
+            &p.carbs_target_g,
+            &p.fat_target_g,
+        ],
+    )
+    .await
+    .map_err(internal)?;
+    Ok(())
 }
 
 pub async fn put_health(
@@ -233,7 +274,6 @@ pub async fn put_health(
     Json(p): Json<HealthProfile>,
 ) -> ApiResult<StatusCode> {
     check_profile(&p).map_err(bad_request)?;
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // Update the member's row, or make it the first time. UPDLOCK + HOLDLOCK lock the row,
     // or the gap where it would go, so two first saves at once can't both INSERT (a duplicate key, 500)
     db.execute(
@@ -288,9 +328,12 @@ async fn log_weight(db: &mut Db, user_id: i32, day: NaiveDate, kg: f64) -> ApiRe
 
 // The member's last 90 weigh-ins, oldest first, for the weight trend on the Calories screen
 pub async fn list_weights(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<BodyWeight>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
+    weights_of(&mut db, user_id).await.map(Json)
+}
+
+pub async fn weights_of(db: &mut Db, user_id: i32) -> ApiResult<Vec<BodyWeight>> {
     let rows = all_rows(
-        &mut db,
+        db,
         "SELECT [Date], Kg FROM (
            SELECT TOP 90 [Date], Kg FROM dbo.BodyWeights WHERE UserId = @P1 ORDER BY [Date] DESC
          ) w ORDER BY [Date]",
@@ -304,7 +347,42 @@ pub async fn list_weights(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json
             kg: col(r, "Kg")?,
         });
     }
-    Ok(Json(out))
+    Ok(out)
+}
+
+// The weight the member is aiming for, for the Weight card. A route of its own, not part of
+// HealthProfile: an app from before it saves that whole, which would clear it, and a PT sees that
+pub async fn get_goal_weight(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<GoalWeight>> {
+    let row = one_row(
+        &mut db,
+        "SELECT GoalKg FROM dbo.Profiles WHERE UserId = @P1",
+        &[&user_id],
+    )
+    .await?;
+    Ok(Json(GoalWeight {
+        kg: row.and_then(|r| r.get("GoalKg")),
+    }))
+}
+
+pub async fn put_goal_weight(
+    AuthUser(user_id, mut db): AuthUser,
+    Json(goal): Json<GoalWeight>,
+) -> ApiResult<StatusCode> {
+    if goal.kg.is_some_and(|kg| !WEIGHT_KG.contains(&kg)) {
+        return Err(bad_request(t(BAD_WEIGHT)));
+    }
+    // Locked like put_health's row
+    db.execute(
+        "BEGIN TRANSACTION;
+         UPDATE dbo.Profiles WITH (UPDLOCK, HOLDLOCK) SET GoalKg = @P2 WHERE UserId = @P1;
+         IF @@ROWCOUNT = 0
+            INSERT INTO dbo.Profiles (UserId, GoalKg) VALUES (@P1, @P2);
+         COMMIT;",
+        &[&user_id, &goal.kg],
+    )
+    .await
+    .map_err(internal)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 const WATER_ML: std::ops::RangeInclusive<i32> = 0..=10_000;
@@ -314,9 +392,8 @@ pub async fn get_water(
     Query(q): Query<DayQuery>,
 ) -> ApiResult<Json<Water>> {
     if !sane(q.date) {
-        return Err(bad_request(BAD_DATE));
+        return Err(bad_request(t(BAD_DATE)));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let row = one_row(
         &mut db,
         "SELECT Ml FROM dbo.WaterIntake WHERE UserId = @P1 AND [Date] = @P2",
@@ -335,12 +412,11 @@ pub async fn put_water(
     Json(w): Json<Water>,
 ) -> ApiResult<StatusCode> {
     if !recent(w.date) {
-        return Err(bad_request(NOT_RECENT));
+        return Err(bad_request(t(NOT_RECENT)));
     }
     if !WATER_ML.contains(&w.ml) {
-        return Err(bad_request("Water must be 0 to 10,000 ml."));
+        return Err(bad_request(t("nutrition.badWater")));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // The same update-or-insert as log_weight (line 237), like Rails' upsert
     db.execute(
         "BEGIN TRANSACTION;
@@ -362,13 +438,12 @@ pub async fn put_weight(
     Json(w): Json<BodyWeight>,
 ) -> ApiResult<StatusCode> {
     if !recent(w.date) {
-        return Err(bad_request(NOT_RECENT));
+        return Err(bad_request(t(NOT_RECENT)));
     }
     // NaN fails contains(), so this rejects it too
     if !WEIGHT_KG.contains(&w.kg) {
-        return Err(bad_request(BAD_WEIGHT));
+        return Err(bad_request(t(BAD_WEIGHT)));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     log_weight(&mut db, user_id, w.date, w.kg).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -379,14 +454,13 @@ pub async fn delete_weight(
     Path(date): Path<NaiveDate>,
 ) -> ApiResult<StatusCode> {
     if !sane(date) {
-        return Err(bad_request(BAD_DATE));
+        return Err(bad_request(t(BAD_DATE)));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     change_own(
         &mut db,
         "DELETE FROM dbo.BodyWeights WHERE UserId = @P1 AND [Date] = @P2",
         &[&user_id, &date],
-        "Weigh-in not found.",
+        t("nutrition.noWeighIn"),
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -394,7 +468,7 @@ pub async fn delete_weight(
 
 const BODY_PARTS: [&str; 5] = ["waist", "chest", "hips", "arm", "thigh"];
 const MEASUREMENT_CM: std::ops::RangeInclusive<f64> = 10.0..=300.0;
-const NO_MEASUREMENT: &str = "Measurement not found.";
+const NO_MEASUREMENT: &str = "nutrition.noMeasurement";
 
 // shortcut: the latest 500 (100 days of all five parts); page it if members log more than that
 // The member's measurements, oldest first: the card shows each part's latest and its change since
@@ -402,7 +476,6 @@ const NO_MEASUREMENT: &str = "Measurement not found.";
 pub async fn list_measurements(
     AuthUser(user_id, mut db): AuthUser,
 ) -> ApiResult<Json<Vec<Measurement>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
         &mut db,
         "SELECT [Date], Part, Cm FROM (
@@ -429,16 +502,15 @@ pub async fn put_measurement(
     Json(m): Json<Measurement>,
 ) -> ApiResult<StatusCode> {
     if !recent(m.date) {
-        return Err(bad_request(NOT_RECENT));
+        return Err(bad_request(t(NOT_RECENT)));
     }
     if !BODY_PARTS.contains(&m.part.as_str()) {
-        return Err(bad_request("Pick a body part from the list."));
+        return Err(bad_request(t("nutrition.badBodyPart")));
     }
     // NaN fails contains(), so this rejects it too
     if !MEASUREMENT_CM.contains(&m.cm) {
-        return Err(bad_request("A measurement must be 10 to 300 cm."));
+        return Err(bad_request(t("nutrition.badMeasurement")));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // The same update-or-insert as log_weight
     db.execute(
         "BEGIN TRANSACTION;
@@ -459,14 +531,13 @@ pub async fn delete_measurement(
     Path((date, part)): Path<(NaiveDate, String)>,
 ) -> ApiResult<StatusCode> {
     if !sane(date) {
-        return Err(bad_request(BAD_DATE));
+        return Err(bad_request(t(BAD_DATE)));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     change_own(
         &mut db,
         "DELETE FROM dbo.BodyMeasurements WHERE UserId = @P1 AND [Date] = @P2 AND Part = @P3",
         &[&user_id, &date, &part],
-        NO_MEASUREMENT,
+        t(NO_MEASUREMENT),
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -474,7 +545,6 @@ pub async fn delete_measurement(
 
 // Removes everything this file stores about the member, for good
 pub async fn delete_health(AuthUser(user_id, mut db): AuthUser) -> ApiResult<StatusCode> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     db.execute(
         "DELETE FROM dbo.FoodEntries WHERE UserId = @P1;
          DELETE FROM dbo.SavedMeals WHERE UserId = @P1;
@@ -493,15 +563,18 @@ pub async fn list_food(
     AuthUser(user_id, mut db): AuthUser,
     Query(q): Query<DayQuery>,
 ) -> ApiResult<Json<Vec<FoodEntry>>> {
-    if !sane(q.date) {
-        return Err(bad_request(BAD_DATE));
+    food_of(&mut db, user_id, q.date).await.map(Json)
+}
+
+pub async fn food_of(db: &mut Db, user_id: i32, date: NaiveDate) -> ApiResult<Vec<FoodEntry>> {
+    if !sane(date) {
+        return Err(bad_request(t(BAD_DATE)));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
-        &mut db,
+        db,
         "SELECT Id, Meal, Name, Kcal, ProteinG, CarbsG, FatG FROM dbo.FoodEntries
          WHERE UserId = @P1 AND [Date] = @P2 ORDER BY Id",
-        &[&user_id, &q.date],
+        &[&user_id, &date],
     )
     .await?;
     let mut out = Vec::new();
@@ -512,7 +585,7 @@ pub async fn list_food(
             food: to_food(r)?,
         });
     }
-    Ok(Json(out))
+    Ok(out)
 }
 
 // The 20 foods the member logged most recently, each once, to add again in one tap; with a meal,
@@ -522,9 +595,8 @@ pub async fn recent_food(
     Query(q): Query<RecentFoodQuery>,
 ) -> ApiResult<Json<Vec<Food>>> {
     if !q.meal.is_empty() && !MEALS.contains(&q.meal.as_str()) {
-        return Err(bad_request(NO_MEAL));
+        return Err(bad_request(t(NO_MEAL)));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     let rows = all_rows(
         &mut db,
         "SELECT TOP 20 Name, Kcal, ProteinG, CarbsG, FatG FROM dbo.FoodEntries
@@ -544,9 +616,8 @@ pub async fn add_food(
     let name = check_food(&f).map_err(bad_request)?;
     // Here, not in check_food: update_food never moves an entry to another day, so an old one can be edited
     if !recent(f.date) {
-        return Err(bad_request(NOT_RECENT));
+        return Err(bad_request(t(NOT_RECENT)));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // A phone that never heard our answer sends the food again: it's stored already.
     // Two copies arriving in the same instant: the unique index fails the second (insert_food)
     if let Some(c) = &f.client_id {
@@ -556,7 +627,7 @@ pub async fn add_food(
         }
     }
     if day_count(&mut db, user_id, f.date).await? >= DAY_LIMIT {
-        return Err(bad_request(DAY_FULL));
+        return Err(bad_request(t(DAY_FULL)));
     }
     let macros = [f.protein_g, f.carbs_g, f.fat_g];
     let client_id = f.client_id.as_deref();
@@ -623,15 +694,14 @@ pub async fn add_foods(
 ) -> ApiResult<StatusCode> {
     let names = check_food_list(&f.foods).map_err(bad_request)?;
     if !MEALS.contains(&f.meal.as_str()) {
-        return Err(bad_request(NO_MEAL));
+        return Err(bad_request(t(NO_MEAL)));
     }
     if !recent(f.date) {
-        return Err(bad_request(NOT_RECENT));
+        return Err(bad_request(t(NOT_RECENT)));
     }
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // At most 30 foods, so the cast can't wrap
     if day_count(&mut db, user_id, f.date).await? + names.len() as i32 > DAY_LIMIT {
-        return Err(bad_request(DAY_FULL));
+        return Err(bad_request(t(DAY_FULL)));
     }
     // One statement, so all or none without a transaction. LOOP JOIN as in
     // workouts::insert_exercises: a scan for the foreign key would deadlock two saves
@@ -728,7 +798,6 @@ async fn insert_foods(db: &mut Db, id: i32, names: &[&str], foods: &[Food]) -> A
 pub async fn list_saved_meals(
     AuthUser(user_id, mut db): AuthUser,
 ) -> ApiResult<Json<Vec<SavedMeal>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     Ok(Json(saved(&mut db, user_id, false).await?))
 }
 
@@ -737,7 +806,6 @@ pub async fn create_saved_meal(
     Json(m): Json<NewSavedMeal>,
 ) -> ApiResult<StatusCode> {
     let (name, names) = check_saved_meal(&m).map_err(bad_request)?;
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // Same as add_foods: an early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Counted inside it and locked, like create_recipe, so two at once can't both take the last place
@@ -749,7 +817,7 @@ pub async fn create_saved_meal(
     )
     .await?;
     if count >= MAX_SAVED_MEALS {
-        return Err(bad_request("You can keep up to 100 saved meals."));
+        return Err(bad_request(t("nutrition.mealLimit")));
     }
     let id = insert_id(
         &mut db,
@@ -766,13 +834,12 @@ pub async fn delete_saved_meal(
     AuthUser(user_id, mut db): AuthUser,
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // Its foods cascade. Not a recipe: those go through delete_recipe, which needs Plus
     change_own(
         &mut db,
         "DELETE FROM dbo.SavedMeals WHERE Id = @P1 AND UserId = @P2 AND Servings IS NULL",
         &[&id, &user_id],
-        "Saved meal not found.",
+        t("nutrition.noMeal"),
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -780,7 +847,6 @@ pub async fn delete_saved_meal(
 
 // The member's recipes (Plus), by name
 pub async fn list_recipes(PlusUser(user_id, mut db): PlusUser) -> ApiResult<Json<Vec<SavedMeal>>> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     Ok(Json(saved(&mut db, user_id, true).await?))
 }
 
@@ -789,7 +855,6 @@ pub async fn create_recipe(
     Json(r): Json<NewRecipe>,
 ) -> ApiResult<StatusCode> {
     let (name, method, names) = check_recipe(&r).map_err(bad_request)?;
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // Same as add_foods: an early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Counted inside it and locked like put_health's row, so two at once can't both take the last place
@@ -801,7 +866,7 @@ pub async fn create_recipe(
     )
     .await?;
     if count >= MAX_RECIPES {
-        return Err(bad_request("You can keep up to 100 recipes."));
+        return Err(bad_request(t("nutrition.recipeLimit")));
     }
     let id = insert_id(
         &mut db,
@@ -822,7 +887,6 @@ pub async fn update_recipe(
     Json(r): Json<NewRecipe>, // Json must be the last argument
 ) -> ApiResult<StatusCode> {
     let (name, method, names) = check_recipe(&r).map_err(bad_request)?;
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // Same as update_routine: an early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Only the member's own, and only a recipe: a plain saved meal can't be turned into one here
@@ -831,7 +895,7 @@ pub async fn update_recipe(
         "UPDATE dbo.SavedMeals SET Name = @P3, Servings = @P4, Method = @P5
          WHERE Id = @P1 AND UserId = @P2 AND Servings IS NOT NULL",
         &[&id, &user_id, &name, &r.servings, &method],
-        NO_RECIPE,
+        t(NO_RECIPE),
     )
     .await?;
     db.execute(
@@ -849,13 +913,12 @@ pub async fn delete_recipe(
     PlusUser(user_id, mut db): PlusUser,
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     // Its foods cascade
     change_own(
         &mut db,
         "DELETE FROM dbo.SavedMeals WHERE Id = @P1 AND UserId = @P2 AND Servings IS NOT NULL",
         &[&id, &user_id],
-        NO_RECIPE,
+        t(NO_RECIPE),
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -865,12 +928,11 @@ pub async fn delete_food(
     AuthUser(user_id, mut db): AuthUser,
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
-    set_user(&mut db, user_id).await.map_err(internal)?;
     change_own(
         &mut db,
         "DELETE FROM dbo.FoodEntries WHERE Id = @P1 AND UserId = @P2",
         &[&id, &user_id],
-        NO_ENTRY,
+        t(NO_ENTRY),
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -883,13 +945,12 @@ pub async fn update_food(
     Json(f): Json<NewFood>,
 ) -> ApiResult<StatusCode> {
     let name = check_food(&f).map_err(bad_request)?;
-    set_user(&mut db, user_id).await.map_err(internal)?;
     change_own(
         &mut db,
         "UPDATE dbo.FoodEntries SET Name = @P1, Kcal = @P2, ProteinG = @P3, CarbsG = @P4, FatG = @P5
          WHERE Id = @P6 AND UserId = @P7",
         &[&name, &f.kcal, &f.protein_g, &f.carbs_g, &f.fat_g, &id, &user_id],
-        NO_ENTRY,
+        t(NO_ENTRY),
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -904,9 +965,9 @@ pub async fn barcode_food(
 ) -> ApiResult<Json<Food>> {
     // EAN-8, UPC-A (12), EAN-13 and GTIN-14 are 8 to 14 digits
     if !(8..=14).contains(&code.len()) || !code.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(bad_request("That isn't a food barcode."));
+        return Err(bad_request(t("nutrition.badBarcode")));
     }
-    // Not member data, so no set_user: every member shares one cache
+    // Not member data: every member shares one cache
     if let Some(r) = one_row(
         &mut db,
         "SELECT Name, Kcal, ProteinG, CarbsG, FatG FROM dbo.BarcodeFoods WHERE Code = @P1",
@@ -921,15 +982,10 @@ pub async fn barcode_food(
     if !allow(&mut db, &format!("barcode:{user_id}"), 6, 10).await? {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
-            "Too many scans. Wait a minute and try again.".into(),
+            t("nutrition.manyScans").into(),
         ));
     }
-    let not_found = || {
-        (
-            StatusCode::NOT_FOUND,
-            "We couldn't find that food. Type it in instead.".to_string(),
-        )
-    };
+    let not_found = || (StatusCode::NOT_FOUND, t("nutrition.noFood").to_string());
     // v2, not v3: v3.6 answers this request with an empty nutriments object
     let res = state
         .http
@@ -948,7 +1004,7 @@ pub async fn barcode_food(
     if !res.status().is_success() {
         return Err((
             StatusCode::SERVICE_UNAVAILABLE,
-            "The food database is busy. Try again in a minute.".to_string(),
+            t("nutrition.foodsBusy").to_string(),
         ));
     }
     let body: Value = res.json().await.map_err(internal)?;
@@ -1064,12 +1120,15 @@ mod tests {
     }
 
     #[test]
-    fn food_and_weigh_ins_are_for_recent_days() {
+    fn food_and_weigh_ins_are_for_the_last_ten_years() {
         let today = chrono::Utc::now().date_naive();
         let day = |n: i64| today + chrono::Duration::days(n);
-        assert!(recent(today) && recent(day(-366)), "today, and a year back");
+        assert!(
+            recent(today) && recent(day(-3653)),
+            "today, and ten years back"
+        );
         assert!(recent(day(1)), "a member whose date is ahead of UTC's");
-        assert!(!recent(day(-367)), "more than a year back");
+        assert!(!recent(day(-3654)), "more than ten years back");
         assert!(!recent(day(2)), "the future");
     }
 

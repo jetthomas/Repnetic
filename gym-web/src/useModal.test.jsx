@@ -113,3 +113,53 @@ test('Back closes the sheet on top, as Escape does, and the page under it stays'
   expect(window.history.length, 'back in its place in history').toBe(entries);
   expect(window.history.state).toEqual({ page: 'calories' });
 });
+
+// The fake browser has no popovers or animations: this one's sheet leaves until `land` is called
+function leaving(animations) {
+  HTMLElement.prototype.showPopover = vi.fn();
+  Element.prototype.getAnimations = () => animations;
+}
+afterEach(() => {
+  delete HTMLElement.prototype.showPopover;
+  delete Element.prototype.getAnimations;
+});
+
+test('a closed sheet slides away with what was in it, untouchable, then is gone', async () => {
+  let land;
+  leaving([{ finished: new Promise((done) => (land = done)) }]);
+  const page = (open) => <main>{open && <Form />}</main>;
+  const { container, rerender } = render(page(true));
+  container.querySelector('input').value = 'Oats';
+  rerender(page(false));
+  await act(async () => {});
+  const layer = container.querySelector('main > .leaving');
+  expect(layer.showPopover).toHaveBeenCalledOnce();
+  expect(layer.inert).toBe(true);
+  expect(layer.querySelector('dialog').open, 'open, or a browser hides it').toBe(true);
+  expect(layer.querySelector('input').value).toBe('Oats');
+  land();
+  await waitFor(() => expect(container.querySelector('.leaving')).toBeNull());
+});
+
+test('a sheet swiped away, or closed with reduced motion, has no second exit', async () => {
+  leaving([]);
+  const { container, rerender } = render(
+    <main>
+      <Form />
+    </main>,
+  );
+  rerender(<main />);
+  await act(async () => {});
+  expect(container.querySelector('.leaving'), 'no animation to wait for').toBeNull();
+
+  rerender(
+    <main>
+      <Form />
+    </main>,
+  );
+  leaving([{ finished: new Promise(() => {}) }]);
+  container.querySelector('dialog').style.translate = '0 800px';
+  rerender(<main />);
+  await act(async () => {});
+  expect(container.querySelector('.leaving'), 'already off the screen').toBeNull();
+});

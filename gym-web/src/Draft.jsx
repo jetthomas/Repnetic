@@ -1,14 +1,21 @@
-import { getBest, getLastSets } from './api';
+import { getBest } from './api';
 import { weightField, weightUnit } from './units';
 import { newSet } from './workout';
+import { dateOf, t } from './text';
 
 // The workout in progress, kept in the browser so a refresh or a dead battery doesn't lose it.
 // One per member, so on a shared phone nobody else sees it or saves it as theirs
 const keyFor = (userId) => `workout-draft-${userId}`;
 
-export function loadDraft(userId) {
+// As stored, for another device or to compare (draftSync.js); null = no workout in progress
+export const draftText = (userId) => localStorage.getItem(keyFor(userId));
+
+export const loadDraft = (userId) => parseDraft(draftText(userId));
+
+// null when there's none, or it can't be read
+export function parseDraft(text) {
   try {
-    const draft = JSON.parse(localStorage.getItem(keyFor(userId)));
+    const draft = JSON.parse(text);
     // A draft saved before lb existed: kg, in a field called weightKg. Before notes: none. Before
     // each exercise had its own id (`added`): one now
     return (
@@ -33,12 +40,13 @@ export const saveDraft = (userId, draft) =>
 
 export function clearDraft(userId) {
   localStorage.removeItem(keyFor(userId));
+  localStorage.removeItem(`draft-synced-${userId}`); // draftSync.js
 }
 
 // "Tuesday workout" for a workout started on a Tuesday, so History isn't a list of identical
 // names; the member can rename it
 export const workoutName = (ms) =>
-  `${new Date(ms).toLocaleDateString(undefined, { weekday: 'long' })} workout`;
+  t('draft.workout', { day: dateOf(new Date(ms), { weekday: 'long' }) });
 
 export const newDraft = () => ({
   // Sent with the save, so the server stores it once even if the request is repeated
@@ -98,10 +106,8 @@ export const editDraft = (workout, unit) => ({
 export async function lastAndBest(token, exerciseId, targetReps) {
   const bests = await getBest(token, exerciseId, targetReps).catch(() => null);
   if (!bests) return { previous: [], best: null, bestReps: null, next: null };
-  // shortcut: an API from before /best sent last time's sets needs /last too; drop once it's live
-  const previous = bests.previous ?? (await getLastSets(token, exerciseId).catch(() => []));
   return {
-    previous,
+    previous: bests.previous,
     best: bests.e1rmKg ?? null,
     bestReps: bests.bodyweightReps ?? null,
     next: bests.next ?? null,

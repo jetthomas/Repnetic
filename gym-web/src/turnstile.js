@@ -1,3 +1,5 @@
+import { t } from './text.js';
+
 // Cloudflare Turnstile, the captcha. No site key (development, tests): no captcha, and the API
 // doesn't ask for one
 export const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
@@ -14,7 +16,7 @@ export const loadTurnstile = () =>
     s.onerror = () => {
       s.remove();
       script = undefined;
-      reject(new Error("Couldn't load the robot check."));
+      reject(new Error(t('turnstile.couldntLoadTheRobotCheck')));
     };
     document.head.append(s);
   }));

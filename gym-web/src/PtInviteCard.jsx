@@ -2,6 +2,7 @@ import { answerCoach, getMyCoach } from './api';
 import ErrorMsg from './ErrorMsg';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // A PT's invite, at the top of the dashboard until it's answered. It says what Accept gives away.
 // `invites` when App has them already (its /me/coach answer); otherwise the card asks
@@ -24,13 +25,9 @@ export default function PtInviteCard({ token, invites, onChanged }) {
       {(invites ?? data?.invites ?? []).map((invite) => (
         <section className="card pt-invite" key={invite.id} aria-labelledby={`invite-${invite.id}`}>
           <h2 id={`invite-${invite.id}`} className="section-title">
-            {invite.name} wants to be your PT
+            {t('ptInviteCard.wantsToBeYourPt', { name: invite.name })}
           </h2>
-          <p className="row-sub">
-            If you accept, they’ll see your workouts, food log and weigh-ins, and can change your
-            routines and calorie targets. Your water, body measurements and profile photo stay
-            private. You can end it at any time from the PT tab.
-          </p>
+          <p className="row-sub">{t('ptInviteCard.ifYouAcceptTheyllSee')}</p>
           <div className="card-actions">
             <button
               className="outline-btn"
@@ -38,7 +35,7 @@ export default function PtInviteCard({ token, invites, onChanged }) {
               disabled={loading}
               onClick={() => answer(invite.id, 'decline')}
             >
-              Decline
+              {t('ptInviteCard.decline')}
             </button>
             <button
               className="pill-btn filled"
@@ -46,7 +43,7 @@ export default function PtInviteCard({ token, invites, onChanged }) {
               disabled={loading}
               onClick={() => answer(invite.id, 'accept')}
             >
-              Accept
+              {t('ptInviteCard.accept')}
             </button>
           </div>
         </section>

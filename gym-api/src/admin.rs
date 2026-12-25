@@ -10,25 +10,14 @@ use chrono::NaiveDateTime;
 
 use crate::auth::password_hash;
 use crate::extractors::AdminUser;
-use crate::models::{AdminFlag, DayCount, DbHealth, RangeQuery, RoleChange, UserSummary};
+use crate::models::{DayCount, DbHealth, RangeQuery, RoleChange, UserSummary};
 use crate::nutrition::sane;
 use crate::state::{
     ApiResult, AppState, Db, GYM_TZ, all_rows, bad_request, batch, col, internal, one_row, record,
     send_mail, send_security_notice,
 };
+use crate::text::{Language, fill, speaking, t};
 use crate::tokens::make_reset_token;
-
-// The Admin screen from before roles (KAN-28) sends this; kept one release for phones still running it.
-// Through set_role, so making a PT an admin ends their PT role and links, as the role menu does
-pub async fn set_admin(
-    state: State<Arc<AppState>>,
-    admin: AdminUser,
-    user: Path<i32>,
-    Json(body): Json<AdminFlag>, // Json must be the last argument
-) -> ApiResult<StatusCode> {
-    let role = if body.is_admin { "admin" } else { "member" };
-    set_role(state, admin, user, Json(RoleChange { role: role.into() })).await
-}
 
 // Admin, PT or member: one role each (KAN-28). The Admin screen's role menu sends it
 pub async fn set_role(
@@ -41,20 +30,20 @@ pub async fn set_role(
         "admin" => (true, false),
         "pt" => (false, true),
         "member" => (false, false),
-        _ => return Err(bad_request("Role must be admin, pt or member.")),
+        _ => return Err(bad_request(t("admin.badRole"))),
     };
     // If nobody can remove their own access, the last admin always stays
     if user_id == admin_id && !is_admin {
-        return Err(bad_request("You can't remove your own admin access."));
+        return Err(bad_request(t("admin.ownAccess")));
     }
     // One transaction: the role, the ended links and the events are saved together or not at all.
     // An early return closes the connection, which undoes it
     batch(&mut db, "BEGIN TRANSACTION").await?;
-    // Active = 1: a deactivated account's role is frozen, as in set_admin
+    // Active = 1: a deactivated account's role is frozen
     let row = one_row(
         &mut db,
         "UPDATE dbo.Users SET IsAdmin = @P2, IsCoach = @P3
-         OUTPUT INSERTED.Email, DELETED.IsAdmin AS WasAdmin, DELETED.IsCoach AS WasCoach
+         OUTPUT INSERTED.Email, INSERTED.Language, DELETED.IsAdmin AS WasAdmin, DELETED.IsCoach AS WasCoach
          WHERE Id = @P1 AND Active = 1",
         &[&user_id, &is_admin, &is_coach],
     )
@@ -62,7 +51,7 @@ pub async fn set_role(
     .ok_or_else(|| {
         (
             StatusCode::NOT_FOUND,
-            "User not found, or deactivated.".to_string(),
+            t("admin.notFoundOrOff").to_string(),
         )
     })?;
     // No longer a PT: their clients and waiting invites end with it. EndedBy is the PT, so it
@@ -84,11 +73,10 @@ pub async fn set_role(
     record(&mut db, admin_id, "admin_changed").await?;
     batch(&mut db, "COMMIT").await?;
     if removed {
-        send_security_notice(
-            &state,
-            col(&row, "Email")?,
-            "An admin removed your admin access.",
-        );
+        let email = col(&row, "Email")?;
+        speaking(Language::saved(&row), || {
+            send_security_notice(&state, email, t("mail.adminRemoved"))
+        });
     }
     Ok(StatusCode::OK)
 }
@@ -101,7 +89,7 @@ pub async fn send_reset_link(
 ) -> ApiResult<StatusCode> {
     let row = one_row(
         &mut db,
-        "SELECT PasswordHash, Email, IsAdmin,
+        "SELECT PasswordHash, Email, Language, IsAdmin,
                 CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.Events
                                        WHERE UserId = @P1 AND Kind = 'admin_removed')
                      THEN 1 ELSE 0 END AS BIT) AS WasAdmin
@@ -109,14 +97,13 @@ pub async fn send_reset_link(
         &[&user_id],
     )
     .await?
-    .ok_or_else(|| (StatusCode::NOT_FOUND, "User not found.".to_string()))?;
+    .ok_or_else(|| (StatusCode::NOT_FOUND, t("admin.notFound").to_string()))?;
     // The link turns off 2FA, so one stolen admin login must not open the other admins' accounts,
     // including by removing their admin access first
     if col::<bool>(&row, "IsAdmin")? || col::<bool>(&row, "WasAdmin")? {
         return Err((
             StatusCode::FORBIDDEN,
-            "Admins and former admins can't get reset links. Use Forgot password on the login screen."
-                .to_string(),
+            t("admin.noResetForAdmins").to_string(),
         ));
     }
     let email = col::<&str>(&row, "Email")?;
@@ -124,15 +111,15 @@ pub async fn send_reset_link(
         .map_err(internal)?;
     // The link turns off the member's 2FA, so keep a record of which admin sent it
     record(&mut db, admin_id, "reset_link").await?;
-    send_mail(
-        state.clone(),
-        email.to_string(),
-        "Reset your Repnetic password",
-        format!(
-            "An admin sent you this link to choose a new password. It also turns off two-factor, so you can set it up again on a new phone:\n{}/#reset={token}\n\nThe link works for 15 minutes. If you didn't ask for this, ignore this email and tell an admin.",
-            state.frontend_url
-        ),
-    );
+    let link = format!("{}/#reset={token}", state.frontend_url);
+    speaking(Language::saved(&row), || {
+        send_mail(
+            state.clone(),
+            email.to_string(),
+            t("mail.resetSubject"),
+            fill("mail.adminReset", &[("link", &link)]),
+        )
+    });
     Ok(StatusCode::OK)
 }
 
@@ -145,22 +132,21 @@ pub async fn reactivate_user(
     let row = one_row(
         &mut db,
         // Bumps SessionVersion like reactivate_account, so tokens from before the deactivation stay dead
-        "UPDATE dbo.Users SET Active = 1, SessionVersion = SessionVersion + 1 OUTPUT INSERTED.Email WHERE Id = @P1 AND Active = 0",
+        "UPDATE dbo.Users SET Active = 1, SessionVersion = SessionVersion + 1 OUTPUT INSERTED.Email, INSERTED.Language WHERE Id = @P1 AND Active = 0",
         &[&user_id],
     )
     .await?
     .ok_or_else(|| {
         (
             StatusCode::NOT_FOUND,
-            "User not found, or already active.".to_string(),
+            t("admin.notFoundOrOn").to_string(),
         )
     })?;
     record(&mut db, admin_id, "reactivated").await?;
-    send_security_notice(
-        &state,
-        col(&row, "Email")?,
-        "Your account was reactivated by an admin.",
-    );
+    let email = col(&row, "Email")?;
+    speaking(Language::saved(&row), || {
+        send_security_notice(&state, email, t("mail.reactivated"))
+    });
     Ok(StatusCode::OK)
 }
 
@@ -173,7 +159,7 @@ pub async fn list_users(
            COUNT(CASE WHEN e.Kind = 'login' THEN 1 END)    AS Logins,
            MAX(CASE WHEN e.Kind = 'login' THEN e.At END)   AS LastLogin,
            COUNT(CASE WHEN e.Kind = 'login_failed' AND e.At > DATEADD(day, -7, SYSUTCDATETIME()) THEN 1 END) AS FailedLast7d,
-           -- Saved less deleted: row-level security keeps dbo.Workouts from this untagged connection
+           -- Saved less deleted: row-level security shows an admin only their own dbo.Workouts
            COUNT(CASE WHEN e.Kind = 'workout' THEN 1 END)
              - COUNT(CASE WHEN e.Kind = 'workout_deleted' THEN 1 END) AS Workouts
          FROM dbo.Users u
@@ -209,7 +195,7 @@ pub async fn list_users(
 // From before To, at most a year apart, so nobody can ask for every row at once
 pub fn check_range(q: &RangeQuery) -> Result<(), &'static str> {
     if !sane(q.from) || !sane(q.to) || q.from > q.to || (q.to - q.from).num_days() > 365 {
-        return Err("Pick a From date before the To date, up to a year apart.");
+        return Err(t("admin.badRange"));
     }
     Ok(())
 }

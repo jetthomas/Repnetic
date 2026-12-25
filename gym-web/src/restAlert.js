@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { t } from './text.js';
 
 // The iPhone app tells the member when a rest is over, even with the phone locked in a pocket.
 // The website can't (a home-screen web app has no timed notifications), so these do nothing there
@@ -18,8 +19,8 @@ export async function scheduleRestEnd(at) {
       notifications: [
         {
           id: ID,
-          title: 'Rest over',
-          body: 'Time for your next set.',
+          title: t('restAlert.restOver'),
+          body: t('restAlert.timeForYourNextSet'),
           schedule: { at: new Date(at), allowWhileIdle: true },
         },
       ],

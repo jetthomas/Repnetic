@@ -163,6 +163,18 @@ GRANT SELECT, INSERT, UPDATE ON dbo.Coaching TO gym_app;
 GRANT EXECUTE ON dbo.ExpireInvites TO gym_app;
 GO
 
+-- PT messages. Already set up? Run just this part, after schema.sql has made the table. No row-level
+-- security, as for dbo.Coaching: each message belongs to two members, and the API checks the link
+-- first (messages.rs). DELETE is for a client clearing a chat once the coaching has ended
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Messages TO gym_app;
+GO
+
+-- Phone notifications. Already set up? Run just this part, after schema.sql has made the table. No
+-- row-level security: a browser that changes hands moves from one member to the next, and a message is
+-- announced by the one who sent it. The API's WHERE clauses do it (push.rs), as for UserLogins
+GRANT SELECT, INSERT, DELETE ON dbo.PushDevices TO gym_app;
+GO
+
 -- Old sign-in records. Already set up? Run just this part, after schema.sql has made dbo.PruneEvents.
 -- An EXECUTE right, not DELETE on Events, as for dbo.DeleteMember
 GRANT EXECUTE ON dbo.PruneEvents TO gym_app;
@@ -179,4 +191,19 @@ GO
 -- Announcements: taking one down sets EndedAt
 GRANT SELECT, INSERT, UPDATE ON dbo.Announcements TO gym_app;
 GRANT SELECT, INSERT, DELETE ON dbo.UpcomingFeatures TO gym_app;
+GO
+
+-- The workout in progress. Already set up? Run just this part, after schema.sql has made the table
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.WorkoutDrafts TO gym_app;
+GO
+ALTER SECURITY POLICY Security.WorkoutPolicy
+    ADD FILTER PREDICATE Security.fn_workout_owner(UserId) ON dbo.WorkoutDrafts,
+    ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.WorkoutDrafts AFTER INSERT,
+    ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.WorkoutDrafts AFTER UPDATE;
+GO
+
+-- Reminders. Already set up? Run just this part, after schema.sql has made the table. No row-level
+-- security: the API looks each minute for whichever members' are due (reminders.rs), and its WHERE
+-- clauses keep each member to their own, as for dbo.PushDevices
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Reminders TO gym_app;
 GO

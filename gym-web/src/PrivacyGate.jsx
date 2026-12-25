@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { acceptPrivacy } from './api';
 import ErrorMsg from './ErrorMsg';
-import PrivacyPolicy, { POLICY_VERSION } from './PrivacyPolicy';
+import { POLICY_VERSION } from './policyVersion';
+import PrivacyPolicy from './PrivacyPolicy';
+import { t } from './text';
 
 // Before the app opens: the privacy policy, read to its end and accepted. A new member sees it after
 // first signing in (email, Apple or Google), and everyone sees it again when POLICY_VERSION moves on
@@ -40,10 +42,12 @@ export default function PrivacyGate({ token, changed, onAccepted, onLogOut }) {
     <main className="admin-content">
       <div className="page-head">
         <h1 className="page-title">
-          {changed ? 'Our privacy policy has changed' : 'Our privacy policy'}
+          {changed
+            ? t('privacyGate.ourPrivacyPolicyHasChanged')
+            : t('privacyGate.ourPrivacyPolicy')}
         </h1>
       </div>
-      <p className="hint privacy-lead">Read it to the end, then accept it to use Repnetic.</p>
+      <p className="hint privacy-lead">{t('privacyGate.readItToTheEnd')}</p>
       <PrivacyPolicy />
       <div ref={end} className="privacy-end" />
       <div ref={bar} className="privacy-accept">
@@ -54,10 +58,14 @@ export default function PrivacyGate({ token, changed, onAccepted, onLogOut }) {
           disabled={!readToEnd || saving}
           onClick={accept}
         >
-          {saving ? 'Saving…' : readToEnd ? 'I accept' : 'Scroll to the end to accept'}
+          {saving
+            ? t('privacyGate.saving')
+            : readToEnd
+              ? t('privacyGate.iAccept')
+              : t('privacyGate.scrollToTheEndTo')}
         </button>
         <button className="link-btn" type="button" onClick={onLogOut}>
-          Log out
+          {t('privacyGate.logOut')}
         </button>
       </div>
     </main>

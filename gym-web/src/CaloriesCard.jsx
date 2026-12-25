@@ -1,6 +1,7 @@
 import Skeleton from './Skeleton';
 import targets from './targets';
 import { MACROS, mealLabel, mealNow, total } from './meals';
+import { LOCALE, t } from './text';
 
 // Today's calories at a glance; the Calories page has the detail. HomeScreen loads profile and
 // entries. profile: undefined = loading; null = nothing saved yet. `onLog(meal)` opens the food
@@ -10,12 +11,12 @@ export default function CaloriesCard({ profile, entries, error, onRetry, onOpen,
     return (
       <section className="card" aria-labelledby="calories-title">
         <h2 id="calories-title" className="section-title">
-          Calories
+          {t('caloriesCard.calories')}
         </h2>
-        <p className="hint">Today's calories couldn't load.</p>
+        <p className="hint">{t('caloriesCard.todaysCaloriesCouldntLoad')}</p>
         <div className="card-actions">
           <button className="outline-btn" type="button" onClick={onRetry}>
-            Try again
+            {t('caloriesCard.tryAgain')}
           </button>
         </div>
       </section>
@@ -29,49 +30,62 @@ export default function CaloriesCard({ profile, entries, error, onRetry, onOpen,
     return (
       <section className="card" aria-labelledby="calories-title">
         <h2 id="calories-title" className="section-title">
-          Calories
+          {t('caloriesCard.calories')}
         </h2>
-        <p className="hint">Set a goal to see how much is left to eat each day.</p>
+        <p className="hint">{t('caloriesCard.setAGoalToSee')}</p>
         <div className="card-actions">
           <button className="outline-btn" type="button" onClick={onOpen}>
-            Set up calories
+            {t('caloriesCard.setUpCalories')}
           </button>
         </div>
       </section>
     );
   }
 
-  const eaten = total(entries, 'kcal');
   const meal = mealNow();
 
   return (
     <section className="card" aria-labelledby="calories-title">
       <h2 id="calories-title" className="section-title">
-        Calories
+        {t('caloriesCard.calories')}
       </h2>
-      <div className="kcal-rings">
-        <MacroRings entries={entries} target={target} />
-        <div>
-          <p className="kcal-left">
-            <strong>{Math.abs(target.kcal - eaten).toLocaleString()}</strong>{' '}
-            {eaten > target.kcal ? 'kcal over' : 'kcal left'}
-          </p>
-          <dl className="macro-legend">
-            {MACROS.map(([label, field]) => (
-              <div key={field}>
-                <dt>{label}</dt>
-                <dd>
-                  {Math.round(total(entries, field))} <span>of {target[field]} g</span>
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </div>
+      <KcalRings entries={entries} target={target} />
       <button className="outline-btn wide" type="button" onClick={() => onLog(meal)}>
-        Add food to {mealLabel(meal)}
+        {t('caloriesCard.addFoodTo', { meal: mealLabel(meal) })}
       </button>
     </section>
+  );
+}
+
+// What's left of the day's calories and how much of each macro is eaten, beside a ring per macro. With
+// no `target` (a PT's client whose estimate is private to them) it's what they ate, and no rings
+export function KcalRings({ entries, target }) {
+  const eaten = total(entries, 'kcal');
+  return (
+    <div className="kcal-rings">
+      {target && <MacroRings entries={entries} target={target} />}
+      <div>
+        <p className="kcal-left">
+          <strong>{Math.abs(target ? target.kcal - eaten : eaten).toLocaleString(LOCALE)}</strong>{' '}
+          {!target
+            ? t('caloriesCard.kcalEaten')
+            : eaten > target.kcal
+              ? t('caloriesCard.kcalOver')
+              : t('caloriesCard.kcalLeft')}
+        </p>
+        <dl className="macro-legend">
+          {MACROS.map(([label, field]) => (
+            <div key={field}>
+              <dt>{label}</dt>
+              <dd>
+                {Math.round(total(entries, field))}{' '}
+                <span>{target ? t('caloriesCard.ofG', { goal: target[field] }) : 'g'}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
   );
 }
 

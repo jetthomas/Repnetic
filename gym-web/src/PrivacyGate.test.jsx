@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { acceptPrivacy } from './api';
 import PrivacyGate from './PrivacyGate';
-import { POLICY_VERSION } from './PrivacyPolicy';
+import { POLICY_VERSION } from './policyVersion';
 
 vi.mock('./api', () => ({ acceptPrivacy: vi.fn() }));
 

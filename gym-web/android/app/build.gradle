@@ -23,6 +23,11 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // -PshareApk (CI): an APK for members' phones. A debuggable one lets a computer read the app's
+            // data over USB, the sign-in cookie included
+            debuggable !project.hasProperty('shareApk')
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

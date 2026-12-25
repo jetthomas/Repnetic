@@ -81,7 +81,9 @@ test('a new code goes to Stripe as typed, and shows at the top', async () => {
   fireEvent.click(screen.getByLabelText('Some months'));
   fireEvent.change(screen.getByLabelText('Months'), { target: { value: '3' } });
   fireEvent.change(screen.getByLabelText('Most uses (optional)'), { target: { value: '50' } });
-  await screen.findByText('Members pay $7.99 instead of $9.99 a month for 3 months, then $9.99.');
+  await screen.findByText(
+    /^Members pay A?\$7\.99 instead of A?\$9\.99 a month for 3 months, then A?\$9\.99\.$/,
+  );
 
   fireEvent.click(screen.getByRole('button', { name: 'Make code' }));
   await screen.findByText('Made just now.');

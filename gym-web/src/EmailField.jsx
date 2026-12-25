@@ -1,4 +1,5 @@
 import Field from './Field';
+import { t } from './text';
 
 // As the API's valid_email: something, one @, then a dot that doesn't start or end what follows
 const looksLikeEmail = (email) => /^[^@\s]+@[^@\s.][^@\s]*\.[^@\s]*[^@\s.]$/.test(email);
@@ -9,13 +10,13 @@ export default function EmailField(props) {
   return (
     <Field
       id="email"
-      label="Email address"
+      label={t('emailField.emailAddress')}
       error={
         email === ''
-          ? 'Enter your email address.'
+          ? t('emailField.enterYourEmailAddress')
           : looksLikeEmail(email)
             ? ''
-            : 'Enter an email address like name@example.com.'
+            : t('emailField.enterAnEmailAddressLike')
       }
       name="email"
       type="email"

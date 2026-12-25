@@ -127,7 +127,8 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - run: npx vite build --mode android
       - run: npx cap sync android
-      - run: ./gradlew assembleDebug
+      # -PshareApk: not debuggable (app/build.gradle), as members install this one
+      - run: ./gradlew assembleDebug -PshareApk
         working-directory: gym-web/android
       - name: Release the APK
         env:
@@ -135,7 +136,7 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk BarMetric.apk
           gh release create "apk-$(date -u +%Y-%m-%d-%H%M%S)" BarMetric.apk --target "$GITHUB_SHA" \
-            --title "BarMetric $(date -u '+%d-%m-%Y %H:%M')" --notes "Debug build of ${GITHUB_SHA::7}"
+            --title "BarMetric $(date -u '+%d-%m-%Y %H:%M')" --notes "Build of ${GITHUB_SHA::7}"
 
   # After a merge to main that changes gym-api/, once the API's checks pass: build its image, push it to
   # GitHub's registry and roll it out to Azure (hosting guide). Pull requests never deploy. Until the

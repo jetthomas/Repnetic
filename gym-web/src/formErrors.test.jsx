@@ -8,6 +8,7 @@ import TotpField from './TotpField';
 
 vi.mock('./api', () => ({
   register: vi.fn(() => Promise.resolve()),
+  timeApi: vi.fn(() => Promise.resolve(80)),
   createRoutine: vi.fn(() => Promise.resolve()),
   updateRoutine: vi.fn(() => Promise.resolve()),
   getExercises: vi.fn(() => Promise.resolve([])),

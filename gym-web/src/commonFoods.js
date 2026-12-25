@@ -1,3 +1,5 @@
+import { keyOf, t } from './text.js';
+
 // Popular foods the Add food sheet suggests as the member types, so "banana" fills in itself.
 // Per 100 g like a scanned packet, plus a usual portion: a medium banana, 80 g for chopped fruit or
 // veg, 100 g of meat or fish. From the USDA's FoodData Central, SR Legacy (April 2018), which is
@@ -106,8 +108,8 @@ const ROWS = [
   ['Orange juice', 200, 49, 0.7, 11.5, 0.1],
 ];
 
-export const COMMON_FOODS = ROWS.map(([name, grams, kcal, proteinG, carbsG, fatG]) => ({
-  name,
+export const COMMON_FOODS = ROWS.map(([english, grams, kcal, proteinG, carbsG, fatG]) => ({
+  name: t(`foods.${keyOf(english)}`),
   grams,
   kcal,
   proteinG,
@@ -115,19 +117,79 @@ export const COMMON_FOODS = ROWS.map(([name, grams, kcal, proteinG, carbsG, fatG
   fatG,
 }));
 
-export const popularFood = (name) => COMMON_FOODS.find((f) => f.name === name);
+// By its name in ROWS
+export const popularFood = (english) => COMMON_FOODS[ROWS.findIndex(([name]) => name === english)];
 
-// Up to 3 popular foods for what's typed, best first: the name itself, then names that start with
-// it, then a later word ("breast" finds the chicken breasts). "eggs" finds Egg. Nothing for one
-// letter, so the list doesn't jump about on the first key
-export function matchFoods(text) {
+// The US name for foods the library only has under that one
+const US_NAMES = {
+  aubergine: 'eggplant',
+  beetroot: 'beets',
+  capsicum: 'peppers',
+  chilli: 'chili',
+  coriander: 'cilantro',
+  courgette: 'zucchini',
+  lasagne: 'lasagna',
+  mince: 'ground',
+  porridge: 'oatmeal',
+  prawn: 'shrimp',
+  rockmelon: 'cantaloupe',
+  wholemeal: 'whole',
+  yoghurt: 'yogurt',
+};
+
+const wordsOf = (text) => text.toLowerCase().split(/[^\p{L}\p{N}%]+/u);
+
+// foods.json, ready to search: 11,000 more foods, each [name, kcal, protein g, carbs g, fat g] per 100 g.
+// USDA's FoodData Central again: the Survey Foods (October 2024) and SR Legacy (April 2018), public
+// domain, without baby food, near-copies ("NS as to fat content") and names too long for the form
+export function toLibrary(rows) {
+  const popular = new Set(ROWS.map(([english]) => english.toLowerCase()));
+  return rows
+    .filter(([name]) => !popular.has(name.toLowerCase()))
+    .map(([name, kcal, proteinG, carbsG, fatG]) => ({
+      name,
+      grams: 100,
+      kcal,
+      proteinG,
+      carbsG,
+      fatG,
+      words: wordsOf(name),
+    }))
+    .sort((a, b) => a.name.length - b.name.length);
+}
+
+// Found by their English name too, whatever language the app is in
+const POPULAR = COMMON_FOODS.map((f, i) => ({
+  ...f,
+  words: [...new Set(wordsOf(`${f.name} ${ROWS[i][0]}`))],
+}));
+
+// The foods for what's typed: { foods: the first 5, total }. A food matches when each typed word starts
+// one of its words, in any order: "breast chick" finds the chicken breasts, "eggs" finds Egg. The name
+// itself comes first, then popular foods, then `library` (toLibrary) with the plainest names on top.
+// Nothing for one letter, so the list doesn't jump about on the first key
+export function searchFoods(text, library = []) {
   const typed = text.trim().toLowerCase();
-  const q = typed.replace(/(..)s$/, '$1');
-  if (q.length < 2) return [];
-  const rank = (n) => (n === q ? 0 : n.startsWith(q) ? 1 : n.includes(` ${q}`) ? 2 : 3);
-  return COMMON_FOODS.map((f) => [rank(f.name.toLowerCase()), f])
-    .filter(([r]) => r < 3)
-    .sort((a, b) => a[0] - b[0])
-    .slice(0, 3)
-    .map(([, f]) => f);
+  if (typed.length < 2) return { foods: [], total: 0 };
+  const one = (word) => word.replace(/(..)s$/, '$1');
+  const wanted = wordsOf(typed)
+    .filter(Boolean)
+    .map((word) => [
+      one(word),
+      ...Object.keys(US_NAMES)
+        .filter((uk) => word.length > 3 && uk.startsWith(one(word)))
+        .map((uk) => US_NAMES[uk]),
+    ]);
+  if (wanted.length === 0) return { foods: [], total: 0 };
+  const rank = (f) => {
+    const name = f.name.toLowerCase();
+    return name === typed || name === one(typed) ? 0 : name.startsWith(one(typed)) ? 1 : 2;
+  };
+  const found = (list) =>
+    list
+      .filter((f) => wanted.every((ways) => f.words.some((w) => ways.some((s) => w.startsWith(s)))))
+      .map((f) => [rank(f), f])
+      .sort((a, b) => a[0] - b[0]);
+  const all = [...found(POPULAR), ...found(library)].sort((a, b) => !!a[0] - !!b[0]);
+  return { foods: all.slice(0, 5).map(([, f]) => f), total: all.length };
 }

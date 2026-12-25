@@ -26,6 +26,7 @@ A full-stack workout tracker. Members log workouts set by set (even with no sign
   - [Logging a workout](#logging-a-workout)
   - [Offline mode](#offline-mode)
   - [Muscle map, plate calculator and admin](#muscle-map-plate-calculator-and-admin)
+  - [Languages](#languages)
   - [The website's structure](#the-websites-structure)
 - [API reference](#api-reference)
 - [Project structure](#project-structure)
@@ -35,14 +36,17 @@ A full-stack workout tracker. Members log workouts set by set (even with no sign
 
 **Members**
 
-- Sign up with email confirmation, log in, "Stay logged in" for 30 days
+- Sign up with Google or Apple, or with email confirmation; log in, "Stay logged in" for 30 days
 - Two-factor authentication with an authenticator app, plus 10 one-time recovery codes
 - Forgot password by email; change password; delete (deactivate) and reactivate your account
 - Log a workout: search the exercise library, see last time's numbers for each exercise, tick sets as you go, optional RIR (reps in reserve), left/right sets for one-sided (unilateral) exercises, and notes
+- Swap an exercise mid-workout when its machine is taken: close matches in one tap, or any other from the library
 - Rest timer after each set, with a default you choose, an own rest per exercise, and −15s / +15s while resting
 - PR alerts: on estimated one-rep max, or on reps for a set with no weight (pull-ups, dips)
 - A streak of weeks in a row with at least one workout
 - Works offline: a workout in progress survives a refresh, and a finished workout waits on the phone until there's signal
+- The app, its emails and its notifications in 10 languages: English, te reo Māori, Spanish, French, German, Portuguese, Chinese, Japanese, Hindi and Arabic (Account > App)
+- Carry on a workout on another device: the one in progress follows the member, and sets ticked on two devices are all kept
 - Workout history and a front/back muscle map of the last 30 days
 - Plate calculator: the fewest plates per side for any weight
 - Up to 3 routines and 5 exercises of their own
@@ -50,8 +54,12 @@ A full-stack workout tracker. Members log workouts set by set (even with no sign
 **Plus** (paid through Stripe; admins get it free)
 
 - Barcode scanning for food, set to the grams eaten (Open Food Facts gives it per 100 g)
+- How to do each exercise in the shared library, step by step: from its ⋯ menu in a workout, or before adding it
 - A progress chart of estimated one-rep max for every exercise
+- Your lifts: the 5 exercises done most, week by week over 12 weeks (Progress page, from Account or the dashboard)
 - Sets per muscle in the last 7 days, against the 10 to 20 a week most lifters grow best on (Progress page)
+- What's working: food next to strength, from 6 or more weeks with both logged (Progress page). Free members can count their weeks up to it
+- Year in review: the year in one picture to share, with every training day as a dot (Progress page; on the dashboard in December and January)
 - Up to a year of muscle history, not just 30 days
 - Suggested weights for each exercise, from last time's sets
 - Up to 100 routines and 200 exercises of their own
@@ -151,6 +159,12 @@ node scripts/exercise-seed.mjs exercises.json > seed-exercises.sql
 
 It skips exercises that are already loaded, so it's safe to run again.
 
+Then run [`gym-api/sql/exercise-steps.sql`](gym-api/sql/exercise-steps.sql), which fills in how to do each one (Plus). It needs the `Instructions` column from `schema.sql`, and is safe to run again too. Run it after loading more exercises. To change a step, edit it in `exercises.json`, or in `scripts/extra-exercise-steps.json` for the ones free-exercise-db has no steps for, then make the file again:
+
+```sh
+node scripts/exercise-steps.mjs > gym-api/sql/exercise-steps.sql
+```
+
 ### 6. Lock down the database (recommended)
 
 Run [`gym-api/sql/security.sql`](gym-api/sql/security.sql) as the admin login. It creates a `gym_app` login that can only read and write the app's tables, and turns on row-level security so a query can only see the member's own workouts.
@@ -230,17 +244,20 @@ Row-level security and `gym_app`'s rights come with the backup, so `security.sql
 
 ## Automatic backups on the Windows PC
 
-[`scripts/backup-db.ps1`](scripts/backup-db.ps1) backs up the live database every night, on the Windows PC that runs it. Each run makes a backup, restores it into a scratch database to prove it works, deletes the scratch one, and copies the backup somewhere else. It keeps the newest 30 in each place (a few MB each).
+[`scripts/backup-db.ps1`](scripts/backup-db.ps1) backs up the live database every night, on the Windows PC that runs it. Each run makes a backup, restores it into a scratch database to prove it works, deletes the scratch one, and puts an encrypted copy somewhere else. It keeps the newest 30 in each place (a few MB each).
 
 If anything fails, a message stays on the PC's screen until you close it. Everything is in `backup.log`, in the `RepneticBackups` folder of your home folder.
 
-**1. Pick where the copies go.** It has to be something that survives this PC's disk dying: a USB drive that stays plugged in, or a shared folder on another computer at home. The backups hold members' emails and health data, so turn on BitLocker for a USB drive. Don't use OneDrive or another cloud folder: the privacy policy says backups stay in Australia.
+**1. Pick where the copies go.** It has to be something that survives this PC's disk dying: a USB drive that stays plugged in, or a shared folder on another computer at home. The copies are encrypted, so nobody who finds the drive or opens the folder can read them. Don't use OneDrive or another cloud folder: the privacy policy says backups stay in Australia.
 
-**2. Save the `sa` password.** In PowerShell, as the Windows user that runs the API. It asks for the password, and saves it so that only this user on this PC can read it:
+**2. Save two passwords.** In PowerShell, as the Windows user that runs the API. Each line asks for a password, and saves it so that only this user on this PC can read it. The first is SQL Server's `sa` password. The second is a new one that locks the copies: 16 characters or more, plain letters and numbers.
 
 ```powershell
 Get-Credential sa | Export-Clixml $HOME\repnetic-sa.xml
+Get-Credential copies | Export-Clixml $HOME\repnetic-copies.xml
 ```
+
+**Keep the second password somewhere other than this PC**, in a password manager say. If the PC dies, the copies are all that's left, and nothing opens them without it.
 
 **3. Run it once by hand**, with your folder from step 1:
 
@@ -249,7 +266,7 @@ cd $HOME\gymapp
 powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1 -CopyTo E:\RepneticBackups
 ```
 
-It should say `made …, and restored it: … members`, then `copied it to …`. Check that the number of members is right.
+It should say `made …, and restored it: … members`, then `copied it to …, encrypted`. Check that the number of members is right. If the folder has copies from before they were encrypted (`.bak`, not `.bak.enc`), delete those: anyone can read them.
 
 **4. Run it every night at 3.** If the PC was off or asleep at 3, it runs when it's next on. Docker Desktop only runs while you're logged in to Windows, and so does this:
 
@@ -269,6 +286,13 @@ If your home folder's name has a space in it, put the path after `-File` in `\"`
 To stop it: `Unregister-ScheduledTask 'Repnetic backup'`.
 
 **To restore one**, follow [Moving the database to another computer](#moving-the-database-to-another-computer) from step 2. To put it back on the same PC, stop the API and start at step 3, adding `, REPLACE` to throw away the broken `Gym_App`.
+
+A copy (`.bak.enc`) has to be opened first, in a macOS or Linux terminal (on Windows, in WSL). It asks for the second password from step 2 above:
+
+```sh
+F=Gym_App_2026-12-01_030000.bak   # the copy's name, without .enc
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in $F.enc -out $F
+```
 
 ## SQL Server certificate for the live API
 
@@ -331,6 +355,7 @@ All API settings live in `gym-api/.env`.
 | `BIND_ADDR`                  | No       | `127.0.0.1:5080`      | Where the API listens. Keep it on `127.0.0.1` behind a proxy                                                                                                                                                                                    |
 | `STRIPE_KEY`                 | Yes      |                       | Stripe secret key for Plus (`sk_test_...` in development). With a live key the API refuses to start unless it connects as `gym_app`. A restricted `rk_` key must also be allowed to read Prices (the Plus check)                                |
 | `STRIPE_PRICE_ID`            | Yes      |                       | The Plus price (`price_...`); members can't choose their own. A subscription to any price of its product gives Plus                                                                                                                             |
+| `STRIPE_YEARLY_PRICE_ID`     | No       |                       | A yearly price (`price_...`) of the same product, every 1 year. Set, the Plus pop-up offers monthly or yearly; unset, monthly only                                                                                                              |
 | `STRIPE_WEBHOOK_SECRET`      | Yes      |                       | Webhook signing secret (`whsec_...`); in development `stripe listen` prints one                                                                                                                                                                 |
 | `SUPPORT_MAIL_TO`            | No       | `MAIL_FROM`'s address | Where help messages, refunds and disputes are emailed                                                                                                                                                                                           |
 | `FOOD_USER_AGENT`            | Yes      |                       | Names the app to Open Food Facts: `AppName/Version (ContactEmail)`                                                                                                                                                                              |
@@ -425,10 +450,9 @@ Loading your workout history (`GET /workouts`) shows the path almost every reque
 1. **`HomeScreen.jsx`** calls `getWorkouts(token)` in `api.js`.
 2. **`request()`** adds `Authorization: Bearer <token>` and calls `fetch('/api/workouts')`.
 3. **axum** matches `.route("/workouts", get(list_workouts)...)` in `main.rs`.
-4. **The `AuthUser` extractor** runs before the handler. `authenticate()` checks the token's signature and expiry, opens a database connection, and checks the account is active and the token's session version is current. Any failure answers 401 and the handler never runs.
-5. **`set_user`** tags the connection with the member's id (`sp_set_session_context`), which row-level security uses to filter `dbo.Workouts`.
-6. **The handler** queries the newest 200 workouts and returns them as JSON (camelCase field names).
-7. **Back in `request()`**, success returns the parsed JSON. An error throws with the server's message and `.status`. A 401 first tries to renew the session with the refresh cookie.
+4. **The `AuthUser` extractor** runs before the handler. `authenticate()` checks the token's signature and expiry, opens a database connection, and checks the account is active and the token's session version is current. Any failure answers 401 and the handler never runs. In the same query it tags the connection with the member's id (`sp_set_session_context`), which row-level security uses to filter `dbo.Workouts`, so no handler has to.
+5. **The handler** queries the newest 200 workouts and returns them as JSON (camelCase field names).
+6. **Back in `request()`**, success returns the parsed JSON. An error throws with the server's message and `.status`. A 401 first tries to renew the session with the refresh cookie.
 
 The user id always comes from the token, never from the request body or URL, so a member can't ask for someone else's data by changing a number.
 
@@ -484,7 +508,7 @@ sequenceDiagram
 
 ### Account flows
 
-**Sign up.** `POST /auth/register` checks the names, email and password strength, hashes the password, and emails a 24-hour confirmation link. It answers 200 even if the email is taken (the owner gets a warning email instead), so sign-up can't reveal who's a member. Logging in before confirming answers 409 and sends a new link.
+**Sign up.** `POST /auth/register` checks the names, email and password strength, hashes the password, and emails a 24-hour confirmation link. It answers 200 even if the email is taken (the owner gets a warning email instead), so sign-up can't reveal who's a member. Continue with Google or Apple there is the login form's own sign-in, which makes the account; one that already exists and needs a password or a code goes to Log in. Logging in before confirming answers 409 and sends a new link.
 
 **Forgot password.** `POST /auth/forgot` always answers 200; if the account exists, it emails a 15-minute link. `POST /auth/reset` sets the new password. On a 2FA account, a member's own reset also needs a current code (the first attempt answers 401 and the form asks for it), so access to someone's inbox isn't enough to get around 2FA. A reset signs out every session, marks the email as confirmed (the link proves the member reads that inbox) and emails the member.
 
@@ -541,7 +565,7 @@ The API works on at most 100 requests at once, and at most 20 from one client IP
 **Database**
 
 - The API connects as `gym_app`, which can't change table structure or delete users.
-- Row-level security on `dbo.Workouts` filters every query to the member set by `set_user`, so a missing `WHERE` clause still can't leak another member's workouts. Because that tag is read-only for the connection's life, the API opens a new connection per request rather than pooling.
+- Row-level security on `dbo.Workouts` filters every query to the member `authenticate()` tagged the connection with, so a missing `WHERE` clause still can't leak another member's workouts. Because that tag is read-only for the connection's life, the API opens a new connection per request rather than pooling.
 - All SQL uses parameters (`@P1`, `@P2`), never values pasted into strings.
 
 ### Data model
@@ -567,6 +591,7 @@ erDiagram
 | `ExerciseMuscles`  | The muscles an exercise works (17 names), each `primary` or `secondary`                                                                                                                                                                                                                       |
 | `Events`           | An activity log: `login`, `login_failed`, `workout`, `workout_deleted`, `deactivated`, admin actions, and `admin_removed` (against the member who lost admin access). Logins and failed logins older than 13 months are deleted hourly (`dbo.PruneEvents`), except each member's latest login |
 | `RecoveryCodes`    | Hashed 2FA recovery codes and when each was used                                                                                                                                                                                                                                              |
+| `WorkoutDrafts`    | The workout in progress, one per member, so another device can carry on with it. `Version` goes up with each save; `Body` is NULL once it's discarded                                                                                                                                         |
 
 - There's no route to delete a workout. If one is deleted in the database, its exercises and sets go with it (`ON DELETE CASCADE`).
 - An exercise used in a logged workout can't be deleted; the API answers 409.
@@ -575,9 +600,10 @@ erDiagram
 ### Logging a workout
 
 1. **Start** creates a draft with a random `clientId` (`crypto.randomUUID()`) and saves it to `localStorage` on every change, so a refresh or a flat battery doesn't lose it.
-2. **Add an exercise.** The picker loads the whole library once (`GET /exercises`) and searches it on the phone as you type. Picking one fetches `GET /exercises/{id}/last`, the sets from last time, which fill the grey "previous" column.
+2. **Add an exercise.** The picker loads the whole library once (`GET /exercises`) and searches it on the phone as you type. Picking one fetches `GET /exercises/{id}/best`: the member's bests, and the sets from last time, which fill the grey "previous" column.
 3. **Tick a set.** Blank fields take last time's numbers. The rest timer starts from the member's default (set in Account).
 4. **Finish** puts the workout in the outbox (see below), clears the draft, and starts an upload.
+   Until then the draft is also kept on the server (`draftSync.js`, `PUT /me/draft`): sent 2 s after a change and when the app is put away, fetched on opening the app or coming back to it. Sets ticked on two devices are merged by the time each was ticked. The app runs on its own copy, so none of this is needed offline.
 5. **`POST /workouts`** validates everything (name 1–200 characters, notes up to 2000, at most 50 exercises of 50 sets and 300 sets in all, weight 0–1000 kg, reps 1–1000, RIR 0–10, side `L` or `R`, type `warmup`, `drop` or `failure`), checks every exercise still exists and is one you can use (shared, or your own), then writes the workout, its exercises and sets, and a `workout` event in one transaction.
 
 Saving is **idempotent**: if a workout with the same `clientId` was already saved for this member, the API returns that one (200) instead of creating a duplicate (201). A phone that never heard the first answer can safely send again. The unique index on `(UserId, ClientId)` backs this up when two copies arrive at once.
@@ -596,9 +622,28 @@ Logging and finishing a workout work with no signal. Everything else needs a con
 
 **Muscle map.** `GET /me/muscles?days=30` adds up sets per muscle: 1 for a primary muscle, 0.5 for a secondary one. One side of a unilateral set counts half, so a left and a right count as one set. `musclemap.jsx` draws a front and back figure from polygons (each defined for one half and mirrored) and shades each muscle by its count. A list beside it gives the same numbers as text.
 
+**What's working.** `GET /me/insights` gives the last 16 weeks, a row each: days with food, workouts, average calories and protein over the days logged, working sets, and the best estimated one-rep max for the 5 exercises done most, which Your lifts draws (`YourLifts.jsx`). `insights.js` turns the weeks into up to three sentences, from the first 3 of those exercises. A week counts with food on 4 days and a workout, once it's over; each side of a comparison needs 3 weeks. It says "in weeks you…", never "because", and only shows a pattern where eating or logging more went with better training. Free members get only the food days and workouts.
+
+**Personal records.** `GET /me/records` gives the member's best on every exercise, newest first, for the card on the Progress page (`RecordsCard.jsx`). It follows the PR alert's rules (`isPr` in `progression.js`): the best estimated one-rep max from working sets, with the body weight counted in; when that best set had no weight added, the most reps instead. A record done again keeps its first day, and one that beat an earlier workout says New for 7 days. The list is free; opening an exercise shows its heaviest set and, with Plus, its chart.
+
+**Year in review.** `GET /me/year` gives one year's workouts, hours, weight lifted, PRs, best lifts and most-trained muscle for the full-screen view and its picture (`YearReview.jsx`). The app sends the start and end of the year, so the days are the member's own. It shows on the Progress page all year and on the dashboard in December and January (January: the year just ended), once the year has 5 workouts. Free, and nothing new is stored.
+
 **Plate calculator.** `plates.js` finds the fewest plates per side for a target weight, using dynamic programming over 1.25 kg steps so decimals add up exactly. Taking the heaviest plate first isn't always right (with only 25s and 20s, 40 kg per side needs two 20s). If the exact weight can't be made, it gives the nearest lower one. The bar weight and largest plate to use can be changed.
 
 **Admin.** Admin routes use the `AdminUser` extractor: the same token check, plus `IsAdmin` read from the database on every request. Admins can't remove their own admin access, so there's always at least one. Admin actions are recorded in `Events`. The Admin screen also shows your previous login and any failed password attempts since.
+
+### Languages
+
+Every sentence is in a text file, not in the code: the website's in `gym-web/src/text/<language>.json` and the API's (errors, emails, notifications) in `gym-api/text/<language>.json`. `en.json` is the one to write in first. In the code, `t('nextUp.startWorkout')` or `t("push.lastWeight")` gives the text in the member's language, and `{n}` in it is a gap to fill. A text with a count holds a form for each: `{ "one": "{n} set", "other": "{n} sets" }`.
+
+The language a member picks is kept on the phone, so the app opens in it with no signal, and on their account (`Users.Language`), so emails and notifications follow it. The app sends it with every request as `X-Language`. English is the default, and it stands in for any text a language doesn't have.
+
+- **To change a text**, edit it in the language's file. **To add one**, put it in `en.json` and in every other language's file: the tests fail until each has it with the same gaps.
+- **To add a language**, copy `en.json` in both folders, translate it, and add its line to `LANGUAGES` in `gym-web/src/text.js` and to `FILES` in `gym-api/src/text.rs`.
+- **Dates and numbers** come from the browser, for the language and the phone's region (`dateOf` and `num` in `text.js`). Few browsers know Māori dates, so those names are in `text.js`.
+- **Still English everywhere**: the Admin and discount-code screens, the privacy policy and terms (the English is the one that counts), exercise names and steps, the food library, and the log export, so a file from one language can be read back in another.
+
+The translations haven't been checked by native speakers yet.
 
 ### The website's structure
 
@@ -611,6 +656,8 @@ Logging and finishing a workout work with no signal. Everything else needs a con
 | Key                  | Holds                                            |
 | -------------------- | ------------------------------------------------ |
 | `workout-draft-<id>` | The workout in progress, one per member          |
+| `draft-synced-<id>`  | What the server last had of it (`draftSync.js`)  |
+| `draft-gone-<id>`    | Discarded here, and the server not told yet      |
 | `user-id`            | The "Stay logged in" member, for opening offline |
 | `outbox`             | Finished workouts waiting to upload              |
 | `exercises`          | The exercise library, for offline search         |
@@ -621,6 +668,7 @@ Logging and finishing a workout work with no signal. Everything else needs a con
 | `show-calories`      | Whether the Calories tab and card show           |
 | `show-workout`       | Whether the Workout tab and card show            |
 | `show-recipes`       | Whether Recipes shows on Calories and Add food   |
+| `language`           | The language picked, `en` when there's none      |
 
 ## API reference
 
@@ -628,56 +676,64 @@ Routes are shown without the `/api` prefix every one of them has. Bodies are JSO
 
 **Accounts**
 
-| Method | Route                 | Auth          | Body                                         | Returns                                                                                                                     |
-| ------ | --------------------- | ------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/auth/register`      | Limited       | `firstName`, `lastName`, `email`, `password` | 200 (always)                                                                                                                |
-| POST   | `/auth/verify`        | Limited       | `token`                                      | 200                                                                                                                         |
-| POST   | `/auth/login`         | Limited       | `email`, `password`, `remember`              | `accessToken` (or `challenge` if 2FA is on), `isAdmin`, `twoFactor`, `lastLogin`, `failedSince`                             |
-| POST   | `/auth/2fa/verify`    | Limited       | `challenge`, `code`, `remember`              | Same as login                                                                                                               |
-| POST   | `/auth/refresh`       |               | none (uses the refresh cookie)               | `accessToken`, `isAdmin`, `twoFactor`                                                                                       |
-| POST   | `/auth/logout`        | Auth          | none                                         | 200; signs out every session                                                                                                |
-| POST   | `/auth/forgot`        | Limited       | `email`                                      | 200 (always)                                                                                                                |
-| POST   | `/auth/reset`         | Limited       | `token`, `password`, `code` (2FA accounts)   | 200                                                                                                                         |
-| POST   | `/client-errors`      | Limited       | `kind`, `message`, `stack` (16 KB at most)   | 204; written to the API log, for crashes in the app                                                                         |
-| POST   | `/auth/password`      | Auth, Limited | `current`, `new`                             | A new `accessToken`                                                                                                         |
-| GET    | `/account`            | Auth          | `?photo=false` leaves `avatar` out (null)    | `firstName`, `lastName`, `email`, `plus`, `membershipStatus`, `membershipEndsAt`, `avatar`, `privacyAccepted`, `ageChecked` |
-| PUT    | `/account/privacy`    | Auth          | `version` (the policy's date, YYYY-MM-DD)    | 200; saves which privacy policy they accepted, and when                                                                     |
-| PUT    | `/account/birth-date` | Auth          | `birthDate` (YYYY-MM-DD)                     | 204; for a member who never gave one (`ageChecked` false in `GET /account`), or 400 if they're under 16                     |
-| PUT    | `/account/avatar`     | Auth          | `image` (base64 JPEG, up to 256 KB of text)  | 200                                                                                                                         |
-| DELETE | `/account/avatar`     | Auth          |                                              | 200                                                                                                                         |
-| PUT    | `/account/name`       | Auth          | `firstName`, `lastName`                      | 200                                                                                                                         |
-| POST   | `/account/email`      | Auth, Limited | `email`, `password` (or as `/auth/delete`)   | 200; emails a link to the new address, 409 if it's taken                                                                    |
-| POST   | `/auth/email`         | Limited       | `token`                                      | 200; the email changes                                                                                                      |
-| DELETE | `/auth/delete`        | Auth, Limited | `password`                                   | 200; deactivates the account                                                                                                |
-| POST   | `/auth/reactivate`    | Limited       | `email`, `password`                          | 200                                                                                                                         |
-| POST   | `/auth/2fa/setup`     | Auth, Limited | `password`                                   | `qr` (base64 PNG), `secret`                                                                                                 |
-| POST   | `/auth/2fa/confirm`   | Auth          | `code`                                       | `codes` (10 recovery codes), `accessToken` (the old one stops working)                                                      |
-| POST   | `/auth/2fa/disable`   | Auth, Limited | `password`, `code`                           | 200                                                                                                                         |
+| Method | Route                 | Auth          | Body                                         | Returns                                                                                                                                 |
+| ------ | --------------------- | ------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/auth/register`      | Limited       | `firstName`, `lastName`, `email`, `password` | 200 (always)                                                                                                                            |
+| POST   | `/auth/verify`        | Limited       | `token`                                      | 200                                                                                                                                     |
+| POST   | `/auth/login`         | Limited       | `email`, `password`, `remember`              | `accessToken` (or `challenge` if 2FA is on), `isAdmin`, `twoFactor`, `lastLogin`, `failedSince`                                         |
+| POST   | `/auth/2fa/verify`    | Limited       | `challenge`, `code`, `remember`              | Same as login                                                                                                                           |
+| POST   | `/auth/refresh`       |               | none (uses the refresh cookie)               | `accessToken`, `isAdmin`, `twoFactor`                                                                                                   |
+| POST   | `/auth/logout`        | Auth          | none                                         | 200; signs out every session                                                                                                            |
+| POST   | `/auth/forgot`        | Limited       | `email`                                      | 200 (always)                                                                                                                            |
+| POST   | `/auth/reset`         | Limited       | `token`, `password`, `code` (2FA accounts)   | 200                                                                                                                                     |
+| POST   | `/client-errors`      | Limited       | `kind`, `message`, `stack` (16 KB at most)   | 204; written to the API log, for crashes in the app                                                                                     |
+| POST   | `/auth/password`      | Auth, Limited | `current`, `new`                             | A new `accessToken`                                                                                                                     |
+| GET    | `/account`            | Auth          | `?photo=false` leaves `avatar` out (null)    | `firstName`, `lastName`, `email`, `plus`, `membershipStatus`, `membershipEndsAt`, `avatar`, `privacyAccepted`, `ageChecked`, `language` |
+| PUT    | `/account/privacy`    | Auth          | `version` (the policy's date, YYYY-MM-DD)    | 200; saves which privacy policy they accepted, and when                                                                                 |
+| PUT    | `/account/birth-date` | Auth          | `birthDate` (YYYY-MM-DD)                     | 204; for a member who never gave one (`ageChecked` false in `GET /account`), or 400 if they're under 16                                 |
+| PUT    | `/account/avatar`     | Auth          | `image` (base64 JPEG, up to 256 KB of text)  | 200                                                                                                                                     |
+| DELETE | `/account/avatar`     | Auth          |                                              | 200                                                                                                                                     |
+| PUT    | `/account/language`   | Auth          | `language` (`en`, `mi`, `es`, …)             | 204; the language for emails and notifications, or 400 for one the API doesn't have                                                     |
+| PUT    | `/account/name`       | Auth          | `firstName`, `lastName`                      | 200                                                                                                                                     |
+| POST   | `/account/email`      | Auth, Limited | `email`, `password` (or as `/auth/delete`)   | 200; emails a link to the new address, 409 if it's taken                                                                                |
+| POST   | `/auth/email`         | Limited       | `token`                                      | 200; the email changes                                                                                                                  |
+| DELETE | `/auth/delete`        | Auth, Limited | `password`                                   | 200; deactivates the account                                                                                                            |
+| POST   | `/auth/reactivate`    | Limited       | `email`, `password`                          | 200                                                                                                                                     |
+| POST   | `/auth/2fa/setup`     | Auth, Limited | `password`                                   | `qr` (base64 PNG), `secret`                                                                                                             |
+| POST   | `/auth/2fa/confirm`   | Auth          | `code`                                       | `codes` (10 recovery codes), `accessToken` (the old one stops working)                                                                  |
+| POST   | `/auth/2fa/disable`   | Auth, Limited | `password`, `code`                           | 200                                                                                                                                     |
 
 **Workouts and exercises**
 
-| Method | Route                      | Auth | Body / query                                                                                                                   | Returns                                                                                                                                                                                  |
-| ------ | -------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/workouts`                | Auth | `?offset=` (default 0) skips that many for older pages                                                                         | 200 workouts, newest first, each with `sets` count                                                                                                                                       |
-| POST   | `/workouts`                | Auth | `name`, `date`, `notes`, `clientId`, `durationSec`, `exercises: [{ exerciseId, sets: [{ weightKg, reps, rir, side, type }] }]` | 201 with the workout, or 200 if that `clientId` was already saved                                                                                                                        |
-| POST   | `/workouts/import`         | Auth | `workouts`: up to 25 workouts, each as POST `/workouts` takes it                                                               | `{ saved }`; each saved as `?import=true` saves it, stopping at the first refused (those before it stay saved)                                                                           |
-| GET    | `/workouts/{id}`           | Auth |                                                                                                                                | `workout` and its `exercises` (with `equipment`) and sets                                                                                                                                |
-| PUT    | `/workouts/{id}`           | Auth | Same as POST, without `clientId`. Leave `notes` out to keep the saved ones; `""` clears them                                   | The workout, with its exercises and sets replaced                                                                                                                                        |
-| DELETE | `/workouts/{id}`           | Auth |                                                                                                                                | 204                                                                                                                                                                                      |
-| GET    | `/me/workout-days`         | Auth |                                                                                                                                | When every one of your workouts started, for the streak                                                                                                                                  |
-| GET    | `/exercises`               | Auth | `?q=` name search, `?muscle=`                                                                                                  | `[{ id, name, equipment, primaryMuscles, secondaryMuscles, mine }]`, the shared library and your own                                                                                     |
-| POST   | `/me/exercises`            | Auth | `name`, `equipment`, `primaryMuscles`, `secondaryMuscles`                                                                      | 201; an exercise only you see, or 403 past 5 without Plus (200 with it)                                                                                                                  |
-| PUT    | `/me/exercises/{id}`       | Auth | Same as POST                                                                                                                   | 200, for one of your own                                                                                                                                                                 |
-| DELETE | `/me/exercises/{id}`       | Auth |                                                                                                                                | 204, or 409 if it's in a logged workout                                                                                                                                                  |
-| GET    | `/me/export`               | Auth | `?page=` (0 = the newest)                                                                                                      | `{ workouts, food, bodyWeights, water, measurements, more }`; ask for the next page while `more` is true                                                                                 |
-| GET    | `/exercises/{id}/last`     | Auth |                                                                                                                                | Your sets from the last time you did it                                                                                                                                                  |
-| GET    | `/me/muscles`              | Auth | `?days=` (1–365 with Plus, default 30; free members always get 30)                                                             | `[{ muscle, sets }]`                                                                                                                                                                     |
-| GET    | `/exercises/{id}/progress` | Plus |                                                                                                                                | `[{ at, day, est1rmKg }]`, one per workout, the last 50 with it, oldest first; `at` is when it began (the app shows its local day); `day` (the gym's) is for older apps                  |
-| GET    | `/exercises/{id}/best`     | Auth | `?reps=` (the routine's target; optional)                                                                                      | `{ e1rmKg, bodyweightReps, next, previous }`: best one-rep max and most reps with no weight (null if never done); `next` (Plus): `{ topKg, up }` or null; `previous`: what `/last` gives |
-| GET    | `/routines`                | Auth |                                                                                                                                | `[{ id, name, exercises: [{ exerciseId, name, equipment, sets, reps, weightKg, rir }] }]`                                                                                                |
-| POST   | `/routines`                | Auth | `name`, `exercises: [{ exerciseId, sets (1–20), reps (1–1000), weightKg (0–1000), rir (0–10) }]`, targets null = none          | 201, or 403 past 3 routines without Plus (100 with it)                                                                                                                                   |
-| PUT    | `/routines/{id}`           | Auth | Same as POST                                                                                                                   | 200                                                                                                                                                                                      |
-| DELETE | `/routines/{id}`           | Auth |                                                                                                                                | 204                                                                                                                                                                                      |
+| Method | Route                      | Auth | Body / query                                                                                                                   | Returns                                                                                                                                                                                                                                          |
+| ------ | -------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/workouts`                | Auth | `?offset=` (default 0) skips that many for older pages                                                                         | 200 workouts, newest first, each with `sets` count                                                                                                                                                                                               |
+| POST   | `/workouts`                | Auth | `name`, `date`, `notes`, `clientId`, `durationSec`, `exercises: [{ exerciseId, sets: [{ weightKg, reps, rir, side, type }] }]` | 201 with the workout, or 200 if that `clientId` was already saved                                                                                                                                                                                |
+| POST   | `/workouts/import`         | Auth | `workouts`: up to 25 workouts, each as POST `/workouts` takes it                                                               | `{ saved }`; each saved as `?import=true` saves it, stopping at the first refused (those before it stay saved)                                                                                                                                   |
+| GET    | `/workouts/{id}`           | Auth |                                                                                                                                | `workout` and its `exercises` (with `equipment`) and sets                                                                                                                                                                                        |
+| PUT    | `/workouts/{id}`           | Auth | Same as POST, without `clientId`. Leave `notes` out to keep the saved ones; `""` clears them                                   | The workout, with its exercises and sets replaced                                                                                                                                                                                                |
+| DELETE | `/workouts/{id}`           | Auth |                                                                                                                                | 204                                                                                                                                                                                                                                              |
+| GET    | `/me/workout-days`         | Auth |                                                                                                                                | When every one of your workouts started, for the streak                                                                                                                                                                                          |
+| GET    | `/exercises`               | Auth | `?q=` name search, `?muscle=`                                                                                                  | `[{ id, name, equipment, primaryMuscles, secondaryMuscles, mine }]`, the shared library and your own                                                                                                                                             |
+| POST   | `/me/exercises`            | Auth | `name`, `equipment`, `primaryMuscles`, `secondaryMuscles`                                                                      | 201; an exercise only you see, or 403 past 5 without Plus (200 with it)                                                                                                                                                                          |
+| PUT    | `/me/exercises/{id}`       | Auth | Same as POST                                                                                                                   | 200, for one of your own                                                                                                                                                                                                                         |
+| DELETE | `/me/exercises/{id}`       | Auth |                                                                                                                                | 204, or 409 if it's in a logged workout                                                                                                                                                                                                          |
+| GET    | `/me/draft`                | Auth | `?have=` the `clientId` this device has                                                                                        | `{ draft: { clientId, version, body } or null, finished, discarded }`; the last two are about `have`                                                                                                                                             |
+| PUT    | `/me/draft`                | Auth | `clientId`, `version` it was made from (0 = new), `body`                                                                       | `{ version }`; 409 if another device changed or ended it since                                                                                                                                                                                   |
+| DELETE | `/me/draft/{clientId}`     | Auth |                                                                                                                                | 204; discarded on every device                                                                                                                                                                                                                   |
+| GET    | `/me/export`               | Auth | `?page=` (0 = the newest)                                                                                                      | `{ workouts, food, bodyWeights, water, measurements, more }`; ask for the next page while `more` is true                                                                                                                                         |
+| GET    | `/exercises/{id}/last`     | Auth |                                                                                                                                | Your sets from the last time you did it                                                                                                                                                                                                          |
+| GET    | `/me/muscles`              | Auth | `?days=` (1–365 with Plus, default 30; free members always get 30)                                                             | `[{ muscle, sets }]`                                                                                                                                                                                                                             |
+| GET    | `/me/insights`             | Auth | `?offset=` (minutes the member's clock is ahead of UTC)                                                                        | 16 weeks, this one last: `{ weeks, lifts, profile }`; without Plus, only each week's `foodDays` and `workouts`                                                                                                                                   |
+| GET    | `/me/records`              | Auth |                                                                                                                                | `[{ exerciseId, name, equipment, at, est1rmKg, reps, beatEarlier, heaviest }]`, one per exercise done, newest first; either `est1rmKg` or `reps`, the other null; `heaviest` is `{ weightKg, reps, at }` or null                                 |
+| GET    | `/me/year`                 | Auth | `?from=&to=`, the start and end of the member's own year as ISO times                                                          | `{ workouts, records, durationSec, volumeKg, lifts, muscle }`: when each workout, and each one with a PR, started; `lifts` is the best 3                                                                                                         |
+| GET    | `/exercises/{id}/how-to`   | Plus |                                                                                                                                | `{ steps }`, in order; 404 for one with none. `/exercises` says which have some (`howTo`)                                                                                                                                                        |
+| GET    | `/exercises/{id}/progress` | Plus |                                                                                                                                | `[{ at, day, est1rmKg, reps }]`, one per workout, the last 50 with it, oldest first; `reps` is the most in a set with no weight added (null with none); `at` is when it began (the app shows its local day); `day` (the gym's) is for older apps |
+| GET    | `/exercises/{id}/best`     | Auth | `?reps=` (the routine's target; optional)                                                                                      | `{ e1rmKg, bodyweightReps, next, previous }`: best one-rep max and most reps with no weight (null if never done); `next` (Plus): `{ topKg, up }` or null; `previous`: what `/last` gives                                                         |
+| GET    | `/routines`                | Auth |                                                                                                                                | `[{ id, name, exercises: [{ exerciseId, name, equipment, sets, reps, weightKg, rir }] }]`                                                                                                                                                        |
+| POST   | `/routines`                | Auth | `name`, `exercises: [{ exerciseId, sets (1–20), reps (1–1000), weightKg (0–1000), rir (0–10) }]`, targets null = none          | 201, or 403 past 3 routines without Plus (100 with it)                                                                                                                                                                                           |
+| PUT    | `/routines/{id}`           | Auth | Same as POST                                                                                                                   | 200                                                                                                                                                                                                                                              |
+| DELETE | `/routines/{id}`           | Auth |                                                                                                                                | 204                                                                                                                                                                                                                                              |
 
 **Calories and Plus**
 
@@ -707,7 +763,7 @@ Routes are shown without the `/api` prefix every one of them has. Bodies are JSO
 | GET    | `/admin/users`                   |                                                           | Every user with join date, login and workout counts                                  |
 | GET    | `/admin/stats`                   | `?from=&to=` (YYYY-MM-DD, up to a year apart)             | `[{ day, kind, n }]` event counts per day, in Sydney time                            |
 | GET    | `/admin/health`                  |                                                           | `{ queryMs, usedMb, maxMb }` one query's time, data space, Azure SQL's limit or null |
-| PUT    | `/admin/users/{id}/admin`        | `isAdmin`                                                 | 200                                                                                  |
+| PUT    | `/admin/users/{id}/role`         | `role`: `admin`, `pt` or `member`                         | 200                                                                                  |
 | POST   | `/admin/users/{id}/reset-link`   |                                                           | 200; emails the member a link (valid 15 minutes; turns 2FA off), or 403 for an admin |
 | POST   | `/admin/users/{id}/reactivate`   |                                                           | 200                                                                                  |
 | POST   | `/admin/exercises`               | `name`, `equipment`, `primaryMuscles`, `secondaryMuscles` | 201                                                                                  |
@@ -724,12 +780,17 @@ gymapp/
 ├── exercises.json             Exercise data from free-exercise-db
 ├── scripts/
 │   ├── exercise-seed.mjs      Turns exercises.json into seed SQL
+│   ├── exercise-steps.mjs     Turns the steps in it, and ours, into sql/exercise-steps.sql
+│   ├── extra-exercise-steps.json  Our steps, for the exercises it has none for
 │   └── backup-db.ps1          Nightly database backup, on the Windows PC
 ├── gym-api/                   Rust API
+│   ├── text/                  Every sentence the API says, a file per language
 │   ├── sql/schema.sql         Every table, column and index
+│   ├── sql/exercise-steps.sql How to do each exercise, made by scripts/exercise-steps.mjs
 │   ├── sql/security.sql       gym_app login and row-level security
 │   └── src/
 │       ├── main.rs            Settings, rate limits, routes
+│       ├── text.rs            Gives those sentences in the member's language
 │       ├── state.rs           Shared state, DB connection and query helpers, email
 │       ├── extractors.rs      AuthUser / AdminUser, password check and lockout
 │       ├── tokens.rs          JWTs and the refresh cookie
@@ -737,6 +798,7 @@ gymapp/
 │       ├── auth.rs            Sign-up, login, refresh, logout, password reset and change, delete
 │       ├── two_factor.rs      2FA setup, confirm, verify, disable
 │       ├── workouts.rs        Workouts, last sets, muscle totals
+│       ├── drafts.rs          The workout in progress, for the member's other devices
 │       ├── exercises.rs       Exercise library
 │       ├── admin.rs           Users, stats, admin actions
 │       ├── nutrition.rs       Calories: health profile, food log, barcode lookup
@@ -747,15 +809,20 @@ gymapp/
     ├── public/sw.js           Service worker (offline app shell)
     ├── vite.config.js         Dev server and /api proxy
     └── src/
+        ├── text/              Every word the app shows, a file per language
+        ├── text.js            Gives them in the member's language, with its dates and numbers
         ├── main.jsx           Entry point; registers the service worker
         ├── App.jsx            Session state and screen switching
         ├── api.js             Every API call
         ├── outbox.js          Offline upload queue
         ├── Draft.jsx          Workout in progress
+        ├── draftSync.js       The same workout on the member's other devices
         ├── HomeScreen.jsx     Dashboard and history
         ├── WorkoutScreen.jsx  Logging a workout
         ├── AccountScreen.jsx  Profile, security, training settings
         ├── AdminScreen.jsx    Admin users and charts
+        ├── ProgressPage.jsx   Lifts, food next to strength, muscles
+        ├── Welcome.jsx        The website's home page, signed out
         ├── plates.js          Plate calculator (tested)
         ├── setLimits.js       Which sets can be ticked (tested)
         ├── perDay.js          Chart data (tested)

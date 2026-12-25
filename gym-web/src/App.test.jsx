@@ -6,8 +6,12 @@ import {
   addFood,
   answerCoach,
   confirmEmail,
+  deleteChat,
   getMyCoach,
+  getClients,
   getProfile,
+  getPushKey,
+  getUnread,
   getUsers,
   getWorkout,
   getWorkouts,
@@ -16,22 +20,30 @@ import {
   putBirthDate,
   refresh,
   resetPassword,
+  savePush,
   seeAnnouncement,
   setOnSessionExpired,
+  socialLogin,
   updateWorkout,
   verify2fa,
 } from './api';
 import App from './App';
 import CrashScreen from './CrashScreen';
-import { POLICY_VERSION } from './PrivacyPolicy';
+import { POLICY_VERSION } from './policyVersion';
 
+vi.mock('./socialSignIn', () => ({
+  socialProviders: ['google'],
+  providerName: () => 'Google',
+  signInWith: vi.fn(() => Promise.resolve({ provider: 'google', idToken: 'id' })),
+}));
 vi.mock('./api', async () => {
-  const { POLICY_VERSION } = await import('./PrivacyPolicy');
+  const { POLICY_VERSION } = await import('./policyVersion');
   const answers = (value) => vi.fn(() => Promise.resolve(value));
   return {
     refresh: vi.fn(),
     eraseAccount: answers(),
     login: vi.fn(),
+    socialLogin: vi.fn(),
     verify2fa: vi.fn(),
     logout: answers(),
     setOnSessionExpired: vi.fn(),
@@ -56,9 +68,13 @@ vi.mock('./api', async () => {
     getHealth: answers(null),
     getFood: answers([]),
     getMuscles: answers([]),
+    getInsights: answers({ weeks: Array(16).fill({ foodDays: 0, workouts: 0 }), lifts: null }),
+    getRecords: answers([]),
+    getYear: answers({ workouts: [] }),
     getExercises: answers([]),
     getUsers: answers([]),
     getStats: answers([]),
+    getPlusPrice: answers(null),
     // Admin's Status card
     timeApi: answers(84),
     getDbHealth: answers({ queryMs: 1, usedMb: 41, maxMb: null }),
@@ -69,6 +85,8 @@ vi.mock('./api', async () => {
     seeAnnouncement: answers(),
     getRoutines: answers([]),
     getWeights: answers([]),
+    getGoalWeight: answers({ kg: null }),
+    getReminders: answers({ train: null, weigh: null }),
     getWater: vi.fn((_t, date) => Promise.resolve({ date, ml: 0 })),
     getMeasurements: answers([]),
     getRecipes: answers([]),
@@ -80,6 +98,15 @@ vi.mock('./api', async () => {
     getClients: answers([]),
     getMyCoach: answers({ invites: [], active: null }),
     answerCoach: answers(),
+    getUnread: answers([]),
+    // The first answer, then a wait nothing ends
+    waitForNews: vi.fn((_token, seen) =>
+      seen ? new Promise(() => {}) : Promise.resolve({ seen: 1 }),
+    ),
+    deleteChat: answers(),
+    getMessages: answers({ messages: [], more: false, ended: false }),
+    getPushKey: vi.fn(),
+    savePush: answers(),
   };
 });
 
@@ -89,10 +116,14 @@ const heading = (name) => screen.findByRole('heading', { level: 1, name });
 const tap = (name) => fireEvent.click(screen.getByRole('button', { name }));
 
 beforeEach(() => {
-  // mockReset, not just the clear after each test: it also drops a once-answer a test left unused
-  refresh.mockReset().mockRejectedValue(noCookie);
+  // Every fake back to its answer in vi.mock above, not just the clear after each test: a once-answer
+  // left by a test that failed would go to the next one, and fail that too
+  vi.resetAllMocks();
+  refresh.mockRejectedValue(noCookie);
   // The plan and name one test saved on the phone would otherwise show in the next
   localStorage.removeItem('profile-saved');
+  // Their first-day set-up is done, so an empty account opens on the dashboard
+  for (const id of ['7', '8']) localStorage.setItem(`first-day-${id}`, '1');
   // jsdom keeps history.state between tests, and the app reopens the page it names
   window.history.replaceState(null, '', '/');
 });
@@ -466,11 +497,59 @@ test("a cookie that's now another member's never renews this one's session", asy
   await heading('Log in');
 });
 
-test('a refresh reopens the page the member was on', async () => {
+test('a refresh reopens the page the member was on, and the browser tab names each page', async () => {
   window.history.replaceState({ page: 'progress' }, '');
   refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
   render(<App />);
   await heading('Progress');
+  expect(document.title).toBe('Progress | Repnetic');
+  fireEvent.click(await screen.findByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  expect(document.title).toBe('Account | Repnetic');
+  tap('Log out');
+  await heading('Log in');
+  expect(document.title).toBe('Log in | Repnetic');
+});
+
+// With the app closed, a tapped notification opens it at an address of its own (public/sw.js)
+test.each([
+  ['/?remind=weigh', 'Account'],
+  ['/?remind=train', 'Workout'],
+])('opened from a reminder (%s), a refresh stays where the member is', async (address, name) => {
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  window.history.replaceState(null, '', address);
+  const opened = render(<App />);
+  await heading(name);
+  if (name === 'Account')
+    expect(await screen.findByRole('dialog', { name: 'Weight' })).toBeTruthy();
+  expect(window.location.search).toBe('');
+  opened.unmount();
+  const again = render(<App />);
+  await heading(name);
+  expect(screen.queryByRole('dialog'), 'opened once, not at each refresh').toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^Calories/ }));
+  await heading('Calories');
+  again.unmount();
+  render(<App />);
+  await heading('Calories');
+});
+
+test('Progress goes back to where it was opened: the dashboard or Account', async () => {
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  const recent = { id: 1, name: 'Push day', date: new Date().toISOString(), sets: 3 };
+  getWorkouts.mockResolvedValue([recent]);
+  onTestFinished(() => getWorkouts.mockResolvedValue([]));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'See progress' }));
+  await heading('Progress');
+  tap('Back to Dashboard');
+  await heading('Dashboard');
+  fireEvent.click(screen.getByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  fireEvent.click(screen.getByRole('button', { name: /^Progress/ }));
+  await heading('Progress');
+  tap('Back to Account');
+  await heading('Account');
 });
 
 test('turning a tab off in Account hides it, and it stays off next time', async () => {
@@ -547,6 +626,20 @@ test('Sign up on the Welcome page opens Create account, and Back returns to it',
   await heading('Create account');
   act(() => window.history.back());
   await heading('Log your lifts and your food in one app.');
+});
+
+test('signing up with Google opens the dashboard, with its tab lit', async () => {
+  socialLogin.mockResolvedValue(signedIn);
+  render(<App />);
+  await heading('Log your lifts and your food in one app.');
+  tap('Sign up');
+  await heading('Create account');
+  tap('Continue with Google');
+  await heading('Dashboard');
+  expect(screen.getByRole('button', { name: 'Dashboard' }).getAttribute('aria-current')).toBe(
+    'page',
+  );
+  expect(localStorage.getItem('user-id'), 'stays logged in').toBe('7');
 });
 
 test('leaving Create account (signed up, or Back to login) after Welcome: a refresh opens Log in', async () => {
@@ -753,7 +846,7 @@ test('the free tools open at /tools without logging in', async () => {
   onTestFinished(() => window.history.replaceState(null, '', '/'));
   render(<App />);
   await heading('Free gym calculators');
-  expect(screen.getByRole('button', { name: 'One-rep max' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'One-rep max' })).toBeTruthy();
 });
 
 test('an address the app doesn’t have says so, with a way home', async () => {
@@ -865,7 +958,7 @@ test("accepting a PT's invite on the dashboard brings the PT tab at once", async
 });
 
 test('ending it from the PT tab asks first, then the tab goes and the dashboard shows', async () => {
-  getMyCoach.mockResolvedValueOnce({
+  getMyCoach.mockResolvedValue({
     invites: [],
     active: { id: 3, name: 'Pat Lee', since: '2026-12-01T00:00:00Z' },
   });
@@ -881,7 +974,7 @@ test('ending it from the PT tab asks first, then the tab goes and the dashboard 
 });
 
 test('ending it shows the dashboard even when the profile then fails to load', async () => {
-  getMyCoach.mockResolvedValueOnce({
+  getMyCoach.mockResolvedValue({
     invites: [],
     active: { id: 3, name: 'Pat Lee', since: '2026-12-01T00:00:00Z' },
   });
@@ -907,6 +1000,38 @@ test("back on the dashboard, a PT's invite sent meanwhile shows", async () => {
   tap('Dashboard');
   await screen.findByRole('heading', { name: 'Pat Lee wants to be your PT' });
   expect(getMyCoach, 'the card shows the answer the visit asked for').toHaveBeenCalledTimes(1);
+});
+
+test('the bottom bar counts new messages, a PT’s on Clients and a client’s on PT', async () => {
+  getUnread.mockResolvedValue([
+    { id: 1, coach: true, count: 2 },
+    { id: 2, coach: true, count: 1 },
+    { id: 3, coach: false, count: 1 },
+  ]);
+  onTestFinished(() => getUnread.mockResolvedValue([]));
+  await signedInWith({ isCoach: true, hasPt: true });
+  await screen.findByRole('button', { name: 'Clients, 3 new messages' });
+  screen.getByRole('button', { name: 'PT, 1 new message' });
+});
+
+test('after ending it the PT tab stays while messages are kept, and goes when they are deleted', async () => {
+  const last = { mine: false, text: 'See you', sentAt: '2026-12-01T00:00:00Z' };
+  const pat = { id: 3, name: 'Pat Lee', since: '2026-12-01T00:00:00Z', last };
+  getMyCoach.mockResolvedValue({ invites: [], active: pat, past: [] });
+  await signedInWith({ hasPt: true }, { hasPt: false, pastPt: true });
+  tap('PT');
+  await heading('Pat Lee');
+  tap('End coaching');
+  await act(async () => tap('End'));
+  expect(await screen.findByText(/^Ended/)).toBeTruthy();
+  screen.getByRole('button', { name: 'Read messages' });
+  tap('Delete');
+  const asked = screen.getByRole('dialog');
+  expect(deleteChat).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(within(asked).getByRole('button', { name: 'Delete' })));
+  expect(deleteChat).toHaveBeenCalledWith(tokenFor('7'), 3);
+  await heading('Dashboard');
+  expect(screen.queryByRole('button', { name: 'PT' })).toBeNull();
 });
 
 // A profile load answers late: by then member 7 logged out and member 8 is signed in on this phone
@@ -947,7 +1072,7 @@ test("the last member's profile, loading as they log out, never shows for the ne
 
 test('a profile reloaded after ending a PT, landing after log out, never shows for the next member', async () => {
   await lateProfileFor7(async (late) => {
-    getMyCoach.mockResolvedValueOnce({
+    getMyCoach.mockResolvedValue({
       invites: [],
       active: { id: 3, name: 'Pat Lee', since: '2026-12-01T00:00:00Z' },
     });
@@ -1165,4 +1290,115 @@ test('Forward after saving an edit shows the saved workout, not the edit as it w
   await waitFor(() => expect(window.history.state.views.dashEdit).toBe(1));
   expect(await heading('Leg day')).toBeTruthy();
   expect(screen.queryByLabelText('Workout name')).toBeNull();
+});
+
+// A browser that has said yes to notifications, with a service worker and an address of its own
+function withPush() {
+  const worker = new EventTarget();
+  const sub = {
+    endpoint: 'https://push.test/1',
+    options: { applicationServerKey: new Uint8Array([4, 8]).buffer },
+    unsubscribe: vi.fn(() => Promise.resolve(true)),
+    toJSON: () => ({ endpoint: sub.endpoint }),
+  };
+  const registration = {
+    getNotifications: () => Promise.resolve([]),
+    pushManager: { getSubscription: () => Promise.resolve(sub) },
+  };
+  worker.ready = Promise.resolve(registration);
+  worker.getRegistration = () => worker.ready;
+  Object.defineProperty(navigator, 'serviceWorker', { value: worker, configurable: true });
+  vi.stubGlobal('PushManager', class {});
+  vi.stubGlobal('Notification', { permission: 'granted' });
+  localStorage.setItem('push-7', 'on');
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+    delete navigator.serviceWorker;
+    localStorage.removeItem('push-7');
+  });
+  return { sub, worker };
+}
+const signedInAs = (profile) => {
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false });
+  getProfile.mockResolvedValueOnce({
+    email: 'a@x.com',
+    privacyAccepted: POLICY_VERSION,
+    ...profile,
+  });
+};
+const pat = { invites: [], active: { id: 5, name: 'Pat Lee', since: '2026-12-01' }, past: [] };
+const chat = () => screen.findByRole('dialog');
+
+test('a notification tapped with the app closed opens its chat, once', async () => {
+  signedInAs({ hasPt: true });
+  getMyCoach.mockResolvedValue(pat);
+  window.history.replaceState(null, '', '/?chat=5&page=coach');
+  render(<App />);
+  expect(within(await chat()).getByRole('heading', { name: 'Pat Lee' })).toBeTruthy();
+  expect(window.location.search, 'out of the address bar').toBe('');
+  fireEvent.click(within(await chat()).getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  tap('Dashboard');
+  await heading('Dashboard');
+  tap('PT');
+  await heading('Pat Lee');
+  expect(screen.queryByRole('dialog'), 'not again').toBeNull();
+});
+
+test('an address with some other page in it is only the dashboard', async () => {
+  signedInAs({ hasPt: true });
+  window.history.replaceState(null, '', '/?chat=5&page=admin');
+  render(<App />);
+  await heading('Dashboard');
+});
+
+test('a notification tapped with the app open goes to its chat', async () => {
+  const { worker } = withPush();
+  signedInAs({ isCoach: true });
+  getClients.mockResolvedValue([
+    { id: 9, name: 'Sam Lee', email: 'sam@x.com', status: 'active', since: '2026-12-01' },
+  ]);
+  render(<App />);
+  await heading('Dashboard');
+  await act(async () =>
+    worker.dispatchEvent(new MessageEvent('message', { data: { chat: 9, page: 'clients' } })),
+  );
+  expect(within(await chat()).getByRole('heading', { name: 'Sam Lee' })).toBeTruthy();
+});
+
+test('a reminder to weigh in opens Account on the Weight pop-up, on a second tap too', async () => {
+  const { worker } = withPush();
+  signedInAs({});
+  render(<App />);
+  await heading('Dashboard');
+  const tapped = () =>
+    act(async () =>
+      worker.dispatchEvent(new MessageEvent('message', { data: { remind: 'weigh' } })),
+    );
+  await tapped();
+  await heading('Account');
+  const pop = await screen.findByRole('dialog', { name: 'Weight' });
+  fireEvent.click(within(pop).getByRole('button', { name: 'Done' }));
+  expect(screen.queryByRole('dialog', { name: 'Weight' })).toBeNull();
+  await tapped();
+  await screen.findByRole('dialog', { name: 'Weight' });
+});
+
+test('with notifications on, opening the app signs this browser up again and logging out ends it', async () => {
+  const { sub } = withPush();
+  signedInAs({ hasPt: true });
+  getPushKey.mockResolvedValue({ key: 'BAg' });
+  render(<App />);
+  await heading('Dashboard');
+  await waitFor(() =>
+    expect(savePush).toHaveBeenCalledWith(tokenFor('7'), {
+      endpoint: sub.endpoint,
+      messages: true,
+    }),
+  );
+  expect(sub.unsubscribe).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: /^Account/ }));
+  await heading('Account');
+  tap('Log out');
+  await waitFor(() => expect(sub.unsubscribe).toHaveBeenCalled());
 });

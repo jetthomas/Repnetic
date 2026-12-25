@@ -5,14 +5,15 @@
 import { popularFood } from './commonFoods.js';
 import { forGrams, total } from './meals.js';
 import { roundToTenth } from './utils.js';
+import { t } from './text.js';
 
 // [name, the meal it's for, servings it makes, method (a step a line), [[popular food, grams]...]]
 const ROWS = [
   [
-    'Protein oats',
+    t('recipes.proteinOats'),
     'breakfast',
     1,
-    'Simmer the oats in the milk for 4–5 minutes, stirring, until thick.\nTake it off the heat and stir in the whey.\nTop with the blueberries.',
+    t('recipes.proteinOatsMethod'),
     [
       ['Oats', 50],
       ['Milk, skimmed', 250],
@@ -21,10 +22,10 @@ const ROWS = [
     ],
   ],
   [
-    'Egg white omelette with spinach and mushrooms',
+    t('recipes.eggWhiteOmeletteWithSpinachAndMushrooms'),
     'breakfast',
     1,
-    'Fry the sliced mushrooms in a non-stick pan for 3 minutes, then stir in the spinach until it wilts.\nWhisk the egg with the egg whites, pour it over and cook until just set.\nFold it over and serve with the toast.',
+    t('recipes.eggWhiteOmeletteWithSpinachAndMushroomsMethod'),
     [
       ['Egg', 50],
       ['Egg white', 165],
@@ -34,10 +35,10 @@ const ROWS = [
     ],
   ],
   [
-    'Turkey and cottage cheese bagel',
+    t('recipes.turkeyAndCottageCheeseBagel'),
     'breakfast',
     1,
-    'Toast the bagel.\nSpread it with the cottage cheese, then top with the turkey and sliced tomato.',
+    t('recipes.turkeyAndCottageCheeseBagelMethod'),
     [
       ['Bagel', 105],
       ['Cottage cheese', 100],
@@ -46,10 +47,10 @@ const ROWS = [
     ],
   ],
   [
-    'Berry protein yogurt',
+    t('recipes.berryProteinYogurt'),
     'breakfast',
     1,
-    'Stir the whey into the yogurt until smooth.\nTop with the raspberries and chia seeds.',
+    t('recipes.berryProteinYogurtMethod'),
     [
       ['Greek yogurt, fat-free', 250],
       ['Whey protein powder', 15],
@@ -58,10 +59,10 @@ const ROWS = [
     ],
   ],
   [
-    'Chicken and quinoa salad',
+    t('recipes.chickenAndQuinoaSalad'),
     'lunch',
     2,
-    'Cook the quinoa and leave it to cool.\nSlice the chicken and chop the cucumber and tomatoes.\nToss everything with the spinach and crumble the feta over.',
+    t('recipes.chickenAndQuinoaSaladMethod'),
     [
       ['Chicken breast, cooked', 300],
       ['Quinoa, cooked', 300],
@@ -72,10 +73,10 @@ const ROWS = [
     ],
   ],
   [
-    'Tuna pasta salad',
+    t('recipes.tunaPastaSalad'),
     'lunch',
     2,
-    'Cook the pasta, drain it and cool it under cold water.\nMix the drained tuna with the yogurt.\nStir in the pasta, sweetcorn and chopped pepper. Season with black pepper and a squeeze of lemon.',
+    t('recipes.tunaPastaSaladMethod'),
     [
       ['Pasta, cooked', 300],
       ['Tuna, canned in water', 200],
@@ -85,10 +86,10 @@ const ROWS = [
     ],
   ],
   [
-    'Turkey and hummus wrap',
+    t('recipes.turkeyAndHummusWrap'),
     'lunch',
     1,
-    'Spread the hummus over the wrap.\nLayer on the turkey, spinach and sliced tomato, then roll it up tightly.',
+    t('recipes.turkeyAndHummusWrapMethod'),
     [
       ['Tortilla wrap', 48],
       ['Turkey breast, cooked', 100],
@@ -98,10 +99,10 @@ const ROWS = [
     ],
   ],
   [
-    'Prawn noodle stir-fry',
+    t('recipes.prawnNoodleStirFry'),
     'lunch',
     2,
-    'Stir-fry the broccoli, sliced pepper and mushrooms in a hot non-stick pan with a splash of water for 4 minutes.\nAdd the prawns and cooked noodles and toss for 2 minutes until hot.\nSeason with soy sauce.',
+    t('recipes.prawnNoodleStirFryMethod'),
     [
       ['Prawns, cooked', 300],
       ['Egg noodles, cooked', 300],
@@ -111,10 +112,10 @@ const ROWS = [
     ],
   ],
   [
-    'Chicken pasta',
+    t('recipes.chickenPasta'),
     'dinner',
     2,
-    'Cook the pasta.\nSoften the chopped onion in a non-stick pan with a splash of water, add the chopped tomatoes and simmer for 10 minutes.\nStir in the sliced chicken and the spinach until it wilts, then toss with the pasta.',
+    t('recipes.chickenPastaMethod'),
     [
       ['Chicken breast, cooked', 300],
       ['Pasta, cooked', 360],
@@ -124,10 +125,10 @@ const ROWS = [
     ],
   ],
   [
-    'Lean beef chilli with rice',
+    t('recipes.leanBeefChilliWithRice'),
     'dinner',
     4,
-    'Brown the mince in a large pan, then add the chopped onion and peppers for 5 minutes.\nAdd the chopped tomatoes, the drained kidney beans and chilli powder and cumin to taste. Simmer for 20–25 minutes.\nServe over the rice.',
+    t('recipes.leanBeefChilliWithRiceMethod'),
     [
       ['Beef mince, 5% fat, raw', 500],
       ['Kidney beans, canned', 240],
@@ -138,10 +139,10 @@ const ROWS = [
     ],
   ],
   [
-    'Salmon with sweet potato and green beans',
+    t('recipes.salmonWithSweetPotatoAndGreenBeans'),
     'dinner',
     1,
-    'Bake the sweet potato at 200°C for 40–45 minutes, until soft.\nBake the salmon on a lined tray for the last 12–15 minutes.\nSteam or boil the green beans for 4 minutes.',
+    t('recipes.salmonWithSweetPotatoAndGreenBeansMethod'),
     [
       ['Salmon, cooked', 150],
       ['Sweet potato, baked', 150],
@@ -149,10 +150,10 @@ const ROWS = [
     ],
   ],
   [
-    'Cod with potatoes and peas',
+    t('recipes.codWithPotatoesAndPeas'),
     'dinner',
     2,
-    'Boil the potatoes for 15–20 minutes, adding the peas for the last 3.\nBake the cod at 200°C for 12–15 minutes, until it flakes.\nSeason with lemon and black pepper.',
+    t('recipes.codWithPotatoesAndPeasMethod'),
     [
       ['Cod, cooked', 300],
       ['Potato, boiled', 400],
@@ -160,10 +161,10 @@ const ROWS = [
     ],
   ],
   [
-    'Tofu and broccoli stir-fry',
+    t('recipes.tofuAndBroccoliStirFry'),
     'dinner',
     2,
-    'Press the tofu dry, cut it into cubes and fry it in a non-stick pan until golden.\nAdd the broccoli, mushrooms and sliced pepper with a splash of water and stir-fry for 5 minutes.\nSeason with soy sauce and serve with the rice.',
+    t('recipes.tofuAndBroccoliStirFryMethod'),
     [
       ['Tofu, firm', 400],
       ['Broccoli', 200],
@@ -173,10 +174,10 @@ const ROWS = [
     ],
   ],
   [
-    'Steak with baked potato and asparagus',
+    t('recipes.steakWithBakedPotatoAndAsparagus'),
     'dinner',
     1,
-    'Bake the potato at 200°C for about an hour.\nSear the steak in a very hot pan for 2–4 minutes a side, then rest it for 5 minutes.\nGrill or pan-fry the asparagus for 4 minutes.',
+    t('recipes.steakWithBakedPotatoAndAsparagusMethod'),
     [
       ['Sirloin steak, cooked', 150],
       ['Potato, baked', 173],
@@ -184,10 +185,10 @@ const ROWS = [
     ],
   ],
   [
-    'Banana protein shake',
+    t('recipes.bananaProteinShake'),
     'snacks',
     1,
-    'Blend the milk, banana and whey until smooth.',
+    t('recipes.bananaProteinShakeMethod'),
     [
       ['Milk, skimmed', 300],
       ['Banana', 118],
@@ -195,10 +196,10 @@ const ROWS = [
     ],
   ],
   [
-    'Tuna rice cakes',
+    t('recipes.tunaRiceCakes'),
     'snacks',
     1,
-    'Mix the drained tuna with the yogurt and black pepper.\nSpread it over the rice cakes and top with sliced cucumber.',
+    t('recipes.tunaRiceCakesMethod'),
     [
       ['Rice cake', 27],
       ['Tuna, canned in water', 100],
@@ -230,7 +231,7 @@ export const showRecipes = (on) => localStorage.setItem('show-recipes', on ? '1'
 export function serving(recipe, eaten = 1) {
   const share = (field) => (total(recipe.foods, field) * eaten) / recipe.servings;
   return {
-    name: `${recipe.name} (${eaten} serving${eaten === 1 ? '' : 's'})`,
+    name: t('recipes.servings', { name: recipe.name, n: eaten }),
     kcal: Math.round(share('kcal')),
     proteinG: roundToTenth(share('proteinG')),
     carbsG: roundToTenth(share('carbsG')),

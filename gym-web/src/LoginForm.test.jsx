@@ -6,6 +6,7 @@ import { signInWith } from './socialSignIn';
 
 vi.mock('./api', () => ({
   login: vi.fn(),
+  timeApi: vi.fn(() => Promise.resolve(80)),
   socialLogin: vi.fn(() => Promise.resolve({ challenge: 'the-challenge' })),
   verify2fa: vi.fn(() => Promise.resolve({ accessToken: 'the-token', twoFactor: true })),
 }));

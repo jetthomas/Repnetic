@@ -1,3 +1,6 @@
+import { rangeCheck } from './numberInput.js';
+import { t } from './text.js';
+
 // What each activity level multiplies resting energy by, from 1 (sedentary) to 5 (very active)
 const ACTIVITY = [1.2, 1.375, 1.55, 1.725, 1.9];
 // Calories added to or taken off a day for each goal
@@ -5,22 +8,47 @@ const ADJUST = { lose: -500, maintain: 0, lean_bulk: 250, bulk: 500 };
 // The least an estimate gives a day. With no sex given it's the higher one, the safer mistake
 const MIN_KCAL = { female: 1200, male: 1500 };
 
-// The goals ADJUST knows, as the forms name them
+// The goals ADJUST knows, as the forms name them, and what each means
 export const GOALS = [
-  ['lose', 'Lose weight'],
-  ['maintain', 'Maintain'],
-  ['lean_bulk', 'Lean bulk'],
-  ['bulk', 'Bulk'],
+  ['lose', t('targets.loseWeight'), t('targets.n500KcalADayUnder')],
+  ['maintain', t('targets.maintain'), t('targets.eatWhatYouBurn')],
+  ['lean_bulk', t('targets.leanBulk'), t('targets.n250KcalADayOver')],
+  ['bulk', t('targets.bulk'), t('targets.n500KcalADayOver')],
 ];
 
 // The activity levels, 1 to 5 as targets() takes them (the forms' choices)
 export const ACTIVITIES = [
-  'Sedentary: desk job, little exercise',
-  'Light: exercise 1 to 3 days a week',
-  'Moderate: exercise 3 to 5 days a week',
-  'Active: exercise 6 to 7 days a week',
-  'Very active: physical job plus training',
+  t('targets.sedentaryDeskJobLittleExercise'),
+  t('targets.lightExercise1To3'),
+  t('targets.moderateExercise3To5'),
+  t('targets.activeExercise6To7'),
+  t('targets.veryActivePhysicalJobPlus'),
 ];
+
+// The calories and macros a member, or their PT, may set (check_profile in nutrition.rs)
+const MIN_TARGET = 800;
+const MAX_TARGET = 10_000;
+const MAX_GRAMS = 1000;
+const kcalOk = (kcal) => kcal >= MIN_TARGET && kcal <= MAX_TARGET;
+// { error, wait } for each as typed (rangeCheck)
+export const kcalCheck = (text) =>
+  rangeCheck(text, MIN_TARGET, MAX_TARGET, t('targets.aCalorieTargetMustBe'));
+export const gramsCheck = (text) => rangeCheck(text, 0, MAX_GRAMS, t('targets.mustBe1000G'));
+
+// How far their own macros are along, as the API takes them: `all` three or none; `some`: one or two
+// of them; `bad`: all three, but making too few or too many calories
+export function ownMacros(p) {
+  const grams = [p.proteinTargetG, p.carbsTargetG, p.fatTargetG];
+  const all = grams.every((g) => g !== null);
+  return {
+    all,
+    some: !all && grams.some((g) => g !== null),
+    bad: all && !kcalOk(targets(p).kcal),
+  };
+}
+
+// Calories from grams: 4 in one of protein or carbs, 9 in one of fat
+export const macroKcal = (protein, carbs, fat) => 4 * protein + 4 * carbs + 9 * fat;
 
 // Whole years between a YYYY-MM-DD birth date and today
 export function age(birthDate, today = new Date()) {
@@ -37,7 +65,7 @@ export function age(birthDate, today = new Date()) {
 export default function targets(p, today = new Date()) {
   const { proteinTargetG: protein, carbsTargetG: carbs, fatTargetG: fat } = p;
   if (protein != null && carbs != null && fat != null)
-    return { kcal: 4 * protein + 4 * carbs + 9 * fat, proteinG: protein, carbsG: carbs, fatG: fat };
+    return { kcal: macroKcal(protein, carbs, fat), proteinG: protein, carbsG: carbs, fatG: fat };
   let kcal = p.kcalTarget;
   let raised;
   if (!kcal) {

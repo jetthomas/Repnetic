@@ -10,6 +10,10 @@ const open = (name) => fireEvent.click(screen.getByRole('button', { name }));
 
 test('the plate calculator loads each side, in kg or lb', () => {
   render(<Tools />);
+  expect(screen.getByText('Type a weight to see the plates for each side.')).toBeTruthy();
+  expect(screen.queryByText(/Just the bar/), 'nothing typed is not an empty bar').toBeNull();
+  type('Weight (kg)', '15');
+  expect(screen.getByText(/^Just the bar\. That makes 20 kg/)).toBeTruthy();
   type('Weight (kg)', '100');
   expect(screen.getByText('Each side: 25, 15')).toBeTruthy();
   fireEvent.click(screen.getByLabelText('lb'));
@@ -66,9 +70,15 @@ test('calories: the same estimate as the app, with macros', () => {
   expect(screen.getByText(/Fill in weight, height/)).toBeTruthy();
   type('Weight (kg)', '80');
   type('Height (cm)', '180');
-  type('Date of birth', `${new Date().getFullYear() - 30}-01-01`);
+  type('Day', '1');
+  type('Month', '13');
+  type('Year', String(new Date().getFullYear() - 30));
+  fireEvent.blur(screen.getByLabelText('Year'));
   type('Sex', 'male');
   type('Activity level', '3');
+  expect(screen.getByText('Enter a real date, like 17 05 1990.'), 'no month 13').toBeTruthy();
+  expect(screen.getByText(/Fill in weight, height/)).toBeTruthy();
+  type('Month', '1');
   expect(screen.getByText('2,760')).toBeTruthy();
   expect(screen.getByText('Protein').nextSibling.textContent).toBe('160 g');
   expect(screen.getByText('Fat').nextSibling.textContent).toBe('77 g');

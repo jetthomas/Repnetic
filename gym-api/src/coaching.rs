@@ -1,23 +1,35 @@
 // PT coaching (KAN-28): the link between a PT and a client, from the first invite to its end.
 // {id} in every path is the link (dbo.Coaching.Id), never a member's id
-use axum::{Json, extract::Path, http::StatusCode};
+use axum::{
+    Json,
+    extract::{Path, Query},
+    http::StatusCode,
+};
 use chrono::NaiveDateTime;
 
 use crate::auth::member_row;
 use crate::extractors::{AuthUser, CoachUser};
-use crate::models::{ClientLink, CoachLink, Invite, MyCoach};
-use crate::passwords::{fits, valid_email};
-use crate::state::{
-    ApiResult, all_rows, allow, bad_request, change_own, col, count_rows, internal,
+use crate::models::{
+    BodyWeight, ClientLink, CoachLink, DayQuery, FoodEntry, HealthProfile, Invite, LastMessage,
+    MyCoach, NewRoutine, PageQuery, Routine, Workout, WorkoutDetail,
 };
+use crate::nutrition::{food_of, health_of, save_targets, weights_of};
+use crate::passwords::{fits, valid_email};
+use crate::routines::{add_routine, edit_routine, remove_routine, routines_of};
+use crate::state::{
+    ApiResult, Db, all_rows, allow, bad_request, change_own, col, count_rows, internal, one_row,
+    set_user,
+};
+use crate::text::t;
+use crate::workouts::{workout_detail, workouts_of};
 
 // A duplicate key: one of the filtered unique indexes (schema.sql) caught a race or a second PT
-fn duplicate(e: &tiberius::error::Error) -> bool {
+pub fn duplicate(e: &tiberius::error::Error) -> bool {
     matches!(e, tiberius::error::Error::Server(s) if s.code() == 2627 || s.code() == 2601)
 }
 
 // "First Last", or the email when they gave no name
-fn name_of(r: &tiberius::Row, email: &str) -> String {
+pub fn name_of(r: &tiberius::Row, email: &str) -> String {
     let name = [r.get::<&str, _>("FirstName"), r.get("LastName")]
         .into_iter()
         .flatten()
@@ -30,8 +42,7 @@ fn name_of(r: &tiberius::Row, email: &str) -> String {
     }
 }
 
-const CANT_INVITE: &str =
-    "You can't invite them: they're already your client, or they ended coaching with you.";
+const CANT_INVITE: &str = "coaching.cantInvite";
 
 pub async fn invite_client(
     CoachUser(coach_id, mut db): CoachUser,
@@ -39,17 +50,17 @@ pub async fn invite_client(
 ) -> ApiResult<StatusCode> {
     let email = i.email.trim().to_lowercase();
     if !fits(&email, 256) || !valid_email(&email) {
-        return Err(bad_request("Enter a valid email address."));
+        return Err(bad_request(t("coaching.badEmail")));
     }
     let me = member_row(&mut db, coach_id).await?;
     if col::<&str>(&me, "Email")? == email {
-        return Err(bad_request("You can't invite yourself."));
+        return Err(bad_request(t("coaching.yourself")));
     }
     // 20 at once, then one more an hour: a PT can't spray invites at every address they can think of
     if !allow(&mut db, &format!("invite:{coach_id}"), 3600, 20).await? {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
-            "You've sent a lot of invites. Try again in an hour.".into(),
+            t("coaching.manyInvites").into(),
         ));
     }
     // Nothing is made while an invite to this email is waiting, while its member is this PT's client,
@@ -91,7 +102,7 @@ pub async fn invite_client(
         .await?
             > 0
     {
-        return Err((StatusCode::CONFLICT, CANT_INVITE.into()));
+        return Err((StatusCode::CONFLICT, t(CANT_INVITE).into()));
     }
     Ok(StatusCode::OK)
 }
@@ -128,16 +139,20 @@ pub async fn list_clients(
 }
 
 // Invites to this member's email from PTs who still are one, and their PT now. The PT now is shown
-// even if they deactivated their account, so the member can still see and end the link
+// even if they deactivated their account, so the member can still see and end the link. And the PTs
+// they had whose messages they still keep
 pub async fn my_coach(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<MyCoach>> {
     let rows = all_rows(
         &mut db,
-        "SELECT c.Id, c.Status, COALESCE(c.AcceptedAt, c.CreatedAt) AS Since,
-                pt.FirstName, pt.LastName, pt.Email
+        "SELECT c.Id, c.Status, COALESCE(c.AcceptedAt, c.CreatedAt) AS Since, c.EndedAt,
+                pt.FirstName, pt.LastName, pt.Email, m.FromCoach, m.Body, m.SentAt
          FROM dbo.Coaching c
          JOIN dbo.Users me ON me.Id = @P1
          JOIN dbo.Users pt ON pt.Id = c.CoachId
+         OUTER APPLY (SELECT TOP 1 FromCoach, Body, SentAt FROM dbo.Messages
+                      WHERE LinkId = c.Id ORDER BY Id DESC) m
          WHERE (c.Status = 'active' AND c.ClientId = @P1)
+            OR (c.Status = 'ended' AND c.ClientId = @P1 AND m.Body IS NOT NULL)
             OR (c.Status = 'invited' AND c.Email = me.Email AND pt.IsCoach = 1 AND pt.Active = 1)
          ORDER BY c.CreatedAt",
         &[&user_id],
@@ -146,17 +161,27 @@ pub async fn my_coach(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<MyC
     let mut out = MyCoach {
         invites: vec![],
         active: None,
+        past: vec![],
     };
     for r in &rows {
         let link = CoachLink {
             id: col(r, "Id")?,
             name: name_of(r, col(r, "Email")?),
             since: col::<NaiveDateTime>(r, "Since")?.and_utc(),
+            ended_at: r.get::<NaiveDateTime, _>("EndedAt").map(|t| t.and_utc()),
+            last: match r.get::<&str, _>("Body") {
+                Some(text) => Some(LastMessage {
+                    mine: !col::<bool>(r, "FromCoach")?,
+                    text: text.to_string(),
+                    sent_at: col::<NaiveDateTime>(r, "SentAt")?.and_utc(),
+                }),
+                None => None,
+            },
         };
-        if col::<&str>(r, "Status")? == "active" {
-            out.active = Some(link);
-        } else {
-            out.invites.push(link);
+        match col::<&str>(r, "Status")? {
+            "active" => out.active = Some(link),
+            "ended" => out.past.push(link),
+            _ => out.invites.push(link),
         }
     }
     Ok(Json(out))
@@ -180,12 +205,9 @@ pub async fn accept_coach(
         .map(|r| r.total());
     match accepted {
         Ok(1) => Ok(StatusCode::OK),
-        Ok(_) => Err((StatusCode::NOT_FOUND, "Invite not found.".into())),
+        Ok(_) => Err((StatusCode::NOT_FOUND, t("coaching.noInvite").into())),
         // UX_Coaching_OneActive: they have a PT already
-        Err(e) if duplicate(&e) => Err((
-            StatusCode::CONFLICT,
-            "You already have a PT. End that first, in the PT tab.".into(),
-        )),
+        Err(e) if duplicate(&e) => Err((StatusCode::CONFLICT, t("coaching.haveOne").into())),
         Err(e) => Err(internal(e)),
     }
 }
@@ -200,7 +222,7 @@ pub async fn decline_coach(
          FROM dbo.Coaching c JOIN dbo.Users me ON me.Id = @P2 AND me.Email = c.Email
          WHERE c.Id = @P1 AND c.Status = 'invited'",
         &[&id, &user_id],
-        "Invite not found.",
+        t("coaching.noInvite"),
     )
     .await?;
     Ok(StatusCode::OK)
@@ -216,7 +238,7 @@ pub async fn end_coach(
         "UPDATE dbo.Coaching SET Status = 'ended', EndedAt = SYSUTCDATETIME(), EndedBy = @P2
          WHERE Id = @P1 AND ClientId = @P2 AND Status = 'active'",
         &[&id, &user_id],
-        "You don't have that PT.",
+        t("coaching.noPt"),
     )
     .await?;
     Ok(StatusCode::OK)
@@ -232,8 +254,122 @@ pub async fn end_client(
         "UPDATE dbo.Coaching SET Status = 'ended', EndedAt = SYSUTCDATETIME(), EndedBy = @P2
          WHERE Id = @P1 AND CoachId = @P2 AND Status IN ('invited', 'active')",
         &[&id, &coach_id],
-        "Client not found.",
+        t("coaching.noClient"),
     )
     .await?;
     Ok(StatusCode::OK)
+}
+
+// A PT acting on a client: every /coach/clients/{id}/… route below starts here. It checks the link is
+// this PT's and active and the client's account is open, then tags the connection as the client. From
+// then on row-level security shows only that client's rows, as on their own requests. Coaching has
+// none, so the check itself works untagged. Every refusal reads the same, and is a 410 (not the 404 of,
+// say, a missing workout) so the PT's app knows this client is no longer theirs
+async fn as_client(db: &mut Db, coach_id: i32, link: i32) -> ApiResult<i32> {
+    let row = one_row(
+        db,
+        "SELECT c.ClientId
+         FROM dbo.Coaching c JOIN dbo.Users u ON u.Id = c.ClientId AND u.Active = 1
+         WHERE c.Id = @P1 AND c.CoachId = @P2 AND c.Status = 'active'",
+        &[&link, &coach_id],
+    )
+    .await?
+    .ok_or((StatusCode::GONE, t("coaching.noClient").to_string()))?;
+    let client_id = col(&row, "ClientId")?;
+    set_user(db, client_id).await.map_err(internal)?;
+    Ok(client_id)
+}
+
+pub async fn client_routines(
+    CoachUser(coach_id, mut db): CoachUser,
+    Path(link): Path<i32>,
+) -> ApiResult<Json<Vec<Routine>>> {
+    let client = as_client(&mut db, coach_id, link).await?;
+    routines_of(&mut db, client).await.map(Json)
+}
+
+pub async fn add_client_routine(
+    CoachUser(coach_id, mut db): CoachUser,
+    Path(link): Path<i32>,
+    Json(r): Json<NewRoutine>,
+) -> ApiResult<StatusCode> {
+    let client = as_client(&mut db, coach_id, link).await?;
+    add_routine(&mut db, client, &r, None).await?;
+    Ok(StatusCode::CREATED)
+}
+
+// Any of the client's routines, not only the ones the PT added
+pub async fn edit_client_routine(
+    CoachUser(coach_id, mut db): CoachUser,
+    Path((link, id)): Path<(i32, i32)>,
+    Json(r): Json<NewRoutine>,
+) -> ApiResult<StatusCode> {
+    let client = as_client(&mut db, coach_id, link).await?;
+    edit_routine(&mut db, client, id, &r).await?;
+    Ok(StatusCode::OK)
+}
+
+pub async fn remove_client_routine(
+    CoachUser(coach_id, mut db): CoachUser,
+    Path((link, id)): Path<(i32, i32)>,
+) -> ApiResult<StatusCode> {
+    let client = as_client(&mut db, coach_id, link).await?;
+    remove_routine(&mut db, client, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// Their goal, targets and latest weight
+pub async fn client_targets(
+    CoachUser(coach_id, mut db): CoachUser,
+    Path(link): Path<i32>,
+) -> ApiResult<Json<Option<HealthProfile>>> {
+    let client = as_client(&mut db, coach_id, link).await?;
+    let p = health_of(&mut db, client).await?;
+    Ok(Json(p.map(HealthProfile::without_answers)))
+}
+
+pub async fn set_client_targets(
+    CoachUser(coach_id, mut db): CoachUser,
+    Path(link): Path<i32>,
+    Json(p): Json<HealthProfile>,
+) -> ApiResult<StatusCode> {
+    let client = as_client(&mut db, coach_id, link).await?;
+    save_targets(&mut db, client, p).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// To look at, not to change: their workouts, food log and weigh-ins. Water, measurements and the
+// photo have no route here, so they stay the client's own
+pub async fn client_workouts(
+    CoachUser(coach_id, mut db): CoachUser,
+    Path(link): Path<i32>,
+    Query(q): Query<PageQuery>,
+) -> ApiResult<Json<Vec<Workout>>> {
+    let client = as_client(&mut db, coach_id, link).await?;
+    workouts_of(&mut db, client, q.offset).await.map(Json)
+}
+
+pub async fn client_workout(
+    CoachUser(coach_id, mut db): CoachUser,
+    Path((link, id)): Path<(i32, i32)>,
+) -> ApiResult<Json<WorkoutDetail>> {
+    let client = as_client(&mut db, coach_id, link).await?;
+    workout_detail(&mut db, client, id).await.map(Json)
+}
+
+pub async fn client_food(
+    CoachUser(coach_id, mut db): CoachUser,
+    Path(link): Path<i32>,
+    Query(q): Query<DayQuery>,
+) -> ApiResult<Json<Vec<FoodEntry>>> {
+    let client = as_client(&mut db, coach_id, link).await?;
+    food_of(&mut db, client, q.date).await.map(Json)
+}
+
+pub async fn client_weights(
+    CoachUser(coach_id, mut db): CoachUser,
+    Path(link): Path<i32>,
+) -> ApiResult<Json<Vec<BodyWeight>>> {
+    let client = as_client(&mut db, coach_id, link).await?;
+    weights_of(&mut db, client).await.map(Json)
 }

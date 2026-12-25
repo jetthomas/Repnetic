@@ -1,42 +1,72 @@
 import { Fragment, useId, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoutine, updateRoutine } from './api';
+import DragHandle from './DragHandle';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { loadLibrary } from './exerciseCache';
 import ExercisePicker from './ExercisePicker';
 import MoreMenu from './MoreMenu';
-import { decimal, rangeCheck } from './numberInput';
+import { decimal, digits, inBox, rangeCheck } from './numberInput';
 import { rirShown } from './Draft';
-import { routineExercises } from './routineBody';
+import { routineExercises, setsAndReps } from './routineBody';
+import RowErrors from './RowErrors';
 import { suggestFor } from './routineSuggestions';
+import { setWeightCheck } from './setLimits';
 import SupersetLink from './SupersetLink';
 import { moveExercise, withoutExercise } from './supersets';
-import { maxWeight, weightField, weightUnit } from './units';
+import { weightField, weightUnit } from './units';
 import useFieldError from './useFieldError';
 import useLoad from './useLoad';
+import useReorder from './useReorder';
 import useSubmit from './useSubmit';
+import { lower, t } from './text';
 
-// "Suggested for an upper body day": the kinds of day whose name needs more than "a" before it
-const DAY_NAMES = { upper: 'an upper body', lower: 'a lower body', 'full body': 'a full body' };
+// Over the suggestions, by the kind of day the routine is (routineSuggestions.js)
+const SUGGESTED = {
+  push: t('routineEditor.suggestedPush'),
+  pull: t('routineEditor.suggestedPull'),
+  leg: t('routineEditor.suggestedLeg'),
+  upper: t('routineEditor.suggestedUpper'),
+  lower: t('routineEditor.suggestedLower'),
+  'full body': t('routineEditor.suggestedFullBody'),
+};
+
+// The same exercise can be in a routine twice, so each row gets a key of its own, kept as it moves
+let rows = 0;
+const withKey = (item) => ({ ...item, key: ++rows });
 
 // Makes a routine, or changes `routine`: a name, and exercises in order, each with how many sets
 // and the reps, weight and RIR to aim for (blank = no target). RIR shows only with "Show RIR" on;
-// a hidden RIR is kept as it was
-export default function RoutineEditor({ token, routine, onSaved, onDelete, onCancel }) {
+// a hidden RIR is kept as it was. For a client's routine (ClientRoutines.jsx) `save(body)` sends it to
+// them, and `sharedOnly` leaves out the PT's own exercises, which a client can't use. Plus members can
+// read how to do an exercise before adding it (`plus`)
+export default function RoutineEditor({
+  token,
+  routine,
+  title = routine ? t('routineEditor.editRoutine') : t('routineEditor.newRoutine'),
+  save = (body) => (routine ? updateRoutine(token, routine.id, body) : createRoutine(token, body)),
+  sharedOnly = false,
+  plus = false,
+  onSaved,
+  onDelete,
+  onCancel,
+}) {
   const unit = weightUnit();
   const showRir = rirShown();
   const [name, setName] = useState(routine?.name ?? '');
   const [items, setItems] = useState(() =>
-    (routine?.exercises ?? []).map((e) => ({
-      exerciseId: e.exerciseId,
-      name: e.name,
-      sets: String(e.sets),
-      reps: e.reps == null ? '' : String(e.reps),
-      ...weightField(e.weightKg, unit), // saved back unchanged unless the weight is edited
-      rir: e.rir == null ? '' : String(e.rir),
-      withNext: e.supersetWithNext,
-    })),
+    (routine?.exercises ?? []).map((e) =>
+      withKey({
+        exerciseId: e.exerciseId,
+        name: e.name,
+        sets: String(e.sets),
+        reps: e.reps == null ? '' : String(e.reps),
+        ...weightField(e.weightKg, unit), // saved back unchanged unless the weight is edited
+        rir: e.rir == null ? '' : String(e.rir),
+        withNext: e.supersetWithNext,
+      }),
+    ),
   );
   const [picking, setPicking] = useState(false);
   const { loading, message, run } = useSubmit();
@@ -45,7 +75,7 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
   const { day, suggestions } = library
     ? suggestFor(
         items.map((it) => it.exerciseId),
-        library,
+        sharedOnly ? library.filter((e) => !e.mine) : library,
         name,
       )
     : { suggestions: [] };
@@ -53,25 +83,43 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
   function add(exercise) {
     setItems([
       ...items,
-      { exerciseId: exercise.id, name: exercise.name, sets: '3', reps: '', weight: '', rir: '' },
+      withKey({
+        exerciseId: exercise.id,
+        name: exercise.name,
+        sets: '3',
+        reps: '',
+        weight: '',
+        rir: '',
+      }),
     ]);
   }
 
   const change = (i, patch) => setItems(items.map((it, k) => (k === i ? { ...it, ...patch } : it)));
 
-  function move(i, by) {
-    flushSync(() => setItems(moveExercise(items, i, by)));
-    // Back to the ⋯ of the one moved, in its new place
-    document.querySelectorAll('.routine-item .ghost-btn')[i + by]?.focus();
+  // Where the last one moved is now, for a screen reader
+  const [moved, setMoved] = useState('');
+  function reorder(next, item) {
+    setItems(next);
+    const place = next.findIndex((it) => it.key === item.key) + 1;
+    setMoved(t('routineEditor.nowAt', { name: item.name, place, count: next.length }));
+  }
+  const { ref, pickUp, lifted, held, tied, style, slideTo } = useReorder(items, reorder);
+
+  // From the ⋯ menu, or the arrow keys on the handle, which keeps the focus in its new place
+  function move(i, by, control = '.ghost-btn') {
+    const next = moveExercise(items, i, by);
+    const to = next.findIndex((it) => it.key === items[i].key);
+    slideTo(() => {
+      flushSync(() => reorder(next, items[i]));
+      ref.current.querySelectorAll('.routine-item')[to].querySelector(control).focus();
+    });
   }
 
   function handleSubmit(event) {
     event.preventDefault();
     run(async () => {
-      if (items.length === 0) throw new Error('Add at least one exercise.');
-      const body = { name, exercises: routineExercises(items, unit) };
-      if (routine) await updateRoutine(token, routine.id, body);
-      else await createRoutine(token, body);
+      if (items.length === 0) throw new Error(t('routineEditor.addAtLeastOneExercise'));
+      await save({ name, exercises: routineExercises(items, unit) });
       onSaved();
     });
   }
@@ -80,50 +128,58 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
     <section className="card" aria-labelledby="routine-title">
       <form onSubmit={handleSubmit}>
         <h2 id="routine-title" className="section-title">
-          {routine ? 'Edit routine' : 'New routine'}
+          {title}
         </h2>
         <Field
           id="routine-name"
           className="field routine-name"
-          label="Name"
-          error={name.trim() ? '' : 'Enter a name for the routine.'}
+          label={t('routineEditor.name')}
+          error={name.trim() ? '' : t('routineEditor.enterANameForThe')}
           required
           maxLength={200}
-          placeholder="Push day"
+          placeholder={t('routineEditor.pushDay')}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        {items.map((it, i) => (
-          // The same exercise can be in a routine twice, so rows are keyed by position
-          <Fragment key={i}>
-            <RoutineItem
-              item={it}
-              unit={unit}
-              showRir={showRir}
-              onChange={(patch) => change(i, patch)}
-              actions={[
-                i > 0 && ['Move up', () => move(i, -1)],
-                i < items.length - 1 && ['Move down', () => move(i, 1)],
-                ['Remove', () => setItems(withoutExercise(items, i)), true],
-              ]}
-            />
-            {i < items.length - 1 && (
-              <SupersetLink
-                on={!!it.withNext}
-                first={it.name}
-                second={items[i + 1].name}
-                onChange={(on) => change(i, { withNext: on })}
+        <div ref={ref} className={`routine-rows${lifted ? ' lifted' : ''}`} style={style}>
+          {items.map((it, i) => (
+            <Fragment key={it.key}>
+              <RoutineItem
+                item={it}
+                unit={unit}
+                showRir={showRir}
+                held={held(i)}
+                tied={tied(i)}
+                onPickUp={items.length > 1 && pickUp(i)}
+                onArrow={(by) => items[i + by] && move(i, by, '.grip')}
+                onChange={(patch) => change(i, patch)}
+                actions={[
+                  i > 0 && [t('routineEditor.moveUp'), () => move(i, -1)],
+                  i < items.length - 1 && [t('routineEditor.moveDown'), () => move(i, 1)],
+                  [t('routineEditor.remove'), () => setItems(withoutExercise(items, i)), true],
+                ]}
               />
-            )}
-          </Fragment>
-        ))}
+              {i < items.length - 1 && (
+                <SupersetLink
+                  on={!!it.withNext}
+                  first={it.name}
+                  second={items[i + 1].name}
+                  onChange={(on) => change(i, { withNext: on })}
+                />
+              )}
+            </Fragment>
+          ))}
+        </div>
+        <p role="status" className="visually-hidden">
+          {moved}
+        </p>
         <button className="add-btn" type="button" onClick={() => setPicking(true)}>
-          + Add exercise
+          {t('routineEditor.addExercise')}
         </button>
         {suggestions.length > 0 && (
           <>
             <h3 className="group-title">
-              {day ? `Suggested for ${DAY_NAMES[day] ?? `a ${day}`} day` : 'Suggested next'}
+              {day ? SUGGESTED[day] : t('routineEditor.suggestedNext')}
             </h3>
             <div className="group">
               {suggestions.map(({ exercise, why }) => (
@@ -131,7 +187,10 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
                   className="row"
                   type="button"
                   key={exercise.id}
-                  aria-label={`Add ${exercise.name}, for ${why.toLowerCase()}`}
+                  aria-label={t('routineEditor.addFor', {
+                    name: exercise.name,
+                    why: lower(why),
+                  })}
                   onClick={() => add(exercise)}
                 >
                   <span className="row-text">
@@ -139,7 +198,7 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
                     <span className="row-sub">{why}</span>
                   </span>
                   <span className="suggest-add" aria-hidden="true">
-                    + Add
+                    {t('routineEditor.add')}
                   </span>
                 </button>
               ))}
@@ -148,20 +207,26 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
         )}
         <ErrorMsg>{message}</ErrorMsg>
         <button className="login-btn" type="submit" disabled={loading}>
-          {loading ? 'Saving…' : routine ? 'Save changes' : 'Save routine'}
+          {loading
+            ? t('routineEditor.saving')
+            : routine
+              ? t('routineEditor.saveChanges')
+              : t('routineEditor.saveRoutine')}
         </button>
         {routine && (
           <button className="link-btn danger" type="button" onClick={onDelete} disabled={loading}>
-            Delete routine
+            {t('routineEditor.deleteRoutine')}
           </button>
         )}
         <button className="link-btn" type="button" onClick={onCancel} disabled={loading}>
-          Cancel
+          {t('routineEditor.cancel')}
         </button>
       </form>
       {picking && (
         <ExercisePicker
           token={token}
+          sharedOnly={sharedOnly}
+          howTo={plus && t('routineEditor.addToRoutine')}
           onPick={(e) => {
             add(e);
             setPicking(false);
@@ -175,62 +240,79 @@ export default function RoutineEditor({ token, routine, onSaved, onDelete, onCan
 
 // One exercise in the routine: its sets and the reps, weight and RIR to aim for, each checked against
 // the API's limits as the member types (useFieldError). Errors go in a line under the row, which is
-// too narrow to hold them
-function RoutineItem({ item: it, unit, showRir, onChange, actions }) {
+// too narrow to hold them. The handle beside its name drags it (useReorder.js); `tied`, it's in a superset
+function RoutineItem({
+  item: it,
+  unit,
+  showRir,
+  held,
+  tied,
+  onPickUp,
+  onArrow,
+  onChange,
+  actions,
+}) {
   const id = useId();
-  // Whole numbers only, up to `max` digits
-  const digits = (field, max) => (e) =>
-    new RegExp(`^\\d{0,${max}}$`).test(e.target.value) && onChange({ [field]: e.target.value });
-  const max = maxWeight(unit);
   const checks = {
-    // Blank sets save as 1, and blank reps, weight and RIR as no target
-    sets: rangeCheck(it.sets, 1, 20, 'Sets must be 1 to 20.'),
-    reps: rangeCheck(it.reps, 1, 1000, 'Reps must be 1 to 1,000.'),
-    weight: rangeCheck(it.weight, 0, max, `Weight must be 0 to ${max.toLocaleString()} ${unit}.`),
-    rir: rangeCheck(it.rir, 0, 10, 'RIR must be 0 to 10.'),
+    ...setsAndReps(it),
+    // Blank is no target for these too
+    weight: setWeightCheck(it.weight, unit),
+    rir: rangeCheck(it.rir, 0, 10, t('routineEditor.rirMustBe0To')),
   };
   const box = (field) => ({ ...checks[field], errorId: `${id}-${field}` });
   const boxes = {
-    sets: useFieldError({ ...box('sets'), onChange: digits('sets', 2) }),
-    reps: useFieldError({ ...box('reps'), onChange: digits('reps', 4) }),
+    sets: useFieldError({ ...box('sets'), onChange: digits((sets) => onChange({ sets }), 2) }),
+    reps: useFieldError({ ...box('reps'), onChange: digits((reps) => onChange({ reps }), 4) }),
     weight: useFieldError({ ...box('weight'), onChange: decimal((v) => onChange({ weight: v })) }),
     // Its box is only there with Show RIR on
-    rir: useFieldError({ ...box('rir'), onChange: digits('rir', 2) }),
+    rir: useFieldError({ ...box('rir'), onChange: digits((rir) => onChange({ rir }), 2) }),
   };
-  const shown = Object.keys(boxes).filter((field) => boxes[field].shown);
   return (
     <>
-      <div className="row static routine-item">
+      <div className={`row static routine-item${held ? ' held' : ''}`}>
         <span className="row-text">{it.name}</span>
+        {tied && (
+          <span className="tied" aria-hidden="true">
+            {t('supersetLink.superset')}
+          </span>
+        )}
+        {onPickUp && <DragHandle name={it.name} onPickUp={onPickUp} onArrow={onArrow} />}
         <label className="routine-num">
-          Sets
+          {t('routineEditor.sets')}
           <input inputMode="numeric" value={it.sets} {...boxes.sets.props} />
         </label>
         <label className="routine-num">
-          Reps
-          <input inputMode="numeric" placeholder="any" value={it.reps} {...boxes.reps.props} />
+          {t('routineEditor.reps')}
+          <input
+            inputMode="numeric"
+            placeholder={t('routineEditor.any')}
+            value={it.reps}
+            {...boxes.reps.props}
+          />
         </label>
         <label className="routine-num">
           {unit}
-          <input inputMode="decimal" placeholder="any" value={it.weight} {...boxes.weight.props} />
+          <input
+            inputMode="decimal"
+            placeholder={t('routineEditor.any')}
+            value={inBox(it.weight)}
+            {...boxes.weight.props}
+          />
         </label>
         {showRir && (
           <label className="routine-num">
-            RIR
-            <input inputMode="numeric" placeholder="any" value={it.rir} {...boxes.rir.props} />
+            {t('routineEditor.rir')}
+            <input
+              inputMode="numeric"
+              placeholder={t('routineEditor.any')}
+              value={it.rir}
+              {...boxes.rir.props}
+            />
           </label>
         )}
         <MoreMenu name={it.name} actions={actions} />
       </div>
-      {shown.length > 0 && (
-        <div className="routine-errors">
-          {shown.map((field) => (
-            <p key={field} id={`${id}-${field}`} className="field-error">
-              {checks[field].error}
-            </p>
-          ))}
-        </div>
-      )}
+      <RowErrors id={id} checks={checks} boxes={boxes} className="routine-errors" />
     </>
   );
 }

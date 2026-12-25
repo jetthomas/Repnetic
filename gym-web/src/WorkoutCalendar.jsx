@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { dayKey, monthDays, shortDate, weekDays, workoutDays } from './week';
+import { dateOf, t } from './text';
 
 // One month with every day trained filled in. Tapping a trained day picks it (`onPick` gets its
 // YYYY-MM-DD, or null to unpick), and History under the calendar shows that day's workouts.
@@ -23,25 +24,23 @@ export default function WorkoutCalendar({ dates, picked, onPick }) {
         <button
           className="outline-btn step"
           type="button"
-          aria-label="Previous month"
+          aria-label={t('workoutCalendar.previousMonth')}
           onClick={() => step(-1)}
         >
-          Prev
+          {t('workoutCalendar.prev')}
         </button>
         <p className="calendar-title" aria-live="polite">
-          {month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
-          <span className="row-sub">
-            {count} {count === 1 ? 'day' : 'days'} trained
-          </span>
+          {dateOf(month, { month: 'long', year: 'numeric' })}
+          <span className="row-sub">{t('workoutCalendar.daysTrained', { n: count })}</span>
         </p>
         <button
           className="outline-btn step"
           type="button"
-          aria-label="Next month"
+          aria-label={t('workoutCalendar.nextMonth')}
           disabled={isThisMonth}
           onClick={() => step(1)}
         >
-          Next
+          {t('workoutCalendar.next')}
         </button>
       </div>
       <table className="calendar-grid">
@@ -49,8 +48,8 @@ export default function WorkoutCalendar({ dates, picked, onPick }) {
           <tr>
             {weekDays().map((d) => (
               <th key={d.getDay()} scope="col">
-                <abbr title={d.toLocaleDateString(undefined, { weekday: 'long' })}>
-                  {d.toLocaleDateString(undefined, { weekday: 'short' })}
+                <abbr title={dateOf(d, { weekday: 'long' })}>
+                  {dateOf(d, { weekday: 'short' })}
                 </abbr>
               </th>
             ))}
@@ -70,7 +69,7 @@ export default function WorkoutCalendar({ dates, picked, onPick }) {
                         className={`cal-day trained${isToday}`}
                         type="button"
                         aria-pressed={picked === key}
-                        aria-label={`${shortDate(d)}, trained`}
+                        aria-label={t('workoutCalendar.trained', { date: shortDate(d) })}
                         onClick={() => onPick(picked === key ? null : key)}
                       >
                         {d.getDate()}

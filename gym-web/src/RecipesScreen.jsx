@@ -6,7 +6,7 @@ import Notice from './Notice';
 import Field from './Field';
 import MacroLine from './MacroLine';
 import { MEALS, mealLabel } from './meals';
-import { decimal, rangeCheck } from './numberInput';
+import { decimal, inBox, rangeCheck } from './numberInput';
 import PlusLock from './PlusLock';
 import Skeleton from './Skeleton';
 import RecipeEditor from './RecipeEditor';
@@ -15,6 +15,8 @@ import useLoad from './useLoad';
 import useModal, { closeOnBackdrop } from './useModal';
 import useSubmit from './useSubmit';
 import { dayKey } from './week';
+import { lower, t } from './text';
+import rich from './rich';
 
 const grams = (n) => `${Math.round(n)} g`;
 
@@ -53,7 +55,7 @@ export default function RecipesScreen({ token, plus, onBack }) {
     removing.run(async () => {
       setData((list) => list?.filter((x) => x.id !== r.id));
       setEditing((e) => (e === r ? null : e));
-      setNotice(`${r.name} deleted.`);
+      setNotice(t('recipesScreen.deleted', { name: r.name }));
       try {
         await deleteRecipe(token, r.id);
       } catch (err) {
@@ -70,14 +72,19 @@ export default function RecipesScreen({ token, plus, onBack }) {
     return (
       <main className="admin-content">
         <div className="page-head">
-          <h1 className="page-title">Recipes</h1>
+          <h1 className="page-title">{t('recipesScreen.recipes')}</h1>
         </div>
         <RecipeEditor
           token={token}
           plus={plus}
           recipe={editing}
           onSaved={() =>
-            done(editing.id != null ? 'Recipe saved.' : 'Saved to My recipes.', editing)
+            done(
+              editing.id != null
+                ? t('recipesScreen.recipeSaved')
+                : t('recipesScreen.savedToMyRecipes'),
+              editing,
+            )
           }
           onDelete={() => setDeleting(editing)}
           onCancel={() => setEditing(null)}
@@ -85,9 +92,9 @@ export default function RecipesScreen({ token, plus, onBack }) {
         <ErrorMsg>{removing.message}</ErrorMsg>
         {deleting && (
           <ConfirmDialog
-            title={`Delete ${deleting.name}?`}
-            body="It goes from My recipes. Servings you've logged stay in your food log."
-            confirmLabel="Delete"
+            title={t('recipesScreen.delete', { name: deleting.name })}
+            body={t('recipesScreen.itGoesFromMyRecipes')}
+            confirmLabel={t('recipesScreen.delete2')}
             danger
             onConfirm={remove}
             onCancel={() => setDeleting(null)}
@@ -113,8 +120,10 @@ export default function RecipesScreen({ token, plus, onBack }) {
         <span className="row-text">
           {r.name}
           <span className="row-sub">
-            {one.kcal} kcal and <span className="macro-protein">{grams(one.proteinG)} protein</span>{' '}
-            a serving
+            {rich('recipesScreen.kcalAndProteinAServing', [<span className="macro-protein" />], {
+              kcal: one.kcal,
+              grams: grams(one.proteinG),
+            })}
           </span>
         </span>
       </button>
@@ -124,10 +133,10 @@ export default function RecipesScreen({ token, plus, onBack }) {
   return (
     <main className="admin-content">
       <button className="ghost-btn back-btn" type="button" onClick={onBack}>
-        Back to Calories
+        {t('recipesScreen.backToCalories')}
       </button>
       <div className="page-head">
-        <h1 className="page-title">Recipes</h1>
+        <h1 className="page-title">{t('recipesScreen.recipes')}</h1>
       </div>
       <Notice>{notice}</Notice>
       <ErrorMsg>{removing.message}</ErrorMsg>
@@ -137,9 +146,9 @@ export default function RecipesScreen({ token, plus, onBack }) {
           <div className="section-head split-head">
             <div>
               <h2 id="mine-title" className="section-title">
-                My recipes
+                {t('recipesScreen.myRecipes')}
               </h2>
-              <p className="row-sub">Your own, or a ready-made one changed to suit you.</p>
+              <p className="row-sub explain">{t('recipesScreen.yourOwnOrAReady')}</p>
             </div>
             <button
               className="outline-btn"
@@ -150,38 +159,32 @@ export default function RecipesScreen({ token, plus, onBack }) {
                 setEditing({});
               }}
             >
-              New recipe
+              {t('recipesScreen.newRecipe')}
             </button>
           </div>
           <ErrorMsg>{error}</ErrorMsg>
           {mine === undefined && !error && (
             <p className="hint" aria-hidden="true">
-              <span className="skeleton-text">
-                None yet. Make one, or open a ready-made one below.
-              </span>
+              <span className="skeleton-text">{t('recipesScreen.noneYetMakeOneOr')}</span>
             </p>
           )}
           {mine?.length > 0 && <div className="group my-recipes">{mine.map(row)}</div>}
-          {mine?.length === 0 && (
-            <p className="hint">
-              None yet. Make one, or open a ready-made one below and copy it to change.
-            </p>
-          )}
+          {mine?.length === 0 && <p className="hint">{t('recipesScreen.noneYetMakeOneOr2')}</p>}
         </section>
       )}
       <section className="card" aria-labelledby="recipes-title">
         <div className="section-head split-head">
           <h2 id="recipes-title" className="section-title">
-            High-protein recipes
+            {t('recipesScreen.highProteinRecipes')}
           </h2>
           {plus !== false && (
             <label className="switch-label">
-              Show
+              {t('recipesScreen.show')}
               <input
                 type="checkbox"
                 className="switch"
                 role="switch"
-                aria-label="Show the high-protein recipes"
+                aria-label={t('recipesScreen.showTheHighProteinRecipes')}
                 checked={readyMade}
                 onChange={(e) => {
                   setReadyMade(e.target.checked);
@@ -191,14 +194,11 @@ export default function RecipesScreen({ token, plus, onBack }) {
             </label>
           )}
         </div>
-        {plus === false && <PlusLock token={token} feature="Recipes" />}
+        {plus === false && <PlusLock token={token} feature={t('recipesScreen.recipes')} />}
         {plus === undefined && <Skeleton lines={4} />}
         {plus && readyMade && (
           <>
-            <p className="row-sub">
-              Each gets at least 30% of its calories from protein. Open one for the method, then log
-              what you ate.
-            </p>
+            <p className="row-sub explain">{t('recipesScreen.eachGetsAtLeast30')}</p>
             {MEALS.map(([meal, label]) => (
               <Fragment key={meal}>
                 <h3 className="group-title">{label}</h3>
@@ -208,7 +208,7 @@ export default function RecipesScreen({ token, plus, onBack }) {
           </>
         )}
         {plus && !readyMade && (
-          <p className="row-sub">Hidden here and in Add food. The switch brings them back.</p>
+          <p className="row-sub explain">{t('recipesScreen.hiddenHereAndInAdd')}</p>
         )}
       </section>
       {open && (
@@ -244,12 +244,12 @@ function RecipeSheet({ token, recipe, onLogged, onEdit, onClose }) {
 
   // Blank, out of range, or more than the API takes as one food: 10,000 kcal, 2,000 g of a macro
   function eatenCheck() {
-    if (eaten === '') return { error: 'Enter the servings eaten.' };
-    const range = rangeCheck(eaten, 0.1, 20, 'Servings eaten must be 0.1 to 20.');
+    if (eaten === '') return { error: t('recipesScreen.enterTheServingsEaten') };
+    const range = rangeCheck(eaten, 0.1, 20, t('recipesScreen.servingsEatenMustBe0'));
     const f = serving(recipe, Number(eaten));
     if (range.error || (f.kcal <= 10_000 && [f.proteinG, f.carbsG, f.fatG].every((g) => g <= 2000)))
       return range;
-    return { error: "That's over 10,000 kcal or 2,000 g of a macro. Log fewer.", wait: false };
+    return { error: t('recipesScreen.thatsOver10000Kcal'), wait: false };
   }
 
   function log(event) {
@@ -257,7 +257,12 @@ function RecipeSheet({ token, recipe, onLogged, onEdit, onClose }) {
     const food = serving(recipe, Number(eaten));
     run(async () => {
       await addFood(token, { date: dayKey(new Date()), meal, ...food });
-      onLogged(`${food.name} logged to ${mealLabel(meal).toLowerCase()} today.`);
+      onLogged(
+        t('recipesScreen.loggedToToday', {
+          name: food.name,
+          meal: lower(mealLabel(meal)),
+        }),
+      );
     });
   }
 
@@ -274,10 +279,10 @@ function RecipeSheet({ token, recipe, onLogged, onEdit, onClose }) {
       <form onSubmit={log}>
         <h2 id="recipe-title">{recipe.name}</h2>
         <p>
-          {recipe.servings === 1 ? 'Makes 1 serving' : `Makes ${recipe.servings} servings`}. A
-          serving: <MacroLine foods={[one]} className="" />
+          {t('recipesScreen.makesServingsAServing', { n: recipe.servings })}{' '}
+          <MacroLine foods={[one]} className="" />
         </p>
-        <h3 className="group-title">Ingredients</h3>
+        <h3 className="group-title">{t('recipesScreen.ingredients')}</h3>
         <ul>
           {recipe.foods.map((f, i) => (
             <li key={i}>{f.name}</li>
@@ -285,7 +290,7 @@ function RecipeSheet({ token, recipe, onLogged, onEdit, onClose }) {
         </ul>
         {steps.length > 0 && (
           <>
-            <h3 className="group-title">Method</h3>
+            <h3 className="group-title">{t('recipesScreen.method')}</h3>
             <ol>
               {steps.map((step, i) => (
                 <li key={i}>{step}</li>
@@ -294,7 +299,7 @@ function RecipeSheet({ token, recipe, onLogged, onEdit, onClose }) {
           </>
         )}
         <div className="field">
-          <label htmlFor="recipe-meal">Meal</label>
+          <label htmlFor="recipe-meal">{t('recipesScreen.meal')}</label>
           <select
             id="recipe-meal"
             className="role-select"
@@ -310,24 +315,24 @@ function RecipeSheet({ token, recipe, onLogged, onEdit, onClose }) {
         </div>
         <Field
           id="recipe-eaten"
-          label="Servings eaten"
+          label={t('recipesScreen.servingsEaten')}
           {...eatenCheck()}
           required
           inputMode="decimal"
-          value={eaten}
+          value={inBox(eaten)}
           // Up to 2 places, so the food's name ("… (1.25 servings)") stays inside the API's 100
           onChange={decimal((v) => /^\d*\.?\d{0,2}$/.test(v) && setEaten(v))}
         />
         <ErrorMsg>{message}</ErrorMsg>
         <div className="sheet-actions">
           <button className="pill-btn" type="button" onClick={onEdit}>
-            {recipe.id != null ? 'Edit' : 'Copy and edit'}
+            {recipe.id != null ? t('recipesScreen.edit') : t('recipesScreen.copyAndEdit')}
           </button>
           <button className="pill-btn" type="button" onClick={onClose}>
-            Close
+            {t('recipesScreen.close')}
           </button>
           <button className="pill-btn filled" type="submit" disabled={loading}>
-            {loading ? 'Logging…' : 'Log to today'}
+            {loading ? t('recipesScreen.logging') : t('recipesScreen.logToToday')}
           </button>
         </div>
       </form>

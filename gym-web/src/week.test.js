@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   addDays,
   duration,
+  longestStreak,
   monthDays,
   shortDate,
   streak,
@@ -14,7 +15,8 @@ import {
 test('a workout under half a minute says so instead of "0 min"', () => {
   assert.equal(duration(20), 'under 1 min');
   assert.equal(duration(30), '1 min');
-  assert.equal(duration(3720), '62 min');
+  assert.equal(duration(3570), '1 h'); // 59.5 min rounds up
+  assert.equal(duration(3720), '1 h 2 min');
 });
 
 // When a workout at 6 pm on day `d` of November 2026 started, as /me/workout-days sends it
@@ -70,6 +72,13 @@ test('a date from another year shows its year; this year it goes without', () =>
   assert.doesNotMatch(shortDate(new Date().toISOString()), new RegExp(year));
 });
 
+test('the longest run of weeks with a workout, wherever it was', () => {
+  // Weeks of 2, 9 and 16 March, then a gap, then two in June
+  const days = ['2026-03-08', '2026-03-09', '2026-03-10', '2026-03-22', '2026-06-01', '2026-06-08'];
+  assert.equal(longestStreak(new Set(days)), 3);
+  assert.equal(longestStreak(new Set()), 0);
+});
+
 test('a month is laid out Monday first, padded to whole weeks', () => {
   // 1 November 2026 is a Sunday: six gaps, 30 days, then six more to finish the last week
   const november = monthDays(new Date(2026, 10, 18));
@@ -89,7 +98,7 @@ test('a month is laid out Monday first, padded to whole weeks', () => {
 
 test("a workout's stats: its length, sets and volume in the member's unit", () => {
   assert.deepEqual(workoutStats({ durationSec: 3720, sets: 18 }, 4250, 'kg'), [
-    ['Duration', '62 min'],
+    ['Duration', '1 h 2 min'],
     ['Sets', 18],
     ['Volume', `${(4250).toLocaleString()} kg`],
   ]);

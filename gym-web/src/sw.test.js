@@ -7,12 +7,14 @@ import { readFileSync } from 'node:fs';
 // with fetch and caches swapped for the stand-ins a test sets here
 const source = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
 const stubs = {};
+const on = {}; // what the worker listens for
+const self = { addEventListener: (event, listener) => (on[event] = listener) };
 const { keepBuild, keepPage } = new Function(
   'self',
   'fetch',
   'caches',
   `${source}\nreturn { keepBuild, keepPage };`,
-)({ addEventListener() {} }, (...args) => stubs.fetch(...args), { open: async () => stubs.cache });
+)(self, (...args) => stubs.fetch(...args), { open: async () => stubs.cache });
 
 // Just enough of the Cache API for keepBuild: entries by path, a fresh Response on each match
 function fakeCache() {
@@ -60,9 +62,28 @@ test('the service worker keeps this build and the one before it, and drops older
   assert.deepEqual(assets(), [...files('B'), ...files('C')].sort());
 });
 
-// Opening barmetric.app/robots.txt in the browser is a page visit too: keeping that as '/' made
-// the next app open show robots.txt instead of the app
-test('a page visit that is not the app (robots.txt) does not replace the kept app', async () => {
+test('of the languages, only one this phone has used is kept for no signal, and stays kept', async () => {
+  const cache = fakeCache();
+  const languages = (build) =>
+    new Response(
+      JSON.stringify({
+        'index.html': { file: `assets/index-${build}.js` },
+        'src/text/fr.json': { file: `assets/fr-${build}.js` },
+        'src/text/es.json': { file: `assets/es-${build}.js` },
+      }),
+    );
+  await keepBuild(cache, languages('A'));
+  assert.ok(!cache.kept.has('/assets/fr-A.js'));
+  // Loaded once, so the fetch listener kept it
+  cache.kept.set('/assets/fr-A.js', new Response('fr'));
+  await keepBuild(cache, languages('B'));
+  assert.ok(cache.kept.has('/assets/fr-B.js'));
+  assert.ok(!cache.kept.has('/assets/es-B.js'));
+});
+
+// Opening /robots.txt or /tools in the browser is a page visit too: keeping that as '/' would make the
+// next app open show robots.txt, or the calculators' title, instead of the app
+test('any page visit keeps a fresh copy of the app itself, and only if it is a web page', async () => {
   const cache = fakeCache();
   cache.kept.set('/', new Response('the app'));
   stubs.cache = cache;
@@ -70,13 +91,78 @@ test('a page visit that is not the app (robots.txt) does not replace the kept ap
     r === '/asset-manifest.json'
       ? manifest('A')
       : new Response('User-agent: *', { headers: { 'content-type': 'text/plain' } });
-  await keepPage('/robots.txt');
+  await keepPage();
   assert.equal(await (await cache.match('/')).text(), 'the app');
 
   stubs.fetch = async (r) =>
     r === '/asset-manifest.json'
       ? manifest('B')
-      : new Response('new app', { headers: { 'content-type': 'text/html; charset=utf-8' } });
-  await keepPage('/');
+      : new Response(r === '/' ? 'new app' : r, {
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        });
+  await keepPage();
   assert.equal(await (await cache.match('/')).text(), 'new app');
+});
+
+// Runs one of the worker's listeners and waits for what it asked the browser to wait for
+async function fire(event, details) {
+  let done;
+  on[event]({ ...details, waitUntil: (promise) => (done = promise) });
+  await done;
+}
+
+test('a new message shows who wrote, one notification a chat, and the number on the icon', async () => {
+  const shown = [];
+  let badge;
+  self.navigator = { setAppBadge: async (n) => (badge = n) };
+  self.registration = { showNotification: async (...args) => shown.push(args) };
+  const news = { title: 'New message from Sam', chat: 9, page: 'coach', unread: 3 };
+  await fire('push', { data: { json: () => news } });
+  const [title, { body, tag, data }] = shown[0];
+  assert.deepEqual(
+    [title, body, tag, data, badge],
+    ['New message from Sam', 'Tap to read it', 'chat-9', { chat: 9, page: 'coach' }, 3],
+  );
+  // iPhones before 16.4 and most computers have no such number: the notification still shows
+  self.navigator = {};
+  await fire('push', { data: { json: () => news } });
+  assert.equal(shown.length, 2);
+});
+
+test('a reminder shows its own words, leaves the number alone, and opens its page', async () => {
+  const shown = [];
+  let badge = 2;
+  self.navigator = { setAppBadge: async (n) => (badge = n) };
+  self.registration = { showNotification: async (...args) => shown.push(args) };
+  const text = { title: 'Time to train', body: 'Pull day is next. 5 exercises.', remind: 'train' };
+  await fire('push', { data: { json: () => text } });
+  const [title, { body, tag, data }] = shown[0];
+  assert.deepEqual(
+    [title, body, tag, badge],
+    ['Time to train', 'Pull day is next. 5 exercises.', 'remind-train', 2],
+  );
+  const opened = [];
+  self.clients = { matchAll: async () => [], openWindow: async (address) => opened.push(address) };
+  await fire('notificationclick', { notification: { data, close: () => {} } });
+  assert.deepEqual(opened, ['/?remind=train']);
+});
+
+test('tapping it opens the chat in the app already open, or opens the app at it', async () => {
+  const said = [];
+  const page = (path) => ({
+    url: `https://app.test${path}`,
+    postMessage: (m) => said.push([path, m]),
+    focus: async () => said.push([path, 'focus']),
+  });
+  let windows = [page('/privacy'), page('/')];
+  self.clients = {
+    matchAll: async () => windows,
+    openWindow: async (address) => said.push(['new', address]),
+  };
+  const notification = { data: { chat: 9, page: 'coach' }, close: () => said.push('closed') };
+  await fire('notificationclick', { notification });
+  assert.deepEqual(said.splice(0), ['closed', ['/', { chat: 9, page: 'coach' }], ['/', 'focus']]);
+  windows = [page('/privacy')];
+  await fire('notificationclick', { notification });
+  assert.deepEqual(said, ['closed', ['new', '/?chat=9&page=coach']]);
 });

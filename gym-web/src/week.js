@@ -1,4 +1,5 @@
 import { fromKg } from './units.js';
+import { dateOf, LOCALE, t } from './text.js';
 
 // YYYY-MM-DD in the browser's time zone
 export const dayKey = (d) => d.toLocaleDateString('en-CA');
@@ -29,21 +30,37 @@ export const workoutDays = (dates) => new Set(dates.map((d) => dayKey(new Date(d
 export function dateText(date, options) {
   const d = new Date(date);
   const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString(undefined, sameYear ? options : { ...options, year: 'numeric' });
+  return dateOf(d, sameYear ? options : { ...options, year: 'numeric' });
 }
 
 // "Tue, 24 Nov": a workout's day in History and on the dashboard's Workout card
 export const shortDate = (date) =>
   dateText(date, { weekday: 'short', day: 'numeric', month: 'short' });
 
-// A workout's length. Under half a minute would round to "0 min"
-export const duration = (sec) => (sec < 30 ? 'under 1 min' : `${Math.round(sec / 60)} min`);
+// "24 Nov"
+export const dayMonth = (date) => dateText(date, { day: 'numeric', month: 'short' });
+
+// A length of time: "52 min", "2 h 55 min", "3 h". Under half a minute would round to "0 min"
+export function duration(sec) {
+  if (sec < 30) return t('week.under1Min');
+  const min = Math.round(sec / 60);
+  if (min < 60) return t('week.min', { min });
+  return t(min % 60 ? 'week.hoursMin' : 'week.hours', { h: Math.floor(min / 60), min: min % 60 });
+}
+
+// Total weight moved, in kg: weight × reps over every working set (with the body weight on a
+// bodyweight set); warm-ups don't count
+export const volumeOf = (workout) =>
+  workout.exercises
+    .flatMap((e) => e.sets)
+    .filter((s) => s.type !== 'warmup')
+    .reduce((sum, s) => sum + (s.weightKg + (s.bodyWeightKg ?? 0)) * s.reps, 0);
 
 // A saved workout's [label, value] stats, on its page and its share card. `volume` is in kg
 export const workoutStats = (workout, volume, unit) => [
-  ['Duration', workout.durationSec ? duration(workout.durationSec) : '–'],
-  ['Sets', workout.sets],
-  ['Volume', `${Math.round(fromKg(volume, unit)).toLocaleString()} ${unit}`],
+  [t('week.duration'), workout.durationSec ? duration(workout.durationSec) : '–'],
+  [t('week.sets'), workout.sets],
+  [t('week.volume'), `${Math.round(fromKg(volume, unit)).toLocaleString(LOCALE)} ${unit}`],
 ];
 
 // Weeks in a row (Monday to Sunday) with at least one workout: rest days are part of training, so a
@@ -59,6 +76,20 @@ export function streak(days, today = new Date()) {
     monday.setDate(monday.getDate() - 7);
   }
   return n;
+}
+
+// The most weeks in a row with at least one of these days in them
+export function longestStreak(days) {
+  const mondays = new Set([...days].map((day) => dayKey(weekDays(new Date(atNoon(day)))[0])));
+  let best = 0;
+  let run = 0;
+  let last = null;
+  for (const monday of [...mondays].sort()) {
+    run = last && addDays(last, 7) === monday ? run + 1 : 1;
+    best = Math.max(best, run);
+    last = monday;
+  }
+  return best;
 }
 
 // A month as a calendar shows it: its days at noon in rows of 7, Monday first, with null in the

@@ -1,5 +1,6 @@
 import { Check } from './icons';
 import { dayKey, streak, weekDays, workoutDays } from './week';
+import { dateOf, t } from './text';
 
 // The top of the dashboard: today's date, how many weeks in a row had a workout, and this week as a row
 // of discs, red with a tick on each day trained. `dates` is when each workout started, every one the
@@ -19,29 +20,27 @@ export default function WeekCard({ dates, any }) {
   return (
     <section aria-labelledby="week-title">
       <h2 id="week-title" className="visually-hidden">
-        Your week
+        {t('weekCard.yourWeek')}
       </h2>
       <div className="week-head">
-        <p className="row-sub">
-          {now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
-        </p>
+        <p className="row-sub">{dateOf(now, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         {dates !== null && (
           <p className={`row-sub streak${inARow ? ' on' : ''}`}>
             {!dates ? (
               <span className="skeleton-text" aria-hidden="true">
-                No streak yet
+                {t('weekCard.noStreakYet')}
               </span>
             ) : inARow ? (
-              `${inARow} week streak`
+              t('weekCard.weekStreak', { weeks: inARow })
             ) : any ? (
-              'Start a new streak'
+              t('weekCard.startANewStreak')
             ) : (
-              'No streak yet'
+              t('weekCard.noStreakYet')
             )}
           </p>
         )}
       </div>
-      {atRisk && <p className="row-sub week-hint">Train this week to keep your streak.</p>}
+      {atRisk && <p className="row-sub week-hint">{t('weekCard.trainThisWeekToKeep')}</p>}
       {dates !== null && (
         <ol className="week-days">
           {week.map((d) => {
@@ -60,14 +59,14 @@ export default function WeekCard({ dates, any }) {
                 aria-current={isToday ? 'date' : undefined}
               >
                 <span className="week-name">
-                  {isToday ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'short' })}
+                  {isToday ? t('weekCard.today') : dateOf(d, { weekday: 'short' })}
                 </span>
                 <span className="week-date">
                   {done ? <Check size={16} /> : d.getDate()}
                   {done && <span className="visually-hidden">{d.getDate()}</span>}
                 </span>
                 <span className="visually-hidden">
-                  {done ? 'trained' : ahead ? 'coming up' : 'no workout'}
+                  {done ? 'trained' : ahead ? t('weekCard.comingUp') : t('weekCard.noWorkout')}
                 </span>
               </li>
             );

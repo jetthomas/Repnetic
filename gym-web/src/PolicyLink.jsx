@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { createPortal } from 'react-dom';
-import PrivacyPolicy from './PrivacyPolicy';
-import Terms from './Terms';
+import { PrivacyPolicy, Terms } from './policies';
+import Skeleton from './Skeleton';
 import useModal, { closeOnBackdrop } from './useModal';
+import { t } from './text';
 
-const PAGES = { terms: ['Terms', Terms], privacy: ['Privacy policy', PrivacyPolicy] };
+const PAGES = {
+  terms: [t('policyLink.terms'), Terms],
+  privacy: [t('policyLink.privacyPolicy'), PrivacyPolicy],
+};
 
 // A link to /terms or /privacy that opens the page in a pop-up instead, so a half-filled form
 // under it keeps what's typed. Its address still opens in a new tab
@@ -54,10 +58,12 @@ function PolicySheet({ page, onClose }) {
       <div className="section-head split-head">
         <h2 id="policy-title">{title}</h2>
         <button className="pill-btn" type="button" onClick={onClose}>
-          Close
+          {t('policyLink.close')}
         </button>
       </div>
-      <Page />
+      <Suspense fallback={<Skeleton lines={6} />}>
+        <Page />
+      </Suspense>
     </dialog>
   );
 }

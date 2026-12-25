@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { moveExercise, supersetIds, withoutExercise } from './supersets.js';
+import { groupsOf, moveExercise, supersetIds, withoutExercise } from './supersets.js';
 
 const list = (...links) => links.map((withNext, i) => ({ name: 'ABCDE'[i], withNext }));
 const names = (l) => l.map((e) => `${e.name}${e.withNext ? '+' : ''}`).join(' ');
@@ -10,6 +10,15 @@ test('linked exercises share a superset number', () => {
   assert.deepEqual(supersetIds(list(true, true, false, true, false)), [0, 0, 0, 3, 3]);
   assert.deepEqual(supersetIds(list(false, false)), [0, 1]);
   assert.deepEqual(supersetIds([]), []);
+});
+
+test('the list splits into its supersets, an exercise on its own being one of its own', () => {
+  assert.deepEqual(groupsOf(list(false, true, true, false, false)).map(names), [
+    'A',
+    'B+ C+ D',
+    'E',
+  ]);
+  assert.deepEqual(groupsOf([]), []);
 });
 
 test('removing an exercise keeps the rest of its superset together', () => {

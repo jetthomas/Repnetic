@@ -1,24 +1,9 @@
 import { useState } from 'react';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
-import { MUSCLES } from './muscles';
+import { EQUIPMENT, MUSCLES, equipmentName, muscleName } from './muscles';
 import useSubmit from './useSubmit';
-
-// Every equipment value in the library, so editing a library exercise keeps its own
-const EQUIPMENT = [
-  'bands',
-  'barbell',
-  'body only',
-  'cable',
-  'dumbbell',
-  'e-z curl bar',
-  'exercise ball',
-  'foam roll',
-  'kettlebells',
-  'machine',
-  'medicine ball',
-  'other',
-];
+import { t } from './text';
 
 // One group of 17 checkboxes; a muscle ticked in the other group is disabled here,
 // because the API accepts each muscle once per exercise
@@ -36,7 +21,7 @@ function MuscleBoxes({ legend, picked, taken, onChange }) {
               onChange(picked.includes(m) ? picked.filter((x) => x !== m) : [...picked, m])
             }
           />
-          {m}
+          {muscleName(m)}
         </label>
       ))}
     </fieldset>
@@ -70,45 +55,56 @@ export default function ExerciseForm({ exercise, onSave, onSaved, onDelete, onCa
     <form className="exercise-form" onSubmit={handleSubmit}>
       <Field
         id="exercise-name"
-        label="Name"
-        error={name.trim() ? '' : 'Enter a name for the exercise.'}
+        label={t('exerciseForm.name')}
+        error={name.trim() ? '' : t('exerciseForm.enterANameForThe')}
         maxLength={100}
         required
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
       <div className="field">
-        <label htmlFor="exercise-equipment">Equipment</label>
+        <label htmlFor="exercise-equipment">{t('exerciseForm.equipment')}</label>
         <select
           id="exercise-equipment"
           className="role-select"
           value={equipment}
           onChange={(e) => setEquipment(e.target.value)}
         >
-          <option value="">None</option>
+          <option value="">{t('exerciseForm.none')}</option>
           {EQUIPMENT.map((q) => (
-            <option key={q}>{q}</option>
+            <option key={q} value={q}>
+              {equipmentName(q)}
+            </option>
           ))}
         </select>
       </div>
-      <MuscleBoxes legend="Main muscles" picked={primary} taken={secondary} onChange={setPrimary} />
       <MuscleBoxes
-        legend="Secondary muscles"
+        legend={t('exerciseForm.mainMuscles')}
+        picked={primary}
+        taken={secondary}
+        onChange={setPrimary}
+      />
+      <MuscleBoxes
+        legend={t('exerciseForm.secondaryMuscles')}
         picked={secondary}
         taken={primary}
         onChange={setSecondary}
       />
       <ErrorMsg>{message}</ErrorMsg>
       <button className="login-btn" type="submit" disabled={loading}>
-        {loading ? 'Saving…' : exercise ? 'Save changes' : 'Add exercise'}
+        {loading
+          ? t('exerciseForm.saving')
+          : exercise
+            ? t('exerciseForm.saveChanges')
+            : t('exerciseForm.addExercise')}
       </button>
       {exercise && (
         <button className="link-btn danger" type="button" onClick={onDelete} disabled={loading}>
-          Delete exercise
+          {t('exerciseForm.deleteExercise')}
         </button>
       )}
       <button className="link-btn" type="button" onClick={onCancel} disabled={loading}>
-        Cancel
+        {t('exerciseForm.cancel')}
       </button>
     </form>
   );

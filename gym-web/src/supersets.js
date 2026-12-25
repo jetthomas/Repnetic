@@ -8,6 +8,12 @@ export const supersetIds = (exercises) =>
     [],
   );
 
+// The list as its supersets, in order; an exercise on its own is a group of one
+export function groupsOf(list) {
+  const ids = supersetIds(list);
+  return [...new Set(ids)].map((id) => list.filter((_, k) => ids[k] === id));
+}
+
 // The list without exercise i. The one before it stays linked only if i was linked on too:
 // taking B out of A+B+C leaves A+C, but out of A+B then C it leaves A on its own
 export const withoutExercise = (list, i) =>

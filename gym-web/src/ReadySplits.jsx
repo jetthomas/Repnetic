@@ -4,9 +4,11 @@ import { userIdOf } from './outbox';
 import ErrorMsg from './ErrorMsg';
 import { keptExercises, loadLibrary } from './exerciseCache';
 import { ChevronDown } from './icons';
-import { rangeCheck } from './numberInput';
+import { digits } from './numberInput';
 import PlusLock from './PlusLock';
-import { routineExercises } from './routineBody';
+import { routineExercises, setsAndReps } from './routineBody';
+import RowErrors from './RowErrors';
+import Segmented from './Segmented';
 import Skeleton from './Skeleton';
 import { DAYS, EQUIPMENT, GOALS, splitFor } from './splits';
 import { weightUnit } from './units';
@@ -14,6 +16,7 @@ import useFieldError from './useFieldError';
 import useLoad from './useLoad';
 import useModal, { focusOnOpen } from './useModal';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // The ready-made plans sheet (splits.js): the member picks a goal, how many days a week they train,
 // a split where two fit those days, and gym or bodyweight only; then makes the plan their own (swap an exercise for a substitute, change its sets and reps, or
@@ -56,7 +59,9 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
   const routines = plan.filter((r) => r.exercises.length > 0 && waiting(r));
   const fits = routines.length <= free;
   const addLabel =
-    routines.length === 1 ? 'Add this routine' : `Add these ${routines.length} routines`;
+    routines.length === 1
+      ? t('readySplits.addThisRoutine')
+      : t('readySplits.addTheseRoutines', { count: routines.length });
 
   // Changes exercise `i` of routine `r`: `change` is a patch, or null to take it out
   const edit = (r, i, change) =>
@@ -93,26 +98,6 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
     });
   }
 
-  const picker = (legend, name, options, value, set) => (
-    <fieldset className="field">
-      <legend>{legend}</legend>
-      <div className="segmented">
-        {options.map(([id, label]) => (
-          <label key={id}>
-            <input
-              type="radio"
-              name={name}
-              value={id}
-              checked={value === id}
-              onChange={() => set(id)}
-            />
-            {label}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-
   return (
     <dialog
       ref={ref}
@@ -122,19 +107,42 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
     >
       <form onSubmit={add}>
         <div className="section-head split-head">
-          <h2 id="splits-title">Ready-made plans</h2>
+          <h2 id="splits-title">{t('readySplits.readyMadePlans')}</h2>
           <button className="pill-btn" type="button" onClick={onClose}>
-            Close
+            {t('readySplits.close')}
           </button>
         </div>
-        <p>
-          Pick your goal, how often you train, and where. Tap an exercise to swap it for a
-          substitute.
-        </p>
-        {picker('Goal', 'split-goal', GOALS, goal, setGoal)}
-        {picker('Days a week', 'split-days', DAYS, days, setDays)}
-        {splits.length > 1 && picker('Split', 'split-kind', splits, splitId, setSplit)}
-        {picker('Equipment', 'split-equipment', EQUIPMENT, equipment, setEquipment)}
+        <p>{t('readySplits.pickYourGoalHowOften')}</p>
+        <Segmented
+          legend={t('readySplits.goal')}
+          name="split-goal"
+          options={GOALS}
+          value={goal}
+          onChange={setGoal}
+        />
+        <Segmented
+          legend={t('readySplits.daysAWeek')}
+          name="split-days"
+          options={DAYS}
+          value={days}
+          onChange={setDays}
+        />
+        {splits.length > 1 && (
+          <Segmented
+            legend={t('readySplits.split')}
+            name="split-kind"
+            options={splits}
+            value={splitId}
+            onChange={setSplit}
+          />
+        )}
+        <Segmented
+          legend={t('readySplits.equipment')}
+          name="split-equipment"
+          options={EQUIPMENT}
+          value={equipment}
+          onChange={setEquipment}
+        />
         <ErrorMsg>{message || error}</ErrorMsg>
         {library === undefined && !error && <Skeleton lines={2} />}
         {plan.map(
@@ -144,7 +152,7 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
                 <div className="plan-head">
                   <h3 className="group-title">{r.name}</h3>
                   <span className="group-title" aria-hidden="true">
-                    Sets × reps
+                    {t('readySplits.setsReps')}
                   </span>
                 </div>
                 {r.exercises.map((it, i) => (
@@ -162,15 +170,17 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
         {routines.length > 0 &&
           (fits ? (
             <button className="login-btn" type="submit" disabled={loading}>
-              {loading ? 'Adding…' : addLabel}
+              {loading ? t('readySplits.adding') : addLabel}
             </button>
           ) : (
             <>
               <p className="row-sub">
-                This plan adds {routines.length} routines, and free members keep 3: delete{' '}
-                {routines.length - free} of yours first, or get Plus.
+                {t('readySplits.thisPlanAddsRoutinesAnd', {
+                  count: routines.length,
+                  remove: routines.length - free,
+                })}
               </p>
-              <PlusLock token={token} feature="Keeping more than 3 routines" />
+              <PlusLock token={token} feature={t('readySplits.keepingMoreThan3Routines')} />
             </>
           ))}
       </form>
@@ -182,24 +192,25 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
 // sets × reps, checked as the member types (useFieldError) with any error under the row
 function PlanRow({ item: it, onChange, onRemove }) {
   const id = useId();
-  // Whole numbers only, up to `max` digits
-  const whole = (field, max) => (e) =>
-    new RegExp(`^\\d{0,${max}}$`).test(e.target.value) && onChange({ [field]: e.target.value });
-  const checks = {
-    sets: rangeCheck(it.sets, 1, 20, 'Sets must be 1 to 20.'),
-    reps: rangeCheck(it.reps, 1, 1000, 'Reps must be 1 to 1,000.'),
-  };
+  const checks = setsAndReps(it);
   const boxes = {
-    sets: useFieldError({ ...checks.sets, errorId: `${id}-sets`, onChange: whole('sets', 2) }),
-    reps: useFieldError({ ...checks.reps, errorId: `${id}-reps`, onChange: whole('reps', 4) }),
+    sets: useFieldError({
+      ...checks.sets,
+      errorId: `${id}-sets`,
+      onChange: digits((sets) => onChange({ sets }), 2),
+    }),
+    reps: useFieldError({
+      ...checks.reps,
+      errorId: `${id}-reps`,
+      onChange: digits((reps) => onChange({ reps }), 4),
+    }),
   };
-  const shown = Object.keys(boxes).filter((field) => boxes[field].shown);
   return (
     <>
       <div className="plan-row">
         <span className="plan-swap">
           <select
-            aria-label={`${it.name}, or a substitute`}
+            aria-label={t('readySplits.orASubstitute', { name: it.name })}
             value={it.exerciseId}
             onChange={(e) => {
               const pick = it.options.find((o) => o.id === Number(e.target.value));
@@ -218,7 +229,7 @@ function PlanRow({ item: it, onChange, onRemove }) {
           <input
             className="plan-num"
             inputMode="numeric"
-            aria-label={`${it.name} sets`}
+            aria-label={t('readySplits.sets', { name: it.name })}
             value={it.sets}
             {...boxes.sets.props}
           />
@@ -226,7 +237,7 @@ function PlanRow({ item: it, onChange, onRemove }) {
           <input
             className="plan-num"
             inputMode="numeric"
-            aria-label={`${it.name} reps`}
+            aria-label={t('readySplits.reps', { name: it.name })}
             value={it.reps}
             {...boxes.reps.props}
           />
@@ -234,21 +245,13 @@ function PlanRow({ item: it, onChange, onRemove }) {
         <button
           className="remove-set"
           type="button"
-          aria-label={`Remove ${it.name}`}
+          aria-label={t('readySplits.remove', { name: it.name })}
           onClick={onRemove}
         >
           ×
         </button>
       </div>
-      {shown.length > 0 && (
-        <div className="plan-errors">
-          {shown.map((field) => (
-            <p key={field} id={`${id}-${field}`} className="field-error">
-              {checks[field].error}
-            </p>
-          ))}
-        </div>
-      )}
+      <RowErrors id={id} checks={checks} boxes={boxes} className="plan-errors" />
     </>
   );
 }

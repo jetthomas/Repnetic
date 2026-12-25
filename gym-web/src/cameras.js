@@ -1,3 +1,5 @@
+import { t } from './text.js';
+
 // Which cameras the barcode scanner offers. A phone lists every lens and also the "virtual" cameras
 // that combine them: an iPhone Pro lists 8 (Front, Front TrueDepth, Back, Ultra Wide, Telephoto,
 // Dual, Dual Wide, Triple), so the picker keeps one entry per back lens.
@@ -35,14 +37,19 @@ export function scannerCameras(devices, openId) {
 // instead when the labels don't tell the lenses apart (most Android phones, laptops). Combined is the
 // iPhone's own camera that switches lens by itself, so it says Auto
 const LENSES = ['Combined', 'Ultrawide', 'Main', 'Telephoto'];
-const LENS_TEXT = { Combined: 'Auto', Ultrawide: '0.5×', Main: '1×', Telephoto: 'Zoom' };
+const LENS_TEXT = {
+  Combined: t('cameras.auto'),
+  Ultrawide: '0.5×',
+  Main: '1×',
+  Telephoto: t('cameras.zoom'),
+};
 
 export function lensButtons(cameras) {
   const types = cameras.map((c) => cameraType(c.label));
   const named = types.every((t) => LENS_TEXT[t]) && new Set(types).size === types.length;
   const buttons = cameras.map((c, i) => ({
     deviceId: c.deviceId,
-    label: c.label || `Camera ${i + 1}`,
+    label: c.label || t('cameras.camera', { number: i + 1 }),
     text: named ? LENS_TEXT[types[i]] : String(i + 1),
     order: named ? LENSES.indexOf(types[i]) : i,
   }));

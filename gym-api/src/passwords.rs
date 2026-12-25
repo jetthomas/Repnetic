@@ -9,9 +9,10 @@ use ring::rand::{SecureRandom, SystemRandom};
 use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
 use totp_rs::{Algorithm, Builder, Secret, Totp};
-use zxcvbn::{Score, zxcvbn};
+use zxcvbn::{Score, feedback::Warning, zxcvbn};
 
 use crate::state::{ApiResult, Db, all_rows, bad_request, col, internal};
+use crate::text::t;
 
 // A real Argon2 hash, so checking a password against it takes as long as a real login
 pub static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| {
@@ -84,12 +85,10 @@ pub fn plain(s: &str, newlines: bool) -> bool {
 // The length + symbol rule, then rejects guessable passwords (common words, patterns, the user's own name/email)
 pub fn check_password(password: &str, user_inputs: &[&str]) -> Result<(), String> {
     if password.chars().count() > 128 {
-        return Err("Password must be 128 characters or fewer.".into());
+        return Err(t("passwords.tooLong").into());
     }
     if password.chars().count() < 10 || password.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err(
-            "Password must be at least 10 characters and include a special character.".into(),
-        );
+        return Err(t("passwords.tooSimple").into());
     }
     let entropy = zxcvbn(password, user_inputs);
     if entropy.score() >= Score::Four {
@@ -97,9 +96,29 @@ pub fn check_password(password: &str, user_inputs: &[&str]) -> Result<(), String
     }
     let msg = entropy
         .feedback()
-        .and_then(|f| f.warning().map(|w| w.to_string()))
-        .unwrap_or_else(|| "Password is too weak".into());
-    Err(msg)
+        .and_then(|f| f.warning().map(why_weak))
+        .unwrap_or("passwords.tooWeak");
+    Err(t(msg).into())
+}
+
+// zxcvbn only says these in English
+fn why_weak(w: Warning) -> &'static str {
+    match w {
+        Warning::StraightRowsOfKeysAreEasyToGuess => "passwords.rows",
+        Warning::ShortKeyboardPatternsAreEasyToGuess => "passwords.keyboard",
+        Warning::RepeatsLikeAaaAreEasyToGuess => "passwords.repeats",
+        Warning::RepeatsLikeAbcAbcAreOnlySlightlyHarderToGuess => "passwords.repeatedParts",
+        Warning::ThisIsATop10Password => "passwords.top10",
+        Warning::ThisIsATop100Password => "passwords.top100",
+        Warning::ThisIsACommonPassword => "passwords.common",
+        Warning::ThisIsSimilarToACommonlyUsedPassword => "passwords.similar",
+        Warning::SequencesLikeAbcAreEasyToGuess => "passwords.sequences",
+        Warning::RecentYearsAreEasyToGuess => "passwords.years",
+        Warning::AWordByItselfIsEasyToGuess => "passwords.word",
+        Warning::DatesAreOftenEasyToGuess => "passwords.dates",
+        Warning::NamesAndSurnamesByThemselvesAreEasyToGuess => "passwords.namesAlone",
+        Warning::CommonNamesAndSurnamesAreEasyToGuess => "passwords.names",
+    }
 }
 
 // SHA1, 6 digits, 30-second steps: the settings every authenticator app expects
@@ -191,7 +210,7 @@ pub fn totp_for(key: &LessSafeKey, user_id: i32, stored: &str, email: &str) -> A
 pub const MAX_TOTP_FAILURES: i32 = 10;
 
 // Spends one of the user's tries, then accepts the code at most once
-const RECOVERY_REFUSED: &str = "That recovery code didn't work. Each one works only once.";
+const RECOVERY_REFUSED: &str = "passwords.badRecoveryCode";
 
 // Spends one of the member's unused recovery codes. Ok(false) = none of theirs matched
 async fn spend_recovery_code(db: &mut Db, id: i32, code: &str) -> ApiResult<bool> {
@@ -217,7 +236,7 @@ async fn spend_recovery_code(db: &mut Db, id: i32, code: &str) -> ApiResult<bool
             .await
             .map_err(internal)?;
         if used.total() == 0 {
-            return Err(bad_request(RECOVERY_REFUSED));
+            return Err(bad_request(t(RECOVERY_REFUSED)));
         }
         return Ok(true);
     }
@@ -238,12 +257,11 @@ pub async fn use_totp_code(db: &mut Db, id: i32, totp: &Totp, code: &str) -> Api
     let too_many = || {
         (
             StatusCode::TOO_MANY_REQUESTS,
-            "Too many wrong codes. Use a recovery code, or ask an admin for a reset link."
-                .to_string(),
+            t("passwords.tooManyCodes").to_string(),
         )
     };
     // 400, not 401: the frontend reads 401 as "challenge expired, start over"
-    let wrong = || bad_request("That code didn't match. Try the newest one.");
+    let wrong = || bad_request(t("passwords.badCode"));
     // A recovery code looks like K7MQX-3RHPA. It's checked even past the cap: the cap guards the
     // 6-digit codes, and a recovery code is too long to guess. Without this an admin at the cap
     // has no way back in, since admins can't get reset links
@@ -252,7 +270,7 @@ pub async fn use_totp_code(db: &mut Db, id: i32, totp: &Totp, code: &str) -> Api
             return Err(if capped {
                 too_many()
             } else {
-                bad_request(RECOVERY_REFUSED)
+                bad_request(t(RECOVERY_REFUSED))
             });
         }
         db.execute(

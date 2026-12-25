@@ -1,22 +1,14 @@
-import usePageTitle from './usePageTitle';
+import LegalPage, { SupportMail } from './LegalPage';
+import { t } from './text';
 
 // The terms of using Repnetic and buying Plus, written for Australian Consumer Law: nothing here
 // may take away a consumer guarantee. Shown at /terms (Stripe's payment page links to it) and from
 // Account. Move UPDATED on with any change, and tell Plus members about changes that affect them
-const UPDATED = new Date('2026-12-17').toLocaleDateString('en-AU', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-const EMAIL = 'support@repnetic.app';
+const UPDATED = '2026-12-17';
 
 export default function Terms() {
-  usePageTitle('Terms');
-  const mail = <a href={`mailto:${EMAIL}`}>{EMAIL}</a>;
   return (
-    <article className="card policy">
-      <p>Last updated {UPDATED}</p>
+    <LegalPage title={t('app.terms')} updated={UPDATED}>
       <p>
         Repnetic is a workout and nutrition tracker run by Jet Thomas in Australia (&quot;we&quot;).
         By creating an account or using Repnetic you agree to these terms and to our{' '}
@@ -91,8 +83,9 @@ export default function Terms() {
       <h2>Refunds</h2>
       <p>
         Our services come with guarantees that can&apos;t be excluded under the Australian Consumer
-        Law. If Plus doesn&apos;t work as described, email {mail} and we&apos;ll fix it, or refund
-        you. For a major failure you can cancel and get a refund for the time you haven&apos;t used.
+        Law. If Plus doesn&apos;t work as described, email <SupportMail /> and we&apos;ll fix it, or
+        refund you. For a major failure you can cancel and get a refund for the time you
+        haven&apos;t used.
       </p>
       <p>
         Apart from that, cancelling stops future payments but doesn&apos;t refund the period
@@ -126,8 +119,8 @@ export default function Terms() {
       <h2>Law and contact</h2>
       <p>
         These terms are governed by Australian law. For a question, a refund or a complaint, email{' '}
-        {mail}. We&apos;ll answer as soon as we can, and always within 30 days.
+        <SupportMail />. We&apos;ll answer as soon as we can, and always within 30 days.
       </p>
-    </article>
+    </LegalPage>
   );
 }

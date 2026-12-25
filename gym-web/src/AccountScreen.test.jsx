@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { expect, test, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import AccountScreen from './AccountScreen';
 import { changeEmail, eraseAccount, putName } from './api';
 import { restSeconds, rirShown } from './Draft';
@@ -14,6 +14,8 @@ vi.mock('./api', () => ({
   changeEmail: vi.fn(() => Promise.resolve()),
   // The Measurements section's cards
   getWeights: vi.fn(() => Promise.resolve([])),
+  getGoalWeight: vi.fn(() => Promise.resolve({ kg: null })),
+  getReminders: vi.fn(() => Promise.resolve({ train: null, weigh: null })),
   getMeasurements: vi.fn(() => Promise.resolve([])),
 }));
 
@@ -56,7 +58,7 @@ test('while the profile loads, the page holds its shape', () => {
   renderAccount({ profile: null });
   const plusCard = screen.getByRole('heading', { name: 'Repnetic Plus' }).closest('section');
   expect(plusCard.classList.contains('plus')).toBe(false);
-  screen.getByRole('heading', { name: 'Name and email' });
+  screen.getByRole('heading', { name: 'Name and sign-in' });
   expect(button('Change name').disabled).toBe(true);
   expect(button('Change email').disabled).toBe(true);
 });
@@ -170,7 +172,7 @@ test('deleting the account takes the workout in progress and the waiting uploads
 test('a member changes their name, and App gets the trimmed new one', async () => {
   const onProfileChanged = vi.fn();
   renderAccount({ onProfileChanged });
-  const row = screen.getByRole('region', { name: 'Name and email' });
+  const row = screen.getByRole('region', { name: 'Settings' });
   fireEvent.click(within(row).getByRole('button', { name: 'Change name' }));
   expect(screen.getByLabelText('Last name').value).toBe('Lima');
   fireEvent.change(screen.getByLabelText('First name'), { target: { value: ' Bo ' } });
@@ -192,7 +194,7 @@ test('a member with no name is offered Add', () => {
 
 test('changing email only sends a link, and says why when it is refused', async () => {
   renderAccount();
-  const row = screen.getByRole('region', { name: 'Name and email' });
+  const row = screen.getByRole('region', { name: 'Settings' });
   fireEvent.click(within(row).getByRole('button', { name: 'Change email' }));
   changeEmail.mockRejectedValueOnce(new Error('Another account already uses that email.'));
   fireEvent.change(screen.getByLabelText('New email address'), { target: { value: 'bo@x.com' } });
@@ -216,12 +218,66 @@ test.each([
 
 test('Weight and Body measurements open from a section of their own, each in a pop-up for today', async () => {
   renderAccount();
-  const section = screen.getByRole('region', { name: 'Measurements' });
+  const section = screen.getByRole('region', { name: 'Progress and measurements' });
   fireEvent.click(within(section).getByRole('button', { name: /^Weight/ }));
   const sheet = screen.getByRole('dialog', { name: 'Weight' });
   expect(await within(sheet).findByLabelText("Today's weight (kg)")).toBeTruthy();
   fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(within(section).getByRole('button', { name: /^Body measurements/ }));
-  expect(screen.getByRole('dialog', { name: 'Body measurements' })).toBeTruthy();
+  const body = screen.getByRole('dialog', { name: 'Body measurements' });
+  expect(document.activeElement, 'ready to type').toBe(body.querySelector('#measurement'));
+});
+
+// A browser that can have notifications; `answer` is what the member tells it
+function withPush(answer) {
+  vi.stubGlobal('PushManager', class {});
+  vi.stubGlobal('Notification', {
+    permission: 'default',
+    requestPermission: vi.fn(async () => (Notification.permission = answer)),
+  });
+  Object.defineProperty(navigator, 'serviceWorker', { value: {}, configurable: true });
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+    delete navigator.serviceWorker;
+  });
+}
+const pushSwitch = () => screen.queryByRole('switch', { name: /^Message notifications/ });
+
+test('message notifications are only offered to someone who gets messages, where they can work', () => {
+  renderAccount({ profile: profile({ hasPt: true }) });
+  expect(pushSwitch(), 'no such thing in this browser').toBeNull();
+  cleanup();
+  withPush('granted');
+  renderAccount();
+  expect(pushSwitch(), 'no PT and no clients').toBeNull();
+  cleanup();
+  renderAccount({ profile: profile({ hasPt: true }) });
+  expect(pushSwitch().checked).toBe(false);
+  screen.getByText('On this computer, when your PT writes');
+  cleanup();
+  renderAccount({ profile: profile({ isCoach: true }) });
+  screen.getByText('On this computer, when a client writes');
+});
+
+test('turning it on says it is working on it, and a failure turns the switch back and says why', async () => {
+  withPush('granted');
+  let answer;
+  navigator.serviceWorker.getRegistration = () => new Promise((resolve) => (answer = resolve));
+  renderAccount({ profile: profile({ hasPt: true }) });
+  await act(async () => fireEvent.click(pushSwitch()));
+  screen.getByText('Turning on…');
+  await act(async () => answer(undefined));
+  expect(pushSwitch().checked).toBe(false);
+  screen.getByText('Notifications aren’t ready yet. Reload the page, then try again.');
+  screen.getByText('On this computer, when your PT writes');
+});
+
+test('a no to the browser leaves the switch off, and says where to change it', async () => {
+  withPush('denied');
+  renderAccount({ profile: profile({ hasPt: true }) });
+  await act(async () => fireEvent.click(pushSwitch()));
+  expect([pushSwitch().checked, pushSwitch().disabled]).toEqual([false, true]);
+  // On the messages row, and once for the reminders
+  expect(screen.getAllByText('Blocked in your browser’s settings for this site')).toHaveLength(2);
 });

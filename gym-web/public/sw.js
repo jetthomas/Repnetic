@@ -15,11 +15,15 @@ const builtFiles = (manifest) =>
 // The previous build stays: the page on screen may still be it, and it loads some files only when
 // they're used (the barcode scanner), which after a deploy the server no longer has
 async function keepBuild(cache, manifest) {
-  const files = builtFiles(await manifest.clone().json());
-  const previous = await cache.match(MANIFEST);
-  const keep = new Set([...files, ...(previous ? builtFiles(await previous.json()) : [])]);
+  const now = await manifest.clone().json();
+  const before = await cache.match(MANIFEST).then((kept) => kept?.json() ?? {});
+  const keep = new Set([...builtFiles(now), ...builtFiles(before)]);
   const kept = new Set((await cache.keys()).map((r) => new URL(r.url).pathname));
-  await cache.addAll(files.filter((f) => !kept.has(f)));
+  // Of the languages (src/text), only one this phone has used: the rest would be a download for nothing
+  const wanted = Object.entries(now).filter(
+    ([source]) => !source.startsWith('src/text/') || kept.has(`/${before[source]?.file}`),
+  );
+  await cache.addAll(builtFiles(Object.fromEntries(wanted)).filter((f) => !kept.has(f)));
   await cache.put(MANIFEST, manifest);
   for (const req of await cache.keys()) {
     const path = new URL(req.url).pathname;
@@ -62,7 +66,7 @@ self.addEventListener('fetch', (event) => {
   // Every address is the same one-page app, so there's one copy, under '/': a copy per address
   // (/?membership=done) would only update when that address opens, and point at deleted files
   if (event.request.mode === 'navigate') {
-    const fresh = keepPage(event.request);
+    const fresh = keepPage();
     event.waitUntil(fresh.catch(() => {}));
     event.respondWith(caches.match('/').then((kept) => kept ?? fresh));
     return;
@@ -75,15 +79,50 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
+// A new message (push.rs): who wrote, never what they said. One notification per chat, a newer one
+// taking its place; the tag is also how the app closes it once it's read (push.js). Or a reminder
+// (reminders.rs): `remind` is 'train' or 'weigh', and it has words of its own
+self.addEventListener('push', (event) => {
+  const { title, body = 'Tap to read it', chat, page, unread, remind } = event.data.json();
+  // The number on the app's icon, where the phone can
+  if (!remind) self.navigator.setAppBadge?.(unread)?.catch(() => {});
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: '/icon-192.png',
+      tag: remind ? `remind-${remind}` : `chat-${chat}`,
+      renotify: true,
+      data: remind ? { remind } : { chat, page },
+    }),
+  );
+});
+
+// Tapped: that chat, or the page a reminder is about, in the app if it's open already
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const about = event.notification.data;
+  event.waitUntil(
+    (async () => {
+      const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      // Not one on /privacy or /tools, which don't have the app in them
+      const app = open.find((w) => new URL(w.url).pathname === '/');
+      if (!app) return self.clients.openWindow(`/?${new URLSearchParams(about)}`);
+      app.postMessage(about);
+      return app.focus();
+    })(),
+  );
+});
+
 // A new build's page replaces the kept one only once that build's files are kept too:
 // otherwise the next open with no signal would load scripts that aren't here, and show nothing
-async function keepPage(request) {
+async function keepPage() {
   const [page, manifest] = await Promise.all([
-    fetch(request),
+    // Not the address being opened: /tools and the policies have their own title in their HTML, and
+    // /robots.txt isn't the app at all
+    fetch('/'),
     fetch(MANIFEST, { cache: 'no-store' }),
   ]);
-  // Only the app's own page is kept as '/': a visit to /robots.txt or /sitemap.xml would otherwise
-  // make the next open show that file instead of the app
+  // Only a web page is kept: anything else a broken deploy sent would show instead of the app
   if (!page.ok || !manifest.ok || !page.headers.get('content-type')?.includes('text/html'))
     return page;
   const cache = await caches.open(CACHE);

@@ -4,6 +4,7 @@ import { Body } from './musclemap';
 import { typeName } from './setTypes';
 import { fromKg } from './units';
 import { dateText, workoutStats } from './week';
+import { num, t, TIMES } from './text';
 
 // The picture that gets exported (see .share-card in index.css): the app's colours and font, laid
 // out as a poster. Each set is a chip, so a full workout still fits one phone screen
@@ -28,8 +29,10 @@ const WorkoutShareCard = forwardRef(function WorkoutShareCard(
   // "BW + 10 kg" on a bodyweight set: what lifters write, shorter than the page's total + note
   const load = (s) =>
     s.bodyWeightKg == null
-      ? `${fromKg(s.weightKg, unit)} ${unit}`
-      : `BW${s.weightKg ? ` + ${fromKg(s.weightKg, unit)} ${unit}` : ''}`;
+      ? `${num(fromKg(s.weightKg, unit))} ${unit}`
+      : s.weightKg
+        ? t('workoutShareCard.bw', { weight: fromKg(s.weightKg, unit), unit })
+        : t('workoutShareCard.bw2');
 
   return (
     <div ref={ref} className="share-card">
@@ -74,7 +77,7 @@ const WorkoutShareCard = forwardRef(function WorkoutShareCard(
                       {'\u2003'}
                     </span>
                   )}
-                  {load(s)} × {s.reps}
+                  {load(s)} {TIMES} {s.reps}
                 </li>
               ))}
             </ul>
@@ -84,7 +87,7 @@ const WorkoutShareCard = forwardRef(function WorkoutShareCard(
 
       <footer className="share-foot">
         <Brand />
-        repnetic.app
+        {t('workoutShareCard.repneticApp')}
       </footer>
     </div>
   );

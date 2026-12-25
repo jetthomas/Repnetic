@@ -1,10 +1,16 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { deleteWeight, getWeights, logWeight } from './api';
+import { deleteWeight, getGoalWeight, getWeights, logWeight, putGoalWeight } from './api';
 import { addDays, dayKey } from './week';
 import WeightCard from './WeightCard';
 
-vi.mock('./api', () => ({ deleteWeight: vi.fn(), getWeights: vi.fn(), logWeight: vi.fn() }));
+vi.mock('./api', () => ({
+  deleteWeight: vi.fn(),
+  getGoalWeight: vi.fn(() => Promise.resolve({ kg: null })),
+  getWeights: vi.fn(),
+  logWeight: vi.fn(),
+  putGoalWeight: vi.fn(() => Promise.resolve()),
+}));
 
 const today = dayKey(new Date());
 const weighedOn = (...days) =>
@@ -150,4 +156,84 @@ test('a wrong weigh-in is taken out after a yes, and comes back if the API could
   fireEvent.click(removeButton());
   await act(async () => yes());
   expect(removeButton()).toBeNull();
+});
+
+test('a goal weight is set, shown on the trend with how far off it is, and taken off', async () => {
+  weighedOn(addDays(today, -7), today); // 80, then 79 kg
+  card();
+  const tap = (name) => act(async () => fireEvent.click(screen.getByRole('button', { name })));
+  const type = (value) =>
+    fireEvent.change(screen.getByLabelText('Goal weight (kg)'), { target: { value } });
+  await screen.findByRole('button', { name: 'Set a goal weight' });
+  expect(screen.queryByText('Goal')).toBeNull();
+  await tap('Set a goal weight');
+  type('10');
+  expect(screen.getByRole('button', { name: 'Save goal weight' }).disabled).toBe(true);
+  type('72.5');
+  await tap('Save goal weight');
+  expect(putGoalWeight).toHaveBeenLastCalledWith('t', 72.5);
+  screen.getByText('Goal weight 72.5 kg');
+  screen.getByText('6.5 kg to lose');
+  // The plot reaches down to it
+  screen.getByText('Goal');
+  screen.getByText('72', { selector: '.trend-label' });
+
+  await tap('Change goal weight');
+  type('85');
+  await tap('Save goal weight');
+  screen.getByText('6 kg to gain');
+  // One the API couldn't save stays in the box
+  putGoalWeight.mockRejectedValueOnce(new Error('No connection.'));
+  await tap('Change goal weight');
+  await tap('Remove goal');
+  screen.getByText('No connection.');
+  await tap('Remove goal');
+  expect(putGoalWeight).toHaveBeenLastCalledWith('t', null);
+  screen.getByRole('button', { name: 'Set a goal weight' });
+});
+
+test('an API from before goal weights: the card works without one', async () => {
+  getGoalWeight.mockRejectedValueOnce(new Error('Not found'));
+  weighedOn(addDays(today, -7), today);
+  card();
+  await screen.findByText(/^Down 1 kg since/);
+  expect(screen.queryByRole('button', { name: 'Set a goal weight' })).toBeNull();
+});
+
+test('Done saves a typed weight before it closes, and stays open on a wrong one or a failed save', async () => {
+  weighedOn(addDays(today, -1));
+  const onDone = vi.fn();
+  card({ onDone });
+  const box = await screen.findByLabelText("Today's weight (kg)");
+  const done = () => fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  logWeight.mockClear();
+  fireEvent.change(box, { target: { value: '900' } });
+  done();
+  expect(screen.getByText('Weight must be 20 to 500 kg.')).toBeTruthy();
+  expect(logWeight).not.toHaveBeenCalled();
+  logWeight.mockRejectedValueOnce(new Error("Couldn't connect."));
+  fireEvent.change(box, { target: { value: '78.5' } });
+  await act(async () => done());
+  expect(screen.getByText("Couldn't connect.")).toBeTruthy();
+  expect(box.value).toBe('78.5');
+  expect(onDone).not.toHaveBeenCalled();
+  logWeight.mockResolvedValueOnce();
+  await act(async () => done());
+  expect(logWeight).toHaveBeenLastCalledWith('t', today, 78.5);
+  expect(onDone).toHaveBeenCalledTimes(1);
+});
+
+test('Done with nothing typed only closes, and Log saves without closing', async () => {
+  weighedOn();
+  const onDone = vi.fn();
+  card({ onDone });
+  const box = await screen.findByLabelText("Today's weight (kg)");
+  logWeight.mockClear().mockResolvedValue();
+  fireEvent.change(box, { target: { value: '80' } });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Log' })));
+  expect(logWeight).toHaveBeenCalledTimes(1);
+  expect(onDone).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(onDone).toHaveBeenCalledTimes(1);
+  expect(logWeight).toHaveBeenCalledTimes(1);
 });

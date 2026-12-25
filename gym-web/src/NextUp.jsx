@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { getBest } from './api';
 import Barbell from './Barbell';
 import { plannedDraft, routinePlan } from './Draft';
@@ -6,8 +6,10 @@ import { Play } from './icons';
 import { sideFor } from './plates';
 import { stepKg, suggest } from './progression';
 import { fromKg, weightUnit } from './units';
+import useLeft from './useLeft';
 import useLoad from './useLoad';
 import { shortDate } from './week';
+import { num, t } from './text';
 
 // The dashboard's main card: the routine to do next (nextRoutine.js), when it was last done, and the bar
 // loaded for its first exercise, with for Plus why that weight. Start lays it out and hands it to
@@ -39,15 +41,7 @@ export default function NextUp({ token, plus, next, onStart, onPickOther }) {
   const weight = kg > 0 ? fromKg(kg, unit) : 0;
   const [starting, setStarting] = useState(false);
 
-  // Left while it lays the workout out (a past workout opened, or one started): it's dropped, as on
-  // the routine list, or it would replace what's open now
-  const left = useRef(false);
-  useEffect(() => {
-    left.current = false; // StrictMode mounts twice
-    return () => {
-      left.current = true;
-    };
-  }, []);
+  const left = useLeft();
 
   async function start() {
     setStarting(true);
@@ -58,33 +52,31 @@ export default function NextUp({ token, plus, next, onStart, onPickOther }) {
   return (
     <section className="card hero next-up" aria-labelledby="next-title">
       <div className="next-text">
-        <p className="row-sub">Up next</p>
+        <p className="row-sub">{t('nextUp.upNext')}</p>
         <h2 id="next-title" className="next-title">
           {routine.name}
         </h2>
-        {last && <p className="row-sub">Last done {shortDate(last)}</p>}
+        {last && <p className="row-sub">{t('nextUp.lastDone', { date: shortDate(last) })}</p>}
       </div>
       {first.equipment === 'barbell' && <Barbell side={sideFor(weight, unit)} unit={unit} both />}
       <div className="next-text">
         <p className="next-first">
           <strong>
             {first.name}
-            {weight > 0 && `, ${weight} ${unit}`}
+            {weight > 0 && `, ${num(weight)} ${unit}`}
           </strong>
-          <span className="row-sub">First exercise</span>
+          <span className="row-sub">{t('nextUp.firstExercise')}</span>
         </p>
         {plus !== false && !ready ? (
           // Its place held while the weight loads: the line itself, its words hidden on grey.
           // Keys, so the real one fades in afresh
           <p className="row-sub next-tip" key="wait" aria-hidden="true">
-            <span className="skeleton-text">Up from last time: you hit every rep.</span>
+            <span className="skeleton-text">{t('nextUp.upFromLastTimeYou')}</span>
           </p>
         ) : (
           tip && (
             <p className="row-sub next-tip" key="tip">
-              {tip.up
-                ? 'Up from last time: you hit every rep.'
-                : 'Same as last time: aim to hit every rep.'}
+              {tip.up ? t('nextUp.upFromLastTimeYou') : t('nextUp.sameAsLastTimeAim')}
             </p>
           )
         )}
@@ -99,11 +91,11 @@ export default function NextUp({ token, plus, next, onStart, onPickOther }) {
           onClick={start}
         >
           <Play size={16} />
-          {starting ? 'Starting…' : 'Start workout'}
+          {starting ? t('nextUp.starting') : t('nextUp.startWorkout')}
         </button>
         {onPickOther && (
           <button className="ghost-btn" type="button" onClick={onPickOther}>
-            Pick another routine
+            {t('nextUp.pickAnotherRoutine')}
           </button>
         )}
       </div>
@@ -117,27 +109,27 @@ export function NextUpWaiting() {
   return (
     <section className="card hero next-up" aria-hidden="true">
       <div className="next-text">
-        <p className="row-sub">Up next</p>
+        <p className="row-sub">{t('nextUp.upNext')}</p>
         <h2 className="next-title">
-          <span className="skeleton-text">Push day</span>
+          <span className="skeleton-text">{t('nextUp.pushDay')}</span>
         </h2>
         <p className="row-sub">
-          <span className="skeleton-text">Last done Fri 11 Dec</span>
+          <span className="skeleton-text">{t('nextUp.lastDoneFri11Dec')}</span>
         </p>
       </div>
       <Barbell side={[]} unit={weightUnit()} both />
       <div className="next-text">
         <p className="next-first">
-          <span className="skeleton-text">Squat, 100 kg</span>
+          <span className="skeleton-text">{t('nextUp.squat100Kg')}</span>
         </p>
       </div>
       <div className="next-actions">
         <button className="pill-btn filled red wide start" type="button" disabled>
           <Play size={16} />
-          Start workout
+          {t('nextUp.startWorkout')}
         </button>
         <button className="ghost-btn" type="button" disabled>
-          Pick another routine
+          {t('nextUp.pickAnotherRoutine')}
         </button>
       </div>
     </section>

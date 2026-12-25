@@ -4,6 +4,7 @@ import ErrorMsg from './ErrorMsg';
 import PasswordInput from './PasswordInput';
 import TotpField from './TotpField';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // The Account screen's two-factor row opens it with "Turn off", and its Cancel closes it
 export default function TwoFactorDisable({ token, onDisabled }) {
@@ -23,7 +24,7 @@ export default function TwoFactorDisable({ token, onDisabled }) {
   return (
     <form onSubmit={handleSubmit}>
       <div className="field">
-        <label htmlFor="disable-password">Password</label>
+        <label htmlFor="disable-password">{t('twoFactorDisable.password')}</label>
         <PasswordInput
           id="disable-password"
           autoComplete="current-password"
@@ -34,7 +35,7 @@ export default function TwoFactorDisable({ token, onDisabled }) {
       <TotpField id="disable-code" value={code} onChange={setCode} />
       <ErrorMsg>{message}</ErrorMsg>
       <button className="login-btn" type="submit" disabled={loading}>
-        {loading ? 'Checking…' : 'Turn off two-factor'}
+        {loading ? t('twoFactorDisable.checking') : t('twoFactorDisable.turnOffTwoFactor')}
       </button>
     </form>
   );
