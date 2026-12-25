@@ -5,7 +5,9 @@ test('light or dark follows the phone until the member picks one, then keeps the
   let phoneChanged;
   const phone = { matches: true, addEventListener: (_, f) => (phoneChanged = f) };
   vi.stubGlobal('matchMedia', () => phone);
-  // Imported after the stub: theme.js reads the phone's setting when it loads
+  localStorage.removeItem('theme');
+  // Imported afresh, after the stub: theme.js reads the phone's setting when it loads
+  vi.resetModules();
   const { default: ThemeButton } = await import('./ThemeButton');
   render(<ThemeButton />);
   const button = screen.getByRole('button', { name: 'Dark mode' });

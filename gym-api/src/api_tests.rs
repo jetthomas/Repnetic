@@ -1541,6 +1541,43 @@ async fn free_members_keep_to_the_free_limits_and_plus_routes_refuse_them() {
     );
 }
 
+// Plus lasts while Stripe is paid or still trying to be (past_due), and stops when it says so
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn plus_stops_when_the_subscription_does() {
+    let api = api().await;
+    let a = api.member().await;
+    let mut db = connect(&api.state).await.unwrap();
+    for (membership, plus) in [
+        ("active", true),
+        ("trialing", true),
+        ("past_due", true),
+        ("canceled", false),
+        ("unpaid", false),
+        ("incomplete_expired", false),
+    ] {
+        db.execute(
+            "UPDATE dbo.Users SET MembershipStatus = @P1 WHERE Id = @P2",
+            &[&membership, &a.id],
+        )
+        .await
+        .unwrap();
+        let (status, _) = api.by(&a, Method::GET, "/me/recipes", None).await;
+        let expected = if plus {
+            StatusCode::OK
+        } else {
+            StatusCode::FORBIDDEN
+        };
+        assert_eq!(status, expected, "{membership}: a Plus page");
+        let (_, account) = api.by(&a, Method::GET, "/account", None).await;
+        assert_eq!(
+            account["plus"],
+            json!(plus),
+            "{membership}: what the app shows"
+        );
+    }
+}
+
 // Recipes are Plus only, kept apart from plain saved meals (an older app would log a recipe's every
 // serving at once), and only their owner can change or delete one
 #[tokio::test]
@@ -2271,15 +2308,15 @@ async fn admins_make_and_turn_off_discount_codes() {
 }
 
 // The Plus extras the app shows come from the server, so a changed app can't show them to a free
-// member: the weekly sets card (/me/muscles?days=7) and the weight to try next (`next` from /best)
+// member: muscles further back than 30 days (/me/muscles) and the weight to try next (`next` from /best)
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn plus_extras_come_only_from_the_server() {
     let api = api().await;
     let a = api.member().await;
     let press = api.own_exercise(&a, "Extras press").await;
-    // Today, and 10 days ago: inside 30 days, outside 7
-    for days_ago in [0, 10] {
+    // Today, 10 days ago (inside 30 days, outside 7) and 60 days ago
+    for days_ago in [0, 10, 60] {
         let mut w = workout(&client_id(), press);
         w["date"] = json!((chrono::Utc::now() - chrono::Duration::days(days_ago)).to_rfc3339());
         let (status, text) = api.by(&a, Method::POST, "/workouts", Some(w)).await;
@@ -2287,18 +2324,19 @@ async fn plus_extras_come_only_from_the_server() {
     }
     let best = format!("/exercises/{press}/best");
     let extras = async || {
-        let (_, muscles) = api.by(&a, Method::GET, "/me/muscles?days=7", None).await;
+        let mut sets = Vec::new();
+        for days in [7, 30, 365] {
+            let path = format!("/me/muscles?days={days}");
+            let (_, muscles) = api.by(&a, Method::GET, &path, None).await;
+            sets.push(muscles[0]["sets"].clone());
+        }
         let (_, bests) = api
             .by(&a, Method::GET, &format!("{best}?reps=8"), None)
             .await;
-        (muscles, bests["next"].clone())
+        (json!(sets), bests["next"].clone())
     };
-    let (muscles, next) = extras().await;
-    assert_eq!(
-        muscles,
-        json!([{ "muscle": "chest", "sets": 2.0 }]),
-        "free: always 30 days"
-    );
+    let (sets, next) = extras().await;
+    assert_eq!(sets, json!([1.0, 2.0, 2.0]), "free: 30 days at most");
     assert_eq!(next, Value::Null, "free: no suggestion");
 
     let mut db = connect(&api.state).await.unwrap();
@@ -2308,12 +2346,8 @@ async fn plus_extras_come_only_from_the_server() {
     )
     .await
     .unwrap();
-    let (muscles, next) = extras().await;
-    assert_eq!(
-        muscles,
-        json!([{ "muscle": "chest", "sets": 1.0 }]),
-        "Plus: the 7 days asked for"
-    );
+    let (sets, next) = extras().await;
+    assert_eq!(sets, json!([1.0, 2.0, 3.0]), "Plus: the days asked for");
     assert_eq!(next, json!({ "topKg": 60.0, "up": true }), "every rep hit");
     let (_, bests) = api
         .by(&a, Method::GET, &format!("{best}?reps=10"), None)
@@ -2899,6 +2933,41 @@ async fn a_log_from_years_ago_can_be_put_back() {
     for kind in ["food", "bodyWeights", "water", "measurements"] {
         assert_eq!(export[kind][0]["date"], json!(day), "{kind}");
     }
+}
+
+// A day takes 100 foods, however they're sent, and a list that doesn't all fit adds none of itself
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_day_takes_100_foods_and_no_more() {
+    let api = api().await;
+    let a = api.member().await;
+    let today = chrono::Utc::now().date_naive();
+    let yesterday = today - chrono::Duration::days(1);
+    let oats =
+        json!({ "name": "Oats", "kcal": 300, "proteinG": 10.0, "carbsG": 50.0, "fatG": 5.0 });
+    let many = async |n: usize| {
+        let foods = vec![oats.clone(); n];
+        let body = json!({ "date": today, "meal": "lunch", "foods": foods });
+        api.by(&a, Method::POST, "/me/food/many", Some(body))
+            .await
+            .0
+    };
+    let one = async |date: chrono::NaiveDate| {
+        let body = json!({ "date": date, "meal": "lunch", "name": "Oats", "kcal": 300 });
+        api.by(&a, Method::POST, "/me/food", Some(body)).await.0
+    };
+    for n in [30, 30, 30, 9] {
+        assert_eq!(many(n).await, StatusCode::CREATED);
+    }
+    assert_eq!(many(2).await, StatusCode::BAD_REQUEST, "99 and 2 more");
+    assert_eq!(one(today).await, StatusCode::CREATED, "the 100th");
+    assert_eq!(one(today).await, StatusCode::BAD_REQUEST, "the 101st");
+    assert_eq!(
+        many(1).await,
+        StatusCode::BAD_REQUEST,
+        "the 101st, as a list"
+    );
+    assert_eq!(one(yesterday).await, StatusCode::CREATED, "another day");
 }
 
 // One food, then two at once: each comes back on its day, in its meal, with its own numbers
@@ -3916,6 +3985,45 @@ async fn two_factor_secrets_are_sealed_in_the_database() {
     assert_eq!(status, StatusCode::OK, "{text}");
 }
 
+// A 2FA code someone saw over a shoulder is no use once it has logged its owner in, nor is an older one
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_2fa_code_works_only_once() {
+    let api = api().await;
+    let a = api.member().await;
+    api.turn_on_2fa(&a).await;
+    let mut db = connect(&api.state).await.unwrap();
+    let sealed = one_row(
+        &mut db,
+        "SELECT TotpSecret FROM dbo.Users WHERE Id = @P1",
+        &[&a.id],
+    )
+    .await
+    .unwrap()
+    .and_then(|r| r.get::<&str, _>(0).map(String::from))
+    .unwrap();
+    let secret = open_secret(&api.state.totp_key, a.id, &sealed).unwrap();
+    let totp = make_totp(secret, &a.email).unwrap();
+    let now = chrono::Utc::now().timestamp() as u64;
+    for (code, expected, which) in [
+        (totp.generate(now), StatusCode::OK, "a fresh one"),
+        (totp.generate(now), StatusCode::BAD_REQUEST, "the same one"),
+        (
+            totp.generate(now - 30),
+            StatusCode::BAD_REQUEST,
+            "the one before it",
+        ),
+    ] {
+        let res = api.login(&a.email, PASSWORD, &a.ip, false).await;
+        let body: Value = res.json().await.unwrap();
+        let verify = json!({ "challenge": body["challenge"], "code": code.to_string() });
+        let (status, text) = api
+            .call(Method::POST, "/auth/2fa/verify", None, &a.ip, Some(verify))
+            .await;
+        assert_eq!(status, expected, "{which}: {text}");
+    }
+}
+
 // The app's crash reports: taken without logging in (an app can crash before it), size-capped, and
 // under the per-IP limit, so nobody can flood the log
 #[tokio::test]
@@ -3950,21 +4058,28 @@ async fn crash_reports_are_taken_capped_and_limited() {
         .call(Method::POST, "/client-errors", None, &ip, Some(big))
         .await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
-    // The login limit's burst is 30, and three are spent above
-    let mut limited = false;
-    for _ in 0..30 {
+    // This address's tries, all spent. Not by sending 30: on a slow machine they come back as fast
+    let spent = connect(&api.state)
+        .await
+        .unwrap()
+        .execute(
+            "UPDATE dbo.RateLimits SET Tat = DATEADD(HOUR, 1, SYSUTCDATETIME())
+             WHERE Bucket LIKE CONCAT(N'ip:', @P1)",
+            &[&ip.replace("::1", "::%")],
+        )
+        .await
+        .unwrap();
+    assert_eq!(spent.total(), 1, "the reports above counted against it");
+    for (from, expected) in [
+        (&ip, StatusCode::TOO_MANY_REQUESTS),
+        (&new_ip(), StatusCode::NO_CONTENT),
+    ] {
+        let body = Some(report.clone());
         let (status, _) = api
-            .call(
-                Method::POST,
-                "/client-errors",
-                None,
-                &ip,
-                Some(report.clone()),
-            )
+            .call(Method::POST, "/client-errors", None, from, body)
             .await;
-        limited |= status == StatusCode::TOO_MANY_REQUESTS;
+        assert_eq!(status, expected, "{from}");
     }
-    assert!(limited, "a flood of reports from one IP is turned away");
 }
 
 // A crash report is emailed to ERROR_MAIL_TO, but the same error only once a day
@@ -5892,6 +6007,27 @@ async fn a_date_of_birth_is_asked_once_of_a_member_who_never_gave_one() {
     assert!(text.to_string().contains("16 or over"), "{text}");
     assert_eq!(form("1996-05-17".into()).await.0, StatusCode::NO_CONTENT);
     assert_eq!(account().await["ageChecked"], true);
+}
+
+// The app offers Reactivate on this answer. Only for the right password, so a stranger can't learn who left
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_deactivated_member_is_told_so_at_login() {
+    let api = api().await;
+    let m = api.member().await;
+    let password = json!({ "password": PASSWORD });
+    let (status, text) = api
+        .by(&m, Method::DELETE, "/auth/delete", Some(password))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let res = api.login(&m.email, PASSWORD, &m.ip, false).await;
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    let text = res.text().await.unwrap();
+    assert!(text.contains("deactivated"), "{text}");
+    let guess = api
+        .login(&m.email, "wrong-Password-guess-1", &m.ip, false)
+        .await;
+    assert_eq!(guess.status(), StatusCode::UNAUTHORIZED);
 }
 
 // Forgot password works for a deactivated member too, and tells them how to get back in

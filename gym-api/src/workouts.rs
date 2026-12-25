@@ -830,13 +830,8 @@ pub async fn muscle_sets(
     Member(user_id, plus, mut db): Member,
     Query(q): Query<DaysQuery>,
 ) -> ApiResult<Json<Vec<MuscleSets>>> {
-    // Free members see the last 30 days, whatever they ask for; Plus picks 1 to 365. Shorter windows are
-    // Plus too: the 7-day one is the weekly sets card (WeeklySets.jsx)
-    let days = if plus {
-        q.days.unwrap_or(30).clamp(1, 365)
-    } else {
-        30
-    };
+    // Free members can look back 30 days, Plus a year (musclemap.jsx offers the same)
+    let days = q.days.unwrap_or(30).clamp(1, if plus { 365 } else { 30 });
     let since = Utc::now().naive_utc() - Duration::days(days.into());
     sets_by_muscle(&mut db, user_id, since, None)
         .await
@@ -1295,7 +1290,9 @@ mod tests {
             w
         };
         assert!(check_workout(&sized(6, 50)).is_ok(), "300 sets in all");
-        assert!(check_workout(&sized(7, 50)).is_err(), "350 sets in all");
+        let mut one_over = sized(6, 50);
+        one_over.exercises.append(&mut sized(1, 1).exercises);
+        assert!(check_workout(&one_over).is_err(), "301 sets in all");
         assert!(check_workout(&sized(1, 51)).is_err(), "51 sets of one");
         assert!(check_workout(&sized(51, 1)).is_err(), "51 exercises");
         let mut with_notes = workout(62.5, 8, None);

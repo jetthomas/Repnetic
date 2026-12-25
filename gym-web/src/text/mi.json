@@ -329,7 +329,6 @@
     "cancel": "Whakakore",
     "editYourMessage": "Whakatika i tō karere",
     "message": "Karere ki a {name}",
-    "enter": "Enter",
     "save": "Tiaki",
     "send": "Tuku",
     "charactersLeft": "{number} pū e toe ana",
@@ -632,7 +631,6 @@
   },
   "exercisePicker": {
     "addExercise": "Tāpiri korikori",
-    "escape": "Escape",
     "backToTheList": "Hoki ki te rārangi",
     "howToDo": "Me pēhea te mahi",
     "close": "Kati",
@@ -1461,6 +1459,7 @@
     "startANewStreak": "Tīmata raupapa hou",
     "trainThisWeekToKeep": "Whakapakari i tēnei wiki kia mau tonu tō raupapa.",
     "today": "Rā nei",
+    "trained": "i whakapakari",
     "comingUp": "kei te haere mai",
     "noWorkout": "kāore he whakapakari"
   },

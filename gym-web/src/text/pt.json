@@ -329,7 +329,6 @@
     "cancel": "Cancelar",
     "editYourMessage": "Edite sua mensagem",
     "message": "Mensagem para {name}",
-    "enter": "Enter",
     "save": "Salvar",
     "send": "Enviar",
     "charactersLeft": "Restam {number} caracteres",
@@ -632,7 +631,6 @@
   },
   "exercisePicker": {
     "addExercise": "Adicionar exercício",
-    "escape": "Escape",
     "backToTheList": "Voltar à lista",
     "howToDo": "Como fazer",
     "close": "Fechar",
@@ -1461,6 +1459,7 @@
     "startANewStreak": "Comece uma nova sequência",
     "trainThisWeekToKeep": "Treine esta semana para manter a sequência.",
     "today": "Hoje",
+    "trained": "treinado",
     "comingUp": "a seguir",
     "noWorkout": "sem treino"
   },

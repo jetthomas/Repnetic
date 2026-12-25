@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { toBlob } from 'html-to-image';
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { addFoods, deleteFood, deleteHealth, getFood, getHealth, saveMeal } from './api';
 import CaloriesScreen, { Meter } from './CaloriesScreen';
 import NavBar from './NavBar';
@@ -33,14 +33,17 @@ vi.mock('./api', () => ({
   getClients: vi.fn(),
   getMyCoach: vi.fn(),
 }));
-// Today: toast at breakfast. Yesterday: oats at breakfast and soup at lunch
-getFood.mockImplementation((_t, day) =>
-  Promise.resolve(
-    day === today
-      ? [food(1, 'breakfast', 'Toast')]
-      : [food(2, 'breakfast', 'Oats'), food(3, 'lunch', 'Soup')],
-  ),
-);
+// Today: toast at breakfast. Yesterday: oats at breakfast and soup at lunch. Set again for each test, as
+// one of them makes yesterday fail
+beforeEach(() => {
+  getFood.mockImplementation((_t, day) =>
+    Promise.resolve(
+      day === today
+        ? [food(1, 'breakfast', 'Toast')]
+        : [food(2, 'breakfast', 'Oats'), food(3, 'lunch', 'Soup')],
+    ),
+  );
+});
 // jsdom can't draw, so the picture is faked; saving goes through saveFile (share sheet in the apps)
 vi.mock('html-to-image', () => ({ toBlob: vi.fn() }));
 vi.mock('./saveFile', () => ({ default: vi.fn(() => Promise.resolve()) }));

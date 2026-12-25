@@ -328,7 +328,6 @@
     "cancel": "取消",
     "editYourMessage": "编辑消息",
     "message": "发消息给 {name}",
-    "enter": "回车",
     "save": "保存",
     "send": "发送",
     "charactersLeft": "还可输入 {number} 个字符",
@@ -624,7 +623,6 @@
   },
   "exercisePicker": {
     "addExercise": "添加动作",
-    "escape": "Escape",
     "backToTheList": "返回列表",
     "howToDo": "动作讲解",
     "close": "关闭",
@@ -1440,6 +1438,7 @@
     "startANewStreak": "开始新的连续记录",
     "trainThisWeekToKeep": "本周训练一次以保持连续。",
     "today": "今天",
+    "trained": "已训练",
     "comingUp": "未到",
     "noWorkout": "无训练"
   },

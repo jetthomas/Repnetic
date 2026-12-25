@@ -1090,7 +1090,16 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.0, StatusCode::CONFLICT, "{}", err.1);
-        add_admin(&mut db, &format!("second-admin-{pid}@test.invalid"), &hash).await;
+        let second = add_admin(&mut db, &format!("second-admin-{pid}@test.invalid"), &hash).await;
+        let set_active = "UPDATE dbo.Users SET Active = @P1 WHERE Id = @P2";
+        db.execute(set_active, &[&false, &second]).await.unwrap();
+        assert!(
+            check_can_leave(&mut db, id, &row, None, "delete")
+                .await
+                .is_err(),
+            "a deactivated admin can't run the app"
+        );
+        db.execute(set_active, &[&true, &second]).await.unwrap();
         assert!(
             check_can_leave(&mut db, id, &row, None, "delete")
                 .await

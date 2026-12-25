@@ -151,10 +151,10 @@ curl http://127.0.0.1:5080/api/health   # ok
 
 ### 5. Load the exercise library
 
-The library comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (`exercises.json`). Turn it into SQL, then run that against `Repnetic`:
+The library comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (`exercises.json`), plus 148 exercises it lacks (`scripts/extra-exercises.json`). Turn it into SQL, then run that against `Repnetic`:
 
 ```sh
-node scripts/exercise-seed.mjs exercises.json > seed-exercises.sql
+node scripts/exercise-seed.mjs > seed-exercises.sql
 ```
 
 It skips exercises that are already loaded, so it's safe to run again.
@@ -417,7 +417,7 @@ Set both or neither: with only the secret, every log in, sign-up, reset and reac
 | `gym-web/` | `npm run lint`                                                       | Run ESLint                                                                                                                                                                                          |
 | `gym-web/` | `npm run build`                                                      | Build for production into `dist/`                                                                                                                                                                   |
 | `gym-web/` | `npm run preview`                                                    | Serve the production build (the service worker only runs here)                                                                                                                                      |
-| root       | `node scripts/exercise-seed.mjs exercises.json > seed-exercises.sql` | Regenerate the exercise seed SQL                                                                                                                                                                    |
+| root       | `node scripts/exercise-seed.mjs > seed-exercises.sql`                | Regenerate the exercise seed SQL                                                                                                                                                                    |
 
 ## How it works
 
@@ -722,7 +722,7 @@ Routes are shown without the `/api` prefix every one of them has. Bodies are JSO
 | DELETE | `/me/draft/{clientId}`     | Auth |                                                                                                                                | 204; discarded on every device                                                                                                                                                                                                                   |
 | GET    | `/me/export`               | Auth | `?page=` (0 = the newest)                                                                                                      | `{ workouts, food, bodyWeights, water, measurements, more }`; ask for the next page while `more` is true                                                                                                                                         |
 | GET    | `/exercises/{id}/last`     | Auth |                                                                                                                                | Your sets from the last time you did it                                                                                                                                                                                                          |
-| GET    | `/me/muscles`              | Auth | `?days=` (1–365 with Plus, default 30; free members always get 30)                                                             | `[{ muscle, sets }]`                                                                                                                                                                                                                             |
+| GET    | `/me/muscles`              | Auth | `?days=` (1–30, or 1–365 with Plus; default 30)                                                                                | `[{ muscle, sets }]`                                                                                                                                                                                                                             |
 | GET    | `/me/insights`             | Auth | `?offset=` (minutes the member's clock is ahead of UTC)                                                                        | 16 weeks, this one last: `{ weeks, lifts, profile }`; without Plus, only each week's `foodDays` and `workouts`                                                                                                                                   |
 | GET    | `/me/records`              | Auth |                                                                                                                                | `[{ exerciseId, name, equipment, at, est1rmKg, reps, beatEarlier, heaviest }]`, one per exercise done, newest first; either `est1rmKg` or `reps`, the other null; `heaviest` is `{ weightKg, reps, at }` or null                                 |
 | GET    | `/me/year`                 | Auth | `?from=&to=`, the start and end of the member's own year as ISO times                                                          | `{ workouts, records, durationSec, volumeKg, lifts, muscle }`: when each workout, and each one with a PR, started; `lifts` is the best 3                                                                                                         |
@@ -778,8 +778,9 @@ Routes are shown without the `/api` prefix every one of them has. Bodies are JSO
 Repnetic/
 ├── exercises.json             Exercise data from free-exercise-db
 ├── scripts/
-│   ├── exercise-seed.mjs      Turns exercises.json into seed SQL
+│   ├── exercise-seed.mjs      Turns both exercise files into seed SQL
 │   ├── exercise-steps.mjs     Turns the steps in it, and ours, into sql/exercise-steps.sql
+│   ├── extra-exercises.json   The exercises free-exercise-db lacks
 │   ├── extra-exercise-steps.json  Our steps, for the exercises it has none for
 │   └── backup-db.ps1          Nightly database backup, on the Windows PC
 ├── gym-api/                   Rust API

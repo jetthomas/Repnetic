@@ -329,7 +329,6 @@
     "cancel": "रद्द करें",
     "editYourMessage": "अपना मैसेज बदलें",
     "message": "{name} को मैसेज",
-    "enter": "एंटर",
     "save": "सेव करें",
     "send": "भेजें",
     "charactersLeft": "{number} अक्षर बाकी",
@@ -632,7 +631,6 @@
   },
   "exercisePicker": {
     "addExercise": "एक्सरसाइज़ जोड़ें",
-    "escape": "Escape",
     "backToTheList": "लिस्ट पर वापस",
     "howToDo": "कैसे करें",
     "close": "बंद करें",
@@ -1461,6 +1459,7 @@
     "startANewStreak": "नई स्ट्रीक शुरू करें",
     "trainThisWeekToKeep": "स्ट्रीक बनाए रखने के लिए इस हफ़्ते ट्रेनिंग करें।",
     "today": "आज",
+    "trained": "ट्रेनिंग की",
     "comingUp": "आने वाला",
     "noWorkout": "कोई वर्कआउट नहीं"
   },

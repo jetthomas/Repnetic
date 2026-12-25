@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayLine, withMessage, withPage } from './messages.js';
+import { dayLine, timeText, whenText, withMessage, withPage } from './messages.js';
+import { shortDate } from './week.js';
 
 const msgs = (...ids) => ids.map((id) => ({ id }));
 const ids = (chat) => chat.messages.map((m) => m.id);
@@ -42,4 +43,13 @@ test('days read as people say them', () => {
   assert.equal(dayLine('2026-12-22T00:10:00', now), 'Today');
   assert.equal(dayLine('2026-12-21T23:50:00', now), 'Yesterday');
   assert.match(dayLine('2026-12-20T12:00:00', now), /20/);
+});
+
+test('the PT tab says Today and the time only for a message from today, or else its day', () => {
+  const now = new Date();
+  assert.equal(whenText(now), `Today ${timeText(now)}`);
+  const yesterday = new Date();
+  yesterday.setDate(now.getDate() - 1);
+  assert.equal(whenText(yesterday), shortDate(yesterday));
+  assert.doesNotMatch(whenText(yesterday), /Today/);
 });

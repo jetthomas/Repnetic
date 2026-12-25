@@ -69,7 +69,7 @@ export default function AccountScreen({
 }) {
   // 'name', 'email', 'password', '2fa' or null: the row whose form is showing
   const [open, setOpen] = useState(null);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState({}); // { row, text }: what worked, said under its row
   const [measuring, setMeasuring] = useState(weigh ? 'weight' : null); // 'weight' or 'body': the card open in a pop-up
   const [comingUp, setComingUp] = useState(false); // Help's What's coming up pop-up
   const deleting = useSubmit();
@@ -136,7 +136,7 @@ export default function AccountScreen({
   }
 
   function toggle(row) {
-    setNotice('');
+    setNotice({});
     setOpen(open === row ? null : row);
   }
 
@@ -210,6 +210,14 @@ export default function AccountScreen({
     wait: t('accountScreen.turningOn'),
   }[push];
 
+  // Where the row's form just was: on a phone the top of the page is far out of sight from there
+  const said = (row) =>
+    notice.row === row && (
+      <div className="row-panel">
+        <Notice>{notice.text}</Notice>
+      </div>
+    );
+
   // A row that opens a page of its own, or a pop-up
   const pageRow = (label, sub, onClick) => (
     <button className="row" type="button" onClick={onClick}>
@@ -228,8 +236,6 @@ export default function AccountScreen({
       <div className="page-head">
         <h1 className="page-title">{t('accountScreen.account')}</h1>
       </div>
-      <Notice>{notice}</Notice>
-
       <div className="account">
         <aside className="card hero profile-card">
           {profile ? (
@@ -594,11 +600,12 @@ export default function AccountScreen({
                       onChanged={(firstName, lastName) => {
                         onProfileChanged((p) => ({ ...p, firstName, lastName }));
                         setOpen(null);
-                        setNotice(t('accountScreen.nameSaved'));
+                        setNotice({ row: 'name', text: t('accountScreen.nameSaved') });
                       }}
                     />
                   </div>
                 )}
+                {said('name')}
                 <div className="row static">
                   <span className="row-text">
                     {rich('accountScreen.email', [<span className="row-sub" />], {
@@ -624,11 +631,15 @@ export default function AccountScreen({
                       confirmWith={confirmWith}
                       onSent={(email) => {
                         setOpen(null);
-                        setNotice(t('accountScreen.weveSentALinkTo', { email }));
+                        setNotice({
+                          row: 'email',
+                          text: t('accountScreen.weveSentALinkTo', { email }),
+                        });
                       }}
                     />
                   </div>
                 )}
+                {said('email')}
                 {/* Each row's one button opens its form below it, and becomes Cancel */}
                 <div className="row static">
                   <span className="row-text">
@@ -659,14 +670,18 @@ export default function AccountScreen({
                   <div className="row-panel">
                     <ChangePasswordForm
                       token={token}
-                      onChanged={(t) => {
-                        onTokenChanged(t);
+                      onChanged={(newToken) => {
+                        onTokenChanged(newToken);
                         setOpen(null);
-                        setNotice(t('accountScreen.passwordChangedOtherDevicesHave'));
+                        setNotice({
+                          row: 'password',
+                          text: t('accountScreen.passwordChangedOtherDevicesHave'),
+                        });
                       }}
                     />
                   </div>
                 )}
+                {said('password')}
                 <div className="row static">
                   <span className="row-text">
                     {hasPassword || has2fa

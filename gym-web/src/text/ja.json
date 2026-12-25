@@ -328,7 +328,6 @@
     "cancel": "キャンセル",
     "editYourMessage": "メッセージを編集",
     "message": "{name}さんへのメッセージ",
-    "enter": "Enter",
     "save": "保存",
     "send": "送信",
     "charactersLeft": "あと{number}文字",
@@ -624,7 +623,6 @@
   },
   "exercisePicker": {
     "addExercise": "種目を追加",
-    "escape": "Escape",
     "backToTheList": "リストに戻る",
     "howToDo": "やり方",
     "close": "閉じる",
@@ -1440,6 +1438,7 @@
     "startANewStreak": "新しい連続記録を始めましょう",
     "trainThisWeekToKeep": "今週トレーニングすると連続記録が続きます。",
     "today": "今日",
+    "trained": "トレーニング済み",
     "comingUp": "これから",
     "noWorkout": "ワークアウトなし"
   },

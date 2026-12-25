@@ -489,7 +489,6 @@
     "cancel": "Cancel",
     "editYourMessage": "Edit your message",
     "message": "Message {name}",
-    "enter": "Enter",
     "save": "Save",
     "send": "Send",
     "charactersLeft": "{number} characters left",
@@ -829,7 +828,6 @@
   },
   "exercisePicker": {
     "addExercise": "Add exercise",
-    "escape": "Escape",
     "backToTheList": "Back to the list",
     "howToDo": "How to do",
     "close": "Close",
@@ -1658,6 +1656,7 @@
     "startANewStreak": "Start a new streak",
     "trainThisWeekToKeep": "Train this week to keep your streak.",
     "today": "Today",
+    "trained": "trained",
     "comingUp": "coming up",
     "noWorkout": "no workout"
   },

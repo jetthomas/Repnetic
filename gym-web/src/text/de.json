@@ -329,7 +329,6 @@
     "cancel": "Abbrechen",
     "editYourMessage": "Bearbeite deine Nachricht",
     "message": "Nachricht an {name}",
-    "enter": "Enter",
     "save": "Speichern",
     "send": "Senden",
     "charactersLeft": "Noch {number} Zeichen",
@@ -632,7 +631,6 @@
   },
   "exercisePicker": {
     "addExercise": "Übung hinzufügen",
-    "escape": "Escape",
     "backToTheList": "Zurück zur Liste",
     "howToDo": "So geht’s",
     "close": "Schließen",
@@ -1461,6 +1459,7 @@
     "startANewStreak": "Neue Serie starten",
     "trainThisWeekToKeep": "Trainiere diese Woche, um deine Serie zu halten.",
     "today": "Heute",
+    "trained": "trainiert",
     "comingUp": "kommt noch",
     "noWorkout": "kein Workout"
   },
