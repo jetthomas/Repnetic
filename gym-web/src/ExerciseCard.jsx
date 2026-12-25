@@ -41,7 +41,8 @@ const REST_CHOICES = [30, 45, 60, 90, 120, 180, 240, 300];
 // exercise with it, so WorkoutScreen asks first. `onHowTo` shows its steps, or Plus (`plus` false);
 // left out when it has none. `onSwap` puts
 // another in its place, till a set is ticked. On a bodyweight exercise, `bodyKg` is the workout's
-// body weight (null = not known yet), and `onBodyWeight(kg)` saves one typed in
+// body weight (null = not known yet), and `onBodyWeight(kg)` saves one typed in. `handle` drags it
+// (DragHandle.jsx); none when it's the only exercise
 export default function ExerciseCard({
   exercise,
   plus,
@@ -61,6 +62,7 @@ export default function ExerciseCard({
   onMoveDown,
   onRemove,
   onRemoveLastSet,
+  handle,
 }) {
   // The set just removed, which its row offers to put back for 5 seconds
   const [removed, setRemoved] = useState(null);
@@ -151,6 +153,7 @@ export default function ExerciseCard({
             [t('exerciseCard.removeExercise'), onRemove, true],
           ]}
         />
+        {handle}
         {sides && (
           <label className="check">
             <input

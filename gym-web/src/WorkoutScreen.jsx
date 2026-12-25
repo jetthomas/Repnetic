@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { getWeights, getWorkouts, logWeight, updateWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
+import DragHandle from './DragHandle';
 import {
   clearDraft,
   clock,
@@ -38,6 +39,7 @@ import { setKg, weightUnit } from './units';
 import UpgradeDialog from './UpgradeDialog';
 import useBackView from './useBackView';
 import useLoad from './useLoad';
+import useReorder from './useReorder';
 import useSubmit from './useSubmit';
 import { dayKey } from './week';
 import { weightOn } from './weighIn';
@@ -179,6 +181,21 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
       )
       .catch(() => {});
   }, [needsBody, token, startedAt]);
+
+  const exercises = draft?.exercises ?? [];
+  const openNow =
+    exercises.find((e) => e.added === openId) ??
+    exercises.find((e) => e.sets.some((s) => !s.done)) ??
+    exercises[0];
+  // Where an exercise went when it was moved, for a screen reader
+  const [moved, setMoved] = useState('');
+  const { ref, pickUp, lifted, held, tied, style, slideTo } = useReorder(exercises, reorder);
+  function reorder(next, { added, name }) {
+    setDraft((d) => ({ ...d, exercises: next }));
+    setOpenId(openNow.added); // moving another past it doesn't close it
+    const place = next.findIndex((e) => e.added === added) + 1;
+    setMoved(t('routineEditor.nowAt', { name, place, count: next.length }));
+  }
 
   if (!draft) {
     // As on the dashboard: Save or Cancel goes back to the workout it came from
@@ -392,15 +409,16 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     if (next !== i) openExercise(draft.exercises[next].added);
   }
 
-  function move(i, by) {
-    flushSync(() => {
-      setDraft({ ...draft, exercises: moveExercise(draft.exercises, i, by) });
-      setOpenId(draft.exercises[i].added);
+  // From the ⋯ menu, or the arrow keys on the handle, which keeps the focus in its new place
+  function move(i, by, control = '.exercise-head .ghost-btn') {
+    const e = draft.exercises[i];
+    slideTo(() => {
+      flushSync(() => reorder(moveExercise(draft.exercises, i, by), e));
+      // Cards are tall, so the one moved can land off the screen: follow it
+      const card = document.getElementById(e.added);
+      card.closest('.workout-item').querySelector(control).focus({ preventScroll: true });
+      card.scrollIntoView({ block: 'nearest' });
     });
-    // Cards are tall, so the one moved can land off the screen: follow it, back to its ⋯
-    const card = document.getElementById(draft.exercises[i].added);
-    card.querySelector('.exercise-head .ghost-btn').focus({ preventScroll: true });
-    card.scrollIntoView({ block: 'nearest' });
   }
 
   function removeExercise(i) {
@@ -445,10 +463,6 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   const note = rested ? { text: t('workoutScreen.restOverTimeForYour'), at: restEnds } : latest;
   const sets = draft.exercises.flatMap((e) => e.sets);
   const done = sets.filter((s) => s.done).length;
-  const openNow =
-    draft.exercises.find((e) => e.added === openId) ??
-    draft.exercises.find((e) => e.sets.some((s) => !s.done)) ??
-    draft.exercises[0];
   // In offline mode there's no signal to load them with. `plus` is undefined until it's known
   const steps =
     token && plus !== undefined && library?.find((e) => e.id === openNow?.id && e.howTo);
@@ -532,49 +546,77 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
         )}
 
         {draft.exercises.length > 0 && (
-          <div>
-            {draft.exercises.map((e, i) => (
-              // Keyed by its own id, as the same one can be in twice. Not by place: removing an exercise
-              // would hand its card, and a set's pending Undo, to the one after it
-              <Fragment key={e.added}>
-                {e === openNow ? (
-                  <ExerciseCard
-                    exercise={e}
-                    plus={plus}
-                    unit={unit}
-                    showRir={showRir}
-                    past={draft.past}
-                    suggestion={optsFor(e).suggestion}
-                    bodyKg={draft.bodyKg}
-                    onBodyWeight={saveBodyWeight}
-                    onHowTo={steps && (() => setHowTo(steps))}
-                    onChange={(change) => changeExercise(i, change)}
-                    onTick={(j) => tick(i, j, Date.now())}
-                    onPlates={setPlateWeight}
-                    onSuperset={
-                      i < draft.exercises.length - 1 &&
-                      (() => changeExercise(i, (x) => ({ ...x, withNext: !x.withNext })))
-                    }
-                    onSwap={() =>
-                      setSwapping({ exercise: e, standIns: standInsFor(e, library ?? []) })
-                    }
-                    onMoveUp={i > 0 && (() => move(i, -1))}
-                    onMoveDown={i < draft.exercises.length - 1 && (() => move(i, 1))}
-                    // Only asks when it would throw away ticked sets
-                    onRemove={() =>
-                      e.sets.some((s) => s.done) ? setRemoving({ index: i }) : removeExercise(i)
-                    }
-                    // Always asks: the member may only have meant to clear that set
-                    onRemoveLastSet={() => setRemoving({ index: i, lastSet: true })}
-                  />
-                ) : (
-                  <ExerciseRow exercise={e} unit={unit} onOpen={() => openExercise(e.added)} />
-                )}
-                {e.withNext && i < draft.exercises.length - 1 && (
-                  <p className="superset-note">{t('workoutScreen.supersetWithTheOneBelow')}</p>
-                )}
-              </Fragment>
-            ))}
+          <div
+            ref={ref}
+            className={`workout-list${lifted ? ' lifted' : ''}`}
+            style={{ ...style, '--rows': draft.exercises.length }}
+          >
+            {draft.exercises.map((e, i) => {
+              const handle = draft.exercises.length > 1 && (
+                <DragHandle
+                  name={e.name}
+                  onPickUp={pickUp(i)}
+                  onArrow={(by) => draft.exercises[i + by] && move(i, by, '.grip')}
+                />
+              );
+              return (
+                // Keyed by its own id, as the same one can be in twice. Not by place: removing an exercise
+                // would hand its card, and a set's pending Undo, to the one after it
+                <Fragment key={e.added}>
+                  <div className={`workout-item${held(i) ? ' held' : ''}`}>
+                    {e === openNow ? (
+                      <ExerciseCard
+                        exercise={e}
+                        plus={plus}
+                        unit={unit}
+                        showRir={showRir}
+                        past={draft.past}
+                        suggestion={optsFor(e).suggestion}
+                        bodyKg={draft.bodyKg}
+                        onBodyWeight={saveBodyWeight}
+                        onHowTo={steps && (() => setHowTo(steps))}
+                        onChange={(change) => changeExercise(i, change)}
+                        onTick={(j) => tick(i, j, Date.now())}
+                        onPlates={setPlateWeight}
+                        onSuperset={
+                          i < draft.exercises.length - 1 &&
+                          (() => changeExercise(i, (x) => ({ ...x, withNext: !x.withNext })))
+                        }
+                        onSwap={() =>
+                          setSwapping({ exercise: e, standIns: standInsFor(e, library ?? []) })
+                        }
+                        onMoveUp={i > 0 && (() => move(i, -1))}
+                        onMoveDown={i < draft.exercises.length - 1 && (() => move(i, 1))}
+                        // Only asks when it would throw away ticked sets
+                        onRemove={() =>
+                          e.sets.some((s) => s.done) ? setRemoving({ index: i }) : removeExercise(i)
+                        }
+                        // Always asks: the member may only have meant to clear that set
+                        onRemoveLastSet={() => setRemoving({ index: i, lastSet: true })}
+                        handle={handle}
+                      />
+                    ) : (
+                      <>
+                        <ExerciseRow
+                          exercise={e}
+                          unit={unit}
+                          onOpen={() => openExercise(e.added)}
+                        />
+                        {handle}
+                      </>
+                    )}
+                    {tied(i) && (
+                      <span className="tied" aria-hidden="true">
+                        {t('supersetLink.superset')}
+                      </span>
+                    )}
+                  </div>
+                  {e.withNext && i < draft.exercises.length - 1 && (
+                    <p className="superset-note">{t('workoutScreen.supersetWithTheOneBelow')}</p>
+                  )}
+                </Fragment>
+              );
+            })}
           </div>
         )}
         <button className="outline-btn wide" type="button" onClick={() => setPicking(true)}>
@@ -619,6 +661,9 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
       </main>
       {/* Outside <main>, which steps back behind a pop-up (index.css): that would move these pinned
           bars. Everyone sees it for a few seconds; a screen reader hears it */}
+      <p role="status" className="visually-hidden">
+        {moved}
+      </p>
       <p className={note && now - note.at < 4000 ? 'pr-toast' : 'visually-hidden'} role="status">
         {note?.text}
       </p>

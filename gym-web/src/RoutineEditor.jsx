@@ -1,11 +1,11 @@
 import { Fragment, useId, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoutine, updateRoutine } from './api';
+import DragHandle from './DragHandle';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import { loadLibrary } from './exerciseCache';
 import ExercisePicker from './ExercisePicker';
-import { Grip } from './icons';
 import MoreMenu from './MoreMenu';
 import { decimal, digits, inBox, rangeCheck } from './numberInput';
 import { rirShown } from './Draft';
@@ -14,7 +14,7 @@ import RowErrors from './RowErrors';
 import { suggestFor } from './routineSuggestions';
 import { setWeightCheck } from './setLimits';
 import SupersetLink from './SupersetLink';
-import { moveExercise, supersetIds, withoutExercise } from './supersets';
+import { moveExercise, withoutExercise } from './supersets';
 import { weightField, weightUnit } from './units';
 import useFieldError from './useFieldError';
 import useLoad from './useLoad';
@@ -103,8 +103,7 @@ export default function RoutineEditor({
     const place = next.findIndex((it) => it.key === item.key) + 1;
     setMoved(t('routineEditor.nowAt', { name: item.name, place, count: next.length }));
   }
-  const { ref, pickUp, held, className, style, slideTo } = useReorder(items, reorder);
-  const supersets = supersetIds(items);
+  const { ref, pickUp, lifted, held, tied, style, slideTo } = useReorder(items, reorder);
 
   // From the ⋯ menu, or the arrow keys on the handle, which keeps the focus in its new place
   function move(i, by, control = '.ghost-btn') {
@@ -142,7 +141,7 @@ export default function RoutineEditor({
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <div ref={ref} className={className} style={style}>
+        <div ref={ref} className={`routine-rows${lifted ? ' lifted' : ''}`} style={style}>
           {items.map((it, i) => (
             <Fragment key={it.key}>
               <RoutineItem
@@ -150,7 +149,7 @@ export default function RoutineEditor({
                 unit={unit}
                 showRir={showRir}
                 held={held(i)}
-                tied={supersets.filter((id) => id === supersets[i]).length > 1}
+                tied={tied(i)}
                 onPickUp={items.length > 1 && pickUp(i)}
                 onArrow={(by) => items[i + by] && move(i, by, '.grip')}
                 onChange={(patch) => change(i, patch)}
@@ -277,22 +276,7 @@ function RoutineItem({
             {t('supersetLink.superset')}
           </span>
         )}
-        {onPickUp && (
-          <button
-            className="grip"
-            type="button"
-            aria-label={t('routineEditor.moveName', { name: it.name })}
-            onPointerDown={onPickUp}
-            onKeyDown={(e) => {
-              const by = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-              if (!by) return;
-              e.preventDefault();
-              onArrow(by);
-            }}
-          >
-            <Grip />
-          </button>
-        )}
+        {onPickUp && <DragHandle name={it.name} onPickUp={onPickUp} onArrow={onArrow} />}
         <label className="routine-num">
           {t('routineEditor.sets')}
           <input inputMode="numeric" value={it.sets} {...boxes.sets.props} />

@@ -4283,7 +4283,7 @@ html:has(dialog:modal) {
   overflow: hidden;
 }
 
-.exercise:first-child {
+.workout-item:first-child .exercise {
   margin-top: 0;
 }
 
@@ -4299,7 +4299,17 @@ html:has(dialog:modal) {
   column-gap: 12px;
 }
 
+/* The handle ends the row, after the ⋯ */
+.exercise-head:has(.grip) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.exercise-head .grip {
+  margin-inline: -12px;
+}
+
 .exercise-head .check {
+  grid-column: 1;
   justify-self: start;
   margin: 4px 0 0;
 }
@@ -4338,6 +4348,32 @@ html:has(dialog:modal) {
   margin: 0;
   font-weight: 400;
   font-stretch: 100%;
+}
+
+/* Its handle lies over the row's end, in line with the open exercise's */
+.workout-item {
+  position: relative;
+}
+
+.exercise-row + .grip {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 12px;
+  margin-block: auto;
+}
+
+.exercise-row:has(+ .grip) button {
+  padding-inline-end: 64px;
+}
+
+@media (max-width: 480px) {
+  .exercise-row + .grip {
+    inset-inline-end: 4px;
+  }
+
+  .exercise-row:has(+ .grip) button {
+    padding-inline-end: 56px;
+  }
 }
 
 /* A mark per set; many of them shrink rather than squeeze the name */
@@ -4687,7 +4723,7 @@ html:has(dialog:modal) {
     padding-inline-end: 40px;
   }
 
-  .grip {
+  .routine-item .grip {
     position: absolute;
     top: 0;
     inset-inline-end: -12px;
@@ -4785,15 +4821,113 @@ html:has(.lifted) {
   box-shadow: 0 16px 24px -8px rgba(0, 0, 0, 0.6);
 }
 
-.held + .superset-link + .held::before {
+.held + :is(.superset-link, .superset-note) + .held::before {
   border-start-start-radius: 0;
   border-start-end-radius: 0;
 }
 
-.held:has(+ .superset-link + .held)::before {
+.held:has(+ :is(.superset-link, .superset-note) + .held)::before {
   border-end-start-radius: 0;
   border-end-end-radius: 0;
   box-shadow: none;
+}
+
+/* A workout's exercises, dragged the same way: closed up to their names on a card of their own. The open
+   one keeps what's in it (a set's Undo, a note being typed), cut off below its name */
+.workout-list {
+  position: relative;
+}
+
+.workout-list.lifted::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: calc(var(--rows) * 48px + 16px);
+  margin-top: -8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.lifted .workout-item {
+  height: 48px;
+  padding-inline-end: 40px;
+}
+
+.lifted .workout-item:has(.tied) {
+  padding-inline-end: 128px;
+}
+
+.lifted .workout-item .grip {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 12px;
+  height: 48px;
+  margin: 0;
+}
+
+.lifted .workout-item .tied {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 64px;
+  line-height: 48px;
+}
+
+.lifted .workout-item .exercise {
+  height: 48px;
+  margin: 0;
+  padding: 0 16px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.lifted .exercise > :not(.exercise-head) {
+  opacity: 0;
+}
+
+.lifted .exercise-head {
+  display: block;
+}
+
+.lifted .exercise-row button {
+  min-height: 48px;
+  padding-inline-end: 16px;
+  pointer-events: none;
+}
+
+.lifted :is(.exercise-row-text, .exercise-head .section-title) {
+  overflow: hidden;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 48px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lifted
+  :is(
+    .exercise-row .row-sub,
+    .set-pips,
+    .superset-note,
+    .exercise-head > .ghost-btn,
+    .exercise-head .check
+  ) {
+  display: none;
+}
+
+.workout-item.held::before {
+  inset-inline: 8px;
+}
+
+@media (max-width: 480px) {
+  .lifted .workout-item .grip {
+    inset-inline-end: 4px;
+  }
+
+  .lifted .workout-item .tied {
+    inset-inline-end: 56px;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -4804,8 +4938,14 @@ html:has(.lifted) {
   }
 
   /* The gap opens where it will land */
-  .lifted .routine-item:not(.held) {
+  .lifted :is(.routine-item, .workout-item):not(.held) {
     transition: translate 200ms var(--ease-out);
+  }
+
+  /* What's under the open exercise's name comes back as it opens again */
+  .workout-list:not(.lifted)
+    :is(.barbell, .barbell-text, .body-weight, .exercise-tip, .set-table, .best-chip) {
+    transition: opacity 150ms var(--ease-out);
   }
 }
 

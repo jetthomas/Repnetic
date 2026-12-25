@@ -112,9 +112,7 @@ test('a set beating the best before shows a PR', () => {
   open();
   fireEvent.change(screen.getByLabelText('Set 1 weight in kg'), { target: { value: '85' } });
   tap('Set 1 done');
-  expect(screen.getByRole('status', { name: '' }).textContent).toBe(
-    'New PR · Bench press 85 kg × 8',
-  );
+  expect(document.querySelector('.pr-toast').textContent).toBe('New PR · Bench press 85 kg × 8');
 });
 
 test('Finish sends the ticked sets, timed to the last tick, and leaves the workout screen', async () => {
@@ -436,7 +434,7 @@ test('a rest goes on counting after a look at another tab, and says when it is o
   vi.setSystemTime(START + 10 * 60_000 + 91_000);
   render(<WorkoutScreen token={token} onDone={vi.fn()} />);
   expect(screen.queryByRole('timer', { name: 'Rest time left' })).toBeNull();
-  expect(screen.getByRole('status', { name: '' }).textContent).toMatch(/^Rest over/);
+  expect(document.querySelector('.pr-toast').textContent).toMatch(/^Rest over/);
 });
 
 test('the screen stays on while a rest runs, and only then', async () => {
@@ -484,6 +482,90 @@ const fromElsewhere = (next) => {
   else localStorage.removeItem('workout-draft-7');
   act(() => window.dispatchEvent(new Event('draft-replaced')));
 };
+
+// Dragging one by its handle (useReorder.js). The fake browser lays nothing out: every row measures 0,
+// and the 48px a closed-up row takes does the rest
+const saved = () => JSON.parse(localStorage.getItem('workout-draft-7')).exercises;
+const order = () => saved().map((e) => e.name);
+const handle = (name) => screen.getByRole('button', { name: `Move ${name}` });
+const pickUp = (name) => {
+  vi.stubGlobal('scrollBy', vi.fn());
+  fireEvent.pointerDown(handle(name), { clientY: 300, pointerId: 1, button: 0 });
+};
+const dragBy = (y) => fireEvent.pointerMove(document, { clientY: 300 + y, pointerId: 1 });
+const letGo = () => fireEvent.pointerUp(document, { pointerId: 1 });
+
+test('an exercise dragged to another place lands there, and the open one and ticked sets stay as they were', () => {
+  show(three());
+  pickUp('Squat');
+  expect(document.querySelector('.workout-list.lifted .held').textContent).toMatch(/^Squat/);
+  dragBy(-48);
+  expect(order(), 'only made room so far').toEqual(['Bench press', 'Squat', 'Row']);
+  letGo();
+  expect(document.querySelector('.lifted')).toBeNull();
+  expect(order()).toEqual(['Squat', 'Bench press', 'Row']);
+  expect(openOne(), 'though Squat is now the first with a set left').toEqual(['Bench press']);
+  expect(saved()[1].sets.map((s) => s.done)).toEqual([true, false]);
+  expect(screen.getByText('Squat is now 1 of 3').getAttribute('role')).toBe('status');
+});
+
+test('the open exercise is dragged by its own handle, and what was half done in it is kept', () => {
+  show(three());
+  tap('Remove set 2');
+  pickUp('Bench press');
+  dragBy(2 * 48);
+  letGo();
+  expect(order()).toEqual(['Squat', 'Row', 'Bench press']);
+  tap('Undo removing set 2');
+  expect(saved()[2].sets).toHaveLength(2);
+});
+
+test('the arrow keys on a handle move an exercise without opening it, and the handle keeps the focus', () => {
+  show(three());
+  fireEvent.keyDown(handle('Row'), { key: 'ArrowUp' });
+  expect(order()).toEqual(['Bench press', 'Row', 'Squat']);
+  expect(openOne()).toEqual(['Bench press']);
+  expect(document.activeElement).toBe(handle('Row'));
+});
+
+test('an exercise on its own has no handle', () => {
+  open();
+  expect(screen.queryByRole('button', { name: 'Move Bench press' })).toBeNull();
+});
+
+test('a set ticked on another device during a drag is kept when it is let go', () => {
+  show(three());
+  pickUp('Squat');
+  dragBy(-48);
+  const d = three();
+  d.exercises[2].sets[0].done = true;
+  fromElsewhere(d);
+  letGo();
+  expect(order()).toEqual(['Squat', 'Bench press', 'Row']);
+  expect(saved()[2].sets[0].done).toBe(true);
+});
+
+test('an exercise removed on another device during a drag ends it, with nothing moved', () => {
+  show(three());
+  pickUp('Row');
+  dragBy(-2 * 48);
+  const d = three();
+  d.exercises.splice(1, 1);
+  fromElsewhere(d);
+  expect(document.querySelector('.lifted')).toBeNull();
+  dragBy(-48);
+  letGo();
+  expect(order()).toEqual(['Bench press', 'Row']);
+  expect([...document.querySelectorAll('.workout-item')].map((e) => e.style.translate)).toEqual([
+    '',
+    '',
+  ]);
+  // Every one of them, and the list with it
+  pickUp('Row');
+  fromElsewhere({ ...three(), exercises: [] });
+  dragBy(-48);
+  expect(screen.queryByText('Row')).toBeNull();
+});
 
 test('a set ticked on another device shows here at once', () => {
   open();
