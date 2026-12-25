@@ -8,11 +8,11 @@ param(
   [string] $Dir = "$HOME\RepneticBackups",
   [string] $Password = "$HOME\repnetic-sa.xml", # made with: Get-Credential sa | Export-Clixml
   [string] $CopyPassword = "$HOME\repnetic-copies.xml", # the copies' own: Get-Credential copies | Export-Clixml
-  [string] $Container = 'gymdb',
+  [string] $Container = 'repnetic-db',
   [int] $Keep = 30                              # the newest this many stay, in each folder
 )
 $ErrorActionPreference = 'Stop'
-$scratch = 'Gym_App_BackupCheck'
+$scratch = 'Repnetic_BackupCheck'
 $inside = '/var/opt/mssql/data'
 
 function Log($text) {
@@ -37,20 +37,20 @@ function Sql($query) {
 New-Item -ItemType Directory -Force $Dir | Out-Null
 icacls $Dir /inheritance:r /grant "${env:USERNAME}:(OI)(CI)F" /grant 'SYSTEM:(OI)(CI)F' | Out-Null
 
-$file = "Gym_App_$(Get-Date -Format 'yyyy-MM-dd_HHmmss').bak"
+$file = "Repnetic_$(Get-Date -Format 'yyyy-MM-dd_HHmmss').bak"
 $made = Join-Path $Dir $file
 $copy = Join-Path $CopyTo "$file.enc"
 try {
   $env:SQLCMDPASSWORD = (Import-Clixml $Password).GetNetworkCredential().Password
 
   # COPY_ONLY: a one-off copy that changes nothing in the live database
-  Sql "BACKUP DATABASE Gym_App TO DISK = N'$inside/$file' WITH INIT, COPY_ONLY, CHECKSUM" | Out-Null
+  Sql "BACKUP DATABASE Repnetic TO DISK = N'$inside/$file' WITH INIT, COPY_ONLY, CHECKSUM" | Out-Null
   Docker-Run cp "${Container}:$inside/$file" $made
 
-  # Only a restore proves a backup. Files of its own (MOVE), so it can't touch Gym_App's
+  # Only a restore proves a backup. Files of its own (MOVE), so it can't touch Repnetic's
   Sql "DROP DATABASE IF EXISTS $scratch;
     RESTORE DATABASE $scratch FROM DISK = N'$inside/$file' WITH CHECKSUM,
-    MOVE N'Gym_App' TO N'$inside/$scratch.mdf', MOVE N'Gym_App_log' TO N'$inside/$scratch.ldf';
+    MOVE N'Repnetic' TO N'$inside/$scratch.mdf', MOVE N'Repnetic_log' TO N'$inside/$scratch.ldf';
     DBCC CHECKDB ($scratch) WITH NO_INFOMSGS" | Out-Null
   $members = Sql "SELECT COUNT(*) FROM $scratch.dbo.Users"
   if ([int] $members -lt 1) { throw "$file has no members in it." }
@@ -77,7 +77,7 @@ try {
 
   # Old ones go only after a good night, so a run of failures never deletes the last good backup
   foreach ($folder in $Dir, $CopyTo) {
-    Get-ChildItem $folder -Filter 'Gym_App_*.bak*' | Sort-Object Name -Descending |
+    Get-ChildItem $folder -Filter 'Repnetic_*.bak*' | Sort-Object Name -Descending |
       Select-Object -Skip $Keep | Remove-Item
   }
 } catch {

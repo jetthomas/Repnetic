@@ -97,8 +97,8 @@ Logging, import, export, saved meals and the rest stay free. Routines or exercis
 ### 1. Clone
 
 ```sh
-git clone https://github.com/jetthomas/gymapp.git
-cd gymapp
+git clone https://github.com/jetthomas/Repnetic.git
+cd Repnetic
 ```
 
 ### 2. Create the database and its tables
@@ -106,7 +106,7 @@ cd gymapp
 Create the database, then run [`gym-api/sql/schema.sql`](gym-api/sql/schema.sql) against it as the admin login:
 
 ```sql
-CREATE DATABASE Gym_App;
+CREATE DATABASE Repnetic;
 ```
 
 `schema.sql` is the one place every table, column and index is defined. It skips whatever already exists, so run it again after pulling a change to it.
@@ -151,7 +151,7 @@ curl http://127.0.0.1:5080/api/health   # ok
 
 ### 5. Load the exercise library
 
-The library comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (`exercises.json`). Turn it into SQL, then run that against `Gym_App`:
+The library comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (`exercises.json`). Turn it into SQL, then run that against `Repnetic`:
 
 ```sh
 node scripts/exercise-seed.mjs exercises.json > seed-exercises.sql
@@ -197,15 +197,15 @@ Log in again. After this, admins can make others admins from the Admin screen.
 
 ## Moving the database to another computer
 
-The data lives in the `gymdb` container, in its `gymdb-data` volume. To run a copy on another computer, make a backup file here, copy it over, and restore it into SQL Server in Docker there. Run the commands in a macOS or Linux terminal (on Windows, in WSL). Each one asks for the `sa` password instead of taking it on the command line.
+The data lives in the `repnetic-db` container, in its `gymdb-data` volume. To run a copy on another computer, make a backup file here, copy it over, and restore it into SQL Server in Docker there. Run the commands in a macOS or Linux terminal (on Windows, in WSL). Each one asks for the `sa` password instead of taking it on the command line.
 
 **1. Make a fresh backup, on this computer.** `COPY_ONLY` takes a one-off copy without changing anything about the database, and `CHECKSUM` checks every page as it's read.
 
 ```sh
-F=Gym_App_$(date +%F).bak
-docker exec -it gymdb /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa \
-  -Q "BACKUP DATABASE Gym_App TO DISK = N'/var/opt/mssql/data/$F' WITH INIT, COPY_ONLY, CHECKSUM"
-docker cp gymdb:/var/opt/mssql/data/$F .
+F=Repnetic_$(date +%F).bak
+docker exec -it repnetic-db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa \
+  -Q "BACKUP DATABASE Repnetic TO DISK = N'/var/opt/mssql/data/$F' WITH INIT, COPY_ONLY, CHECKSUM"
+docker cp repnetic-db:/var/opt/mssql/data/$F .
 ```
 
 The file holds every member's email, password hash and health data. Move it by USB drive or AirDrop, not email or a shared folder, and delete the copies once it's restored.
@@ -213,7 +213,7 @@ The file holds every member's email, password hash and health data. Move it by U
 **2. Start SQL Server, on the other computer.** Install Docker (on a Mac, [OrbStack](https://orbstack.dev) runs SQL Server's Intel-only image as it is; in Docker Desktop, turn on Rosetta in Settings → General). Use the same image as here: a backup restores onto the same SQL Server version or a newer one, never an older one.
 
 ```sh
-docker run -d --name gymdb --restart unless-stopped \
+docker run -d --name repnetic-db --restart unless-stopped \
   -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=<a long random password>' \
   -p 127.0.0.1:1433:1433 -v gymdb-data:/var/opt/mssql \
   mcr.microsoft.com/mssql/server:2025-latest
@@ -221,20 +221,20 @@ docker run -d --name gymdb --restart unless-stopped \
 
 Give it half a minute to start.
 
-**3. Restore it.** `docker cp` keeps the file's permissions, which shut out SQL Server's own user, so the `chown` hands the file to it. `RESTORE` won't overwrite a `Gym_App` that's already there; add `, REPLACE` only if you mean to throw that one away.
+**3. Restore it.** `docker cp` keeps the file's permissions, which shut out SQL Server's own user, so the `chown` hands the file to it. `RESTORE` won't overwrite a `Repnetic` that's already there; add `, REPLACE` only if you mean to throw that one away.
 
 ```sh
-F=Gym_App_2026-12-01.bak   # the file you copied over
-docker cp $F gymdb:/var/opt/mssql/data/$F
-docker exec -u root gymdb chown mssql /var/opt/mssql/data/$F
-docker exec -it gymdb /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa \
-  -Q "RESTORE DATABASE Gym_App FROM DISK = N'/var/opt/mssql/data/$F' WITH CHECKSUM, RECOVERY"
+F=Repnetic_2026-12-01.bak   # the file you copied over
+docker cp $F repnetic-db:/var/opt/mssql/data/$F
+docker exec -u root repnetic-db chown mssql /var/opt/mssql/data/$F
+docker exec -it repnetic-db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa \
+  -Q "RESTORE DATABASE Repnetic FROM DISK = N'/var/opt/mssql/data/$F' WITH CHECKSUM, RECOVERY"
 ```
 
 **4. Connect the `gym_app` login (when `gym-api/.env` has `DB_USER=gym_app`).** A backup holds the database's `gym_app` user but not the server's `gym_app` login, which lives outside the database. Make the login with the `DB_PASSWORD` the API will use, and join the two:
 
 ```sh
-docker exec -it gymdb /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -d Gym_App \
+docker exec -it repnetic-db /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -d Repnetic \
   -Q "CREATE LOGIN gym_app WITH PASSWORD = '<DB_PASSWORD>'; ALTER USER gym_app WITH LOGIN = gym_app;"
 ```
 
@@ -259,19 +259,18 @@ Get-Credential copies | Export-Clixml $HOME\repnetic-copies.xml
 
 **Keep the second password somewhere other than this PC**, in a password manager say. If the PC dies, the copies are all that's left, and nothing opens them without it.
 
-**3. Run it once by hand**, with your folder from step 1:
+**3. Run it once by hand**, in PowerShell in the project's folder, with your folder from step 1:
 
 ```powershell
-cd $HOME\gymapp
 powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1 -CopyTo E:\RepneticBackups
 ```
 
 It should say `made …, and restored it: … members`, then `copied it to …, encrypted`. Check that the number of members is right. If the folder has copies from before they were encrypted (`.bak`, not `.bak.enc`), delete those: anyone can read them.
 
-**4. Run it every night at 3.** If the PC was off or asleep at 3, it runs when it's next on. Docker Desktop only runs while you're logged in to Windows, and so does this:
+**4. Run it every night at 3.** Set it up from the project's folder too. If the PC was off or asleep at 3, it runs when it's next on. Docker Desktop only runs while you're logged in to Windows, and so does this:
 
 ```powershell
-$run = "-NoProfile -ExecutionPolicy Bypass -File $HOME\gymapp\scripts\backup-db.ps1 -CopyTo E:\RepneticBackups"
+$run = "-NoProfile -ExecutionPolicy Bypass -File $PWD\scripts\backup-db.ps1 -CopyTo E:\RepneticBackups"
 Register-ScheduledTask 'Repnetic backup' `
   -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument $run) `
   -Trigger (New-ScheduledTaskTrigger -Daily -At 3am) `
@@ -279,24 +278,24 @@ Register-ScheduledTask 'Repnetic backup' `
 Start-ScheduledTask 'Repnetic backup'   # try it now
 ```
 
-If your home folder's name has a space in it, put the path after `-File` in `\"` quotes.
+If the project folder's path has a space in it, put the path after `-File` in `\"` quotes.
 
 **5. Keep `gym-api/.env` safe too**, in a password manager. The 2FA secrets in a backup are sealed with its `TOTP_KEY`: without that key, no 2FA member can log in after a restore.
 
 To stop it: `Unregister-ScheduledTask 'Repnetic backup'`.
 
-**To restore one**, follow [Moving the database to another computer](#moving-the-database-to-another-computer) from step 2. To put it back on the same PC, stop the API and start at step 3, adding `, REPLACE` to throw away the broken `Gym_App`.
+**To restore one**, follow [Moving the database to another computer](#moving-the-database-to-another-computer) from step 2. To put it back on the same PC, stop the API and start at step 3, adding `, REPLACE` to throw away the broken `Repnetic`.
 
 A copy (`.bak.enc`) has to be opened first, in a macOS or Linux terminal (on Windows, in WSL). It asks for the second password from step 2 above:
 
 ```sh
-F=Gym_App_2026-12-01_030000.bak   # the copy's name, without .enc
+F=Repnetic_2026-12-01_030000.bak   # the copy's name, without .enc
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in $F.enc -out $F
 ```
 
 ## SQL Server certificate for the live API
 
-With a live `STRIPE_KEY` the API refuses `DB_TRUST_CERT`, so it has to check SQL Server's certificate. The one SQL Server makes for itself is too old a type to be checked, so give it one of your own, then tell the API to trust that one. These steps are for SQL Server in Docker (the container is `gymdb` here) with the API on the same PC.
+With a live `STRIPE_KEY` the API refuses `DB_TRUST_CERT`, so it has to check SQL Server's certificate. The one SQL Server makes for itself is too old a type to be checked, so give it one of your own, then tell the API to trust that one. These steps are for SQL Server in Docker (the container is `repnetic-db` here) with the API on the same PC.
 
 **1. Make the certificate.** In Git Bash, in a folder of its own such as `C:\gymdb-cert`. It's valid for `localhost` and `127.0.0.1`; if `DB_HOST` is anything else, add it to `subjectAltName` (`DNS:name` or `IP:address`):
 
@@ -312,14 +311,14 @@ MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
 **2. Give it to SQL Server.** In PowerShell, from that folder. Copying into the running container keeps its data, so there's no need to make it again. `docker cp` makes the files root's, so the `chown` hands them to SQL Server's own user:
 
 ```powershell
-docker cp mssql.pem gymdb:/var/opt/mssql/mssql.pem
-docker cp mssql.key gymdb:/var/opt/mssql/mssql.key
-docker exec -u root gymdb chown mssql /var/opt/mssql/mssql.pem /var/opt/mssql/mssql.key
-docker exec gymdb /opt/mssql/bin/mssql-conf set network.tlscert /var/opt/mssql/mssql.pem
-docker exec gymdb /opt/mssql/bin/mssql-conf set network.tlskey /var/opt/mssql/mssql.key
-docker exec gymdb /opt/mssql/bin/mssql-conf set network.tlsprotocols 1.2
-docker restart gymdb
-docker logs gymdb | Select-String "loaded for encryption"   # the last line must name /var/opt/mssql/mssql.pem
+docker cp mssql.pem repnetic-db:/var/opt/mssql/mssql.pem
+docker cp mssql.key repnetic-db:/var/opt/mssql/mssql.key
+docker exec -u root repnetic-db chown mssql /var/opt/mssql/mssql.pem /var/opt/mssql/mssql.key
+docker exec repnetic-db /opt/mssql/bin/mssql-conf set network.tlscert /var/opt/mssql/mssql.pem
+docker exec repnetic-db /opt/mssql/bin/mssql-conf set network.tlskey /var/opt/mssql/mssql.key
+docker exec repnetic-db /opt/mssql/bin/mssql-conf set network.tlsprotocols 1.2
+docker restart repnetic-db
+docker logs repnetic-db | Select-String "loaded for encryption"   # the last line must name /var/opt/mssql/mssql.pem
 ```
 
 Ignore the "please run systemctl restart" notes: `docker restart` does that.
@@ -341,7 +340,7 @@ All API settings live in `gym-api/.env`.
 | `DB_HOST`                    | Yes      |                       | SQL Server's address                                                                                                                                                                                                                            |
 | `DB_USER`, `DB_PASSWORD`     | Yes      |                       | An admin login until setup step 6, then `gym_app`                                                                                                                                                                                               |
 | `DB_PORT`                    | No       | `1433`                |                                                                                                                                                                                                                                                 |
-| `DB_NAME`                    | No       | `Gym_App`             |                                                                                                                                                                                                                                                 |
+| `DB_NAME`                    | No       | `Repnetic`            |                                                                                                                                                                                                                                                 |
 | `DB_TRUST_CERT`              | No       | `false`               | `true` accepts SQL Server's self-signed certificate. Development only: refused with a live `STRIPE_KEY`                                                                                                                                         |
 | `DB_CA_CERT`                 | No       |                       | Path to the certificate file SQL Server was given (see [SQL Server certificate for the live API](#sql-server-certificate-for-the-live-api)). Use it instead of `DB_TRUST_CERT` with a live `STRIPE_KEY`                                         |
 | `JWT_SECRET`                 | Yes      |                       | Signs every token. At least 32 characters, or the API refuses to start                                                                                                                                                                          |
@@ -433,7 +432,7 @@ flowchart LR
     end
     API_JS -- "/api/..." --> Vite["Vite dev server :5173<br/>adds X-Forwarded-For"]
     Vite --> Rust["Rust API · axum<br/>127.0.0.1:5080"]
-    Rust -- SQL --> DB[("SQL Server<br/>Gym_App")]
+    Rust -- SQL --> DB[("SQL Server<br/>Repnetic")]
     Rust -- SMTP --> Mail["Mail server<br/>Mailpit in dev"]
 ```
 
@@ -776,7 +775,7 @@ Routes are shown without the `/api` prefix every one of them has. Bodies are JSO
 ## Project structure
 
 ```
-gymapp/
+Repnetic/
 ├── exercises.json             Exercise data from free-exercise-db
 ├── scripts/
 │   ├── exercise-seed.mjs      Turns exercises.json into seed SQL

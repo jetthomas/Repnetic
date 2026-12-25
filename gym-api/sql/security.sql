@@ -1,11 +1,11 @@
 -- Parts 10 and 11: run once, connected as your ADMIN user (not gym_app), after schema.sql.
 -- Replace the password with the output of: openssl rand -base64 24
--- Change Gym_App if your DB_NAME differs.
+-- Change Repnetic if your DB_NAME differs.
 
 -- Part 10: a login that can only read/write the app's tables
 CREATE LOGIN gym_app WITH PASSWORD = '<a long random password>';
 GO
-USE Gym_App;
+USE Repnetic;
 GO
 CREATE USER gym_app FOR LOGIN gym_app;
 -- No DELETE on Users: deactivating sets Active = 0, and deleting goes through dbo.DeleteMember (below)
@@ -112,7 +112,7 @@ GO
 -- Sign in with Apple or Google. Already set up? Run just this part, after schema.sql has made the table.
 -- No row-level security: signing in reads it before anyone is signed in, as with Users. No DELETE:
 -- the rows go with the account, through dbo.DeleteMember
-USE Gym_App;
+USE Repnetic;
 GO
 GRANT SELECT, INSERT ON dbo.UserLogins TO gym_app;
 GO

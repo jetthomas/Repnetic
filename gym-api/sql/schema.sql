@@ -1,8 +1,8 @@
 -- Every table, column and index the API uses. Run as your ADMIN user (not gym_app), before
 -- security.sql. Safe to run again: it skips whatever already exists, so an existing database
 -- only gets what's new (e.g. the Events indexes).
--- Change Gym_App if your DB_NAME differs.
-USE Gym_App;
+-- Change Repnetic if your DB_NAME differs.
+USE Repnetic;
 -- The filtered indexes on dbo.Coaching need it, and so does every procedure that writes to that table
 -- (it's saved with the procedure). SSMS and VS Code have it on already; sqlcmd (CI) doesn't
 SET QUOTED_IDENTIFIER ON;

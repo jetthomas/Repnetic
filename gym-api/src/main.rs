@@ -163,7 +163,7 @@ fn db_config() -> Config {
             .parse()
             .expect("DB_PORT must be a number"),
     );
-    db_config.database(env_or("DB_NAME", "Gym_App"));
+    db_config.database(env_or("DB_NAME", "Repnetic"));
     db_config.authentication(AuthMethod::sql_server(
         env_required("DB_USER"),
         env_required("DB_PASSWORD"),
