@@ -8,7 +8,7 @@ import {
   WeightField,
 } from './CalorieFields';
 import Field from './Field';
-import { decimal, digits, rangeCheck } from './numberInput';
+import { decimal, digits, inBox, rangeCheck } from './numberInput';
 import { BarSelect, PlateCalculator } from './PlateSheet';
 import { KIT } from './plates';
 import { e1rm } from './progression';
@@ -20,12 +20,13 @@ import { bodyWeightCheck, heightCheck, toKg, weightUnit } from './units';
 import warmups from './warmups';
 import usePageTitle from './usePageTitle';
 import { dayKey } from './week';
+import { LOCALE, num, t, TIMES } from './text';
 
 const TOOLS = [
-  { value: 'plates', label: 'Plates' },
-  { value: 'max', label: 'One-rep max' },
-  { value: 'warmup', label: 'Warm-up' },
-  { value: 'calories', label: 'Calories' },
+  { value: 'plates', label: t('tools.plates') },
+  { value: 'max', label: t('tools.oneRepMax') },
+  { value: 'warmup', label: t('tools.warmUp') },
+  { value: 'calories', label: t('tools.calories') },
 ];
 
 // The free calculators at /tools: no account, nothing sent anywhere. The maths is the app's own.
@@ -35,17 +36,14 @@ export default function Tools({ member = false }) {
   // Starts in the app's unit, but never changes it: a member's forms open in another tab would
   // read what they typed in the old unit as the new one
   const [unit, setUnit] = useState(weightUnit);
-  usePageTitle('Free gym calculators: plates, one-rep max, warm-up, calories');
+  usePageTitle(t('tools.freeGymCalculatorsPlatesOne'));
 
   return (
     <>
-      <p className="row-sub tools-intro">
-        Free, with no account. Work out the plates for a weight, your one-rep max, your warm-up sets
-        and your daily calories.
-      </p>
+      <p className="row-sub explain tools-intro">{t('tools.freeWithNoAccountWork')}</p>
       <SegmentedNav
         className="admin-tabs"
-        label="Calculators"
+        label={t('tools.calculators')}
         sections
         items={TOOLS}
         value={tool}
@@ -54,7 +52,7 @@ export default function Tools({ member = false }) {
       <section className="card tools-card" aria-label={TOOLS.find((t) => t.value === tool).label}>
         <Segmented
           className="field tools-unit"
-          legend="Unit"
+          legend={t('tools.unit')}
           name="unit"
           options={[
             ['kg', 'kg'],
@@ -71,13 +69,10 @@ export default function Tools({ member = false }) {
       </section>
       {!member && (
         <section className="card tools-cta">
-          <h2 className="card-title">Keep track of it all</h2>
-          <p className="row-sub">
-            Repnetic logs every set, spots your PRs, and counts your calories in the same app. Free
-            to start.
-          </p>
+          <h2 className="card-title">{t('tools.keepTrackOfItAll')}</h2>
+          <p className="row-sub explain">{t('tools.repneticLogsEverySetSpots')}</p>
           <a className="pill-btn filled" href="/">
-            Try Repnetic free
+            {t('tools.tryRepneticFree')}
           </a>
         </section>
       )}
@@ -91,8 +86,8 @@ const half = (n) => Math.round(n * 2) / 2;
 function OneRepMax({ unit }) {
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
-  const weightCheck = rangeCheck(weight, 0.5, 2000, `Weight must be 0.5 to 2,000 ${unit}.`);
-  const repsCheck = rangeCheck(reps, 1, 30, 'Reps must be 1 to 30.');
+  const weightCheck = rangeCheck(weight, 0.5, 2000, t('tools.weightMustBe05', { unit }));
+  const repsCheck = rangeCheck(reps, 1, 30, t('tools.repsMustBe1To'));
   const ok = weight && reps && !weightCheck.error && !repsCheck.error;
   // One rep is the max itself; the formula (the app's, for PRs) is meant for more than one
   const max = ok && (Number(reps) === 1 ? Number(weight) : e1rm(Number(weight), Number(reps)));
@@ -101,15 +96,15 @@ function OneRepMax({ unit }) {
       <div className="form-grid">
         <Field
           id="max-weight"
-          label={`Weight lifted (${unit})`}
+          label={t('tools.weightLifted', { unit })}
           {...weightCheck}
           inputMode="decimal"
-          value={weight}
+          value={inBox(weight)}
           onChange={decimal(setWeight)}
         />
         <Field
           id="max-reps"
-          label="Reps"
+          label={t('tools.reps')}
           {...repsCheck}
           inputMode="numeric"
           value={reps}
@@ -119,26 +114,24 @@ function OneRepMax({ unit }) {
       <div className="estimate" role="status">
         {max ? (
           <>
-            <p className="eyebrow">Your estimated one-rep max</p>
+            <p className="eyebrow">{t('tools.yourEstimatedOneRepMax')}</p>
             <p className="estimate-value">
-              {half(max).toLocaleString()} <span>{unit}</span>
+              {half(max).toLocaleString(LOCALE)} <span>{unit}</span>
             </p>
             <dl className="tools-list">
               {[2, 3, 5, 8, 10, 12].map((n) => (
                 <div key={n}>
-                  <dt>{n} reps</dt>
+                  <dt>{t('tools.reps2', { number: n })}</dt>
                   <dd>
-                    {half(max / (1 + n / 30)).toLocaleString()} {unit}
+                    {half(max / (1 + n / 30)).toLocaleString(LOCALE)} {unit}
                   </dd>
                 </div>
               ))}
             </dl>
-            <p className="row-sub">
-              Worked out with the Epley formula. Most accurate under 10 reps.
-            </p>
+            <p className="row-sub explain">{t('tools.workedOutWithTheEpley')}</p>
           </>
         ) : (
-          <p className="row-sub">Type a weight you lifted and how many reps you did.</p>
+          <p className="row-sub explain">{t('tools.typeAWeightYouLifted')}</p>
         )}
       </div>
     </>
@@ -149,17 +142,17 @@ function WarmUp({ unit }) {
   const kit = KIT[unit];
   const [weight, setWeight] = useState('');
   const [bar, setBar] = useState(kit.bars[0]);
-  const check = rangeCheck(weight, 1, 2000, `Weight must be 1 to 2,000 ${unit}.`);
+  const check = rangeCheck(weight, 1, 2000, t('tools.weightMustBe1To', { unit }));
   const sets = weight && !check.error ? warmups(Number(weight), bar, kit.plates) : null;
   return (
     <>
       <div className="form-grid">
         <Field
           id="warmup-weight"
-          label={`Working weight (${unit})`}
+          label={t('tools.workingWeight', { unit })}
           {...check}
           inputMode="decimal"
-          value={weight}
+          value={inBox(weight)}
           onChange={decimal(setWeight)}
         />
         <BarSelect id="warmup-bar" unit={unit} value={bar} onChange={setBar} />
@@ -167,26 +160,23 @@ function WarmUp({ unit }) {
       <div className="estimate" role="status">
         {sets?.length ? (
           <>
-            <p className="eyebrow">Your warm-up sets</p>
+            <p className="eyebrow">{t('tools.yourWarmUpSets')}</p>
             <dl className="tools-list">
               {sets.map((s, i) => (
                 <div key={i}>
-                  <dt>Set {i + 1}</dt>
+                  <dt>{t('tools.set', { number: i + 1 })}</dt>
                   <dd>
-                    {s.weight} {unit} × {s.reps}
+                    {num(s.weight)} {unit} {TIMES} {s.reps}
                   </dd>
                 </div>
               ))}
             </dl>
-            <p className="row-sub">
-              The empty bar, then 40%, 60% and 80% of your working weight, rounded down to what
-              standard plates make.
-            </p>
+            <p className="row-sub explain">{t('tools.theEmptyBarThen40')}</p>
           </>
         ) : sets ? (
-          <p className="row-sub">That&apos;s the bar alone, so no warm-up sets are needed.</p>
+          <p className="row-sub explain">{t('tools.thatsTheBarAloneSo')}</p>
         ) : (
-          <p className="row-sub">Type the weight of your first working set.</p>
+          <p className="row-sub explain">{t('tools.typeTheWeightOfYour')}</p>
         )}
       </div>
     </>
@@ -219,28 +209,23 @@ function Calories({ unit }) {
         <GoalField value={goal} onChange={setGoal} />
         <WeightField id="cal-weight" unit={unit} value={weight} onChange={setWeight} />
         <HeightField id="cal-height" value={height} onChange={setHeight} />
-        <BirthField
-          id="cal-birth"
-          check={{ max: today }}
-          value={birthDate}
-          onChange={setBirthDate}
-        />
+        <BirthField age={0} value={birthDate} onChange={setBirthDate} />
         <SexField id="cal-sex" value={sex} onChange={setSex} />
         <ActivityField id="cal-activity" value={activity} onChange={setActivity} />
       </div>
       <div className="estimate" role="status">
         {target ? (
           <>
-            <p className="eyebrow">Your daily target</p>
+            <p className="eyebrow">{t('tools.yourDailyTarget')}</p>
             <p className="estimate-value">
-              {target.kcal.toLocaleString()} <span>kcal a day.</span>
+              {target.kcal.toLocaleString(LOCALE)} <span>{t('tools.kcalADay')}</span>
             </p>
             <TargetNote target={target} />
             <dl className="tools-list">
               {[
-                ['Protein', target.proteinG],
-                ['Carbs', target.carbsG],
-                ['Fat', target.fatG],
+                [t('tools.protein'), target.proteinG],
+                [t('tools.carbs'), target.carbsG],
+                [t('tools.fat'), target.fatG],
               ].map(([name, g]) => (
                 <div key={name}>
                   <dt>{name}</dt>
@@ -248,14 +233,10 @@ function Calories({ unit }) {
                 </div>
               ))}
             </dl>
-            <p className="row-sub">
-              An estimate (the Mifflin-St Jeor formula). A general guide, not medical advice.
-            </p>
+            <p className="row-sub explain">{t('tools.anEstimateTheMifflinSt')}</p>
           </>
         ) : (
-          <p className="row-sub">
-            Fill in weight, height, date of birth and activity level for an estimate.
-          </p>
+          <p className="row-sub explain">{t('tools.fillInWeightHeightDate')}</p>
         )}
       </div>
     </>

@@ -1,9 +1,10 @@
 import { getInsights, getMuscles, getRecords } from './api';
 import lastWeek, { weekStats } from './lastWeek';
 import { Body } from './musclemap';
-import { shade } from './muscles';
+import { muscleName, shade } from './muscles';
 import StatRow from './StatRow';
 import useLoad, { prefetch } from './useLoad';
+import { t } from './text';
 
 // The last 7 days at a glance: the muscles trained on a body map, then how much. The figures come from
 // the workouts History already loaded. A line, not three zeros, for a quiet week; "–" for time when
@@ -21,27 +22,29 @@ export default function RecapCard({ token, plus, workouts, onOpenProgress }) {
   return (
     <section className="card recap" aria-labelledby="recap-card-title">
       <h2 id="recap-card-title" className="section-title">
-        Last 7 days
+        {t('recapCard.last7Days')}
       </h2>
-      {quiet && <p className="hint">No workouts in the last 7 days.</p>}
+      {quiet && <p className="hint">{t('recapCard.noWorkoutsInTheLast')}</p>}
       {!quiet && error && (
         <>
-          <p className="hint">Your muscles couldn't load.</p>
+          <p className="hint">{t('recapCard.yourMusclesCouldntLoad')}</p>
           <button className="outline-btn" type="button" onClick={reload}>
-            Try again
+            {t('recapCard.tryAgain')}
           </button>
         </>
       )}
       {!quiet && !error && (
         <>
-          <p className="row-sub">The redder the muscle, the more sets.</p>
+          <p className="row-sub">{t('recapCard.theRedderTheMuscleThe')}</p>
           {/* Drawn unshaded while the sets load, so nothing moves when they come */}
           <div className="recap-figure" aria-hidden="true">
             <Body shades={Object.fromEntries(trained.map((r) => [r.muscle, shade(r.sets)]))} />
           </div>
           {trained.length > 0 && (
             <p className="visually-hidden">
-              Sets for each muscle: {trained.map((r) => `${r.muscle} ${r.sets}`).join(', ')}.
+              {t('recapCard.setsForEachMuscle', {
+                list: trained.map((r) => `${muscleName(r.muscle)} ${r.sets}`).join(', '),
+              })}
             </p>
           )}
         </>
@@ -58,7 +61,7 @@ export default function RecapCard({ token, plus, workouts, onOpenProgress }) {
           prefetch('records', () => getRecords(token));
         }}
       >
-        See progress
+        {t('recapCard.seeProgress')}
       </button>
     </section>
   );

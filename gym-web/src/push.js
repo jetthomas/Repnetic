@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { deletePush, getPushKey, savePush } from './api';
 import { userIdOf } from './outbox';
+import { t } from './text.js';
 
 // Phone notifications for new messages and reminders (web push), on the website and its home-screen
 // app. The API sends them (push.rs, reminders.rs) and public/sw.js shows them. Not in the App Store and Google Play apps, whose
@@ -74,7 +75,7 @@ export async function turnOnPush(token, reminders = false) {
   if ((await Notification.requestPermission()) !== 'granted') return pushState(me);
   // No service worker yet: the very first visit, or a development build, which has none
   if (!(await navigator.serviceWorker.getRegistration()))
-    throw new Error('Notifications aren’t ready yet. Reload the page, then try again.');
+    throw new Error(t('push.notificationsArentReadyYetReload'));
   try {
     // A browser that can't reach its push service may never answer. One that's only slow still counts
     const late = new Promise((_, stop) => setTimeout(stop, 45_000, new Error('too slow')));
@@ -83,7 +84,7 @@ export async function turnOnPush(token, reminders = false) {
     await Promise.race([subscribe(token, messages).then(keep), late]);
   } catch (err) {
     if (err.status) throw err; // the API's own words
-    throw new Error('Notifications didn’t turn on. Check your connection, then try again.', {
+    throw new Error(t('push.notificationsDidntTurnOnCheck'), {
       cause: err,
     });
   }

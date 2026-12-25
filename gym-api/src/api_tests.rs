@@ -320,7 +320,7 @@ async fn api() -> Api {
         mail_from: "Repnetic <tests@example.com>".parse().unwrap(),
         error_mail_to: Some("errors@test.invalid".into()),
         support_mail_to: "support@test.invalid".into(),
-        http: reqwest::Client::new(),
+        http: crate::state::http_client(),
         stripe_key: "sk_test_none".into(),
         stripe_url: format!("{fake}/stripe"),
         stripe_price_id: "price_none".into(),
@@ -341,7 +341,7 @@ async fn api() -> Api {
         .await
         .unwrap()
         .execute(
-            "DELETE FROM dbo.RateLimits WHERE Bucket IN (N'mail-anon', N'support')",
+            "DELETE FROM dbo.RateLimits WHERE Bucket IN (N'mail-anon', N'support', N'report')",
             &[],
         )
         .await
@@ -761,6 +761,70 @@ async fn exercise_notes_are_saved() {
     assert_eq!(status, StatusCode::OK);
     let (_, detail) = api.by(&a, Method::GET, &path, None).await;
     assert_eq!(detail["exercises"][0]["notes"], Value::Null);
+}
+
+// Plus members read a shared exercise's steps in order. The list says which have any, to everyone;
+// a member's own never do
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn plus_members_read_how_to_do_a_shared_exercise() {
+    let api = api().await;
+    let (plus, free) = (api.member().await, api.member().await);
+    let mut db = connect(&api.state).await.unwrap();
+    db.execute(
+        "UPDATE dbo.Users SET MembershipStatus = 'active' WHERE Id = @P1",
+        &[&plus.id],
+    )
+    .await
+    .unwrap();
+    // CI's database has no library, so two of its own: one with steps, one without
+    let mut shared = Vec::new();
+    for steps in [Some("Lie down.\nPress it up. Tip: go slowly."), None] {
+        let row = one_row(
+            &mut db,
+            "INSERT INTO dbo.Exercises (Name, Instructions) OUTPUT INSERTED.Id VALUES (@P1, @P2)",
+            &[&format!("Steps {}", client_id()), &steps],
+        )
+        .await
+        .unwrap();
+        shared.push(row.and_then(|r| r.get::<i32, _>(0)).unwrap());
+    }
+    let own = api.own_exercise(&plus, "Own press").await;
+    // The app never gives one steps; if one had some, they'd still not be read here
+    db.execute(
+        "UPDATE dbo.Exercises SET Instructions = 'Private.' WHERE Id = @P1",
+        &[&own],
+    )
+    .await
+    .unwrap();
+    let path = |id: i32| format!("/exercises/{id}/how-to");
+
+    let (status, body) = api.by(&plus, Method::GET, &path(shared[0]), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body,
+        json!({ "steps": ["Lie down.", "Press it up. Tip: go slowly."] })
+    );
+    let (status, _) = api.by(&free, Method::GET, &path(shared[0]), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "it's a Plus feature");
+    for id in [shared[1], own] {
+        let (status, _) = api.by(&plus, Method::GET, &path(id), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    let (_, list) = api.by(&free, Method::GET, "/exercises", None).await;
+    let how_to = |id: i32| {
+        let list = list.as_array().unwrap();
+        list.iter().find(|e| e["id"] == id).unwrap()["howTo"].clone()
+    };
+    assert_eq!([how_to(shared[0]), how_to(shared[1])], [true, false]);
+    // Not left for the other tests to come across
+    db.execute(
+        "DELETE FROM dbo.Exercises WHERE Id IN (@P1, @P2)",
+        &[&shared[0], &shared[1]],
+    )
+    .await
+    .unwrap();
 }
 
 // The exercise picker's Recent list: newest first, each exercise once, and only the member's own
@@ -4330,13 +4394,13 @@ async fn only_the_active_links_own_pt_reaches_a_client() {
             ] {
                 let (status, text) = api.by(who, method.clone(), &path, body).await;
                 assert_eq!(status, expected, "{method} {path}: {text}");
-                if expected == StatusCode::NOT_FOUND {
+                if expected == StatusCode::GONE {
                     assert_eq!(text, "Client not found.", "{method} {path}");
                 }
             }
         }
     };
-    refused(&other, link, StatusCode::NOT_FOUND).await;
+    refused(&other, link, StatusCode::GONE).await;
     refused(&sam, link, StatusCode::FORBIDDEN).await;
     // The other PT's own client is no way in to Sam's routine
     let theirs = api.by(&other, Method::GET, "/coach/clients", None).await.1[0]["id"].clone();
@@ -4359,7 +4423,7 @@ async fn only_the_active_links_own_pt_reaches_a_client() {
         .await
         .unwrap();
         if active == 0 {
-            refused(&pt, link, StatusCode::NOT_FOUND).await;
+            refused(&pt, link, StatusCode::GONE).await;
         }
     }
     assert_eq!(
@@ -4370,7 +4434,7 @@ async fn only_the_active_links_own_pt_reaches_a_client() {
 
     let end = format!("/me/coach/{link}/end");
     api.by(&sam, Method::POST, &end, None).await;
-    refused(&pt, link, StatusCode::NOT_FOUND).await;
+    refused(&pt, link, StatusCode::GONE).await;
 
     // An invite still waiting isn't a way in either
     let new = api.member().await;
@@ -4381,7 +4445,7 @@ async fn only_the_active_links_own_pt_reaches_a_client() {
         Some(json!({ "email": new.email })),
     )
     .await;
-    refused(&pt, invite_id(&api, &new).await, StatusCode::NOT_FOUND).await;
+    refused(&pt, invite_id(&api, &new).await, StatusCode::GONE).await;
 }
 
 // What a member writes in the chat, as the app sends it
@@ -5261,6 +5325,70 @@ async fn old_unanswered_invites_are_deleted() {
     assert_eq!(left, vec![new, sam.email]);
 }
 
+// Changing email says when an address is taken, so a member gets a few tries at it, not a way to go
+// through a list of addresses. One already taken spends a try too
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_member_can_only_ask_about_a_few_addresses() {
+    let api = api().await;
+    let (m, other) = (api.member().await, api.member().await);
+    let ask = async |who: &Member, email: &str| {
+        let body = json!({ "email": email, "password": PASSWORD });
+        api.by(who, Method::POST, "/account/email", Some(body))
+            .await
+            .0
+    };
+    for _ in 0..5 {
+        assert_eq!(ask(&m, &other.email).await, StatusCode::CONFLICT);
+    }
+    assert_eq!(
+        ask(&m, &other.email).await,
+        StatusCode::TOO_MANY_REQUESTS,
+        "a 6th"
+    );
+    assert_eq!(
+        ask(&other, &m.email).await,
+        StatusCode::CONFLICT,
+        "their own tries, not everyone's"
+    );
+}
+
+// A stolen session doesn't get more guesses at the password than logging in does: the same 10 tries,
+// which the login screen then counts too. From another address the member can still change it
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn guessing_the_password_inside_an_account_is_limited_like_logging_in() {
+    let api = api().await;
+    let m = api.member().await;
+    let change = async |ip: &str, current: &str| {
+        let body = json!({ "current": current, "new": "another-Long-one-7!" });
+        api.call(
+            Method::POST,
+            "/auth/password",
+            Some(&m.token),
+            ip,
+            Some(body),
+        )
+        .await
+        .0
+    };
+    let thief = new_ip();
+    for _ in 0..10 {
+        assert_eq!(change(&thief, "wrong").await, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(
+        change(&thief, PASSWORD).await,
+        StatusCode::TOO_MANY_REQUESTS,
+        "an 11th, even the right one"
+    );
+    assert_eq!(
+        api.login(&m.email, PASSWORD, &thief, false).await.status(),
+        StatusCode::UNAUTHORIZED,
+        "nor at login"
+    );
+    assert_eq!(change(&m.ip, PASSWORD).await, StatusCode::OK);
+}
+
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn a_member_renames_and_changes_email_only_once_the_link_is_opened() {
@@ -6002,7 +6130,7 @@ async fn a_message_notifies_the_other_ones_phone_and_never_says_what_it_says() {
     // All of it, so nothing of the message can be in there
     assert_eq!(
         open(&own, body),
-        json!({ "title": "2 new messages from Test", "chat": link, "page": "coach", "unread": 2 })
+        json!({ "title": "2 new messages from Test", "body": "Tap to read it", "chat": link, "page": "coach", "unread": 2 })
     );
     assert_eq!(
         phones(&api, &sam).await,
@@ -6309,6 +6437,75 @@ async fn a_reminder_goes_once_and_not_to_someone_who_has_done_it() {
     assert_eq!(
         api.by(&a, Method::GET, "/me/reminders", None).await.1,
         json!({ "train": null, "weigh": { "hour": 7 } })
+    );
+}
+
+// Answers follow the app that asks (X-Language). What's sent to a member follows the language saved on
+// their account, whoever caused it: an admin or a PT whose own app is in English
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_member_is_answered_and_written_to_in_their_language() {
+    let api = api().await;
+    let (m, admin, pt) = (api.member().await, api.member().await, api.member().await);
+    let asked_in = async |language: &str| {
+        let wrong = json!({ "email": m.email, "password": "not-the-password" });
+        let res = api
+            .http
+            .post(format!("{}/auth/login", api.base))
+            .header("X-Forwarded-For", new_ip())
+            .header("X-Language", language)
+            .json(&wrong)
+            .send()
+            .await
+            .unwrap();
+        res.text().await.unwrap()
+    };
+    assert_eq!(asked_in("de").await, "E-Mail oder Passwort ist falsch.");
+    assert_eq!(asked_in("xx").await, "Wrong email or password.");
+
+    let pick = async |code: &str| {
+        let body = Some(json!({ "language": code }));
+        api.by(&m, Method::PUT, "/account/language", body).await.0
+    };
+    let saved = async || api.by(&m, Method::GET, "/account", None).await.1["language"].clone();
+    assert_eq!(saved().await, Value::Null, "nobody has picked one yet");
+    assert_eq!(pick("xx").await, StatusCode::BAD_REQUEST);
+    assert_eq!(pick("de").await, StatusCode::NO_CONTENT);
+    assert_eq!(saved().await, "de");
+
+    api.grant(&admin, "IsAdmin").await;
+    let link = format!("/admin/users/{}/reset-link", m.id);
+    api.by(&admin, Method::POST, &link, None).await;
+    assert!(api.mailed(&m.email, "Der Link gilt 15 Minuten.").await);
+
+    let weigh = json!({ "zone": "UTC", "lb": false, "weigh": { "hour": 7 } });
+    api.by(&m, Method::PUT, "/me/reminders", Some(weigh)).await;
+    let before = (chrono::Utc::now() - chrono::Duration::days(2)).date_naive();
+    let kg = Some(json!({ "date": before.to_string(), "kg": 74.2 }));
+    api.by(&m, Method::PUT, "/me/weights", kg).await;
+    let (service, posts) = fake_push_service().await;
+    let own = add_phone(&api, &m, &format!("{service}/m")).await;
+    reminders_due(&api, &m, 1).await;
+    crate::reminders::send_due(&api.state).await.unwrap();
+    let chat = coached(&api, &pt, &m).await;
+    let at = format!("/chats/{chat}/messages");
+    api.by(&pt, Method::POST, &at, note("Hi")).await;
+    tokio::time::sleep(ANNOUNCED).await;
+    let sent = std::mem::take(&mut *posts.lock().unwrap());
+    let said: Vec<_> = sent
+        .iter()
+        .map(|(.., body)| open(&own, body))
+        .map(|n| (n["title"].clone(), n["body"].clone()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (
+                json!("Zeit zum Wiegen"),
+                json!("Beim letzten Mal waren es 74,2 kg.")
+            ),
+            (json!("Neue Nachricht von Test"), json!("Zum Lesen tippen")),
+        ]
     );
 }
 

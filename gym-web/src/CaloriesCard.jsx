@@ -1,6 +1,7 @@
 import Skeleton from './Skeleton';
 import targets from './targets';
 import { MACROS, mealLabel, mealNow, total } from './meals';
+import { LOCALE, t } from './text';
 
 // Today's calories at a glance; the Calories page has the detail. HomeScreen loads profile and
 // entries. profile: undefined = loading; null = nothing saved yet. `onLog(meal)` opens the food
@@ -10,12 +11,12 @@ export default function CaloriesCard({ profile, entries, error, onRetry, onOpen,
     return (
       <section className="card" aria-labelledby="calories-title">
         <h2 id="calories-title" className="section-title">
-          Calories
+          {t('caloriesCard.calories')}
         </h2>
-        <p className="hint">Today's calories couldn't load.</p>
+        <p className="hint">{t('caloriesCard.todaysCaloriesCouldntLoad')}</p>
         <div className="card-actions">
           <button className="outline-btn" type="button" onClick={onRetry}>
-            Try again
+            {t('caloriesCard.tryAgain')}
           </button>
         </div>
       </section>
@@ -29,12 +30,12 @@ export default function CaloriesCard({ profile, entries, error, onRetry, onOpen,
     return (
       <section className="card" aria-labelledby="calories-title">
         <h2 id="calories-title" className="section-title">
-          Calories
+          {t('caloriesCard.calories')}
         </h2>
-        <p className="hint">Set a goal to see how much is left to eat each day.</p>
+        <p className="hint">{t('caloriesCard.setAGoalToSee')}</p>
         <div className="card-actions">
           <button className="outline-btn" type="button" onClick={onOpen}>
-            Set up calories
+            {t('caloriesCard.setUpCalories')}
           </button>
         </div>
       </section>
@@ -46,11 +47,11 @@ export default function CaloriesCard({ profile, entries, error, onRetry, onOpen,
   return (
     <section className="card" aria-labelledby="calories-title">
       <h2 id="calories-title" className="section-title">
-        Calories
+        {t('caloriesCard.calories')}
       </h2>
       <KcalRings entries={entries} target={target} />
       <button className="outline-btn wide" type="button" onClick={() => onLog(meal)}>
-        Add food to {mealLabel(meal)}
+        {t('caloriesCard.addFoodTo', { meal: mealLabel(meal) })}
       </button>
     </section>
   );
@@ -65,8 +66,12 @@ export function KcalRings({ entries, target }) {
       {target && <MacroRings entries={entries} target={target} />}
       <div>
         <p className="kcal-left">
-          <strong>{Math.abs(target ? target.kcal - eaten : eaten).toLocaleString()}</strong>{' '}
-          {!target ? 'kcal eaten' : eaten > target.kcal ? 'kcal over' : 'kcal left'}
+          <strong>{Math.abs(target ? target.kcal - eaten : eaten).toLocaleString(LOCALE)}</strong>{' '}
+          {!target
+            ? t('caloriesCard.kcalEaten')
+            : eaten > target.kcal
+              ? t('caloriesCard.kcalOver')
+              : t('caloriesCard.kcalLeft')}
         </p>
         <dl className="macro-legend">
           {MACROS.map(([label, field]) => (
@@ -74,7 +79,7 @@ export function KcalRings({ entries, target }) {
               <dt>{label}</dt>
               <dd>
                 {Math.round(total(entries, field))}{' '}
-                <span>{target ? `of ${target[field]} g` : 'g'}</span>
+                <span>{target ? t('caloriesCard.ofG', { goal: target[field] }) : 'g'}</span>
               </dd>
             </div>
           ))}

@@ -1,6 +1,7 @@
 import { stepKg, suggest } from './progression.js';
 import { supersetIds } from './supersets.js';
 import { setKg, weightField } from './units.js';
+import { t } from './text.js';
 
 // The workout screen's working-out, kept apart from its markup so it can be tested on its own.
 // `exercise` is one of a draft's exercises (Draft.jsx): its sets as typed, and last time's in `previous`
@@ -154,7 +155,7 @@ export function toWorkout(draft, unit, now = Date.now()) {
     ? Number(draft.minutes) * 60
     : Math.round((lastTick - draft.startedAt) / 1000);
   return {
-    name: draft.name.trim() || 'Workout',
+    name: draft.name.trim() || t('workout.workout'),
     date: new Date(draft.startedAt).toISOString(),
     // Always sent, '' when blank: on an edit that clears them, where leaving it out would keep them
     notes: draft.notes.trim(),

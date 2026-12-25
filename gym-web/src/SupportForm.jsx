@@ -6,23 +6,24 @@ import Notice from './Notice';
 import useFieldError from './useFieldError';
 import Segmented from './Segmented';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // What the message is about: the label over the box, and what to write in it. An idea's email starts
 // with "Idea: ", so support can tell them apart
 const KINDS = {
   problem: {
-    name: 'A problem',
-    label: 'What went wrong?',
-    hint: 'What you were doing, and what happened',
-    blank: 'Write what went wrong.',
+    name: t('supportForm.aProblem'),
+    label: t('supportForm.whatWentWrong'),
+    hint: t('supportForm.whatYouWereDoingAnd'),
+    blank: t('supportForm.writeWhatWentWrong'),
     start: '',
   },
   idea: {
-    name: 'An idea',
-    label: 'What would you like to see?',
-    hint: 'What it would do for you',
-    blank: 'Write your idea.',
-    start: 'Idea: ',
+    name: t('supportForm.anIdea'),
+    label: t('supportForm.whatWouldYouLikeTo'),
+    hint: t('supportForm.whatItWouldDoFor'),
+    blank: t('supportForm.writeYourIdea'),
+    start: t('supportForm.idea'),
   },
 };
 
@@ -60,7 +61,7 @@ export default function SupportForm({ token, email }) {
   return (
     <form className="card" onSubmit={send}>
       <Segmented
-        legend="What’s it about?"
+        legend={t('supportForm.whatsItAbout')}
         name="support-kind"
         options={Object.entries(KINDS).map(([value, { name }]) => [value, name])}
         value={kind}
@@ -80,11 +81,13 @@ export default function SupportForm({ token, email }) {
           {error}
         </FieldError>
       </div>
-      <p className="row-sub">We’ll reply to {email ?? 'your email'}.</p>
+      <p className="row-sub">
+        {t('supportForm.wellReplyTo', { email: email ?? t('supportForm.yourEmail') })}
+      </p>
       <ErrorMsg>{message}</ErrorMsg>
-      {sent && <Notice>Sent. We’ll get back to you by email.</Notice>}
+      {sent && <Notice>{t('supportForm.sentWellGetBackTo')}</Notice>}
       <button className="login-btn" type="submit" disabled={loading}>
-        {loading ? 'Sending…' : 'Send'}
+        {loading ? t('supportForm.sending') : t('supportForm.send')}
       </button>
     </form>
   );

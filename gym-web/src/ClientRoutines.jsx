@@ -13,6 +13,7 @@ import RoutineText from './RoutineText';
 import { SkeletonRows } from './Skeleton';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // A client's routines, for their PT to make, change and delete. editId: undefined = the list; 'new',
 // or the id of the routine to edit
@@ -56,7 +57,11 @@ export default function ClientRoutines({ token, id, ask, first, editId, onEdit, 
           key={editId}
           token={token}
           routine={editing.id ? editing : null}
-          title={editing.id ? 'Edit routine' : `New routine for ${first}`}
+          title={
+            editing.id
+              ? t('clientRoutines.editRoutine')
+              : t('clientRoutines.newRoutineFor', { name: first })
+          }
           save={(body) =>
             ask(
               editing.id
@@ -66,7 +71,7 @@ export default function ClientRoutines({ token, id, ask, first, editId, onEdit, 
           }
           sharedOnly
           onSaved={() => {
-            setNotice(`Saved. ${first} has it now.`);
+            setNotice(t('clientRoutines.savedHasItNow', { name: first }));
             onClose();
             reload();
           }}
@@ -75,9 +80,9 @@ export default function ClientRoutines({ token, id, ask, first, editId, onEdit, 
         />
         {deleting && (
           <ConfirmDialog
-            title={`Delete ${deleting.name}?`}
-            body={`It goes from ${first}’s routines. Workouts done from it stay in their history.`}
-            confirmLabel="Delete"
+            title={t('clientRoutines.delete', { name: deleting.name })}
+            body={t('clientRoutines.itGoesFromSRoutines', { name: first })}
+            confirmLabel={t('clientRoutines.delete2')}
             danger
             onConfirm={remove}
             onCancel={() => setDeleting(null)}
@@ -92,9 +97,11 @@ export default function ClientRoutines({ token, id, ask, first, editId, onEdit, 
       <div className="section-head split-head">
         <div>
           <h2 id="client-routines" className="section-title">
-            Routines
+            {t('clientRoutines.routines')}
           </h2>
-          <p className="row-sub">{first} starts these from the Workout tab.</p>
+          <p className="row-sub">
+            {t('clientRoutines.startsTheseFromTheWorkout', { name: first })}
+          </p>
         </div>
         <button
           className="outline-btn"
@@ -102,7 +109,7 @@ export default function ClientRoutines({ token, id, ask, first, editId, onEdit, 
           disabled={!routines}
           onClick={() => edit('new')}
         >
-          New routine
+          {t('clientRoutines.newRoutine')}
         </button>
       </div>
       <Notice>{notice}</Notice>
@@ -110,24 +117,26 @@ export default function ClientRoutines({ token, id, ask, first, editId, onEdit, 
       {!routines && !loadError && (
         <>
           <span className="visually-hidden" role="status">
-            Loading…
+            {t('clientRoutines.loading')}
           </span>
-          <SkeletonRows end={<span className="outline-btn">Edit</span>} />
+          <SkeletonRows end={<span className="outline-btn">{t('clientRoutines.edit')}</span>} />
         </>
       )}
       {routines?.length === 0 && (
-        <p className="row-sub client-empty">None yet. Make {first} a first one.</p>
+        <p className="row-sub client-empty">
+          {t('clientRoutines.noneYetMakeAFirst', { name: first })}
+        </p>
       )}
       {routines?.map((r) => (
         <div className="row static" key={r.id}>
-          <RoutineText routine={r} from="From you" />
+          <RoutineText routine={r} from={t('clientRoutines.fromYou')} />
           <button
             className="outline-btn"
             type="button"
-            aria-label={`Edit ${r.name}`}
+            aria-label={t('clientRoutines.edit2', { name: r.name })}
             onClick={() => edit(r.id)}
           >
-            Edit
+            {t('clientRoutines.edit')}
           </button>
         </div>
       ))}

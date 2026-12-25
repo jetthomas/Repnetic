@@ -26,6 +26,7 @@ A full-stack workout tracker. Members log workouts set by set (even with no sign
   - [Logging a workout](#logging-a-workout)
   - [Offline mode](#offline-mode)
   - [Muscle map, plate calculator and admin](#muscle-map-plate-calculator-and-admin)
+  - [Languages](#languages)
   - [The website's structure](#the-websites-structure)
 - [API reference](#api-reference)
 - [Project structure](#project-structure)
@@ -39,10 +40,12 @@ A full-stack workout tracker. Members log workouts set by set (even with no sign
 - Two-factor authentication with an authenticator app, plus 10 one-time recovery codes
 - Forgot password by email; change password; delete (deactivate) and reactivate your account
 - Log a workout: search the exercise library, see last time's numbers for each exercise, tick sets as you go, optional RIR (reps in reserve), left/right sets for one-sided (unilateral) exercises, and notes
+- Swap an exercise mid-workout when its machine is taken: close matches in one tap, or any other from the library
 - Rest timer after each set, with a default you choose, an own rest per exercise, and −15s / +15s while resting
 - PR alerts: on estimated one-rep max, or on reps for a set with no weight (pull-ups, dips)
 - A streak of weeks in a row with at least one workout
 - Works offline: a workout in progress survives a refresh, and a finished workout waits on the phone until there's signal
+- The app, its emails and its notifications in 10 languages: English, te reo Māori, Spanish, French, German, Portuguese, Chinese, Japanese, Hindi and Arabic (Account > App)
 - Carry on a workout on another device: the one in progress follows the member, and sets ticked on two devices are all kept
 - Workout history and a front/back muscle map of the last 30 days
 - Plate calculator: the fewest plates per side for any weight
@@ -51,6 +54,7 @@ A full-stack workout tracker. Members log workouts set by set (even with no sign
 **Plus** (paid through Stripe; admins get it free)
 
 - Barcode scanning for food, set to the grams eaten (Open Food Facts gives it per 100 g)
+- How to do each exercise in the shared library, step by step: from its ⋯ menu in a workout, or before adding it
 - A progress chart of estimated one-rep max for every exercise
 - Your lifts: the 5 exercises done most, week by week over 12 weeks (Progress page, from Account or the dashboard)
 - Sets per muscle in the last 7 days, against the 10 to 20 a week most lifters grow best on (Progress page)
@@ -155,6 +159,12 @@ node scripts/exercise-seed.mjs exercises.json > seed-exercises.sql
 
 It skips exercises that are already loaded, so it's safe to run again.
 
+Then run [`gym-api/sql/exercise-steps.sql`](gym-api/sql/exercise-steps.sql), which fills in how to do each one (Plus). It needs the `Instructions` column from `schema.sql`, and is safe to run again too. Run it after loading more exercises. To change a step, edit it in `exercises.json`, or in `scripts/extra-exercise-steps.json` for the ones free-exercise-db has no steps for, then make the file again:
+
+```sh
+node scripts/exercise-steps.mjs > gym-api/sql/exercise-steps.sql
+```
+
 ### 6. Lock down the database (recommended)
 
 Run [`gym-api/sql/security.sql`](gym-api/sql/security.sql) as the admin login. It creates a `gym_app` login that can only read and write the app's tables, and turns on row-level security so a query can only see the member's own workouts.
@@ -234,17 +244,20 @@ Row-level security and `gym_app`'s rights come with the backup, so `security.sql
 
 ## Automatic backups on the Windows PC
 
-[`scripts/backup-db.ps1`](scripts/backup-db.ps1) backs up the live database every night, on the Windows PC that runs it. Each run makes a backup, restores it into a scratch database to prove it works, deletes the scratch one, and copies the backup somewhere else. It keeps the newest 30 in each place (a few MB each).
+[`scripts/backup-db.ps1`](scripts/backup-db.ps1) backs up the live database every night, on the Windows PC that runs it. Each run makes a backup, restores it into a scratch database to prove it works, deletes the scratch one, and puts an encrypted copy somewhere else. It keeps the newest 30 in each place (a few MB each).
 
 If anything fails, a message stays on the PC's screen until you close it. Everything is in `backup.log`, in the `RepneticBackups` folder of your home folder.
 
-**1. Pick where the copies go.** It has to be something that survives this PC's disk dying: a USB drive that stays plugged in, or a shared folder on another computer at home. The backups hold members' emails and health data, so turn on BitLocker for a USB drive. Don't use OneDrive or another cloud folder: the privacy policy says backups stay in Australia.
+**1. Pick where the copies go.** It has to be something that survives this PC's disk dying: a USB drive that stays plugged in, or a shared folder on another computer at home. The copies are encrypted, so nobody who finds the drive or opens the folder can read them. Don't use OneDrive or another cloud folder: the privacy policy says backups stay in Australia.
 
-**2. Save the `sa` password.** In PowerShell, as the Windows user that runs the API. It asks for the password, and saves it so that only this user on this PC can read it:
+**2. Save two passwords.** In PowerShell, as the Windows user that runs the API. Each line asks for a password, and saves it so that only this user on this PC can read it. The first is SQL Server's `sa` password. The second is a new one that locks the copies: 16 characters or more, plain letters and numbers.
 
 ```powershell
 Get-Credential sa | Export-Clixml $HOME\repnetic-sa.xml
+Get-Credential copies | Export-Clixml $HOME\repnetic-copies.xml
 ```
+
+**Keep the second password somewhere other than this PC**, in a password manager say. If the PC dies, the copies are all that's left, and nothing opens them without it.
 
 **3. Run it once by hand**, with your folder from step 1:
 
@@ -253,7 +266,7 @@ cd $HOME\gymapp
 powershell -ExecutionPolicy Bypass -File scripts\backup-db.ps1 -CopyTo E:\RepneticBackups
 ```
 
-It should say `made …, and restored it: … members`, then `copied it to …`. Check that the number of members is right.
+It should say `made …, and restored it: … members`, then `copied it to …, encrypted`. Check that the number of members is right. If the folder has copies from before they were encrypted (`.bak`, not `.bak.enc`), delete those: anyone can read them.
 
 **4. Run it every night at 3.** If the PC was off or asleep at 3, it runs when it's next on. Docker Desktop only runs while you're logged in to Windows, and so does this:
 
@@ -273,6 +286,13 @@ If your home folder's name has a space in it, put the path after `-File` in `\"`
 To stop it: `Unregister-ScheduledTask 'Repnetic backup'`.
 
 **To restore one**, follow [Moving the database to another computer](#moving-the-database-to-another-computer) from step 2. To put it back on the same PC, stop the API and start at step 3, adding `, REPLACE` to throw away the broken `Gym_App`.
+
+A copy (`.bak.enc`) has to be opened first, in a macOS or Linux terminal (on Windows, in WSL). It asks for the second password from step 2 above:
+
+```sh
+F=Gym_App_2026-12-01_030000.bak   # the copy's name, without .enc
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in $F.enc -out $F
+```
 
 ## SQL Server certificate for the live API
 
@@ -612,6 +632,19 @@ Logging and finishing a workout work with no signal. Everything else needs a con
 
 **Admin.** Admin routes use the `AdminUser` extractor: the same token check, plus `IsAdmin` read from the database on every request. Admins can't remove their own admin access, so there's always at least one. Admin actions are recorded in `Events`. The Admin screen also shows your previous login and any failed password attempts since.
 
+### Languages
+
+Every sentence is in a text file, not in the code: the website's in `gym-web/src/text/<language>.json` and the API's (errors, emails, notifications) in `gym-api/text/<language>.json`. `en.json` is the one to write in first. In the code, `t('nextUp.startWorkout')` or `t("push.lastWeight")` gives the text in the member's language, and `{n}` in it is a gap to fill. A text with a count holds a form for each: `{ "one": "{n} set", "other": "{n} sets" }`.
+
+The language a member picks is kept on the phone, so the app opens in it with no signal, and on their account (`Users.Language`), so emails and notifications follow it. The app sends it with every request as `X-Language`. English is the default, and it stands in for any text a language doesn't have.
+
+- **To change a text**, edit it in the language's file. **To add one**, put it in `en.json` and in every other language's file: the tests fail until each has it with the same gaps.
+- **To add a language**, copy `en.json` in both folders, translate it, and add its line to `LANGUAGES` in `gym-web/src/text.js` and to `FILES` in `gym-api/src/text.rs`.
+- **Dates and numbers** come from the browser, for the language and the phone's region (`dateOf` and `num` in `text.js`). Few browsers know Māori dates, so those names are in `text.js`.
+- **Still English everywhere**: the Admin and discount-code screens, the privacy policy and terms (the English is the one that counts), exercise names and steps, the food library, and the log export, so a file from one language can be read back in another.
+
+The translations haven't been checked by native speakers yet.
+
 ### The website's structure
 
 - **`App.jsx`** holds who's signed in (`token`, `isAdmin`, `has2fa`, and `profile` from `GET /account`, which the nav bar and Account screen share) and which screen shows (`page`). There's no router; screens receive the token as a prop and report back through callbacks. Each page change pushes a history entry, so the phone's back gesture returns to the previous page.
@@ -635,6 +668,7 @@ Logging and finishing a workout work with no signal. Everything else needs a con
 | `show-calories`      | Whether the Calories tab and card show           |
 | `show-workout`       | Whether the Workout tab and card show            |
 | `show-recipes`       | Whether Recipes shows on Calories and Add food   |
+| `language`           | The language picked, `en` when there's none      |
 
 ## API reference
 
@@ -642,31 +676,32 @@ Routes are shown without the `/api` prefix every one of them has. Bodies are JSO
 
 **Accounts**
 
-| Method | Route                 | Auth          | Body                                         | Returns                                                                                                                     |
-| ------ | --------------------- | ------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/auth/register`      | Limited       | `firstName`, `lastName`, `email`, `password` | 200 (always)                                                                                                                |
-| POST   | `/auth/verify`        | Limited       | `token`                                      | 200                                                                                                                         |
-| POST   | `/auth/login`         | Limited       | `email`, `password`, `remember`              | `accessToken` (or `challenge` if 2FA is on), `isAdmin`, `twoFactor`, `lastLogin`, `failedSince`                             |
-| POST   | `/auth/2fa/verify`    | Limited       | `challenge`, `code`, `remember`              | Same as login                                                                                                               |
-| POST   | `/auth/refresh`       |               | none (uses the refresh cookie)               | `accessToken`, `isAdmin`, `twoFactor`                                                                                       |
-| POST   | `/auth/logout`        | Auth          | none                                         | 200; signs out every session                                                                                                |
-| POST   | `/auth/forgot`        | Limited       | `email`                                      | 200 (always)                                                                                                                |
-| POST   | `/auth/reset`         | Limited       | `token`, `password`, `code` (2FA accounts)   | 200                                                                                                                         |
-| POST   | `/client-errors`      | Limited       | `kind`, `message`, `stack` (16 KB at most)   | 204; written to the API log, for crashes in the app                                                                         |
-| POST   | `/auth/password`      | Auth, Limited | `current`, `new`                             | A new `accessToken`                                                                                                         |
-| GET    | `/account`            | Auth          | `?photo=false` leaves `avatar` out (null)    | `firstName`, `lastName`, `email`, `plus`, `membershipStatus`, `membershipEndsAt`, `avatar`, `privacyAccepted`, `ageChecked` |
-| PUT    | `/account/privacy`    | Auth          | `version` (the policy's date, YYYY-MM-DD)    | 200; saves which privacy policy they accepted, and when                                                                     |
-| PUT    | `/account/birth-date` | Auth          | `birthDate` (YYYY-MM-DD)                     | 204; for a member who never gave one (`ageChecked` false in `GET /account`), or 400 if they're under 16                     |
-| PUT    | `/account/avatar`     | Auth          | `image` (base64 JPEG, up to 256 KB of text)  | 200                                                                                                                         |
-| DELETE | `/account/avatar`     | Auth          |                                              | 200                                                                                                                         |
-| PUT    | `/account/name`       | Auth          | `firstName`, `lastName`                      | 200                                                                                                                         |
-| POST   | `/account/email`      | Auth, Limited | `email`, `password` (or as `/auth/delete`)   | 200; emails a link to the new address, 409 if it's taken                                                                    |
-| POST   | `/auth/email`         | Limited       | `token`                                      | 200; the email changes                                                                                                      |
-| DELETE | `/auth/delete`        | Auth, Limited | `password`                                   | 200; deactivates the account                                                                                                |
-| POST   | `/auth/reactivate`    | Limited       | `email`, `password`                          | 200                                                                                                                         |
-| POST   | `/auth/2fa/setup`     | Auth, Limited | `password`                                   | `qr` (base64 PNG), `secret`                                                                                                 |
-| POST   | `/auth/2fa/confirm`   | Auth          | `code`                                       | `codes` (10 recovery codes), `accessToken` (the old one stops working)                                                      |
-| POST   | `/auth/2fa/disable`   | Auth, Limited | `password`, `code`                           | 200                                                                                                                         |
+| Method | Route                 | Auth          | Body                                         | Returns                                                                                                                                 |
+| ------ | --------------------- | ------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/auth/register`      | Limited       | `firstName`, `lastName`, `email`, `password` | 200 (always)                                                                                                                            |
+| POST   | `/auth/verify`        | Limited       | `token`                                      | 200                                                                                                                                     |
+| POST   | `/auth/login`         | Limited       | `email`, `password`, `remember`              | `accessToken` (or `challenge` if 2FA is on), `isAdmin`, `twoFactor`, `lastLogin`, `failedSince`                                         |
+| POST   | `/auth/2fa/verify`    | Limited       | `challenge`, `code`, `remember`              | Same as login                                                                                                                           |
+| POST   | `/auth/refresh`       |               | none (uses the refresh cookie)               | `accessToken`, `isAdmin`, `twoFactor`                                                                                                   |
+| POST   | `/auth/logout`        | Auth          | none                                         | 200; signs out every session                                                                                                            |
+| POST   | `/auth/forgot`        | Limited       | `email`                                      | 200 (always)                                                                                                                            |
+| POST   | `/auth/reset`         | Limited       | `token`, `password`, `code` (2FA accounts)   | 200                                                                                                                                     |
+| POST   | `/client-errors`      | Limited       | `kind`, `message`, `stack` (16 KB at most)   | 204; written to the API log, for crashes in the app                                                                                     |
+| POST   | `/auth/password`      | Auth, Limited | `current`, `new`                             | A new `accessToken`                                                                                                                     |
+| GET    | `/account`            | Auth          | `?photo=false` leaves `avatar` out (null)    | `firstName`, `lastName`, `email`, `plus`, `membershipStatus`, `membershipEndsAt`, `avatar`, `privacyAccepted`, `ageChecked`, `language` |
+| PUT    | `/account/privacy`    | Auth          | `version` (the policy's date, YYYY-MM-DD)    | 200; saves which privacy policy they accepted, and when                                                                                 |
+| PUT    | `/account/birth-date` | Auth          | `birthDate` (YYYY-MM-DD)                     | 204; for a member who never gave one (`ageChecked` false in `GET /account`), or 400 if they're under 16                                 |
+| PUT    | `/account/avatar`     | Auth          | `image` (base64 JPEG, up to 256 KB of text)  | 200                                                                                                                                     |
+| DELETE | `/account/avatar`     | Auth          |                                              | 200                                                                                                                                     |
+| PUT    | `/account/language`   | Auth          | `language` (`en`, `mi`, `es`, …)             | 204; the language for emails and notifications, or 400 for one the API doesn't have                                                     |
+| PUT    | `/account/name`       | Auth          | `firstName`, `lastName`                      | 200                                                                                                                                     |
+| POST   | `/account/email`      | Auth, Limited | `email`, `password` (or as `/auth/delete`)   | 200; emails a link to the new address, 409 if it's taken                                                                                |
+| POST   | `/auth/email`         | Limited       | `token`                                      | 200; the email changes                                                                                                                  |
+| DELETE | `/auth/delete`        | Auth, Limited | `password`                                   | 200; deactivates the account                                                                                                            |
+| POST   | `/auth/reactivate`    | Limited       | `email`, `password`                          | 200                                                                                                                                     |
+| POST   | `/auth/2fa/setup`     | Auth, Limited | `password`                                   | `qr` (base64 PNG), `secret`                                                                                                             |
+| POST   | `/auth/2fa/confirm`   | Auth          | `code`                                       | `codes` (10 recovery codes), `accessToken` (the old one stops working)                                                                  |
+| POST   | `/auth/2fa/disable`   | Auth, Limited | `password`, `code`                           | 200                                                                                                                                     |
 
 **Workouts and exercises**
 
@@ -692,6 +727,7 @@ Routes are shown without the `/api` prefix every one of them has. Bodies are JSO
 | GET    | `/me/insights`             | Auth | `?offset=` (minutes the member's clock is ahead of UTC)                                                                        | 16 weeks, this one last: `{ weeks, lifts, profile }`; without Plus, only each week's `foodDays` and `workouts`                                                                                                                                   |
 | GET    | `/me/records`              | Auth |                                                                                                                                | `[{ exerciseId, name, equipment, at, est1rmKg, reps, beatEarlier, heaviest }]`, one per exercise done, newest first; either `est1rmKg` or `reps`, the other null; `heaviest` is `{ weightKg, reps, at }` or null                                 |
 | GET    | `/me/year`                 | Auth | `?from=&to=`, the start and end of the member's own year as ISO times                                                          | `{ workouts, records, durationSec, volumeKg, lifts, muscle }`: when each workout, and each one with a PR, started; `lifts` is the best 3                                                                                                         |
+| GET    | `/exercises/{id}/how-to`   | Plus |                                                                                                                                | `{ steps }`, in order; 404 for one with none. `/exercises` says which have some (`howTo`)                                                                                                                                                        |
 | GET    | `/exercises/{id}/progress` | Plus |                                                                                                                                | `[{ at, day, est1rmKg, reps }]`, one per workout, the last 50 with it, oldest first; `reps` is the most in a set with no weight added (null with none); `at` is when it began (the app shows its local day); `day` (the gym's) is for older apps |
 | GET    | `/exercises/{id}/best`     | Auth | `?reps=` (the routine's target; optional)                                                                                      | `{ e1rmKg, bodyweightReps, next, previous }`: best one-rep max and most reps with no weight (null if never done); `next` (Plus): `{ topKg, up }` or null; `previous`: what `/last` gives                                                         |
 | GET    | `/routines`                | Auth |                                                                                                                                | `[{ id, name, exercises: [{ exerciseId, name, equipment, sets, reps, weightKg, rir }] }]`                                                                                                                                                        |
@@ -744,12 +780,17 @@ gymapp/
 ├── exercises.json             Exercise data from free-exercise-db
 ├── scripts/
 │   ├── exercise-seed.mjs      Turns exercises.json into seed SQL
+│   ├── exercise-steps.mjs     Turns the steps in it, and ours, into sql/exercise-steps.sql
+│   ├── extra-exercise-steps.json  Our steps, for the exercises it has none for
 │   └── backup-db.ps1          Nightly database backup, on the Windows PC
 ├── gym-api/                   Rust API
+│   ├── text/                  Every sentence the API says, a file per language
 │   ├── sql/schema.sql         Every table, column and index
+│   ├── sql/exercise-steps.sql How to do each exercise, made by scripts/exercise-steps.mjs
 │   ├── sql/security.sql       gym_app login and row-level security
 │   └── src/
 │       ├── main.rs            Settings, rate limits, routes
+│       ├── text.rs            Gives those sentences in the member's language
 │       ├── state.rs           Shared state, DB connection and query helpers, email
 │       ├── extractors.rs      AuthUser / AdminUser, password check and lockout
 │       ├── tokens.rs          JWTs and the refresh cookie
@@ -768,6 +809,8 @@ gymapp/
     ├── public/sw.js           Service worker (offline app shell)
     ├── vite.config.js         Dev server and /api proxy
     └── src/
+        ├── text/              Every word the app shows, a file per language
+        ├── text.js            Gives them in the member's language, with its dates and numbers
         ├── main.jsx           Entry point; registers the service worker
         ├── App.jsx            Session state and screen switching
         ├── api.js             Every API call

@@ -1,11 +1,6 @@
-import { MEALS } from './meals.js';
-import { PARTS } from './measurements.js';
-import { typeName } from './setTypes.js';
+import { csvName } from './csvNames.js';
 import { supersetIds } from './supersets.js';
 import { dayKey } from './week.js';
-
-const mealName = Object.fromEntries(MEALS);
-const partName = Object.fromEntries(PARTS);
 
 // Seconds as h:mm:ss, which spreadsheets and the import read as a length
 const two = (n) => String(n).padStart(2, '0');
@@ -65,7 +60,7 @@ export default function toCsv({ workouts, food, bodyWeights, water = [], measure
             e.name,
             i + 1,
             // Blank for a normal working set, so a spreadsheet can filter warm-ups out
-            s.type && typeName(s.type),
+            csvName(s.type),
             s.side,
             s.weightKg,
             s.bodyWeightKg,
@@ -83,22 +78,14 @@ export default function toCsv({ workouts, food, bodyWeights, water = [], measure
     [
       'Calories',
       ['Date', 'Meal', 'Food', 'kcal', 'Protein (g)', 'Carbs (g)', 'Fat (g)'],
-      food.map((f) => [
-        f.date,
-        mealName[f.meal] ?? f.meal,
-        f.name,
-        f.kcal,
-        f.proteinG,
-        f.carbsG,
-        f.fatG,
-      ]),
+      food.map((f) => [f.date, csvName(f.meal), f.name, f.kcal, f.proteinG, f.carbsG, f.fatG]),
     ],
     ['Body weight', ['Date', 'Weight (kg)'], bodyWeights.map((b) => [b.date, b.kg])],
     ['Water', ['Date', 'Water (ml)'], water.map((w) => [w.date, w.ml])],
     [
       'Measurements',
       ['Date', 'Body part', 'Measurement (cm)'],
-      measurements.map((m) => [m.date, partName[m.part] ?? m.part, m.cm]),
+      measurements.map((m) => [m.date, csvName(m.part), m.cm]),
     ],
   ];
   return sections

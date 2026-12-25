@@ -6,6 +6,7 @@ import ErrorMsg from './ErrorMsg';
 import PasswordInput from './PasswordInput';
 import useCaptcha from './useCaptcha';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 export default function ReactivateAccountForm({ onBack, initialEmail = '' }) {
   const [email, setEmail] = useState(initialEmail);
@@ -17,19 +18,19 @@ export default function ReactivateAccountForm({ onBack, initialEmail = '' }) {
     event.preventDefault();
     run(async () => {
       await reactivateAccount(email, password, captcha.take());
-      onBack(email, 'Account reactivated. Log in to continue.');
+      onBack(email, t('reactivateAccountForm.accountReactivatedLogInTo'));
     });
   }
 
   return (
     <main className="login-page">
       <form className="login-card" onSubmit={handleSubmit}>
-        <h1>Reactivate account</h1>
+        <h1>{t('reactivateAccountForm.reactivateAccount')}</h1>
 
         <EmailField value={email} onChange={(e) => setEmail(e.target.value)} />
 
         <div className="field">
-          <label htmlFor="password">Password</label>
+          <label htmlFor="password">{t('reactivateAccountForm.password')}</label>
           <PasswordInput
             id="password"
             name="password"
@@ -42,7 +43,9 @@ export default function ReactivateAccountForm({ onBack, initialEmail = '' }) {
         <ErrorMsg>{message}</ErrorMsg>
 
         <button className="login-btn" type="submit" disabled={loading}>
-          {loading ? 'Reactivating…' : 'Reactivate account'}
+          {loading
+            ? t('reactivateAccountForm.reactivating')
+            : t('reactivateAccountForm.reactivateAccount')}
         </button>
 
         <LoginFoot onBack={onBack} loading={loading} captcha={captcha} message={message} />

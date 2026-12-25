@@ -3,6 +3,7 @@ import { putName } from './api';
 import ErrorMsg from './ErrorMsg';
 import NameFields from './NameFields';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // The Account screen's Name row opens it, and its Cancel closes it
 export default function ChangeNameForm({ token, profile, onChanged }) {
@@ -27,7 +28,7 @@ export default function ChangeNameForm({ token, profile, onChanged }) {
       <ErrorMsg>{message}</ErrorMsg>
       <div className="panel-actions">
         <button className="pill-btn filled" type="submit" disabled={loading}>
-          {loading ? 'Saving…' : 'Save'}
+          {loading ? t('changeNameForm.saving') : t('changeNameForm.save')}
         </button>
       </div>
     </form>

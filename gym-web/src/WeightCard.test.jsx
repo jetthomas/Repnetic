@@ -199,3 +199,41 @@ test('an API from before goal weights: the card works without one', async () => 
   await screen.findByText(/^Down 1 kg since/);
   expect(screen.queryByRole('button', { name: 'Set a goal weight' })).toBeNull();
 });
+
+test('Done saves a typed weight before it closes, and stays open on a wrong one or a failed save', async () => {
+  weighedOn(addDays(today, -1));
+  const onDone = vi.fn();
+  card({ onDone });
+  const box = await screen.findByLabelText("Today's weight (kg)");
+  const done = () => fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  logWeight.mockClear();
+  fireEvent.change(box, { target: { value: '900' } });
+  done();
+  expect(screen.getByText('Weight must be 20 to 500 kg.')).toBeTruthy();
+  expect(logWeight).not.toHaveBeenCalled();
+  logWeight.mockRejectedValueOnce(new Error("Couldn't connect."));
+  fireEvent.change(box, { target: { value: '78.5' } });
+  await act(async () => done());
+  expect(screen.getByText("Couldn't connect.")).toBeTruthy();
+  expect(box.value).toBe('78.5');
+  expect(onDone).not.toHaveBeenCalled();
+  logWeight.mockResolvedValueOnce();
+  await act(async () => done());
+  expect(logWeight).toHaveBeenLastCalledWith('t', today, 78.5);
+  expect(onDone).toHaveBeenCalledTimes(1);
+});
+
+test('Done with nothing typed only closes, and Log saves without closing', async () => {
+  weighedOn();
+  const onDone = vi.fn();
+  card({ onDone });
+  const box = await screen.findByLabelText("Today's weight (kg)");
+  logWeight.mockClear().mockResolvedValue();
+  fireEvent.change(box, { target: { value: '80' } });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Log' })));
+  expect(logWeight).toHaveBeenCalledTimes(1);
+  expect(onDone).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(onDone).toHaveBeenCalledTimes(1);
+  expect(logWeight).toHaveBeenCalledTimes(1);
+});

@@ -1,6 +1,7 @@
 import { getBest } from './api';
 import { weightField, weightUnit } from './units';
 import { newSet } from './workout';
+import { dateOf, t } from './text';
 
 // The workout in progress, kept in the browser so a refresh or a dead battery doesn't lose it.
 // One per member, so on a shared phone nobody else sees it or saves it as theirs
@@ -45,7 +46,7 @@ export function clearDraft(userId) {
 // "Tuesday workout" for a workout started on a Tuesday, so History isn't a list of identical
 // names; the member can rename it
 export const workoutName = (ms) =>
-  `${new Date(ms).toLocaleDateString(undefined, { weekday: 'long' })} workout`;
+  t('draft.workout', { day: dateOf(new Date(ms), { weekday: 'long' }) });
 
 export const newDraft = () => ({
   // Sent with the save, so the server stores it once even if the request is repeated

@@ -6,6 +6,7 @@ import { Haptics, NotificationType } from '@capacitor/haptics';
 import { lensButtons, scannerCameras } from './cameras';
 import ErrorMsg from './ErrorMsg';
 import useModal from './useModal';
+import { t } from './text';
 
 // The reader's WASM file from this site, not the library's default CDN, so scanning doesn't depend on
 // a server we don't run. At the top: every open passes the same function, so it isn't loaded again
@@ -14,9 +15,9 @@ const SAVED_CAMERA = 'scan-camera';
 // What to tell the member when the camera won't open, by the error's name. Anything else (including
 // the reader not downloading) gets plain words and a way out instead of the browser's own text
 const CAMERA_ERRORS = {
-  NotAllowedError: 'Allow camera access in Settings, or type the food in.',
-  NotFoundError: 'Camera not found.',
-  NotReadableError: 'Camera is being used by another application.',
+  NotAllowedError: t('barcodeScanner.allowCameraAccessInSettings'),
+  NotFoundError: t('barcodeScanner.cameraNotFound'),
+  NotReadableError: t('barcodeScanner.cameraIsBeingUsedBy'),
 };
 
 // Plus: the back camera over the whole screen, reporting the first food barcode it reads to `onCode`.
@@ -105,7 +106,7 @@ export default function BarcodeScanner({ onCode, onClose }) {
         stopped = true;
         clearInterval(timer);
         stream.getTracks().forEach((t) => t.stop());
-        setError("Couldn't read barcodes. Please type the food instead.");
+        setError(t('barcodeScanner.couldntReadBarcodesPleaseType'));
       } finally {
         busy = false;
       }
@@ -120,7 +121,7 @@ export default function BarcodeScanner({ onCode, onClose }) {
         setPicked('');
         return;
       }
-      setError(CAMERA_ERRORS[err.name] ?? "Couldn't start the scanner. Type the food in instead.");
+      setError(CAMERA_ERRORS[err.name] ?? t('barcodeScanner.couldntStartTheScannerType'));
     }
 
     start().catch(failed);
@@ -161,7 +162,7 @@ export default function BarcodeScanner({ onCode, onClose }) {
         muted
         playsInline
         autoPlay
-        aria-label="Barcode scanner camera"
+        aria-label={t('barcodeScanner.barcodeScannerCamera')}
       />
       {/* The box to line the barcode up in: corners, a faint barcode and a moving line (CSS); a tick once read */}
       <div className={read ? 'scanner-frame read' : 'scanner-frame'} aria-hidden="true">
@@ -184,7 +185,7 @@ export default function BarcodeScanner({ onCode, onClose }) {
         <button
           className="scanner-btn"
           type="button"
-          aria-label="Close the scanner"
+          aria-label={t('barcodeScanner.closeTheScanner')}
           onClick={onClose}
         >
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -197,12 +198,12 @@ export default function BarcodeScanner({ onCode, onClose }) {
             />
           </svg>
         </button>
-        <h2 id="scanner-title">Scan a barcode</h2>
+        <h2 id="scanner-title">{t('barcodeScanner.scanABarcode')}</h2>
         {torch !== null && (
           <button
             className="scanner-btn"
             type="button"
-            aria-label="Torch"
+            aria-label={t('barcodeScanner.torch')}
             aria-pressed={torch}
             onClick={switchTorch}
           >
@@ -223,7 +224,9 @@ export default function BarcodeScanner({ onCode, onClose }) {
           <ErrorMsg>{error}</ErrorMsg>
         ) : (
           !missing && (
-            <p role="status">{read ? 'Looking it up…' : 'Line the barcode up inside the box'}</p>
+            <p role="status">
+              {read ? t('barcodeScanner.lookingItUp') : t('barcodeScanner.lineTheBarcodeUpInside')}
+            </p>
           )
         )}
       </div>
@@ -231,7 +234,7 @@ export default function BarcodeScanner({ onCode, onClose }) {
         <div className="scanner-bottom">
           {/* Like a phone's camera app: Auto, 0.5×, 1×, Zoom (cameras.js) */}
           {cameras.length > 1 && (
-            <div className="lens-picker" role="group" aria-label="Camera">
+            <div className="lens-picker" role="group" aria-label={t('barcodeScanner.camera')}>
               {lensButtons(cameras).map((c) => (
                 <button
                   key={c.deviceId}
@@ -247,23 +250,20 @@ export default function BarcodeScanner({ onCode, onClose }) {
             </div>
           )}
           <button className="pill-btn scanner-type" type="button" onClick={onClose}>
-            Type it in instead
+            {t('barcodeScanner.typeItInInstead')}
           </button>
         </div>
       )}
       {missing && (
         <div className="scanner-panel">
-          <h2>No match for this barcode</h2>
-          <p>
-            Barcode {missing} isn&apos;t in the food database yet. Type it in once and tick Save to
-            My foods, and it&apos;s there next time.
-          </p>
+          <h2>{t('barcodeScanner.noMatchForThisBarcode')}</h2>
+          <p>{t('barcodeScanner.barcodeIsntInTheFood', { missing })}</p>
           <div className="sheet-actions">
             <button className="pill-btn" type="button" onClick={scanAgain}>
-              Scan again
+              {t('barcodeScanner.scanAgain')}
             </button>
             <button className="pill-btn filled" type="button" onClick={onClose}>
-              Type it in
+              {t('barcodeScanner.typeItIn')}
             </button>
           </div>
         </div>

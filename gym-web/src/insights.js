@@ -1,6 +1,7 @@
 import targets from './targets.js';
 import { fromKg } from './units.js';
 import { roundToTenth } from './utils.js';
+import { listOf, LOCALE, MINUS, PLUS, t } from './text.js';
 
 // The What's working card: the member's weeks of food next to their weeks of training, as GET
 // /me/insights gives them. It only ever says "in weeks you…", never that one thing caused the other,
@@ -24,26 +25,23 @@ const counts = (w) => w.foodDays >= FOOD_DAYS && w.workouts > 0;
 // a bad week
 export const goodWeeks = (weeks) => weeks.slice(0, -1).filter(counts).length;
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
 // What this week has, and what it still needs before it counts
 export function thisWeek(weeks) {
   const w = weeks.at(-1);
-  if (counts(w)) return 'This week has enough food and a workout. It counts once the week is over.';
-  if (!w.foodDays && !w.workouts)
-    return `This week counts once it has food on ${FOOD_DAYS} days and a workout.`;
+  if (counts(w)) return t('insights.thisWeekHasEnoughFood');
+  if (!w.foodDays && !w.workouts) return t('insights.thisWeekCountsOnceIt', { days: FOOD_DAYS });
   const has = [
-    w.foodDays && `food on ${plural(w.foodDays, 'day')}`,
-    w.workouts && plural(w.workouts, 'workout'),
+    w.foodDays && t('insights.foodOnDays', { n: w.foodDays }),
+    w.workouts && t('insights.workouts', { n: w.workouts }),
   ];
   const short = FOOD_DAYS - w.foodDays;
   const needs = [
-    short > 0 && `${short} more ${short === 1 ? 'day' : 'days'} of food`,
-    !w.workouts && 'one workout',
+    short > 0 && t('insights.moreDaysOfFood', { n: short }),
+    !w.workouts && t('insights.oneWorkout'),
   ];
-  const list = (parts) => parts.filter(Boolean).join(' and ');
+  const list = (parts) => listOf(parts.filter(Boolean));
   const need = list(needs);
-  return `This week has ${list(has)}. ${need[0].toUpperCase()}${need.slice(1)} and it counts.`;
+  return t('insights.thisWeekHas', { has: list(has), need: need[0].toUpperCase() + need.slice(1) });
 }
 
 const average = (numbers) => numbers.reduce((sum, n) => sum + n, 0) / numbers.length;
@@ -100,14 +98,14 @@ export function patterns({ weeks, lifts, profile }, unit) {
     // It has to have gone up, not only dropped more slowly
     if (!sides || sides[0].value <= 0 || sides[0].value - sides[1].value < LIFT_GAP_KG) continue;
     add(
-      `${name} went up faster in weeks you averaged ${protein} g or more protein`,
-      'Estimated one-rep max, average change a week',
-      [`${protein} g or more`, `Under ${protein} g`],
+      t('insights.wentUpFasterInWeeks', { name, protein }),
+      t('insights.estimatedOneRepMaxAverage'),
+      [t('insights.gOrMore', { protein }), t('insights.underG', { protein })],
       sides,
       (kg) => {
         const change = roundToTenth(fromKg(kg, unit));
-        const sign = change > 0 ? '+' : change < 0 ? '−' : '';
-        return `${sign}${Math.abs(change).toFixed(1)}\u00a0${unit}`;
+        const sign = change > 0 ? PLUS : change < 0 ? MINUS : '';
+        return `${sign}${Math.abs(change).toLocaleString(LOCALE, { minimumFractionDigits: 1 })}\u00a0${unit}`;
       },
     );
     break; // the one they do most is enough
@@ -119,23 +117,23 @@ export function patterns({ weeks, lifts, profile }, unit) {
       value: Math.round(side.value), // as shown, so a pattern never shows two equal numbers
     }));
     if (sides && sides[0].value > sides[1].value * (1 + SETS_GAP))
-      add(title, 'Working sets, average a week', labels, sides, (n) =>
-        plural(n, 'set').replace(' ', '\u00a0'),
+      add(title, t('insights.workingSetsAverageAWeek'), labels, sides, (n) =>
+        t('insights.sets', { n }).replace(' ', '\u00a0'),
       );
   };
   const kcal = middle(
     good.map((w) => w.avgKcal),
     50,
   );
-  const kcalText = kcal.toLocaleString();
+  const kcalText = kcal.toLocaleString(LOCALE);
   addSets(
-    `You did more sets in weeks you averaged ${kcalText} kcal or more`,
-    [`${kcalText} or more`, `Under ${kcalText}`],
+    t('insights.youDidMoreSetsIn', { kcal: kcalText }),
+    [t('insights.orMore', { kcal: kcalText }), t('insights.under', { kcal: kcalText })],
     (w) => w.avgKcal >= kcal,
   );
   addSets(
-    `You trained more in weeks you logged food on ${FOOD_DAYS + 1} or more days`,
-    [`${FOOD_DAYS + 1} days or more`, `${FOOD_DAYS} days`],
+    t('insights.youTrainedMoreInWeeks', { days: FOOD_DAYS + 1 }),
+    [t('insights.daysOrMore', { days: FOOD_DAYS + 1 }), t('insights.days', { days: FOOD_DAYS })],
     (w) => w.foodDays > FOOD_DAYS,
   );
   return found;

@@ -24,6 +24,7 @@ use crate::state::{
     ApiResult, Db, all_rows, allow, bad_request, batch, change_own, col, count_rows, insert_id,
     internal, one_row, record,
 };
+use crate::text::{fill, t};
 
 // The user ID comes from the token (AuthUser), never from the request body
 
@@ -50,7 +51,7 @@ const EXPORT_ROWS: i32 = 5000;
 // at a time took 1 GB. The rest wait their turn
 pub static EXPORTS: Semaphore = Semaphore::const_new(2);
 // Another member's workout answers this too, as if it didn't exist
-const NO_WORKOUT: &str = "Workout not found.";
+const NO_WORKOUT: &str = "workouts.notFound";
 
 fn to_workout(r: &Row) -> Workout {
     Workout {
@@ -93,42 +94,40 @@ pub fn check_workout(w: &NewWorkout) -> Result<&str, String> {
     // The Name column is NVARCHAR(200)
     let name = w.name.trim();
     if name.is_empty() || !fits(name, 200) {
-        return Err("workout name must be 1 to 200 characters".into());
+        return Err(t("workouts.nameLength").into());
     }
     if !plain(name, false) || w.notes.as_deref().is_some_and(|n| !plain(n, true)) {
-        return Err("workout name and notes can't contain control characters".into());
+        return Err(t("workouts.hidden").into());
     }
     // Notes is NVARCHAR(MAX), so without a cap one account could fill the database's disk
     if w.notes.as_deref().is_some_and(|n| !fits(n, 2000)) {
-        return Err("notes must be 2000 characters or fewer".into());
+        return Err(t("workouts.notesLength").into());
     }
     // SQL Server's datetime2 only holds years 1 to 9999, and one before 1970 is a typo (0202 for
     // 2026, or a CSV's "26" read as 1926) that would sink to the bottom of History. The website's
     // When box has the same floor (OLDEST in WorkoutScreen.jsx)
     if !(1970..=9999).contains(&w.date.year()) {
-        return Err("a workout can't be before 1970".into());
+        return Err(t("workouts.tooOld").into());
     }
     // A future workout would stay at the top of History. An hour's leeway for a phone clock running fast
     if w.date > Utc::now() + chrono::Duration::hours(1) {
-        return Err("a workout can't be in the future".into());
+        return Err(t("workouts.future").into());
     }
     if w.client_id.as_deref().is_some_and(|c| !is_client_id(c)) {
-        return Err("clientId must be a UUID".into());
+        return Err(t("app.badClientId").into());
     }
     if w.duration_sec.is_some_and(|d| !(0..=86_400).contains(&d)) {
-        return Err("duration is out of range".into());
+        return Err(t("workouts.duration").into());
     }
     // An exercise with no sets would hide last time's numbers: last_sets picks the newest one
     if w.exercises.is_empty() || w.exercises.iter().any(|e| e.sets.is_empty()) {
-        return Err("a workout needs at least one exercise, each with at least one set".into());
+        return Err(t("workouts.empty").into());
     }
     // A total as well: 50 × 50 = 2500 sets a workout would let one account store millions of rows
     // and make one export build gigabytes. A real workout is about 30
     let total: usize = w.exercises.iter().map(|e| e.sets.len()).sum();
     if w.exercises.len() > 50 || w.exercises.iter().any(|e| e.sets.len() > 50) || total > MAX_SETS {
-        return Err(format!(
-            "a workout holds up to 50 exercises of 50 sets, and {MAX_SETS} sets in all"
-        ));
+        return Err(fill("workouts.tooBig", &[("sets", &MAX_SETS)]));
     }
     // The column is NVARCHAR(500)
     if w.exercises
@@ -136,33 +135,31 @@ pub fn check_workout(w: &NewWorkout) -> Result<&str, String> {
         .filter_map(|e| e.notes.as_deref())
         .any(|n| !plain(n, true) || !fits(n, 500))
     {
-        return Err(
-            "exercise notes must be 500 characters or fewer, with no control characters".into(),
-        );
+        return Err(t("workouts.exerciseNotes").into());
     }
     for s in w.exercises.iter().flat_map(|e| &e.sets) {
         // NaN fails every comparison, so this rejects it too
         if !SET_KG.contains(&s.weight_kg) {
-            return Err("weight must be 0 to 1000 kg".into());
+            return Err(t("workouts.weight").into());
         }
         if !REPS.contains(&s.reps) {
-            return Err("reps must be 1 to 1000".into());
+            return Err(t("workouts.reps").into());
         }
         if s.rir.is_some_and(|r| !RIR.contains(&r)) {
-            return Err("RIR must be 0 to 10".into());
+            return Err(t("workouts.rir").into());
         }
         // The same range as a weigh-in (PUT /me/weights)
         if s.body_weight_kg.is_some_and(|b| !WEIGHT_KG.contains(&b)) {
-            return Err("body weight must be 20 to 500 kg".into());
+            return Err(t("workouts.bodyWeight").into());
         }
         if s.side.as_deref().is_some_and(|x| x != "L" && x != "R") {
-            return Err("side must be L or R".into());
+            return Err(t("app.badSide").into());
         }
         if s.set_type
             .as_deref()
             .is_some_and(|t| !SET_TYPES.contains(&t))
         {
-            return Err("set type must be warmup, drop or failure".into());
+            return Err(t("app.badSetType").into());
         }
     }
     Ok(name)
@@ -239,7 +236,7 @@ pub async fn check_exercises(
     )
     .await?;
     if known as usize != ids.len() {
-        return Err(bad_request("An exercise here is no longer in the library."));
+        return Err(bad_request(t("workouts.exerciseGone")));
     }
     Ok(())
 }
@@ -333,8 +330,9 @@ pub async fn import_workouts(
     Json(batch_of): Json<NewWorkouts>,
 ) -> ApiResult<Json<Imported>> {
     if batch_of.workouts.len() > IMPORT_BATCH {
-        return Err(bad_request(format!(
-            "Up to {IMPORT_BATCH} workouts at a time."
+        return Err(bad_request(fill(
+            "workouts.importBatch",
+            &[("n", &IMPORT_BATCH)],
         )));
     }
     let mut saved = 0;
@@ -370,7 +368,7 @@ async fn save_workout(
     )
     .await?;
     if count >= 5000 {
-        return Err(bad_request("workout limit reached"));
+        return Err(bad_request(t("workouts.limit")));
     }
     check_exercises(db, user_id, w.exercises.iter().map(|e| e.exercise_id)).await?;
     // 30 at once, then one more every 30 minutes: far more than anyone trains, but a script filling the
@@ -385,7 +383,7 @@ async fn save_workout(
     if !allow(db, &format!("{bucket}:{user_id}"), 30 * 60, burst).await? {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
-            "That's a lot of workouts at once. Try again in half an hour.".into(),
+            t("workouts.manyAtOnce").into(),
         ));
     }
 
@@ -446,7 +444,7 @@ pub async fn update_workout(
             &w.notes,
             &w.duration_sec,
         ],
-        NO_WORKOUT,
+        t(NO_WORKOUT),
     )
     .await?;
     // The old sets go with their exercises (ON DELETE CASCADE)
@@ -479,7 +477,7 @@ pub async fn delete_workout(
         &mut db,
         "DELETE FROM dbo.Workouts WHERE Id = @P1 AND UserId = @P2",
         &[&id, &user_id],
-        NO_WORKOUT,
+        t(NO_WORKOUT),
     )
     .await?;
     // Admin's member list counts workouts from these records (it can't read dbo.Workouts:
@@ -538,7 +536,7 @@ pub async fn workout_detail(db: &mut Db, user_id: i32, id: i32) -> ApiResult<Wor
     .await?
     .as_ref()
     .map(to_workout)
-    .ok_or((StatusCode::NOT_FOUND, NO_WORKOUT.to_string()))?;
+    .ok_or((StatusCode::NOT_FOUND, t(NO_WORKOUT).to_string()))?;
     // WorkoutExercises and Sets have no UserId of their own: the workout above was already checked as this member's
     let rows = all_rows(
         db,
@@ -559,7 +557,7 @@ pub async fn export_data(
     Query(q): Query<ExportQuery>,
 ) -> ApiResult<Response> {
     if !(0..=10_000).contains(&q.page) {
-        return Err(bad_request("No such page."));
+        return Err(bad_request(t("workouts.noPage")));
     }
     let _slot = EXPORTS.acquire().await.map_err(internal)?;
     let (skip, skip_rows) = (q.page * EXPORT_WORKOUTS, q.page * EXPORT_ROWS);
@@ -1133,7 +1131,7 @@ pub async fn year_review(
 ) -> ApiResult<Json<YearReview>> {
     // A leap year, and a day for the clocks
     if q.to <= q.from || q.to - q.from > Duration::days(367) {
-        return Err(bad_request("Pick one year."));
+        return Err(bad_request(t("workouts.oneYear")));
     }
     let (from, to) = (q.from.naive_utc(), q.to.naive_utc());
     let workouts = all_rows(

@@ -12,6 +12,7 @@ use crate::coaching::duplicate;
 use crate::extractors::AuthUser;
 use crate::models::{Draft, DraftQuery, DraftSaved, DraftState};
 use crate::state::{ApiResult, bad_request, col, internal, one_row};
+use crate::text::t;
 use crate::workouts::is_client_id;
 
 // A long workout is about 30 KB; the row is replaced, never added to, so this is a member's lot
@@ -66,13 +67,10 @@ pub async fn put_draft(
     Json(d): Json<Draft>,
 ) -> ApiResult<Json<DraftSaved>> {
     if !is_client_id(&d.client_id) {
-        return Err(bad_request("clientId must be a UUID"));
+        return Err(bad_request(t("app.badClientId")));
     }
     if d.body.len() > MAX_BODY {
-        return Err((
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "This workout is too long to share between devices.".into(),
-        ));
+        return Err((StatusCode::PAYLOAD_TOO_LARGE, t("drafts.tooLong").into()));
     }
     let saved = db
         .execute(
@@ -102,10 +100,7 @@ pub async fn put_draft(
         })),
         // Two devices at once, and the other one's went in
         Err(e) if !duplicate(&e) => Err(internal(e)),
-        _ => Err((
-            StatusCode::CONFLICT,
-            "This workout has changed on another device.".into(),
-        )),
+        _ => Err((StatusCode::CONFLICT, t("drafts.changed").into())),
     }
 }
 

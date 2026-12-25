@@ -16,6 +16,7 @@ import Notice from './Notice';
 import useModal, { closeOnBackdrop } from './useModal';
 import { onTouch } from './usePhone';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // Enough of a message to know it by
 const short = (text) => (text.length > 40 ? `${text.slice(0, 40).trimEnd()}…` : text);
@@ -33,7 +34,7 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
   // [{ sendId, text, error }], error null while it's on its way. One left from last time may have
   // arrived after all; if so it's in the chat, and isn't shown twice
   const [unsent, setUnsent] = useState(
-    () => kept.get(id)?.unsent.map((m) => ({ ...m, error: m.error ?? 'Not sent.' })) ?? [],
+    () => kept.get(id)?.unsent.map((m) => ({ ...m, error: m.error ?? t('chat.notSent') })) ?? [],
   );
   const [menu, setMenu] = useState(null); // the member's own message whose ⋯ was tapped
   const [editing, setEditing] = useState(null); // { id, was, text }, in the box in place of `text`
@@ -108,7 +109,7 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
         setUnsent((all) => all.filter((x) => x.sendId !== m.sendId));
       } catch (err) {
         // No status = no signal. Anything else, the API says what's wrong
-        const why = err.status ? err.message : 'Not sent.';
+        const why = err.status ? err.message : t('chat.notSent');
         setUnsent((all) => all.map((x) => (x.sendId === m.sendId ? { ...x, error: why } : x)));
       }
     });
@@ -163,8 +164,8 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
   // "May have": they could have opened it since the last look
   const seen = (m) =>
     messages.find((x) => x.id === m.id)?.readAt
-      ? `${first} has already read this message.`
-      : `${first} may have already seen this message.`;
+      ? t('chat.hasAlreadyReadThisMessage', { name: first })
+      : t('chat.mayHaveAlreadySeenThis', { name: first });
 
   return (
     <>
@@ -181,22 +182,28 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
           <div className="head-actions">
             {messages.length > 0 && !gone && (
               <button className="ghost-btn" type="button" onClick={() => setReporting(true)}>
-                Report
+                {t('chat.report')}
               </button>
             )}
             <button className="pill-btn" type="button" onClick={onClose}>
-              Close
+              {t('chat.close')}
             </button>
           </div>
         </div>
         {/* Focusable, so a keyboard can scroll it; a screen reader says new ones as they come */}
-        <div ref={list} className="chat-scroll" role="log" aria-label="Messages" tabIndex={0}>
+        <div
+          ref={list}
+          className="chat-scroll"
+          role="log"
+          aria-label={t('chat.messages')}
+          tabIndex={0}
+        >
           <div className="chat-list">
-            {gone && <p className="chat-empty">This chat has ended.</p>}
+            {gone && <p className="chat-empty">{t('chat.thisChatHasEnded')}</p>}
             {!gone && chat && !messages.length && !waiting.length && (
-              <p className="chat-empty">No messages yet. Say hello to {first}.</p>
+              <p className="chat-empty">{t('chat.noMessagesYetSayHello', { name: first })}</p>
             )}
-            {!gone && !chat && !error && <p className="chat-empty">Loading messages…</p>}
+            {!gone && !chat && !error && <p className="chat-empty">{t('chat.loadingMessages')}</p>}
             {!gone && chat?.more && (
               <button
                 className="ghost-btn chat-older"
@@ -204,7 +211,7 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
                 onClick={showOlder}
                 disabled={older.loading}
               >
-                {older.loading ? 'Loading…' : 'Show earlier messages'}
+                {older.loading ? t('chat.loading') : t('chat.showEarlierMessages')}
               </button>
             )}
             <ErrorMsg>{older.message}</ErrorMsg>
@@ -215,8 +222,8 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
                 const end = !next || next.mine !== m.mine || dayLine(next.sentAt) !== day;
                 const receipt =
                   m.id === lastRead
-                    ? `Read ${timeText(m.readAt)}`
-                    : m.id === lastMine && m.id > (lastRead ?? 0) && 'Sent';
+                    ? t('chat.read', { time: timeText(m.readAt) })
+                    : m.id === lastMine && m.id > (lastRead ?? 0) && t('chat.sent');
                 const mine = m.mine ? ' mine' : '';
                 return (
                   <Fragment key={m.id}>
@@ -228,7 +235,7 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
                         <button
                           className="ghost-btn icon"
                           type="button"
-                          aria-label={`More for “${short(m.text)}”`}
+                          aria-label={t('chat.moreFor', { short: short(m.text) })}
                           aria-haspopup="dialog"
                           onClick={() => setMenu(m)}
                         >
@@ -236,14 +243,14 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
                         </button>
                       )}
                       <p className={`bubble${mine}${end ? ' end' : ''}${m.text ? '' : ' deleted'}`}>
-                        <span className="visually-hidden">{m.mine ? 'You' : first}: </span>
+                        <span className="visually-hidden">{m.mine ? t('chat.you') : first}: </span>
                         {m.text || DELETED}
                       </p>
                     </div>
                     {(end || receipt || (m.edited && m.text)) && (
                       <p className={`bubble-time${mine}`}>
                         {end && <span>{timeText(m.sentAt)}</span>}
-                        {m.edited && m.text && <span>Edited</span>}
+                        {m.edited && m.text && <span>{t('chat.edited')}</span>}
                         {receipt && <strong>{receipt}</strong>}
                       </p>
                     )}
@@ -255,7 +262,7 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
                 <Fragment key={m.sendId}>
                   <div className="bubble-row mine">
                     <p className="bubble mine end">
-                      <span className="visually-hidden">You: </span>
+                      <span className="visually-hidden">{t('chat.you2')} </span>
                       {m.text}
                     </p>
                   </div>
@@ -268,7 +275,7 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
                           type="button"
                           onClick={() => deliver(m)}
                         >
-                          Try again
+                          {t('chat.tryAgain')}
                         </button>
                       )}
                       <button
@@ -276,23 +283,23 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
                         type="button"
                         onClick={() => setUnsent((all) => all.filter((x) => x !== m))}
                       >
-                        Delete
+                        {t('chat.delete')}
                       </button>
                     </p>
                   ) : (
-                    <p className="bubble-time mine">Sending…</p>
+                    <p className="bubble-time mine">{t('chat.sending')}</p>
                   )}
                 </Fragment>
               ))}
           </div>
         </div>
         <ErrorMsg>{!gone && error}</ErrorMsg>
-        {reported && <Notice>Report sent. We’ll read it and email you.</Notice>}
+        {reported && <Notice>{t('chat.reportSentWellReadIt')}</Notice>}
         <ErrorMsg>{changing.message}</ErrorMsg>
         {canWrite && editing && (
           <div className="chat-editing">
             <p id="chat-warning" role="status">
-              <strong>Editing.</strong> {seen(editing)}
+              <strong>{t('chat.editing')}</strong> {seen(editing)}
             </p>
             <button
               className="ghost-btn"
@@ -302,7 +309,7 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
                 changing.setMessage('');
               }}
             >
-              Cancel
+              {t('chat.cancel')}
             </button>
           </div>
         )}
@@ -312,9 +319,9 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
               ref={box}
               rows={2}
               maxLength={2000}
-              aria-label={editing ? 'Edit your message' : `Message ${first}`}
+              aria-label={editing ? t('chat.editYourMessage') : t('chat.message', { name: first })}
               aria-describedby={editing ? 'chat-warning' : undefined}
-              placeholder={`Message ${first}`}
+              placeholder={t('chat.message', { name: first })}
               value={typed}
               onChange={(e) =>
                 editing ? setEditing({ ...editing, text: e.target.value }) : setText(e.target.value)
@@ -322,7 +329,12 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
               onKeyDown={(e) => {
                 // With a mouse and keyboard, Enter sends and Shift+Enter starts a line. A phone's
                 // Enter always starts one. isComposing: Enter picking a word in Japanese, say
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !onTouch())
+                if (
+                  e.key === t('chat.enter') &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing &&
+                  !onTouch()
+                )
                   send(e);
               }}
             />
@@ -333,32 +345,32 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
               // Keeps the cursor in the box, so a phone's keyboard stays up for the next one
               onMouseDown={(e) => e.preventDefault()}
             >
-              {editing ? 'Save' : 'Send'}
+              {editing ? t('chat.save') : t('chat.send')}
             </button>
           </form>
         )}
         {canWrite && left < 100 && (
           <p className="row-sub" role="status">
-            {left} characters left
+            {t('chat.charactersLeft', { number: left })}
           </p>
         )}
-        {ended && <p className="chat-over">Coaching has ended, so no new messages.</p>}
+        {ended && <p className="chat-over">{t('chat.coachingHasEndedSoNo')}</p>}
       </dialog>
       {menu && (
         <MenuSheet
           name={`“${short(menu.text)}”`}
           onClose={() => setMenu(null)}
           actions={[
-            ['Edit', () => setEditing({ id: menu.id, was: menu.text, text: menu.text })],
-            ['Delete', () => setDeleting(menu), true],
+            [t('chat.edit'), () => setEditing({ id: menu.id, was: menu.text, text: menu.text })],
+            [t('chat.delete'), () => setDeleting(menu), true],
           ]}
         />
       )}
       {deleting && (
         <ConfirmDialog
-          title="Delete this message?"
-          body={`${seen(deleting)} It goes for both of you, and the chat will say “${DELETED}” in its place.`}
-          confirmLabel="Delete"
+          title={t('chat.deleteThisMessage')}
+          body={t('chat.itGoesForBothOf', { seen: seen(deleting), deleted: DELETED })}
+          confirmLabel={t('chat.delete')}
           danger
           onConfirm={() => {
             const { id: message } = deleting;
@@ -404,13 +416,10 @@ function ReportDialog({ token, id, name, onSent, onClose }) {
       onCancel={onClose}
     >
       <form onSubmit={send}>
-        <h2 id="report-title">Report {name}?</h2>
-        <p>
-          The last 50 messages here go to the Repnetic team to read. {name.split(' ')[0]} isn’t
-          told.
-        </p>
+        <h2 id="report-title">{t('chat.report2', { name })}</h2>
+        <p>{t('chat.theLast50MessagesHere', { name: name.split(' ')[0] })}</p>
         <div className="field">
-          <label htmlFor="report-why">What’s wrong? (optional)</label>
+          <label htmlFor="report-why">{t('chat.whatsWrongOptional')}</label>
           <textarea
             id="report-why"
             rows={3}
@@ -422,10 +431,10 @@ function ReportDialog({ token, id, name, onSent, onClose }) {
         <ErrorMsg>{message}</ErrorMsg>
         <div className="sheet-actions">
           <button className="pill-btn" type="button" onClick={onClose}>
-            Cancel
+            {t('chat.cancel')}
           </button>
           <button className="pill-btn filled" type="submit" disabled={loading}>
-            {loading ? 'Sending…' : 'Send report'}
+            {loading ? t('chat.sending') : t('chat.sendReport')}
           </button>
         </div>
       </form>

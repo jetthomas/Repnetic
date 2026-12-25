@@ -4,6 +4,7 @@ import ErrorMsg from './ErrorMsg';
 import NewPasswordField from './NewPasswordField';
 import PasswordInput from './PasswordInput';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // The Account screen's Password row opens it, and its Cancel closes it
 export default function ChangePasswordForm({ token, onChanged }) {
@@ -23,7 +24,7 @@ export default function ChangePasswordForm({ token, onChanged }) {
   return (
     <form onSubmit={handleSubmit}>
       <div className="field">
-        <label htmlFor="current-password">Current password</label>
+        <label htmlFor="current-password">{t('changePasswordForm.currentPassword')}</label>
         <PasswordInput
           id="current-password"
           autoComplete="current-password"
@@ -33,13 +34,13 @@ export default function ChangePasswordForm({ token, onChanged }) {
       </div>
       <NewPasswordField
         id="new-password"
-        label="New password"
+        label={t('changePasswordForm.newPassword')}
         value={next}
         onChange={(e) => setNext(e.target.value)}
       />
       <ErrorMsg>{message}</ErrorMsg>
       <button className="login-btn" type="submit" disabled={loading}>
-        {loading ? 'Saving…' : 'Change password'}
+        {loading ? t('changePasswordForm.saving') : t('changePasswordForm.changePassword')}
       </button>
     </form>
   );

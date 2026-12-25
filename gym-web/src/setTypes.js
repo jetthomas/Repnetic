@@ -1,10 +1,12 @@
+import { t } from './text.js';
+
 // Set types, as the API stores them; a set with no type is a normal working set.
 // In the order a set's menu lists them
 export const SET_TYPES = [
-  [null, 'Normal set'],
-  ['warmup', 'Warm-up'],
-  ['drop', 'Drop set'],
-  ['failure', 'To failure'],
+  [null, t('setTypes.normalSet')],
+  ['warmup', t('setTypes.warmUp')],
+  ['drop', t('setTypes.dropSet')],
+  ['failure', t('setTypes.toFailure')],
 ];
 
 export const LETTER = { warmup: 'W', drop: 'D', failure: 'F' };

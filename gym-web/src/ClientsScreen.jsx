@@ -15,6 +15,7 @@ import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 import { unreadIn } from './useUnread';
 import { shortDate } from './week';
+import { t } from './text';
 
 // A PT's clients and the invites still waiting, with a box to invite someone by email. Open shows one
 // client's page in its place, and the speech bubble the messages with them. unread: useUnread's.
@@ -36,7 +37,7 @@ export default function ClientsScreen({ token, unread = [], onRead, tapped, onTa
     inviting.run(async () => {
       await inviteClient(token, email);
       // The same words whoever it is: the API never says whether they have an account
-      setSent(`Invite sent to ${email}. They’ll see it next time they open Repnetic.`);
+      setSent(t('clientsScreen.inviteSentToTheyllSee', { email }));
       setEmail('');
       reload();
     });
@@ -95,11 +96,11 @@ export default function ClientsScreen({ token, unread = [], onRead, tapped, onTa
   return (
     <main className="admin-content">
       <div className="page-head">
-        <h1 className="page-title">Clients</h1>
+        <h1 className="page-title">{t('clientsScreen.clients')}</h1>
       </div>
       <section className="card hero" aria-labelledby="invite-title">
         <h2 id="invite-title" className="section-title">
-          Invite a client
+          {t('clientsScreen.inviteAClient')}
         </h2>
         <form className="weigh-in" onSubmit={invite}>
           {/* off: a password manager would offer the PT's own email, and this is someone else's.
@@ -107,28 +108,28 @@ export default function ClientsScreen({ token, unread = [], onRead, tapped, onTa
           <EmailField
             key={sent}
             id="invite-email"
-            label="Client’s email"
+            label={t('clientsScreen.clientsEmail')}
             autoComplete="off"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
-          <button className="outline-btn" type="submit" disabled={inviting.loading}>
-            {inviting.loading ? 'Sending…' : 'Invite'}
+          <button className="pill-btn filled" type="submit" disabled={inviting.loading}>
+            {inviting.loading ? t('clientsScreen.sending') : t('clientsScreen.invite')}
           </button>
         </form>
-        <p className="hint">
-          If they’re new to Repnetic, it waits until they sign up with that email.
-        </p>
+        <p className="hint">{t('clientsScreen.ifTheyreNewToRepnetic')}</p>
         <Notice>{sent}</Notice>
         <ErrorMsg>{inviting.message}</ErrorMsg>
       </section>
       <section className="card" aria-labelledby="clients-title">
         <h2 id="clients-title" className="section-title">
-          Your clients
+          {t('clientsScreen.yourClients')}
         </h2>
         {clients === undefined && !error && <Skeleton cards={1} />}
         <ErrorMsg>{error || removing.message}</ErrorMsg>
-        {clients?.length === 0 && <p className="hint">No clients yet. Invite one above.</p>}
+        {clients?.length === 0 && (
+          <p className="hint">{t('clientsScreen.noClientsYetInviteOne')}</p>
+        )}
         {clients?.length > 0 && (
           <ul className="list client-list">
             {clients.map((c) => (
@@ -137,7 +138,9 @@ export default function ClientsScreen({ token, unread = [], onRead, tapped, onTa
                 <span className="row-text">
                   {c.name ?? c.email}
                   <span className="row-sub">
-                    {c.status === 'active' ? c.email : `Invite sent ${shortDate(c.since)}`}
+                    {c.status === 'active'
+                      ? c.email
+                      : t('clientsScreen.inviteSent', { date: shortDate(c.since) })}
                   </span>
                 </span>
                 <button
@@ -146,7 +149,7 @@ export default function ClientsScreen({ token, unread = [], onRead, tapped, onTa
                   onClick={() => setEnding(c)}
                   disabled={removing.loading}
                 >
-                  {c.status === 'active' ? 'End' : 'Cancel'}
+                  {c.status === 'active' ? t('clientsScreen.end') : t('clientsScreen.cancel')}
                 </button>
                 {c.status === 'active' && (
                   <>
@@ -156,16 +159,18 @@ export default function ClientsScreen({ token, unread = [], onRead, tapped, onTa
                       onClick={() => setChatting(c)}
                     >
                       <Speech />
-                      <span className="visually-hidden">Messages with {c.name}</span>
+                      <span className="visually-hidden">
+                        {t('clientsScreen.messagesWith', { name: c.name })}
+                      </span>
                       <Count n={unreadIn(unread, c.id)} />
                     </button>
                     <button
                       className="pill-btn"
                       type="button"
-                      aria-label={`Open ${c.name}`}
+                      aria-label={t('clientsScreen.open2', { name: c.name })}
                       onClick={() => openClient({ id: c.id, tab: 'overview' })}
                     >
-                      Open
+                      {t('clientsScreen.open')}
                     </button>
                   </>
                 )}
@@ -174,18 +179,24 @@ export default function ClientsScreen({ token, unread = [], onRead, tapped, onTa
           </ul>
         )}
       </section>
-      {clients?.some((c) => c.status === 'active') && <PushCard token={token} who="a client" />}
+      {clients?.some((c) => c.status === 'active') && (
+        <PushCard token={token} who={t('clientsScreen.aClient')} />
+      )}
       {ending && (
         <ConfirmDialog
           title={
-            ending.status === 'active' ? `Stop coaching ${ending.name}?` : 'Cancel this invite?'
+            ending.status === 'active'
+              ? t('clientsScreen.stopCoaching', { name: ending.name })
+              : t('clientsScreen.cancelThisInvite')
           }
           body={
             ending.status === 'active'
-              ? 'You’ll stop seeing their workouts, food and messages. Their routines stay theirs.'
-              : `${ending.email} won’t see the invite any more.`
+              ? t('clientsScreen.youllStopSeeingTheirWorkouts')
+              : t('clientsScreen.wontSeeTheInviteAny', { email: ending.email })
           }
-          confirmLabel={ending.status === 'active' ? 'End' : 'Cancel invite'}
+          confirmLabel={
+            ending.status === 'active' ? t('clientsScreen.end') : t('clientsScreen.cancelInvite')
+          }
           danger
           onConfirm={end}
           onCancel={() => setEnding(null)}

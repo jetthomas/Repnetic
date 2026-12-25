@@ -15,11 +15,15 @@ const builtFiles = (manifest) =>
 // The previous build stays: the page on screen may still be it, and it loads some files only when
 // they're used (the barcode scanner), which after a deploy the server no longer has
 async function keepBuild(cache, manifest) {
-  const files = builtFiles(await manifest.clone().json());
-  const previous = await cache.match(MANIFEST);
-  const keep = new Set([...files, ...(previous ? builtFiles(await previous.json()) : [])]);
+  const now = await manifest.clone().json();
+  const before = await cache.match(MANIFEST).then((kept) => kept?.json() ?? {});
+  const keep = new Set([...builtFiles(now), ...builtFiles(before)]);
   const kept = new Set((await cache.keys()).map((r) => new URL(r.url).pathname));
-  await cache.addAll(files.filter((f) => !kept.has(f)));
+  // Of the languages (src/text), only one this phone has used: the rest would be a download for nothing
+  const wanted = Object.entries(now).filter(
+    ([source]) => !source.startsWith('src/text/') || kept.has(`/${before[source]?.file}`),
+  );
+  await cache.addAll(builtFiles(Object.fromEntries(wanted)).filter((f) => !kept.has(f)));
   await cache.put(MANIFEST, manifest);
   for (const req of await cache.keys()) {
     const path = new URL(req.url).pathname;

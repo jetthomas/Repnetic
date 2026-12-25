@@ -3,6 +3,7 @@ import { deleteHealth } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // Deletes everything about the member's body and food, after a yes. On both the calorie target form
 // and its set-up, as weigh-ins can be logged with no target
@@ -18,13 +19,13 @@ export default function DeleteHealthData({ token, onDeleted }) {
         onClick={() => setAsking(true)}
         disabled={loading}
       >
-        Delete my health data
+        {t('deleteHealthData.deleteMyHealthData')}
       </button>
       {asking && (
         <ConfirmDialog
-          title="Delete your health data?"
-          body="Your answers, your weight log, your measurements, your water log, your saved meals and every food entry are deleted for good."
-          confirmLabel="Delete"
+          title={t('deleteHealthData.deleteYourHealthData')}
+          body={t('deleteHealthData.yourAnswersYourWeightLog')}
+          confirmLabel={t('deleteHealthData.delete')}
           danger
           onConfirm={() => {
             setAsking(false);

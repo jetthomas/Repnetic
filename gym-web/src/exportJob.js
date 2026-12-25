@@ -4,6 +4,7 @@ import toCsv from './exportCsv';
 import listeners from './listeners';
 import saveFile from './saveFile';
 import { dayKey } from './week';
+import { t } from './text.js';
 
 // Account's export of everything they've logged. It belongs to the app, not the Account page, so it goes
 // on when they leave that page: null, { state: 'working', percent }, { state: 'ready', csv, name } or
@@ -65,8 +66,8 @@ async function ping() {
   if (globalThis.Notification?.permission !== 'granted') return;
   const worker = await navigator.serviceWorker?.getRegistration();
   await worker
-    ?.showNotification('Your export is ready', {
-      body: 'Tap to save it',
+    ?.showNotification(t('exportJob.yourExportIsReady'), {
+      body: t('exportJob.tapToSaveIt'),
       icon: '/icon-192.png',
       tag: 'export',
       data: {},

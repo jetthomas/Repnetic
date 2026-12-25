@@ -9,6 +9,7 @@ import pulse from './pulse';
 import { weightUnit } from './units';
 import useLoad from './useLoad';
 import { amounts, fromMl, toMl, waterGoal, waterText, waterUnit } from './water';
+import { LOCALE, MINUS, PLUS, t } from './text';
 
 // The most the typed box adds at once, in ml: a big bottle
 const MOST = 2000;
@@ -72,11 +73,11 @@ export default function WaterCard({ token, date }) {
   return (
     <section className="water" aria-labelledby="water-title">
       <h2 id="water-title" className="meal-title">
-        Water
+        {t('waterCard.water')}
       </h2>
       <p className="row-sub">
-        <Odometer text={ml == null ? '–' : fromMl(ml, unit).toLocaleString()} /> of{' '}
-        {waterText(goal, unit)}
+        <Odometer text={ml == null ? '–' : fromMl(ml, unit).toLocaleString(LOCALE)} />{' '}
+        {t('waterCard.of', { amount: waterText(goal, unit) })}
       </p>
       <Meter value={ml ?? 0} max={goal} />
       <div className="water-buttons">
@@ -88,37 +89,44 @@ export default function WaterCard({ token, date }) {
             disabled={ml == null}
             onClick={(e) => change(a, e.currentTarget)}
           >
-            +{waterText(a, unit)}
+            {PLUS}
+            {waterText(a, unit)}
           </button>
         ))}
         <button
           type="button"
           className="outline-btn"
-          aria-label={`Take off ${waterText(last, unit)}`}
+          aria-label={t('waterCard.takeOff', { amount: waterText(last, unit) })}
           disabled={!ml}
           onClick={() => change(-last)}
         >
-          −{waterText(last, unit)}
+          {MINUS}
+          {waterText(last, unit)}
         </button>
       </div>
       {!other && (
         <button className="link-btn" type="button" onClick={() => setOther(true)}>
-          Add another amount
+          {t('waterCard.addAnotherAmount')}
         </button>
       )}
       {other && (
         <form className="water-custom" onSubmit={addCustom}>
           <Field
             id="water-custom"
-            label={`Other amount (${unit})`}
-            {...rangeCheck(custom, 1, most, `Must be 1 to ${waterText(MOST, unit)}.`)}
+            label={t('waterCard.otherAmount', { unit })}
+            {...rangeCheck(
+              custom,
+              1,
+              most,
+              t('waterCard.mustBe1To', { amount: waterText(MOST, unit) }),
+            )}
             autoFocus
             inputMode="numeric"
             value={custom}
             onChange={digits(setCustom)}
           />
           <button className="outline-btn" type="submit" disabled={ml == null || !customValid}>
-            Add
+            {t('waterCard.add')}
           </button>
         </form>
       )}

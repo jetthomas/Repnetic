@@ -1,16 +1,23 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { createWorkout, getBest, getWeights, getWorkouts, logWeight, updateWorkout } from './api';
+import { loadLibrary } from './exerciseCache';
+import { forgetLoads } from './useLoad';
 import WorkoutScreen from './WorkoutScreen';
 
 vi.mock('./api', () => ({
   addFood: vi.fn(), // the outbox sends waiting foods with it
   createWorkout: vi.fn(() => Promise.resolve({})),
+  getHowTo: vi.fn(() => Promise.resolve({ steps: ['Lie down.'] })),
+  getPlusPrice: vi.fn(() => new Promise(() => {})),
   getBest: vi.fn(() => Promise.resolve({ e1rmKg: 120, previous: [] })),
   getWeights: vi.fn(() => Promise.resolve([{ date: '2026-11-29', kg: 80 }])),
   getWorkouts: vi.fn(),
   logWeight: vi.fn(),
   updateWorkout: vi.fn(() => Promise.resolve({})),
+}));
+vi.mock('./exerciseCache', () => ({
+  loadLibrary: vi.fn(() => Promise.reject(new Error('offline'))),
 }));
 // Their own tests cover them; here the detail is just its Back and Do this again
 vi.mock('./RoutineList', () => ({ default: () => null }));
@@ -28,8 +35,12 @@ vi.mock('./WorkoutDetail', () => ({
 }));
 // The picker's own tests cover it; here it just picks a squat
 vi.mock('./ExercisePicker', () => ({
-  default: ({ onPick }) => (
-    <button type="button" onClick={() => onPick({ id: 2, name: 'Squat', equipment: 'barbell' })}>
+  default: ({ title, startMuscle, without, onPick }) => (
+    <button
+      type="button"
+      title={`${title}, ${startMuscle}, not ${without}`}
+      onClick={() => onPick({ id: 2, name: 'Squat', equipment: 'barbell' })}
+    >
       Pick squat
     </button>
   ),
@@ -505,4 +516,122 @@ test('Start opens the workout another device began meanwhile, not a new one over
   tap('Start workout');
   expect(screen.getByText('Bench press')).toBeTruthy();
   expect(JSON.parse(localStorage.getItem('workout-draft-7')).clientId).toBe('c1');
+});
+
+// The draft's exercise is id 1
+const inLibrary = (howTo) => ({ id: 1, howTo, primaryMuscles: ['chest'], secondaryMuscles: [] });
+const openMenu = async (props, howTo = true) => {
+  onTestFinished(forgetLoads);
+  loadLibrary.mockResolvedValueOnce([{ ...inLibrary(howTo), name: 'Bench press' }]);
+  localStorage.setItem('workout-draft-7', JSON.stringify(draft([set()])));
+  render(<WorkoutScreen token={token} onDone={vi.fn()} {...props} />);
+  await act(async () => {}); // the library arrives
+  tap('More for Bench press');
+};
+
+test("How to in an exercise's menu shows a Plus member its steps", async () => {
+  await openMenu({ plus: true });
+  tap('How to');
+  expect(await screen.findByText('Lie down.')).toBeTruthy();
+});
+
+test('How to says Plus to a free member, and opens what Plus has', async () => {
+  await openMenu({ plus: false });
+  fireEvent.click(screen.getByRole('button', { name: /^How to\s*Plus$/ }));
+  expect(screen.getByRole('heading', { name: 'Upgrade to Repnetic Plus' })).toBeTruthy();
+});
+
+test.each([
+  ['an exercise with no steps', { plus: true }, false],
+  ['offline mode, which has no signal for them', { token: null, plus: undefined }, true],
+])('there is no How to for %s', async (_, props, howTo) => {
+  if (props.token === null) localStorage.setItem('user-id', '7');
+  await openMenu(props, howTo);
+  expect(screen.queryByRole('button', { name: /How to/ })).toBeNull();
+});
+
+const BENCH = 'Barbell Bench Press - Medium Grip';
+const benchLibrary = [
+  { id: 1, name: BENCH, equipment: 'barbell', primaryMuscles: ['chest'], secondaryMuscles: [] },
+  {
+    id: 4,
+    name: 'Dumbbell Bench Press',
+    equipment: 'dumbbell',
+    primaryMuscles: ['chest'],
+    secondaryMuscles: [],
+  },
+];
+// Bench press in a superset with a row under it, and its ⋯ menu open
+const openSwap = async (name, sets) => {
+  onTestFinished(forgetLoads);
+  loadLibrary.mockResolvedValueOnce(benchLibrary);
+  const d = draft(sets);
+  const [bench] = d.exercises;
+  d.exercises = [
+    { ...bench, name, withNext: true, notes: 'seat on 4' },
+    { ...bench, added: 'row-1', id: 3, name: 'Row' },
+  ];
+  localStorage.setItem('workout-draft-7', JSON.stringify(d));
+  render(<WorkoutScreen token={token} onDone={vi.fn()} />);
+  await act(async () => {}); // the library arrives
+  tap(`More for ${name}`);
+};
+const kept = () => JSON.parse(localStorage.getItem('workout-draft-7')).exercises;
+
+test('Swap exercise puts a close match in the same place, with as many sets and its own last time', async () => {
+  // 3 working sets, one of them typed in, after a warm-up
+  await openSwap(BENCH, [set({ type: 'warmup' }), set({ weight: '80' }), set(), set()]);
+  tap('Swap exercise');
+  getBest.mockResolvedValueOnce({
+    e1rmKg: 40,
+    previous: [
+      { weightKg: 15, reps: 10, type: 'warmup' },
+      { weightKg: 30, reps: 10 },
+    ],
+  });
+  tap('Dumbbell Bench Press');
+  await waitFor(() => expect(kept()[0].best).toBe(40));
+  const [first, second] = kept();
+  expect(first).toMatchObject({ id: 4, name: 'Dumbbell Bench Press', withNext: true, from: 1 });
+  expect(first.sets).toEqual([set(), set(), set()]);
+  expect(first.previous, 'no warm-up beside a working set').toEqual([{ weightKg: 30, reps: 10 }]);
+  expect(first.notes, "the old machine's note").toBeUndefined();
+  expect(first.added, 'a new one: another phone may tick the old').not.toBe('bench-1');
+  expect(second.name).toBe('Row');
+  expect(document.activeElement.id).toBe(first.added);
+  // And back again
+  tap('More for Dumbbell Bench Press');
+  tap('Swap exercise');
+  expect(screen.getByRole('button', { name: BENCH })).toBeTruthy();
+});
+
+test('swapping to a one-sided exercise lays each set out as left and right, like last time', async () => {
+  await openSwap(BENCH, [set(), set()]);
+  tap('Swap exercise');
+  getBest.mockResolvedValueOnce({
+    e1rmKg: 40,
+    previous: ['L', 'R'].map((side) => ({ weightKg: 30, reps: 10, side })),
+  });
+  tap('Dumbbell Bench Press');
+  await waitFor(() => expect(kept()[0].unilateral).toBe(true));
+  expect(kept()[0].sets.map((s) => s.side)).toEqual(['L', 'R', 'L', 'R']);
+});
+
+test('with no close match, or after Pick another, the whole library opens on the same muscle', async () => {
+  await openSwap(BENCH, [set()]);
+  tap('Swap exercise');
+  tap('Pick another');
+  expect(screen.getByTitle(`Swap ${BENCH}, chest, not 1`)).toBeTruthy();
+  tap('Pick squat');
+  expect(kept().map((e) => e.name)).toEqual(['Squat', 'Row']);
+  cleanup();
+  await openSwap('My press', [set()]);
+  tap('Swap exercise');
+  expect(screen.getByTitle(/^Swap My press/)).toBeTruthy();
+});
+
+test('a set ticked is work done, so there is no Swap exercise', async () => {
+  await openSwap(BENCH, [set({ weight: '80', reps: '8', done: true }), set()]);
+  expect(screen.queryByRole('button', { name: 'Swap exercise' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Remove exercise' })).toBeTruthy();
 });

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import config from '../vite.config.js';
 
 test('only the built site answers a tunnel, and it sends the security headers', () => {
@@ -57,4 +57,32 @@ test('the script that sets light or dark is the only inline one the policy lets 
   assert.equal(inline.length, 1);
   const hash = createHash('sha256').update(inline[0][1]).digest('base64');
   assert.ok(config.preview.headers['Content-Security-Policy'].includes(`'sha256-${hash}'`));
+});
+
+// lazy() only helps while nothing else imports the page the ordinary way
+test('the pages opened now and then stay out of the first download', () => {
+  const first = new Set();
+  const follow = (file) => {
+    if (first.has(file)) return;
+    first.add(file);
+    const code = readFileSync(new URL(file, import.meta.url), 'utf8');
+    for (const [, from] of code.matchAll(/^(?:import|export)\b[^;(]*?['"](\.\/[^'"]+)['"];/gm))
+      if (!/\.(css|json|svg)$/.test(from))
+        follow(
+          [`${from}.jsx`, `${from}.js`, from].find((f) => existsSync(new URL(f, import.meta.url))),
+        );
+  };
+  follow('./main.jsx');
+  assert.ok(first.has('./HomeScreen.jsx') && first.size > 100, `followed ${first.size} files`);
+  for (const page of [
+    'AdminScreen',
+    'ClientsScreen',
+    'CoachScreen',
+    'PrivacyGate',
+    'PrivacyPolicy',
+    'RecipesScreen',
+    'Terms',
+    'Tools',
+  ])
+    assert.ok(!first.has(`./${page}.jsx`), page);
 });

@@ -11,6 +11,7 @@ import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 import useToday from './useToday';
 import { atNoon, shortDate } from './week';
+import { LOCALE, t } from './text';
 
 // A client's goal and calorie target, for their PT to change. The API never sends the client's own
 // answers (age, height, activity), so an estimate made from them can't show here
@@ -63,60 +64,65 @@ function Form({ token, id, ask, first, saved }) {
     setNotice('');
     run(async () => {
       await ask(saveClientTargets(token, id, body));
-      setNotice(`Saved. ${first} sees it on Calories.`);
+      setNotice(t('clientTargets.savedSeesItOnCalories', { name: first }));
     });
   }
 
   return (
     <form className="card hero profile-form" onSubmit={handleSubmit}>
-      <h2 className="section-title">Calorie targets</h2>
-      <p className="row-sub">
-        Leave calories and macros blank to use the estimate from {first}’s own answers. Those
-        answers stay private to {first}.
-      </p>
+      <h2 className="section-title">{t('clientTargets.calorieTargets')}</h2>
+      <p className="row-sub">{t('clientTargets.leaveCaloriesAndMacrosBlank', { name: first })}</p>
       <div className="form-grid">
         <GoalField value={form.goal} onChange={set('goal')} />
         <KcalField
           id="client-kcal"
           className="field span-2"
-          label="Daily calories"
+          label={t('clientTargets.dailyCalories')}
           value={form.kcalTarget}
           onChange={set('kcalTarget')}
         />
         <MacroFields
-          legend="Or set macros"
+          legend={t('clientTargets.orSetMacros')}
           macros={[
-            ['proteinTargetG', 'Protein (g)'],
-            ['carbsTargetG', 'Carbs (g)'],
-            ['fatTargetG', 'Fat (g)'],
+            ['proteinTargetG', t('clientTargets.proteinG')],
+            ['carbsTargetG', t('clientTargets.carbsG')],
+            ['fatTargetG', t('clientTargets.fatG')],
           ].map(([field, label]) => [`client-${field}`, label, form[field], set(field)])}
         />
       </div>
       <div className="estimate" role="status">
         {macros.some ? (
-          <p className="row-sub">Fill in protein, carbs and fat, or leave all three blank.</p>
+          <p className="row-sub">{t('clientTargets.fillInProteinCarbsAnd')}</p>
         ) : macros.bad ? (
-          <p className="field-error">The macros must come to 800 to 10,000 calories.</p>
+          <p className="field-error">{t('clientTargets.theMacrosMustComeTo')}</p>
         ) : target && (macros.all || !badKcal) ? (
           <>
-            <p className="eyebrow">{first}’s target</p>
+            <p className="eyebrow">{t('clientTargets.sTarget', { name: first })}</p>
             <p className="estimate-value">
-              {target.kcal.toLocaleString()} <span>kcal a day.</span>
+              {target.kcal.toLocaleString(LOCALE)} <span>{t('clientTargets.kcalADay')}</span>
             </p>
             <p className="row-sub">
               {macros.all
-                ? 'From the macros: 4 kcal a gram of protein or carbs, 9 of fat.'
-                : 'Your number for them.'}
+                ? t('clientTargets.fromTheMacros4Kcal')
+                : t('clientTargets.yourNumberForThem')}
             </p>
           </>
         ) : (
-          !badKcal && <p className="row-sub">{first}’s own estimate is used.</p>
+          !badKcal && (
+            <p className="row-sub">{t('clientTargets.sOwnEstimateIsUsed', { name: first })}</p>
+          )
         )}
         {weights && (
           <p className="row-sub">
             {latest
-              ? `Latest weight ${fromKg(latest.kg, unit)} ${unit}, ${latest.date === today ? 'today' : shortDate(atNoon(latest.date))}.`
-              : 'No weigh-ins yet.'}
+              ? latest.date === today
+                ? t('clientTargets.latestWeightToday', { weight: fromKg(latest.kg, unit), unit })
+                : t('clientTargets.latestWeight', {
+                    weight: fromKg(latest.kg, unit),
+                    unit,
+                    day: shortDate(atNoon(latest.date)),
+                  })
+              : t('clientTargets.noWeighInsYet')}
           </p>
         )}
       </div>
@@ -127,7 +133,7 @@ function Form({ token, id, ask, first, saved }) {
         type="submit"
         disabled={loading || macros.some || macros.bad || badKcal}
       >
-        {loading ? 'Saving…' : 'Save'}
+        {loading ? t('clientTargets.saving') : t('clientTargets.save')}
       </button>
     </form>
   );

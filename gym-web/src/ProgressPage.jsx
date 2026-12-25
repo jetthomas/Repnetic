@@ -7,6 +7,7 @@ import UpgradeDialog from './UpgradeDialog';
 import useLoad from './useLoad';
 import YearReview from './YearReview';
 import YourLifts from './YourLifts';
+import { t } from './text';
 
 // The Progress page's cards. `tabs`: which of Workout and Calories the member has on (App.jsx).
 // Free members get their records and muscles, then one card for all that Plus adds
@@ -32,14 +33,11 @@ export default function ProgressPage({ token, plus, tabs, onOpenWorkout }) {
           <Body shades={{}} />
         </div>
         <h2 id="new-title" className="card-title">
-          Your progress starts with your first workout
+          {t('progressPage.yourProgressStartsWithYour')}
         </h2>
-        <p className="row-sub">
-          Finish one and this page shows the muscles you trained and your best lift on every
-          exercise.
-        </p>
+        <p className="row-sub">{t('progressPage.finishOneAndThisPage')}</p>
         <button className="pill-btn filled red wide start" type="button" onClick={onOpenWorkout}>
-          Start workout
+          {t('progressPage.startWorkout')}
         </button>
       </section>
     );
@@ -61,16 +59,16 @@ function MoreWithPlus({ token }) {
   return (
     <section className="card more-plus" aria-labelledby="more-title">
       <h2 id="more-title" className="card-title">
-        See more with Plus
+        {t('progressPage.seeMoreWithPlus')}
       </h2>
       <ul>
-        <li>A strength chart for each of your lifts</li>
-        <li>What&apos;s working: your food next to your lifts</li>
-        <li>Sets a week for each muscle, against a target</li>
-        <li>Up to a year of muscle history</li>
+        <li>{t('progressPage.aStrengthChartForEach')}</li>
+        <li>{t('progressPage.whatsWorkingYourFoodNext')}</li>
+        <li>{t('progressPage.setsAWeekForEach')}</li>
+        <li>{t('progressPage.upToAYearOf')}</li>
       </ul>
       <button className="pill-btn filled" type="button" onClick={() => setUpgrading(true)}>
-        Upgrade to Plus
+        {t('progressPage.upgradeToPlus')}
       </button>
       {upgrading && <UpgradeDialog token={token} onClose={() => setUpgrading(false)} />}
     </section>

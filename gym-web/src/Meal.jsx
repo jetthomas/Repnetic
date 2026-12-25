@@ -4,6 +4,7 @@ import MacroLine from './MacroLine';
 import { MACROS, total } from './meals';
 import { MenuSheet } from './MoreMenu';
 import { roundToTenth } from './utils';
+import { LOCALE, num, t } from './text';
 
 // One meal of the day: its name and calories with a + to add to it, then a row for each food. Tapping
 // the meal or a food opens its macros, over what can be done with it. The Calories page's, and offline
@@ -12,7 +13,7 @@ import { roundToTenth } from './utils';
 // are MenuSheet's; `children` go under the foods
 export default function Meal({ label, foods, busy, actions = [], foodActions, onAdd, children }) {
   const [open, setOpen] = useState(null); // a food, 'meal', or null
-  const kcal = foods && `${total(foods, 'kcal').toLocaleString()} kcal`;
+  const kcal = foods && t('meal.kcal', { total: total(foods, 'kcal').toLocaleString(LOCALE) });
   const isMeal = open === 'meal';
 
   return (
@@ -29,13 +30,15 @@ export default function Meal({ label, foods, busy, actions = [], foodActions, on
             )}
           </h2>
           <p className="row-sub">
-            {busy ? 'Saving…' : (kcal ?? <span className="skeleton-text">000 kcal</span>)}
+            {busy
+              ? t('meal.saving')
+              : (kcal ?? <span className="skeleton-text">{t('meal.n000Kcal')}</span>)}
           </p>
         </div>
         <button
           className="outline-btn icon"
           type="button"
-          aria-label={`Add food to ${label}`}
+          aria-label={t('meal.addFoodTo', { label })}
           onClick={onAdd}
         >
           <Plus size={20} />
@@ -51,8 +54,8 @@ export default function Meal({ label, foods, busy, actions = [], foodActions, on
                   <MacroLine foods={[f]} />
                 </span>
                 <span className="meal-kcal">
-                  {f.kcal.toLocaleString()}
-                  <span className="visually-hidden"> kcal</span>
+                  {f.kcal.toLocaleString(LOCALE)}
+                  <span className="visually-hidden"> {t('meal.kcal2')}</span>
                 </span>
               </button>
             </li>
@@ -63,7 +66,7 @@ export default function Meal({ label, foods, busy, actions = [], foodActions, on
       {open && (
         <MenuSheet
           name={isMeal ? label : open.name}
-          actions={isMeal ? [...actions, ['Add food', onAdd]] : (foodActions?.(open) ?? [])}
+          actions={isMeal ? [...actions, [t('meal.addFood'), onAdd]] : (foodActions?.(open) ?? [])}
           onClose={() => setOpen(null)}
         >
           <MacroFacts foods={isMeal ? foods : [open]} />
@@ -78,13 +81,13 @@ function MacroFacts({ foods }) {
   return (
     <dl className="macro-facts">
       <div>
-        <dt>kcal</dt>
-        <dd>{total(foods, 'kcal').toLocaleString()}</dd>
+        <dt>{t('meal.kcal2')}</dt>
+        <dd>{total(foods, 'kcal').toLocaleString(LOCALE)}</dd>
       </div>
       {MACROS.map(([label, field]) => (
         <div key={field}>
           <dt>{label}</dt>
-          <dd>{roundToTenth(total(foods, field))} g</dd>
+          <dd>{num(roundToTenth(total(foods, field)))} g</dd>
         </div>
       ))}
     </dl>

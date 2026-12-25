@@ -9,11 +9,12 @@ import SegmentedNav from './SegmentedNav';
 import Skeleton from './Skeleton';
 import useBackView from './useBackView';
 import { dayMonth } from './week';
+import { t } from './text';
 
 const TABS = [
-  { value: 'overview', label: 'Overview' },
-  { value: 'routines', label: 'Routines' },
-  { value: 'targets', label: 'Targets' },
+  { value: 'overview', label: t('clientPage.overview') },
+  { value: 'routines', label: t('clientPage.routines') },
+  { value: 'targets', label: t('clientPage.targets') },
 ];
 
 // One client, for their PT: what they logged, to look at, and their routines and targets, to change.
@@ -37,11 +38,11 @@ export default function ClientPage({
   const [ended, setEnded] = useState(false);
 
   // Every call about the client goes through this: one who ended coaching while their page is open
-  // answers each of them with the same 404
+  // answers each of them with the same 410
   const ask = useCallback(
     (call) =>
       call.catch((err) => {
-        if (err.message === 'Client not found.') {
+        if (err.status === 410) {
           setEnded(true);
           onGone();
         }
@@ -60,7 +61,7 @@ export default function ClientPage({
   const back = () => (part ? window.history.go(-2) : onBack());
   const backButton = (
     <button className="ghost-btn back-btn" type="button" onClick={back}>
-      Back to clients
+      {t('clientPage.backToClients')}
     </button>
   );
 
@@ -69,10 +70,10 @@ export default function ClientPage({
       <main className="admin-content">
         {backButton}
         <div className="page-head">
-          <h1 className="page-title">Client not found</h1>
+          <h1 className="page-title">{t('clientPage.clientNotFound')}</h1>
         </div>
         <section className="card">
-          <p>They ended coaching or closed their account, so you can’t see them any more.</p>
+          <p>{t('clientPage.theyEndedCoachingOrClosed')}</p>
         </section>
       </main>
     );
@@ -95,16 +96,18 @@ export default function ClientPage({
       {backButton}
       <div className="page-head">
         <div>
-          <p className="eyebrow">Your client since {dayMonth(client.since)}</p>
+          <p className="eyebrow">
+            {t('clientPage.yourClientSince', { date: dayMonth(client.since) })}
+          </p>
           <h1 className="page-title">{client.name}</h1>
         </div>
         <button className="pill-btn" type="button" onClick={() => onChat(client)}>
-          Messages
+          {t('clientPage.messages')}
           <Count n={unread} />
         </button>
       </div>
       <SegmentedNav
-        label={`${first}’s sections`}
+        label={t('clientPage.sSections', { name: first })}
         sections
         className="admin-tabs"
         items={TABS}

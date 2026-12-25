@@ -28,6 +28,7 @@ import useSubmit from './useSubmit';
 import useToday from './useToday';
 import WorkoutScreen from './WorkoutScreen';
 import YearReview from './YearReview';
+import { t } from './text';
 
 // The member's home screen: this week, the routine to do next, today's calories, the last 7 days, and
 // every workout done.
@@ -150,7 +151,7 @@ export default function HomeScreen({
   function openRefused() {
     const me = userIdOf(token);
     if (loadDraft(me)) {
-      setError('Finish or discard the workout in progress first, then open this one.');
+      setError(t('homeScreen.finishOrDiscardTheWorkout'));
       return;
     }
     // Back as a workout typed in afterwards, with the length it had: as a live one its clock would
@@ -168,7 +169,7 @@ export default function HomeScreen({
       return { ...draft, clientId, past: true, minutes: String(minutes) };
     };
     if (reopen(token, (draft) => saveDraft(me, asPast(draft)))) show('active');
-    else setError("This one was saved by an older version of the app and can't be opened.");
+    else setError(t('homeScreen.thisOneWasSavedBy'));
   }
 
   // History's rows: a day picked on the calendar, else the latest 5 until Show all
@@ -260,8 +261,7 @@ export default function HomeScreen({
 
   return (
     <main className="admin-content dashboard">
-      <h1 className="visually-hidden">Dashboard</h1>
-      {training && <YearReview token={token} seasonal />}
+      <h1 className="visually-hidden">{t('homeScreen.dashboard')}</h1>
       <WeekCard
         dates={workouts ? (days ?? workouts.map((w) => w.date)) : history.error ? null : undefined}
         any={workouts?.length > 0}
@@ -294,6 +294,8 @@ export default function HomeScreen({
           onPlans={routines?.length === 0 ? () => setPlanning(true) : undefined}
         />
       )}
+      {/* Under Up next: above it, Start workout went under the tab bar on a small phone */}
+      {training && <YearReview token={token} seasonal />}
       {note && (
         <p className="hint" role="status">
           {note}
@@ -301,35 +303,34 @@ export default function HomeScreen({
       )}
       {waiting > 0 && (
         <p className="hint" role="status">
-          {waiting} {waiting === 1 ? 'workout is' : 'workouts are'} saved on this device and will
-          upload when you're back online.
+          {t('homeScreen.workoutsAreSavedOnThis', { n: waiting })}
         </p>
       )}
       {refused && (
         <section className="card" aria-labelledby="refused-title">
           <h2 id="refused-title" className="section-title">
-            A workout couldn't be saved
+            {t('homeScreen.aWorkoutCouldntBeSaved')}
           </h2>
           <ErrorMsg>{refused}</ErrorMsg>
           <div className="card-actions">
             <button className="outline-btn" type="button" onClick={openRefused}>
-              Open it to fix
+              {t('homeScreen.openItToFix')}
             </button>
             <button
               className="outline-btn danger"
               type="button"
               onClick={() => setDiscarding(true)}
             >
-              Discard it
+              {t('homeScreen.discardIt')}
             </button>
           </div>
         </section>
       )}
       {discarding && (
         <ConfirmDialog
-          title="Discard this workout?"
-          body="The server refused it, so it can't be saved. Discarding deletes it from this phone."
-          confirmLabel="Discard"
+          title={t('homeScreen.discardThisWorkout')}
+          body={t('homeScreen.theServerRefusedItSo')}
+          confirmLabel={t('homeScreen.discard')}
           danger
           onConfirm={() => {
             drop(token, 'workout');
@@ -402,15 +403,15 @@ export default function HomeScreen({
         <section className="home-history" aria-labelledby="history-title">
           <div className="section-head split-head">
             <h2 id="history-title" className="section-title">
-              History
+              {t('homeScreen.history')}
             </h2>
             <button
               className="outline-btn"
               type="button"
-              aria-label={calendar ? 'Close calendar' : undefined}
+              aria-label={calendar ? t('homeScreen.closeCalendar') : undefined}
               onClick={() => setCalendar(!calendar)}
             >
-              {calendar ? 'Close' : 'Calendar'}
+              {calendar ? t('homeScreen.close') : t('homeScreen.calendar')}
             </button>
           </div>
           {calendar && (
@@ -421,7 +422,7 @@ export default function HomeScreen({
             />
           )}
           {onDay && shown.length === 0 && (
-            <p className="hint">That day is further back than History has loaded.</p>
+            <p className="hint">{t('homeScreen.thatDayIsFurtherBack')}</p>
           )}
           <div className="list history">
             {shown.map((w) => (
@@ -440,14 +441,14 @@ export default function HomeScreen({
           {listed.length > shown.length && (
             <div className="card-actions">
               <button className="outline-btn" type="button" onClick={() => setAll(true)}>
-                Show all workouts
+                {t('homeScreen.showAllWorkouts')}
               </button>
             </div>
           )}
           {(onDay || all) && history.data.more && (
             <div className="card-actions">
               <button className="outline-btn" type="button" ref={nearEnd} onClick={showOlder}>
-                {older.loading ? 'Loading…' : 'Show older workouts'}
+                {older.loading ? t('homeScreen.loading') : t('homeScreen.showOlderWorkouts')}
               </button>
             </div>
           )}

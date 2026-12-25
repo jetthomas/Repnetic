@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import leave from './sheetLeave';
 import swipeToClose from './sheetSwipe';
 import { closingView } from './useBackView';
 import { onTouch } from './usePhone';
@@ -66,6 +67,11 @@ export default function useModal() {
         dialog.close();
       };
     }
+  }, []);
+  // A layout effect's cleanup is the last moment the dialog is still on the page to be measured
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    return () => leave(dialog);
   }, []);
   return ref;
 }

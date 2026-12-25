@@ -1,3 +1,5 @@
+import { LANGUAGE, t } from './text.js';
+
 // Every call goes to .../api/..., which Vite (or the proxy in production) forwards to the Rust API.
 // The iPhone app isn't served by either, so VITE_API_URL gives it the full address. It must still end
 // in /api: the "Stay logged in" cookie is only sent to /api/auth.
@@ -27,6 +29,8 @@ async function request(path, options = {}, retried = false) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
+  // Its messages come back in the app's language
+  if (LANGUAGE !== 'en') headers['X-Language'] = LANGUAGE;
 
   let res;
   try {
@@ -40,7 +44,7 @@ async function request(path, options = {}, retried = false) {
     });
   } catch {
     // fetch only throws when the server can't be reached at all (or took too long)
-    throw new Error("Couldn't connect. Check your internet and try again.");
+    throw new Error(t('api.couldntConnectCheckYourInternet'));
   }
 
   // The API sends JSON on success and plain text on errors
@@ -62,8 +66,8 @@ async function request(path, options = {}, retried = false) {
       ours
         ? text
         : res.status >= 500
-          ? "Repnetic's server isn't answering. Try again in a minute."
-          : res.statusText || 'request failed',
+          ? t('api.repneticsServerIsntAnsweringTry')
+          : res.statusText || t('api.requestFailed'),
     );
     error.status = res.status;
     throw error;
@@ -168,6 +172,9 @@ export const forgotPassword = (email, captcha) =>
 // The whole library; the screens search it themselves (ExerciseSearch.jsx). `timeout` in ms: shorter
 // when a copy is kept on the phone to fall back on (exerciseCache.js)
 export const getExercises = (token, timeout) => request('/exercises', { token, timeout });
+
+// How to do an exercise whose `howTo` is true (Plus): { steps }, in order
+export const getHowTo = (token, id) => request(`/exercises/${id}/how-to`, { token });
 
 // The ids of the 10 exercises the member logged most recently, newest first: the picker's Recent
 export const getRecentExercises = (token) => request('/me/exercises/recent', { token });
@@ -281,6 +288,10 @@ export const login = (email, password, remember, captcha) =>
 export const socialLogin = (body) => request('/auth/social', { method: 'POST', body });
 
 export const logout = (token) => request('/auth/logout', { method: 'POST', token });
+
+// The app's language on every device, and of the emails and notifications they get
+export const putLanguage = (token, language) =>
+  request('/account/language', { method: 'PUT', token, body: { language } });
 
 export const putName = (token, firstName, lastName) =>
   request('/account/name', { method: 'PUT', token, body: { firstName, lastName } });

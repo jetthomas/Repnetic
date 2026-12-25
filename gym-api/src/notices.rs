@@ -9,6 +9,7 @@ use crate::extractors::{AdminUser, AuthUser};
 use crate::models::{NewNotice, Notice, SeenNotice};
 use crate::passwords::{fits, plain};
 use crate::state::{ApiResult, all_rows, bad_request, col, internal, one_row};
+use crate::text::{fill, t};
 
 const TITLE_MAX: usize = 80; // the columns' sizes in sql/schema.sql
 const ANNOUNCEMENT_MAX: usize = 500;
@@ -18,16 +19,16 @@ const UPCOMING_MAX: usize = 200;
 pub fn check_notice(n: &NewNotice, max: usize, lines: bool) -> Result<(String, String), String> {
     let (title, body) = (n.title.trim(), n.body.trim());
     if title.is_empty() || body.is_empty() {
-        return Err("Fill in both boxes.".into());
+        return Err(t("notices.bothBoxes").into());
     }
     if !fits(title, TITLE_MAX) {
-        return Err(format!("Keep the title to {TITLE_MAX} characters."));
+        return Err(fill("notices.titleLength", &[("max", &TITLE_MAX)]));
     }
     if !fits(body, max) {
-        return Err(format!("Keep it to {max} characters."));
+        return Err(fill("notices.length", &[("max", &max)]));
     }
     if !plain(title, false) || !plain(body, lines) {
-        return Err("Remove hidden or control characters.".into());
+        return Err(t("notices.hidden").into());
     }
     Ok((title.to_string(), body.to_string()))
 }
@@ -138,7 +139,7 @@ pub async fn delete_upcoming(
         .map_err(internal)?
         .total();
     if gone == 0 {
-        return Err((StatusCode::NOT_FOUND, "Already removed.".into()));
+        return Err((StatusCode::NOT_FOUND, t("notices.gone").into()));
     }
     Ok(StatusCode::NO_CONTENT)
 }

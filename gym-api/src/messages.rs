@@ -27,12 +27,13 @@ use crate::state::{
     ApiResult, AppState, Db, IN_FLIGHT, PerClient, all_rows, allow, bad_request, change_own, col,
     internal, may_write_in, one_row, send_mail_reply_to,
 };
+use crate::text::{fill, t};
 
 const PAGE: usize = 50;
-const NO_CHAT: &str = "This chat has ended.";
+const NO_CHAT: &str = "messages.ended";
 
 fn no_chat() -> (StatusCode, String) {
-    (StatusCode::NOT_FOUND, NO_CHAT.into())
+    (StatusCode::NOT_FOUND, t(NO_CHAT).into())
 }
 
 struct Side {
@@ -83,10 +84,7 @@ pub async fn wait_for_news(
     let user_id = {
         // Checking who it is does use the database, so that much takes an ordinary place
         let Ok(_slot) = IN_FLIGHT.try_acquire() else {
-            return Err((
-                StatusCode::SERVICE_UNAVAILABLE,
-                "The server is busy. Try again in a moment.".into(),
-            ));
+            return Err((StatusCode::SERVICE_UNAVAILABLE, t("shared.busy").into()));
         };
         authenticate(&parts, &state, true).await?.0
     };
@@ -178,10 +176,10 @@ pub async fn list_messages(
 fn worded(text: &str) -> ApiResult<&str> {
     let text = text.trim();
     if text.is_empty() || !fits(text, 2000) {
-        return Err(bad_request("Write 1 to 2,000 characters."));
+        return Err(bad_request(t("account.supportLength")));
     }
     if !plain(text, true) {
-        return Err(bad_request("The message can't contain hidden characters."));
+        return Err(bad_request(t("shared.hiddenInMessage")));
     }
     Ok(text)
 }
@@ -191,10 +189,7 @@ async fn not_too_fast(db: &mut Db, user_id: i32) -> ApiResult<()> {
     if allow(db, &format!("chat:{user_id}"), 2, 60).await? {
         return Ok(());
     }
-    Err((
-        StatusCode::TOO_MANY_REQUESTS,
-        "That's a lot of messages. Wait a minute, then try again.".into(),
-    ))
+    Err((StatusCode::TOO_MANY_REQUESTS, t("messages.tooMany").into()))
 }
 
 pub async fn send_message(
@@ -205,7 +200,7 @@ pub async fn send_message(
 ) -> ApiResult<Json<Message>> {
     let text = worded(&m.text)?;
     if m.send_id.is_empty() || m.send_id.len() > 36 || !m.send_id.is_ascii() {
-        return Err(bad_request("Bad message id."));
+        return Err(bad_request(t("app.badMessageId")));
     }
     let me = side(&mut db, user_id, link).await?;
     not_too_fast(&mut db, user_id).await?;
@@ -285,10 +280,7 @@ async fn rewrite(
         &[&link, &id, &me.coach, &text],
     )
     .await?
-    .ok_or((
-        StatusCode::NOT_FOUND,
-        "That message has been deleted.".to_string(),
-    ))?;
+    .ok_or((StatusCode::NOT_FOUND, t("messages.deleted").to_string()))?;
     tell(me.both);
     to_message(&row, me.coach).map(Json)
 }
@@ -353,7 +345,7 @@ pub async fn delete_chat(
         "DELETE m FROM dbo.Messages m JOIN dbo.Coaching c ON c.Id = m.LinkId
          WHERE c.Id = @P1 AND c.ClientId = @P2 AND c.Status = 'ended'",
         &[&link, &user_id],
-        NO_CHAT,
+        t(NO_CHAT),
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -368,12 +360,10 @@ pub async fn report_chat(
 ) -> ApiResult<StatusCode> {
     let why = r.why.trim();
     if !fits(why, 1000) || !plain(why, true) {
-        return Err(bad_request(
-            "Write up to 1,000 characters, none of them hidden.",
-        ));
+        return Err(bad_request(t("messages.length")));
     }
     let me = side(&mut db, user_id, link).await?;
-    may_write_in(&mut db, &format!("report:{user_id}")).await?;
+    may_write_in(&mut db, "report", user_id).await?;
     let ends = one_row(
         &mut db,
         "SELECT CoachId, ClientId FROM dbo.Coaching WHERE Id = @P1",
@@ -416,22 +406,29 @@ pub async fn report_chat(
         .map(|(role, id, name, email)| format!("{role}: {name} <{email}> (member {id})"))
         .collect::<Vec<_>>()
         .join("\n");
-    let body = format!(
-        "{} reported a chat (link {link}).\n\n{people}\n\nWhat's wrong: {}\n\nThe last {PAGE} messages:\n\n{chat}\n\nReply to this email to answer {}. The other person hasn't been told.",
-        by.2,
-        if why.is_empty() {
-            "they didn't say"
-        } else {
-            why
-        },
-        by.2,
+    let why = if why.is_empty() {
+        t("owner.noReason")
+    } else {
+        why
+    };
+    let body = fill(
+        "owner.report",
+        &[
+            ("name", &by.2),
+            ("link", &link),
+            ("people", &people),
+            ("why", &why),
+            ("n", &PAGE),
+            ("chat", &chat),
+        ],
     );
+    let subject = fill("owner.reportSubject", &[("name", &by.2)]);
     // Waited for, as in send_support: if it doesn't go, the member is told
     send_mail_reply_to(
         &state,
         &state.support_mail_to,
         by.3.parse().ok(),
-        format!("Repnetic report: {}", by.2),
+        subject,
         body,
     )
     .await

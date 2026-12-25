@@ -1,10 +1,11 @@
 import { useId, useState } from 'react';
 import { getMuscles } from './api';
 import { Meter } from './CaloriesScreen';
-import { MUSCLES, shade, WEEKLY_TARGET, weeklySets } from './muscles';
+import { MUSCLES, WEEKLY_TARGET, muscleName, shade, weeklySets } from './muscles';
 import ErrorMsg from './ErrorMsg';
 import Skeleton from './Skeleton';
 import useLoad from './useLoad';
+import { t } from './text';
 
 // One half of each figure (x <= 100), as polygons per muscle; Figure draws each one again mirrored at x = 200 - x
 // prettier-ignore
@@ -131,7 +132,7 @@ export function Body({ shades, hovered, onHover }) {
         shades={shades}
         sheen={sheen}
         dx={0}
-        label="Front"
+        label={t('musclemap.front')}
         hovered={hovered}
         onHover={onHover}
       />
@@ -140,7 +141,7 @@ export function Body({ shades, hovered, onHover }) {
         shades={shades}
         sheen={sheen}
         dx={150}
-        label="Back"
+        label={t('musclemap.back')}
         hovered={hovered}
         onHover={onHover}
       />
@@ -165,8 +166,7 @@ export default function MuscleMap({ token, plus }) {
     `muscle-map-${days}`,
   );
 
-  if (error)
-    return <ErrorMsg>Couldn't load your progress. Check your signal and try again.</ErrorMsg>;
+  if (error) return <ErrorMsg>{t('musclemap.couldntLoadYourProgressCheck')}</ErrorMsg>;
   // Still loading: the bodies drawn unshaded and the list held by grey lines, so nothing moves
   const weekly = weeklySets(data?.rows ?? [], data?.days);
   const aWeek = Object.fromEntries(weekly.map((r) => [r.muscle, r.sets]));
@@ -179,26 +179,29 @@ export default function MuscleMap({ token, plus }) {
   return (
     <section className="card hero" aria-labelledby="muscles-title">
       <h2 id="muscles-title" className="card-title">
-        Muscles trained
+        {t('musclemap.musclesTrained')}
       </h2>
       <p className="row-sub">
         {averaged
-          ? `Sets a week, on average over the last ${days} days. `
-          : `Sets in the last ${days} days. `}
+          ? t('musclemap.setsAWeekOnAverage', { days })
+          : t('musclemap.setsInTheLastDays', { days })}
         {plus === false
-          ? 'The redder the muscle, the more sets.'
-          : `Between the dashed lines, ${WEEKLY_TARGET.low} to ${WEEKLY_TARGET.high} a week, is where most lifters grow best.`}
+          ? t('musclemap.theRedderTheMuscleThe')
+          : t('musclemap.betweenTheDashedLinesTo', {
+              low: WEEKLY_TARGET.low,
+              high: WEEKLY_TARGET.high,
+            })}
       </p>
       <select
         className="role-select"
-        aria-label="Days to show"
+        aria-label={t('musclemap.daysToShow')}
         disabled={plus === undefined}
         value={days}
         onChange={(e) => setPicked(Number(e.target.value))}
       >
         {RANGES.filter((d) => plus !== false || d <= 30).map((d) => (
           <option key={d} value={d}>
-            Last {d} days
+            {t('musclemap.lastDays', { days: d })}
           </option>
         ))}
       </select>
@@ -213,13 +216,15 @@ export default function MuscleMap({ token, plus }) {
           <p className="muscle-hover">
             {hovered ? (
               <>
-                <strong>{hovered}</strong>{' '}
+                <strong>{muscleName(hovered)}</strong>{' '}
                 {hoveredSets
-                  ? `${hoveredSets} ${hoveredSets === 1 ? 'set' : 'sets'}${averaged ? ' a week' : ''}`
-                  : 'not trained'}
+                  ? t(averaged ? 'musclemap.setsAWeek' : 'musclemap.sets', { n: hoveredSets })
+                  : t('musclemap.notTrained2')}
               </>
+            ) : matchMedia('(hover: hover)').matches ? (
+              t('musclemap.pointAtAMuscleTo')
             ) : (
-              `${matchMedia('(hover: hover)').matches ? 'Point at' : 'Tap'} a muscle to see its name`
+              t('musclemap.tapAMuscleToSee')
             )}
           </p>
         </div>
@@ -228,18 +233,20 @@ export default function MuscleMap({ token, plus }) {
         ) : plus === false ? (
           <div>
             {trained.length === 0 && (
-              <p className="hint">Nothing logged in the last {days} days.</p>
+              <p className="hint">{t('musclemap.nothingLoggedInTheLast', { days })}</p>
             )}
             <dl className="muscle-list">
               {trained.map((m) => (
                 <div key={m}>
-                  <dt>{m}</dt>
+                  <dt>{muscleName(m)}</dt>
                   <dd>{counts[m]}</dd>
                 </div>
               ))}
             </dl>
             {untrained.length > 0 && trained.length > 0 && (
-              <p className="hint">Not trained: {untrained.join(', ')}.</p>
+              <p className="hint">
+                {t('musclemap.notTrained3', { list: untrained.map(muscleName).join(', ') })}
+              </p>
             )}
           </div>
         ) : (
@@ -247,7 +254,7 @@ export default function MuscleMap({ token, plus }) {
             {weekly.map((r) => (
               <div key={r.muscle}>
                 <dt>
-                  {r.muscle}
+                  {muscleName(r.muscle)}
                   {/* Green on target, red over it */}
                   <span
                     className={`bar-note${r.sets > WEEKLY_TARGET.high ? ' over' : r.sets >= WEEKLY_TARGET.low ? ' on' : ''}`}

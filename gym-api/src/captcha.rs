@@ -4,6 +4,7 @@ use axum::http::StatusCode;
 use serde::Deserialize;
 
 use crate::state::{ApiResult, AppState, bad_request};
+use crate::text::t;
 
 pub const VERIFY_URL: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
@@ -40,13 +41,13 @@ impl Turnstile {
     ) -> ApiResult<()> {
         // None from an app built before the captcha: reloading gets the new one
         let Some(token) = token.filter(|t| !t.is_empty() && t.len() <= 2048) else {
-            return Err(bad_request("Reload the page and try again."));
+            return Err(bad_request(t("captcha.reload")));
         };
         let unavailable = |why: String| {
             eprintln!("captcha check: {why}");
             (
                 StatusCode::SERVICE_UNAVAILABLE,
-                "Couldn't check you're not a robot. Try again in a moment.".to_string(),
+                t("captcha.unavailable").to_string(),
             )
         };
         let res = http
@@ -72,7 +73,7 @@ impl Turnstile {
             Ok(())
         } else {
             eprintln!("captcha check failed: {}", answer.error_codes.join(", "));
-            Err(bad_request("The robot check didn't pass. Try again."))
+            Err(bad_request(t("captcha.failed")))
         }
     }
 }

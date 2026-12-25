@@ -1,4 +1,5 @@
 import { atNoon, addDays, dayKey } from './week.js';
+import { LOCALE, t } from './text.js';
 
 // One { label, value } per day from `from` to `to` (YYYY-MM-DD, both included), with 0 for days the API left out
 export default function perDay(rows, kind, from, to) {
@@ -6,7 +7,7 @@ export default function perDay(rows, kind, from, to) {
   const out = [];
   for (let day = from; day <= to; day = addDays(day, 1)) {
     out.push({
-      label: new Date(atNoon(day)).toLocaleDateString(undefined, {
+      label: new Date(atNoon(day)).toLocaleDateString(LOCALE, {
         day: 'numeric',
         month: 'short',
       }),
@@ -27,10 +28,10 @@ export const total = (data) => data.reduce((s, d) => s + d.value, 0);
 // Logins and failed logins per day over `range` ({ from, to }): the Activity page's charts, and
 // the Admin tiles' totals
 export const loginCharts = (stats, { from, to }) => [
-  { title: 'Logins per day', data: perDay(stats, 'login', from, to) },
+  { title: t('perDay.loginsPerDay'), data: perDay(stats, 'login', from, to) },
   // Orange normally; a day over 20 turns red
   {
-    title: 'Failed logins per day',
+    title: t('perDay.failedLoginsPerDay'),
     data: perDay(stats, 'login_failed', from, to),
     tone: 'warn',
     alertAt: 20,
@@ -45,5 +46,7 @@ export const chartTop = (charts) =>
 // The line under a chart
 export function busiest(data) {
   const peak = data.reduce((a, b) => (b.value > a.value ? b : a));
-  return peak.value ? `Busiest day: ${peak.label}, with ${peak.value}.` : 'None in these days.';
+  return peak.value
+    ? t('perDay.busiestDayWith', { label: peak.label, value: peak.value })
+    : t('perDay.noneInTheseDays');
 }

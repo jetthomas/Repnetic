@@ -7,9 +7,8 @@
 //  - snake_case: title, start_time, end_time, description, exercise_title, superset_id, set_type,
 //    weight_kg or weight_lbs (which one says the unit), reps, rpe
 // shortcut: layouts read from published samples, not a spec; add one here when a file won't read
-import { MEALS } from './meals.js';
-import { PARTS } from './measurements.js';
-import { SET_TYPES as TYPE_NAMES } from './setTypes.js';
+import { fromCsvName } from './csvNames.js';
+import { t } from './text.js';
 import { toKg } from './units.js';
 import { addDays, dayKey } from './week.js';
 
@@ -163,7 +162,7 @@ const OWN = {
       notes: typed(get('workout notes')),
       exercise: typed(get('exercise')),
       superset: get('superset').trim(),
-      type: TYPE_NAMES.find(([, label]) => label === get('set type'))?.[0] ?? null,
+      type: fromCsvName(get('set type')) || null,
       weight: num(get('weight (kg)')),
       reps: num(get('reps')),
       // Two of the same exercise in a row stay two
@@ -207,14 +206,13 @@ function readLog(sections) {
       const get = of(cells);
       const date = get('date').trim();
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
-        throw new Error(`Repnetic can't read the date “${date}” under ${title} in this file.`);
+        throw new Error(t('importCsv.cantReadTheDateUnder', { date, title }));
       return { date, ...read(get) };
     });
   };
-  const keyOf = (list, label) => list.find(([, l]) => l === label)?.[0] ?? label;
   return {
     food: rows('Calories', (get) => ({
-      meal: keyOf(MEALS, get('meal')),
+      meal: fromCsvName(get('meal')),
       name: typed(get('food')),
       kcal: num(get('kcal')),
       proteinG: num(get('protein (g)')),
@@ -224,7 +222,7 @@ function readLog(sections) {
     bodyWeights: rows('Body weight', (get) => ({ kg: num(get('weight (kg)')) })),
     water: rows('Water', (get) => ({ ml: num(get('water (ml)')) })),
     measurements: rows('Measurements', (get) => ({
-      part: keyOf(PARTS, get('body part')),
+      part: fromCsvName(get('body part')),
       cm: num(get('measurement (cm)')),
     })),
   };
@@ -290,9 +288,7 @@ export function readWorkouts(text) {
   const has = (name) => columns.includes(name);
   const layout = sections ? OWN : LAYOUTS.find((l) => l.fits(has));
   if (!layout) {
-    throw new Error(
-      "Repnetic can't read this file. It needs one row per set, with the date, exercise and reps: see What the file should look like.",
-    );
+    throw new Error(t('importCsv.cantReadThisFile'));
   }
   const byKey = new Map();
   let skipped = 0;
@@ -306,7 +302,7 @@ export function readWorkouts(text) {
     if (Number.isNaN(r.start)) {
       // + 2: the header is row 1, and people count from 1. The export's title is a row above it
       const row = i + (sections ? 3 : 2);
-      throw new Error(`Repnetic can't read the date on row ${row} of this file.`);
+      throw new Error(t('importCsv.cantReadTheDateOnRow', { row }));
     }
     let w = byKey.get(r.key);
     if (!w) {

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { saveHealth } from './api';
-import { bornCheck } from './birthDate';
 import { BirthField, KcalField } from './CalorieFields';
 import ErrorMsg from './ErrorMsg';
 import { numberOrNull } from './numberInput';
@@ -10,10 +9,11 @@ import targets, { ACTIVITIES, GOALS, kcalCheck } from './targets';
 import { aboutDone, fromKg, toKg, weightUnit } from './units';
 import useSteps from './useSteps';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // "Light: exercise 1 to 3 days a week" -> its two lines
 const LEVELS = ACTIVITIES.map((level, i) => {
-  const [title, sub] = level.split(': ');
+  const [title, sub] = level.split(/\s*[:：]\s*/); // ： in Chinese and Japanese
   return [i + 1, title, sub[0].toUpperCase() + sub.slice(1)];
 });
 
@@ -82,7 +82,7 @@ export default function CalorieSteps({ token, profile, today, onSaved }) {
       <StepBar step={step} of={4} />
       {step === 1 && (
         <>
-          {title('What’s your goal?')}
+          {title(t('calorieSteps.whatsYourGoal'))}
           <Picks
             name="goal"
             labelledBy="calorie-step"
@@ -94,25 +94,24 @@ export default function CalorieSteps({ token, profile, today, onSaved }) {
       )}
       {step === 2 && (
         <>
-          {title('About you')}
-          <p className="row-sub step-lead">Admins can&apos;t see any of your answers.</p>
+          {title(t('calorieSteps.aboutYou'))}
+          <p className="row-sub step-lead">{t('calorieSteps.adminsCantSeeAnyOf')}</p>
           <AboutFields about={about} onChange={setAbout}>
             <BirthField
-              id="birth-date"
-              check={bornCheck(birthDate, today)}
               value={birthDate}
               onChange={setBirthDate}
-            >
-              {birthDate !== '' && birthDate === profile?.birthDate && (
-                <p className="row-sub">From when you signed up.</p>
-              )}
-            </BirthField>
+              hint={
+                birthDate !== '' && birthDate === profile?.birthDate
+                  ? t('calorieSteps.fromWhenYouSignedUp')
+                  : null
+              }
+            />
           </AboutFields>
         </>
       )}
       {step === 3 && (
         <>
-          {title('How active are you?')}
+          {title(t('calorieSteps.howActiveAreYou'))}
           <Picks
             name="activity"
             labelledBy="calorie-step"
@@ -124,17 +123,20 @@ export default function CalorieSteps({ token, profile, today, onSaved }) {
       )}
       {step === 4 && (
         <>
-          {title('Your daily target')}
+          {title(t('calorieSteps.yourDailyTarget'))}
           {own === null && estimate ? (
             <>
               <TargetNumbers target={estimate} />
               <TargetNote target={estimate} />
-              <p className="row-sub step-note">
-                An estimate from your answers, not medical advice.
-              </p>
+              <p className="row-sub step-note">{t('calorieSteps.anEstimateFromYourAnswers')}</p>
             </>
           ) : (
-            <KcalField id="own-target" label="Daily calories" value={own ?? ''} onChange={setOwn} />
+            <KcalField
+              id="own-target"
+              label={t('calorieSteps.dailyCalories')}
+              value={own ?? ''}
+              onChange={setOwn}
+            />
           )}
         </>
       )}
@@ -144,7 +146,7 @@ export default function CalorieSteps({ token, profile, today, onSaved }) {
         (step === 4 && own !== null ? (
           estimate && (
             <button className="link-btn" type="button" onClick={() => setOwn(null)}>
-              Use the estimate
+              {t('calorieSteps.useTheEstimate')}
             </button>
           )
         ) : (
@@ -156,11 +158,15 @@ export default function CalorieSteps({ token, profile, today, onSaved }) {
               if (step === 2) goTo(4);
             }}
           >
-            Use my own number
+            {t('calorieSteps.useMyOwnNumber')}
           </button>
         ))}
       <StepFoot onBack={step > 1 ? back : undefined} disabled={loading || !ready}>
-        {step < 4 ? 'Next' : loading ? 'Saving…' : 'Save'}
+        {step < 4
+          ? t('calorieSteps.next')
+          : loading
+            ? t('calorieSteps.saving')
+            : t('calorieSteps.save')}
       </StepFoot>
     </form>
   );

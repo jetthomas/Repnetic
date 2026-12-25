@@ -3,6 +3,7 @@ import ErrorMsg from './ErrorMsg';
 import { userIdOf } from './outbox';
 import { choosePush, inPhoneApp, onPhone, pushChoice, pushState, turnOnPush } from './push';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // Offers phone notifications beside the messages, until it's answered. The phone's own question comes
 // only after Turn on: a no to that one is hard to take back. who: "Sam", or "a client" for a PT
@@ -21,23 +22,14 @@ export default function PushCard({ token, who }) {
     setOpen(false);
   };
   const [title, text] = {
-    on: ['Notifications are on', 'You can turn them off in Account, under App.'],
+    on: [t('pushCard.notificationsAreOn'), t('pushCard.youCanTurnThemOff')],
     blocked: inPhoneApp()
-      ? [
-          'Your phone is blocking notifications',
-          'To get them, open your phone’s Settings, then Notifications, then Repnetic, and allow them.',
-        ]
-      : [
-          'Your browser is blocking notifications',
-          'To get them, open your browser’s settings for this site and allow notifications.',
-        ],
-    install: [
-      `Know when ${who} writes`,
-      'An iPhone only allows this once Repnetic is on your home screen.',
-    ],
+      ? [t('pushCard.yourPhoneIsBlockingNotifications'), t('pushCard.toGetThemOpenYour')]
+      : [t('pushCard.yourBrowserIsBlockingNotifications'), t('pushCard.toGetThemOpenYour2')],
+    install: [t('pushCard.knowWhenWrites', { who }), t('pushCard.anIphoneOnlyAllowsThis')],
     off: [
-      `Know when ${who} writes`,
-      `${onPhone() ? 'Your phone' : 'This computer'} tells you, even with Repnetic closed. It says who wrote, never what they said.`,
+      t('pushCard.knowWhenWrites', { who }),
+      onPhone() ? t('pushCard.yourPhoneTellsYouEven') : t('pushCard.thisComputerTellsYouEven'),
     ],
   }[state];
 
@@ -47,24 +39,24 @@ export default function PushCard({ token, who }) {
         <h2 id="push-title" className="section-title">
           {title}
         </h2>
-        <p className="row-sub">{text}</p>
+        <p className="row-sub explain">{text}</p>
       </div>
       {state === 'install' && (
         <ol>
-          <li>Tap the Share button.</li>
-          <li>Tap Add to Home Screen.</li>
-          <li>Open Repnetic from there and come back to this page.</li>
+          <li>{t('pushCard.tapTheShareButton')}</li>
+          <li>{t('pushCard.tapAddToHomeScreen')}</li>
+          <li>{t('pushCard.openRepneticFromThereAnd')}</li>
         </ol>
       )}
       <ErrorMsg>{message}</ErrorMsg>
       <div className="card-actions">
         {state === 'on' || state === 'blocked' ? (
           <button className="outline-btn" type="button" onClick={() => setOpen(false)}>
-            Done
+            {t('pushCard.done')}
           </button>
         ) : (
           <button className="outline-btn" type="button" onClick={no} disabled={loading}>
-            Not now
+            {t('pushCard.notNow')}
           </button>
         )}
         {state === 'off' && (
@@ -74,7 +66,7 @@ export default function PushCard({ token, who }) {
             onClick={() => run(async () => setState(await turnOnPush(token)))}
             disabled={loading}
           >
-            {loading ? 'Turning on…' : 'Turn on'}
+            {loading ? t('pushCard.turningOn') : t('pushCard.turnOn')}
           </button>
         )}
       </div>

@@ -19,6 +19,7 @@ import { dateText, volumeOf, workoutStats } from './week';
 import useLoad from './useLoad';
 import WorkoutCards from './WorkoutCards';
 import WorkoutShareCard from './WorkoutShareCard';
+import { t } from './text';
 
 // One finished workout: its totals, then every set. Edit opens it on the workout screen;
 // Do this again starts a new workout laid out the same way (`onRepeat` gets the new draft)
@@ -41,7 +42,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
   function repeat() {
     const inProgress = () => {
       if (loadDraft(userIdOf(token))) {
-        throw new Error('Finish or discard the workout in progress first.');
+        throw new Error(t('workoutDetail.finishOrDiscardTheWorkout'));
       }
     };
     repeating.run(async () => {
@@ -82,7 +83,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
           };
         }),
       });
-      setNotice('Saved as a routine. Start it from the Workout tab.');
+      setNotice(t('workoutDetail.savedAsARoutineStart'));
     });
   }
 
@@ -108,9 +109,9 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
   }
 
   return (
-    <main className="admin-content">
+    <main className="admin-content narrow">
       <button className="ghost-btn back-btn" type="button" onClick={onBack}>
-        Back
+        {t('workoutDetail.back')}
       </button>
       <ErrorMsg>{removal.message || loadError}</ErrorMsg>
       {!workout && !loadError && (
@@ -119,19 +120,23 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
           <div className="page-head" aria-hidden="true">
             <div>
               <p className="eyebrow">
-                <span className="skeleton-text">Tuesday 15 December</span>
+                <span className="skeleton-text">{t('workoutDetail.tuesday15December')}</span>
               </p>
               <p className="page-title">
-                <span className="skeleton-text">Push day</span>
+                <span className="skeleton-text">{t('workoutDetail.pushDay')}</span>
               </p>
             </div>
           </div>
           <StatRow
             aria-hidden="true"
-            stats={['Duration', 'Sets', 'Volume'].map((label) => [
+            stats={[
+              t('workoutDetail.duration'),
+              t('workoutDetail.sets'),
+              t('workoutDetail.volume'),
+            ].map((label) => [
               label,
               <span key={label} className="skeleton-text">
-                00 min
+                {t('workoutDetail.n00Min')}
               </span>,
             ])}
           />
@@ -154,15 +159,15 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
                 disabled={repeating.loading}
                 onClick={repeat}
               >
-                {repeating.loading ? 'Starting…' : 'Do this again'}
+                {repeating.loading ? t('workoutDetail.starting') : t('workoutDetail.doThisAgain')}
               </button>
               <MoreMenu
                 name={workout.name}
                 actions={[
-                  ['Save as routine', saveAsRoutine],
-                  ['Export image', exportImage],
-                  ['Edit', () => onEdit(workout)],
-                  ['Delete', () => setDeleting(true), true],
+                  [t('workoutDetail.saveAsRoutine'), saveAsRoutine],
+                  [t('workoutDetail.exportImage'), exportImage],
+                  [t('workoutDetail.edit'), () => onEdit(workout)],
+                  [t('workoutDetail.delete'), () => setDeleting(true), true],
                 ]}
               />
             </div>
@@ -171,7 +176,9 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
           <Notice>{notice}</Notice>
           {(saving.loading || exporting.loading) && (
             <p className="msg" role="status">
-              {saving.loading ? 'Saving the routine…' : 'Preparing the image…'}
+              {saving.loading
+                ? t('workoutDetail.savingTheRoutine')
+                : t('workoutDetail.preparingTheImage')}
             </p>
           )}
           <StatRow stats={workoutStats(workout, volume, unit)} />
@@ -179,7 +186,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
             workout={workout}
             head={(e, i) => (
               <>
-                <div className="section-head">
+                <div className="section-head split-head">
                   <h2 className="card-title">{e.name}</h2>
                   <button
                     className="pill-btn"
@@ -187,7 +194,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
                     aria-expanded={charting === i}
                     onClick={() => setCharting(charting === i ? null : i)}
                   >
-                    Progress
+                    {t('workoutDetail.progress')}
                   </button>
                 </div>
                 {charting === i && (
@@ -195,7 +202,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
                     {plus ? (
                       <ProgressChart token={token} exerciseId={e.exerciseId} />
                     ) : (
-                      <PlusLock token={token} feature="Progress charts" />
+                      <PlusLock token={token} feature={t('workoutDetail.progressCharts')} />
                     )}
                   </div>
                 )}
@@ -216,9 +223,9 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
       )}
       {deleting && (
         <ConfirmDialog
-          title="Delete this workout?"
-          body="It's removed from your history, charts and streak for good."
-          confirmLabel="Delete"
+          title={t('workoutDetail.deleteThisWorkout')}
+          body={t('workoutDetail.itsRemovedFromYourHistory')}
+          confirmLabel={t('workoutDetail.delete')}
           danger
           onConfirm={remove}
           onCancel={() => setDeleting(false)}

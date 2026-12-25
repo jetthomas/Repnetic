@@ -12,6 +12,7 @@ import useModal, { closeOnBackdrop } from './useModal';
 import Segmented from './Segmented';
 import useSubmit from './useSubmit';
 import { dayKey } from './week';
+import { t } from './text';
 
 // Overview's Discount codes card. It looks like a closed fold and opens the codes in a pop-up, so
 // Admin keeps four tabs on a phone. Stripe keeps the codes (gym-api discounts.rs); members type
@@ -23,7 +24,7 @@ export default function DiscountCodes({ token }) {
     error,
     setData: setCodes,
   } = useLoad(() => getDiscounts(token), [token], 'discounts');
-  const active = codes?.filter((c) => codeState(c) === 'Active').length;
+  const active = codes?.filter((c) => codeState(c) === t('discountCodes.active')).length;
   return (
     <>
       <button
@@ -32,9 +33,11 @@ export default function DiscountCodes({ token }) {
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
-        <span className="card-title">Discount codes</span>
+        <span className="card-title">{t('discountCodes.discountCodes')}</span>
         {codes && (
-          <span className="fold-note">{codes.length ? `${active} active` : 'None yet'}</span>
+          <span className="fold-note">
+            {codes.length ? t('discountCodes.active2', { active }) : t('discountCodes.noneYet')}
+          </span>
         )}
       </button>
       {open && (
@@ -59,8 +62,8 @@ function CodesSheet({ token, codes, error, setCodes, onClose }) {
 
   function copy(c) {
     navigator.clipboard.writeText(c.code).then(
-      () => setNote({ id: c.id, text: 'Copied.' }),
-      () => setNote({ id: c.id, text: "Couldn't copy. Select the code and copy it." }),
+      () => setNote({ id: c.id, text: t('discountCodes.copied') }),
+      () => setNote({ id: c.id, text: t('discountCodes.couldntCopySelectTheCode') }),
     );
   }
 
@@ -69,7 +72,7 @@ function CodesSheet({ token, codes, error, setCodes, onClose }) {
     off.run(async () => {
       await turnOffDiscount(token, c.id);
       setCodes((list) => list.map((x) => (x.id === c.id ? { ...x, active: false } : x)));
-      setNote({ id: c.id, text: 'Turned off.' });
+      setNote({ id: c.id, text: t('discountCodes.turnedOff') });
     });
   }
 
@@ -87,9 +90,9 @@ function CodesSheet({ token, codes, error, setCodes, onClose }) {
         <div className="section-head split-head">
           <div>
             <h2 id="discounts-title" className="card-title">
-              Discount codes
+              {t('discountCodes.discountCodes')}
             </h2>
-            <p className="row-sub">Members type one on the payment page when they join Plus.</p>
+            <p className="row-sub">{t('discountCodes.membersTypeOneOnThe')}</p>
           </div>
           {/* Only once the list is in, so a new code can't stand in for it */}
           {!making && codes && (
@@ -101,7 +104,7 @@ function CodesSheet({ token, codes, error, setCodes, onClose }) {
                 setMaking(true);
               }}
             >
-              New code
+              {t('discountCodes.newCode')}
             </button>
           )}
         </div>
@@ -111,7 +114,7 @@ function CodesSheet({ token, codes, error, setCodes, onClose }) {
             token={token}
             onMade={(c) => {
               setCodes((list) => [c, ...(list ?? [])]);
-              setNote({ id: c.id, text: 'Made just now.' });
+              setNote({ id: c.id, text: t('discountCodes.madeJustNow') });
               setMaking(false);
             }}
             onCancel={() => setMaking(false)}
@@ -121,15 +124,13 @@ function CodesSheet({ token, codes, error, setCodes, onClose }) {
             <ErrorMsg>{off.message || error}</ErrorMsg>
             {codes === undefined && !error && <Skeleton lines={3} />}
             {codes?.length === 0 && (
-              <p className="row-sub discount-empty">
-                No codes yet. Make one to give members money off Plus.
-              </p>
+              <p className="row-sub discount-empty">{t('discountCodes.noCodesYetMakeOne')}</p>
             )}
             {codes?.length > 0 && (
               <ul className="list discount-list">
                 {codes.map((c) => {
                   const state = codeState(c);
-                  const live = state === 'Active';
+                  const live = state === t('discountCodes.active');
                   return (
                     <li key={c.id} className={live ? 'row static' : 'row static off'}>
                       <span className="row-text">
@@ -150,8 +151,8 @@ function CodesSheet({ token, codes, error, setCodes, onClose }) {
                         <MoreMenu
                           name={c.code}
                           actions={[
-                            ['Copy code', () => copy(c)],
-                            ['Turn off', () => setConfirming(c), true, off.loading],
+                            [t('discountCodes.copyCode'), () => copy(c)],
+                            [t('discountCodes.turnOff'), () => setConfirming(c), true, off.loading],
                           ]}
                         />
                       )}
@@ -162,7 +163,7 @@ function CodesSheet({ token, codes, error, setCodes, onClose }) {
             )}
             <div className="sheet-actions">
               <button className="pill-btn filled" type="button" onClick={onClose}>
-                Done
+                {t('discountCodes.done')}
               </button>
             </div>
           </>
@@ -171,9 +172,9 @@ function CodesSheet({ token, codes, error, setCodes, onClose }) {
 
       {confirming && (
         <ConfirmDialog
-          title={`Turn off ${confirming.code}?`}
-          body="Nobody new can use it. Members already using it keep their discount until it runs out."
-          confirmLabel="Turn off"
+          title={t('discountCodes.turnOff2', { code: confirming.code })}
+          body={t('discountCodes.nobodyNewCanUseIt')}
+          confirmLabel={t('discountCodes.turnOff')}
           danger
           onConfirm={() => turnOff(confirming)}
           onCancel={() => setConfirming(null)}
@@ -184,9 +185,9 @@ function CodesSheet({ token, codes, error, setCodes, onClose }) {
 }
 
 const DURATIONS = [
-  ['once', 'First payment'],
-  ['repeating', 'Some months'],
-  ['forever', 'Every payment'],
+  ['once', t('discountCodes.firstPayment')],
+  ['repeating', t('discountCodes.someMonths')],
+  ['forever', t('discountCodes.everyPayment')],
 ];
 
 // The API checks all of these too (check_discount)
@@ -203,20 +204,17 @@ function DiscountForm({ token, onMade, onCancel }) {
   const today = dayKey(new Date());
 
   const codeError =
-    taken ||
-    (/^([A-Za-z0-9]{3,20})?$/.test(code.trim())
-      ? ''
-      : 'Use 3 to 20 letters and numbers, or leave it empty.');
+    taken || (/^([A-Za-z0-9]{3,20})?$/.test(code.trim()) ? '' : t('discountCodes.use3To20Letters'));
   const percentCheck =
     percent === ''
-      ? { error: 'Enter a percent from 1 to 100.' }
-      : rangeCheck(percent, 1, 100, 'Enter a percent from 1 to 100.');
+      ? { error: t('discountCodes.enterAPercentFrom1') }
+      : rangeCheck(percent, 1, 100, t('discountCodes.enterAPercentFrom1'));
   const monthsCheck =
     months === ''
-      ? { error: 'Enter 1 to 36 months.' }
-      : rangeCheck(months, 1, 36, 'Enter 1 to 36 months.');
-  const usesCheck = rangeCheck(maxUses, 1, 1_000_000, 'Enter 1 or more uses, or leave it empty.');
-  const dayError = lastDay && lastDay < today ? 'Pick today or a later day.' : '';
+      ? { error: t('discountCodes.enter1To36Months') }
+      : rangeCheck(months, 1, 36, t('discountCodes.enter1To36Months'));
+  const usesCheck = rangeCheck(maxUses, 1, 1_000_000, t('discountCodes.enter1OrMoreUses'));
+  const dayError = lastDay && lastDay < today ? t('discountCodes.pickTodayOrALater') : '';
   const priced = price && !percentCheck.error && (duration !== 'repeating' || !monthsCheck.error);
 
   function handleSubmit(event) {
@@ -244,7 +242,7 @@ function DiscountForm({ token, onMade, onCancel }) {
     <form className="discount-form" onSubmit={handleSubmit}>
       <Field
         id="discount-code"
-        label="Code"
+        label={t('discountCodes.code')}
         // It shows after New code is tapped: the cursor goes in, ready to type
         autoFocus
         error={codeError}
@@ -252,25 +250,25 @@ function DiscountForm({ token, onMade, onCancel }) {
         autoCapitalize="characters"
         autoComplete="off"
         spellCheck={false}
-        placeholder="Leave empty to make one up"
+        placeholder={t('discountCodes.leaveEmptyToMakeOne')}
         value={code}
         onChange={(e) => {
           setCode(e.target.value.toUpperCase());
           setTaken('');
         }}
       >
-        <p className="hint">Letters and numbers. Members can type it in capitals or not.</p>
+        <p className="hint">{t('discountCodes.lettersAndNumbersMembersCan')}</p>
       </Field>
       <Field
         id="discount-percent"
-        label="Percent off"
+        label={t('discountCodes.percentOff')}
         {...percentCheck}
         inputMode="numeric"
         value={percent}
         onChange={digits(setPercent)}
       />
       <Segmented
-        legend="For how long"
+        legend={t('discountCodes.forHowLong')}
         name="discount-duration"
         options={DURATIONS}
         value={duration}
@@ -279,7 +277,7 @@ function DiscountForm({ token, onMade, onCancel }) {
       {duration === 'repeating' && (
         <Field
           id="discount-months"
-          label="Months"
+          label={t('discountCodes.months')}
           {...monthsCheck}
           inputMode="numeric"
           value={months}
@@ -289,7 +287,7 @@ function DiscountForm({ token, onMade, onCancel }) {
       <div className="form-grid">
         <Field
           id="discount-uses"
-          label="Most uses (optional)"
+          label={t('discountCodes.mostUsesOptional')}
           {...usesCheck}
           inputMode="numeric"
           value={maxUses}
@@ -297,7 +295,7 @@ function DiscountForm({ token, onMade, onCancel }) {
         />
         <Field
           id="discount-ends"
-          label="Last day (optional)"
+          label={t('discountCodes.lastDayOptional')}
           error={dayError}
           type="date"
           min={today}
@@ -312,10 +310,10 @@ function DiscountForm({ token, onMade, onCancel }) {
       )}
       <ErrorMsg>{message}</ErrorMsg>
       <button className="login-btn" type="submit" disabled={loading}>
-        {loading ? 'Making…' : 'Make code'}
+        {loading ? t('discountCodes.making') : t('discountCodes.makeCode')}
       </button>
       <button className="link-btn" type="button" onClick={onCancel} disabled={loading}>
-        Cancel
+        {t('discountCodes.cancel')}
       </button>
     </form>
   );

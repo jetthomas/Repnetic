@@ -20,6 +20,12 @@ pub struct BirthDateAnswer {
     pub birth_date: NaiveDate,
 }
 
+// PUT /account/language: one of FILES in text.rs
+#[derive(Deserialize)]
+pub struct LanguageChoice {
+    pub language: String,
+}
+
 // The privacy policy a member read to its end and accepted: its Last updated date
 #[derive(Deserialize)]
 pub struct PrivacyAcceptance {
@@ -217,7 +223,7 @@ pub struct SocialLogin {
     pub last_name: Option<String>,
     #[serde(default)]
     pub remember: bool,
-    // Sent again after "Account is deactivated." to switch it back on
+    // Sent again after t("account.deactivated") to switch it back on
     #[serde(default)]
     pub reactivate: bool,
     // Sent again with the account's password when the first answer was 409: linking a sign-in to
@@ -447,6 +453,7 @@ pub struct Exercise {
     pub primary_muscles: Vec<String>,
     pub secondary_muscles: Vec<String>,
     pub mine: bool, // the member added it themselves (Settings → My exercises); only they see it
+    pub how_to: bool, // GET /exercises/{id}/how-to has steps for it
 }
 
 #[derive(Serialize)]
@@ -523,6 +530,8 @@ pub struct Profile {
     pub privacy_accepted: Option<NaiveDate>,
     // False until they've given a date of birth, which the app then asks for
     pub age_checked: bool,
+    // The language they picked for the app; none picked yet leaves each device in its own
+    pub language: Option<String>,
     // PT coaching (KAN-28): this account is a PT; it has a PT now; invites to it waiting for an answer
     pub is_coach: bool,
     pub has_pt: bool,

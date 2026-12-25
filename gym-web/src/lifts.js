@@ -1,4 +1,5 @@
 import { fromKg } from './units.js';
+import { t } from './text.js';
 
 // The Your lifts chart's weeks (YourLifts.jsx), the last of the 16 GET /me/insights gives
 export const WEEKS = 12;
@@ -19,5 +20,7 @@ export const trends = (lifts, unit) =>
 // From the first of those weeks to the last
 export function change(points, unit) {
   const by = points.at(-1).value - points[0].value;
-  return by === 0 ? 'No change' : `${by > 0 ? 'Up' : 'Down'} ${Math.abs(by)} ${unit}`;
+  return by === 0
+    ? t('lifts.noChange')
+    : t(by > 0 ? 'lifts.upBy' : 'lifts.downBy', { by: Math.abs(by), unit });
 }

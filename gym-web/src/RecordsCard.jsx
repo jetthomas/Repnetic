@@ -9,6 +9,7 @@ import { fromKg, weightUnit } from './units';
 import useLoad from './useLoad';
 import { dayMonth } from './week';
 import { isBodyweight } from './workout';
+import { t } from './text';
 
 const FIRST = 3; // shown before Show all
 const NEW_MS = 7 * 24 * 60 * 60 * 1000; // how long a beaten record says New
@@ -20,12 +21,12 @@ export default function RecordsCard({ token, plus, records: { data, error, reloa
   return (
     <section className="card records" aria-labelledby="records-title">
       <h2 id="records-title" className="card-title">
-        Personal records
+        {t('recordsCard.personalRecords')}
       </h2>
       {data ? (
         <Records records={data} token={token} plus={plus} />
       ) : error ? (
-        <LoadFailed what="your records" onRetry={reload} />
+        <LoadFailed what={t('recordsCard.yourRecords')} onRetry={reload} />
       ) : (
         <Skeleton lines={4} />
       )}
@@ -38,15 +39,10 @@ function Records({ records, token, plus }) {
   const [open, setOpen] = useState(null); // the exercise opened
   const [now] = useState(Date.now);
   const unit = weightUnit();
-  if (!records.length)
-    return (
-      <p className="row-sub">
-        Your best lift on every exercise shows here once you finish a workout.
-      </p>
-    );
+  if (!records.length) return <p className="row-sub">{t('recordsCard.yourBestLiftOnEvery')}</p>;
   return (
     <>
-      <p className="row-sub">Best estimated one-rep max, newest first.</p>
+      <p className="row-sub">{t('recordsCard.bestEstimatedOneRepMax')}</p>
       <ul className="lift-rows">
         {records.slice(0, all ? undefined : FIRST).map((r) => {
           const isOpen = open === r.exerciseId;
@@ -61,13 +57,13 @@ function Records({ records, token, plus }) {
                 <span>
                   {r.name}
                   <span className={`row-sub ${isNew ? 'record-new' : ''}`}>
-                    {isNew && 'New, '}
+                    {isNew && t('recordsCard.new2')}
                     {dayMonth(r.at)}
                   </span>
                 </span>
                 <strong>
                   {r.reps
-                    ? `${r.reps} ${r.reps === 1 ? 'rep' : 'reps'}`
+                    ? t('recordsCard.reps', { n: r.reps })
                     : `${Math.round(fromKg(r.est1rmKg, unit))} ${unit}`}
                 </strong>
               </button>
@@ -79,7 +75,7 @@ function Records({ records, token, plus }) {
       {records.length > FIRST && (
         <div className="card-actions">
           <button className="outline-btn" type="button" onClick={() => setAll(!all)}>
-            {all ? 'Show fewer' : `Show all ${records.length}`}
+            {all ? t('recordsCard.showFewer') : t('recordsCard.showAll', { count: records.length })}
           </button>
         </div>
       )}
@@ -90,8 +86,19 @@ function Records({ records, token, plus }) {
 function Opened({ record: { exerciseId, equipment, heaviest, reps }, token, plus, unit }) {
   const heavy = heaviest && (
     <p className="row-sub">
-      Heaviest set {isBodyweight(equipment) && '+'}
-      {fromKg(heaviest.weightKg, unit)} {unit} × {heaviest.reps} on {dayMonth(heaviest.at)}
+      {isBodyweight(equipment)
+        ? t('recordsCard.heaviestSetOn', {
+            weight: fromKg(heaviest.weightKg, unit),
+            unit,
+            reps: heaviest.reps,
+            date: dayMonth(heaviest.at),
+          })
+        : t('recordsCard.heaviestSetOn2', {
+            weight: fromKg(heaviest.weightKg, unit),
+            unit,
+            reps: heaviest.reps,
+            date: dayMonth(heaviest.at),
+          })}
     </p>
   );
   return (
@@ -99,7 +106,7 @@ function Opened({ record: { exerciseId, equipment, heaviest, reps }, token, plus
       {plus === false ? (
         <>
           {heavy}
-          <PlusLock token={token} feature="This chart" />
+          <PlusLock token={token} feature={t('recordsCard.thisChart')} />
         </>
       ) : (
         <RecordChart token={token} exerciseId={exerciseId} byReps={reps != null} unit={unit}>
@@ -122,7 +129,7 @@ function RecordChart({ token, exerciseId, byReps, unit, children }) {
     return (
       <>
         {error ? (
-          <ErrorMsg>Couldn&apos;t load this chart. Check your signal and try again.</ErrorMsg>
+          <ErrorMsg>{t('recordsCard.couldntLoadThisChartCheck')}</ErrorMsg>
         ) : (
           <Skeleton lines={4} />
         )}
@@ -138,10 +145,10 @@ function RecordChart({ token, exerciseId, byReps, unit, children }) {
     return (
       <>
         {children}
-        <p className="hint">Log it in 3 workouts to see its chart.</p>
+        <p className="hint">{t('recordsCard.logItIn3Workouts')}</p>
       </>
     );
-  const of = byReps ? 'reps' : unit;
+  const of = byReps ? t('recordsCard.repsUnit') : unit;
   return (
     <>
       <LiftChart points={points} length={points.length} />
@@ -151,7 +158,9 @@ function RecordChart({ token, exerciseId, byReps, unit, children }) {
       </div>
       {/* The line is a picture; a screen reader gets its numbers */}
       <p className="visually-hidden">
-        Best each workout: {points.map((p) => `${dayMonth(p.at)}, ${p.value} ${of}`).join('; ')}.
+        {t('recordsCard.bestEachWorkout', {
+          list: points.map((p) => `${dayMonth(p.at)}, ${p.value} ${of}`).join('; '),
+        })}
       </p>
       {children}
     </>

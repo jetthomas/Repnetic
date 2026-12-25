@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTheme } from './theme';
 import { captchaOn, loadTurnstile, siteKey } from './turnstile';
 import { tickTheBox } from './useCaptcha';
+import rich from './rich';
 
 // Cloudflare checks out of sight; its box only shows, across the form, when it wants a click.
 // onToken gets the token, or '' once it expires. A token works once: give the captcha a new key
@@ -50,17 +51,16 @@ export default function Captcha({ onToken, message }) {
     <>
       {failed && (
         <p className="msg error" role="alert">
-          Couldn&apos;t load the robot check.{' '}
-          <button
-            className="link-btn"
-            type="button"
-            onClick={() => {
-              setFailed(false);
-              setTries(tries + 1);
-            }}
-          >
-            Try again
-          </button>
+          {rich('captcha.couldntLoadTheRobotCheck', [
+            <button
+              className="link-btn"
+              type="button"
+              onClick={() => {
+                setFailed(false);
+                setTries(tries + 1);
+              }}
+            />,
+          ])}
         </p>
       )}
       <div ref={box} className={asking ? 'captcha asking' : 'captcha'} />

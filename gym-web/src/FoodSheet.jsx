@@ -17,7 +17,7 @@ import { loadRecentFood, loadSavedMeals } from './foodCache';
 import { Minus, Plus } from './icons';
 import MacroLine from './MacroLine';
 import { forGrams, MEALS, mealLabel, servingsName, servingsOf, total } from './meals';
-import { decimal, digits, rangeCheck } from './numberInput';
+import { decimal, digits, inBox, rangeCheck } from './numberInput';
 import { queueFood } from './outbox';
 import { readyMadeShown, recipesShown, RECIPES, serving } from './recipes';
 import UpgradeDialog from './UpgradeDialog';
@@ -25,6 +25,7 @@ import { macroKcal } from './targets';
 import useModal from './useModal';
 import useSubmit from './useSubmit';
 import useLoad from './useLoad';
+import { t } from './text';
 
 // Up to 20 of a food in one entry
 const MAX_SERVINGS = 20;
@@ -236,12 +237,14 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
 
   // A row's calories as a tap would log them: "300 kcal", or "600 kcal for 2"
   const kcalFor = (k) =>
-    servings > 1 ? `${Math.round(k * servings)} kcal for ${servings}` : `${k} kcal`;
+    servings > 1
+      ? t('foodSheet.kcalFor', { amount: Math.round(k * servings), servings })
+      : t('foodSheet.kcal', { kcal: k });
 
   const macros = [
-    ['food-protein', 'Protein (g)', protein, 'protein'],
-    ['food-carbs', 'Carbs (g)', carbs, 'carbs'],
-    ['food-fat', 'Fat (g)', fat, 'fat'],
+    ['food-protein', t('foodSheet.proteinG'), protein, 'protein'],
+    ['food-carbs', t('foodSheet.carbsG'), carbs, 'carbs'],
+    ['food-fat', t('foodSheet.fatG'), fat, 'fat'],
   ];
 
   return (
@@ -251,20 +254,22 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
           {/* Which meal it goes to, as the dashboard opens it with no meal card in sight */}
           <h2 id="food-title">
             {food
-              ? 'Edit food'
+              ? t('foodSheet.editFood')
               : onPick
-                ? 'Add ingredient'
-                : `Add food to ${MEALS.some(([m]) => m === meal) ? mealLabel(meal) : 'today'}`}
+                ? t('foodSheet.addIngredient')
+                : MEALS.some(([m]) => m === meal)
+                  ? t('foodSheet.addFoodTo', { meal: mealLabel(meal) })
+                  : t('foodSheet.addFoodToToday')}
           </h2>
           <Field
             // Not "food-name": iPhones see "name" and offer the member's own contact card
             id="food-item"
-            label="Food"
+            label={t('foodSheet.food')}
             className={token ? 'field with-scan' : 'field'}
-            error={name.trim() ? '' : 'Enter a name for the food.'}
+            error={name.trim() ? '' : t('foodSheet.enterANameForThe')}
             required
             maxLength={100}
-            placeholder={food ? undefined : 'Search foods'}
+            placeholder={food ? undefined : t('foodSheet.searchFoods')}
             // The browser's own list of past entries would cover the foods found below
             autoComplete="off"
             value={name}
@@ -278,7 +283,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
               <button
                 className={plus ? 'scan-btn' : 'scan-btn locked'}
                 type="button"
-                aria-label="Scan a barcode"
+                aria-label={t('foodSheet.scanABarcode')}
                 aria-describedby={plus ? undefined : 'scan-tip'}
                 onClick={() => (plus ? setScanning(true) : setUpgrading(true))}
               >
@@ -306,7 +311,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                 )}
                 {!plus && (
                   <span id="scan-tip" className="tip" role="tooltip">
-                    Subscribe to Repnetic Plus to scan barcodes
+                    {t('foodSheet.subscribeToRepneticPlusTo')}
                   </span>
                 )}
               </button>
@@ -318,14 +323,20 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                     <span className="row-text">
                       {f.name}
                       <span className="row-sub">
-                        {forGrams(f, f.grams).kcal} kcal in {f.grams} g
+                        {t('foodSheet.kcalInG', {
+                          kcal: forGrams(f, f.grams).kcal,
+                          grams: f.grams,
+                        })}
                       </span>
                     </span>
                   </button>
                 ))}
                 {found.total > found.foods.length && (
                   <p className="row-sub found-note">
-                    Showing {found.foods.length} of {found.total}. Keep typing to narrow it down.
+                    {t('foodSheet.showingOfKeepTypingTo', {
+                      count: found.foods.length,
+                      total: found.total,
+                    })}
                   </p>
                 )}
               </div>
@@ -333,18 +344,18 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
             {/* Not before the library is here: it may well have it */}
             {searching && library && !per100 && name.trim().length > 1 && found.total === 0 && (
               <div className="group drop-in found-note" role="status">
-                <strong>No “{name.trim()}” found</strong>
+                <strong>{t('foodSheet.noFound', { name: name.trim() })}</strong>
                 <span className="row-sub">
                   {!food && token
-                    ? 'Type its calories in below, and tick Save to My foods to have it next time.'
-                    : 'Type its calories in below.'}
+                    ? t('foodSheet.typeItsCaloriesInBelow')
+                    : t('foodSheet.typeItsCaloriesInBelow2')}
                 </span>
               </div>
             )}
           </Field>
           {per100 && (
             <div className="field">
-              <label htmlFor="food-grams">Grams eaten</label>
+              <label htmlFor="food-grams">{t('foodSheet.gramsEaten')}</label>
               <input
                 id="food-grams"
                 ref={gramsRef}
@@ -363,12 +374,12 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
           {!food && (
             <div className="field">
               <div className="servings">
-                <span id="servings-label">Servings</span>
+                <span id="servings-label">{t('foodSheet.servings')}</span>
                 <div className="stepper" role="group" aria-labelledby="servings-label">
                   <button
                     className="step-btn"
                     type="button"
-                    aria-label="One fewer serving"
+                    aria-label={t('foodSheet.oneFewerServing')}
                     disabled={servings === 1}
                     onClick={() => step(servings - 1)}
                   >
@@ -378,7 +389,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                   <button
                     className="step-btn"
                     type="button"
-                    aria-label="One more serving"
+                    aria-label={t('foodSheet.oneMoreServing')}
                     disabled={servings === MAX_SERVINGS}
                     onClick={() => step(servings + 1)}
                   >
@@ -388,18 +399,17 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
               </div>
               {servings > 1 && (
                 <p className="servings-note">
-                  The numbers below are for {servings} servings. A food tapped further down counts
-                  as {servings} too.
+                  {t('foodSheet.theNumbersBelowAreFor', { servings })}
                 </p>
               )}
             </div>
           )}
           <Field
             id="food-kcal"
-            label="Calories"
+            label={t('foodSheet.calories')}
             {...(kcal === ''
-              ? { error: 'Enter the calories.' }
-              : rangeCheck(kcal, 0, 10_000, 'Calories must be 0 to 10,000.'))}
+              ? { error: t('foodSheet.enterTheCalories') }
+              : rangeCheck(kcal, 0, 10_000, t('foodSheet.caloriesMustBe0To')))}
             required
             inputMode="numeric"
             value={kcal}
@@ -414,9 +424,9 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                 key={id}
                 id={id}
                 label={label}
-                {...rangeCheck(value, 0, 2000, 'Must be 2,000 g or less.')}
+                {...rangeCheck(value, 0, 2000, t('foodSheet.mustBe2000G'))}
                 inputMode="decimal"
-                value={value}
+                value={inBox(value)}
                 onChange={setMacro(field)}
               />
             ))}
@@ -424,22 +434,28 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
           {!food && token && (
             <label className="check">
               <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
-              Save to My foods
+              {t('foodSheet.saveToMyFoods')}
             </label>
           )}
           <ErrorMsg>{message}</ErrorMsg>
           <div className="sheet-actions">
             <button className="pill-btn" type="button" onClick={onClose}>
-              Cancel
+              {t('foodSheet.cancel')}
             </button>
             <button className="pill-btn filled" type="submit" disabled={loading}>
-              {loading ? 'Saving…' : food ? 'Save' : servings > 1 ? `Add ${servings}` : 'Add'}
+              {loading
+                ? t('foodSheet.saving')
+                : food
+                  ? t('foodSheet.save')
+                  : servings > 1
+                    ? t('foodSheet.add', { servings })
+                    : t('foodSheet.add2')}
             </button>
           </div>
         </form>
         {recipes.length > 0 && (
           <>
-            <h3 className="group-title">Recipes</h3>
+            <h3 className="group-title">{t('foodSheet.recipes')}</h3>
             <div className="group">
               {recipes.map((r) => {
                 const portion = serving(r);
@@ -448,17 +464,17 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
                     <span className="row-text">
                       {r.name}
                       <span className="row-sub">
-                        A serving: <MacroLine foods={[portion]} className="" />
+                        {t('foodSheet.aServing')} <MacroLine foods={[portion]} className="" />
                       </span>
                     </span>
                     <button
                       className="ghost-btn"
                       type="button"
-                      aria-label={`Add a serving of ${r.name}`}
+                      aria-label={t('foodSheet.addAServingOf', { name: r.name })}
                       disabled={loading}
                       onClick={() => add(servingsOf(portion, servings))}
                     >
-                      Add
+                      {t('foodSheet.add2')}
                     </button>
                   </div>
                 );
@@ -469,36 +485,39 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
         {/* Not while editing: Add would log new foods instead of changing the one being edited */}
         {!food && saved.length > 0 && (
           <>
-            <h3 className="group-title">My foods</h3>
+            <h3 className="group-title">{t('foodSheet.myFoods')}</h3>
             <div className="group">
               {saved.map((m) => (
                 <div className="row static" key={m.id}>
                   <span className="row-text">
                     {m.name}
                     <span className="row-sub">
-                      {kcalFor(total(m.foods, 'kcal'))}
-                      {m.foods.length > 1 &&
-                        `${servings > 1 ? ',' : ''} in ${m.foods.length} foods`}
+                      {m.foods.length === 1
+                        ? kcalFor(total(m.foods, 'kcal'))
+                        : t(servings > 1 ? 'foodSheet.forInFoods' : 'foodSheet.inFoods', {
+                            kcal: kcalFor(total(m.foods, 'kcal')),
+                            n: m.foods.length,
+                          })}
                     </span>
                   </span>
                   <button
                     className="ghost-btn"
                     type="button"
-                    aria-label={`Add ${m.name}`}
+                    aria-label={t('foodSheet.add3', { name: m.name })}
                     disabled={loading}
                     onClick={() => addSaved(m)}
                   >
-                    Add
+                    {t('foodSheet.add2')}
                   </button>
                   {token && (
                     <button
                       className="ghost-btn danger"
                       type="button"
-                      aria-label={`Remove ${m.name} from My foods`}
+                      aria-label={t('foodSheet.removeFromMyFoods', { name: m.name })}
                       disabled={loading}
                       onClick={() => removeSaved(m)}
                     >
-                      Remove
+                      {t('foodSheet.remove')}
                     </button>
                   )}
                 </div>
@@ -509,7 +528,7 @@ export default function FoodSheet({ token, plus, date, meal, onAdded, onClose, f
         {/* Not while editing: one tap would turn the food being edited into this one */}
         {!food && recent.length > 0 && (
           <>
-            <h3 className="group-title">Recent</h3>
+            <h3 className="group-title">{t('foodSheet.recent')}</h3>
             <div className="group">
               {recent.map((f) => (
                 <button

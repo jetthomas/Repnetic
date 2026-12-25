@@ -16,6 +16,7 @@ use crate::extractors::AdminUser;
 use crate::models::{DiscountCode, NewDiscount};
 use crate::state::{ApiResult, AppState, Db, allow, bad_request, internal};
 use crate::stripe;
+use crate::text::{fill, t};
 
 // Stripe's own limit on how far ahead a coupon can end
 const MOST_AHEAD_SECS: i64 = 5 * 365 * 24 * 60 * 60;
@@ -23,10 +24,7 @@ const MOST_AHEAD_SECS: i64 = 5 * 365 * 24 * 60 * 60;
 // Each route calls Stripe, whose rate limit the whole app shares: 20 at once, then one every 2 s
 async fn discount_limit(db: &mut Db, admin_id: i32) -> ApiResult<()> {
     if !allow(db, &format!("discounts:{admin_id}"), 2, 20).await? {
-        return Err((
-            StatusCode::TOO_MANY_REQUESTS,
-            "Too many tries. Wait a moment and try again.".into(),
-        ));
+        return Err((StatusCode::TOO_MANY_REQUESTS, t("shared.tries").into()));
     }
     Ok(())
 }
@@ -38,23 +36,23 @@ pub fn check_discount(d: &NewDiscount, now: i64) -> Result<String, &'static str>
     let fits = code.is_empty()
         || ((3..=20).contains(&code.len()) && code.chars().all(|c| c.is_ascii_alphanumeric()));
     if !fits {
-        return Err("Use 3 to 20 letters and numbers, or leave it empty.");
+        return Err(t("discounts.badCode"));
     }
     if !(1..=100).contains(&d.percent_off) {
-        return Err("Enter a percent from 1 to 100.");
+        return Err(t("discounts.badPercent"));
     }
     match (d.duration.as_str(), d.months) {
         ("once" | "forever", _) | ("repeating", Some(1..=36)) => {}
-        ("repeating", _) => return Err("Enter 1 to 36 months."),
-        _ => return Err("Pick how long the discount lasts."),
+        ("repeating", _) => return Err(t("discounts.badMonths")),
+        _ => return Err(t("discounts.badDuration")),
     }
     if d.max_uses == Some(0) {
-        return Err("Enter 1 or more uses, or leave it empty.");
+        return Err(t("discounts.badUses"));
     }
-    if let Some(t) = d.expires_at
-        && (t <= now || t > now + MOST_AHEAD_SECS)
+    if let Some(at) = d.expires_at
+        && (at <= now || at > now + MOST_AHEAD_SECS)
     {
-        return Err("Pick a last day from today, up to 5 years ahead.");
+        return Err(t("discounts.badLastDay"));
     }
     Ok(code)
 }
@@ -125,7 +123,7 @@ pub async fn create_discount(
         if same["data"].as_array().is_some_and(|d| !d.is_empty()) {
             return Err((
                 StatusCode::CONFLICT,
-                format!("{code} is already a code. Pick another."),
+                fill("discounts.taken", &[("code", &code)]),
             ));
         }
     }
@@ -180,7 +178,7 @@ pub async fn turn_off_discount(
         .strip_prefix("promo_")
         .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric()));
     if !ok {
-        return Err((StatusCode::NOT_FOUND, "No such code.".into()));
+        return Err((StatusCode::NOT_FOUND, t("discounts.notFound").into()));
     }
     discount_limit(&mut db, admin_id).await?;
     stripe::post(

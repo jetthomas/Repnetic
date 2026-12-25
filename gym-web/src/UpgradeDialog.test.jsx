@@ -17,16 +17,18 @@ vi.mock('./api', () => ({
 describe('priceText', () => {
   it('reads as money and how often', () => {
     const p = { amount: 999, currency: 'aud', interval: 'month', intervalCount: 1 };
-    expect(priceText(p)).toBe('$9.99 a month');
-    expect(priceText({ ...p, amount: 9900, interval: 'year' })).toBe('$99 a year');
-    expect(priceText({ ...p, amount: 2500, intervalCount: 3 })).toBe('$25 every 3 months');
+    // "A$9.99" unless the phone or computer is set to Australia
+    const text = (price) => priceText(price).replace('A$', '$');
+    expect(text(p)).toBe('$9.99 a month');
+    expect(text({ ...p, amount: 9900, interval: 'year' })).toBe('$99 a year');
+    expect(text({ ...p, amount: 2500, intervalCount: 3 })).toBe('$25 every 3 months');
   });
 });
 
 describe('UpgradeDialog', () => {
   it('shows the price, the renewal and the terms before payment', async () => {
     render(<UpgradeDialog token="t" onClose={() => {}} />);
-    await screen.findByText('$9.99 a month');
+    await screen.findByText(/^A?\$9\.99 a month$/);
     screen.getByText(/Renews each month until you cancel/);
     screen.getByText('Have a discount code? Enter it on the next page.');
     expect(screen.getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe('/terms');
@@ -40,12 +42,12 @@ describe('UpgradeDialog', () => {
       yearly: { ...price, amount: 7900, interval: 'year' },
     });
     render(<UpgradeDialog token="t" onClose={() => {}} />);
-    const month = await screen.findByRole('radio', { name: /^\$9\.99 a month/ });
+    const month = await screen.findByRole('radio', { name: /^A?\$9\.99 a month/ });
     expect(month.checked).toBe(true);
     const pay = () =>
       act(async () => fireEvent.click(screen.getByRole('button', { name: 'Continue to payment' })));
-    screen.getByText('Works out at $6.58 a month');
-    fireEvent.click(screen.getByRole('radio', { name: /^\$79 a year/ }));
+    screen.getByText(/^Works out at A?\$6\.58 a month$/);
+    fireEvent.click(screen.getByRole('radio', { name: /^A?\$79 a year/ }));
     screen.getByText(/Renews each year until you cancel/);
     await pay();
     expect(startCheckout).toHaveBeenCalledWith('t', true);

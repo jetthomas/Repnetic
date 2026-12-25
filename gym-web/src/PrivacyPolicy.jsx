@@ -1,15 +1,13 @@
 import LegalPage, { SupportMail } from './LegalPage';
+import { POLICY_VERSION } from './policyVersion';
+import { t } from './text';
 
 // What Repnetic keeps, why, and who else sees it, written to the Australian Privacy Principles.
 // Shown at /privacy (the address the app stores ask for) and from Account. Keep it in step with the
 // code: a new kind of data, or a new outside service the API or the app calls, belongs in here
-// The date it last changed, and so its version: members accept each one (PrivacyGate.jsx), so move
-// it on with any change to what the policy says
-export const POLICY_VERSION = '2026-12-23';
-
 export default function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy policy" updated={POLICY_VERSION}>
+    <LegalPage title={t('app.privacyPolicy')} updated={POLICY_VERSION}>
       <p>
         Repnetic is a workout and nutrition tracker run by Jet Thomas in Australia (&quot;we&quot;).
         This policy explains what we collect, why, who else sees it, and how to get a copy or delete

@@ -13,6 +13,8 @@ import TotpField from './TotpField';
 import useCaptcha from './useCaptcha';
 import useServerDown from './useServerDown';
 import useSubmit from './useSubmit';
+import { t } from './text';
+import rich from './rich';
 
 // onLoggedIn gets the API's answer as it is (accessToken, isAdmin, twoFactor, lastLogin,
 // failedSince) and whether to stay logged in
@@ -110,7 +112,7 @@ export default function LoginForm({
     return (
       <main className="login-page">
         <form key="code" className="login-card" onSubmit={handleCode}>
-          <h1>Enter your code</h1>
+          <h1>{t('loginForm.enterYourCode')}</h1>
           <TotpField
             id="code"
             value={code}
@@ -123,7 +125,7 @@ export default function LoginForm({
           />
           <ErrorMsg>{message}</ErrorMsg>
           <button className="login-btn" type="submit" disabled={loading}>
-            {loading ? 'Checking…' : 'Enter code'}
+            {loading ? t('loginForm.checking') : t('loginForm.enterCode')}
           </button>
           <button
             className="link-btn"
@@ -135,7 +137,7 @@ export default function LoginForm({
             }}
             disabled={loading}
           >
-            Back
+            {t('loginForm.back')}
           </button>
         </form>
       </main>
@@ -153,14 +155,14 @@ export default function LoginForm({
           <Brand />
         )}
         {/* A visitor from a shared link learns what the app is before being asked to log in */}
-        <p className="login-pitch">Log your workouts and calories, and see your progress.</p>
+        <p className="login-pitch">{t('loginForm.logYourWorkoutsAndCalories')}</p>
         <PlateDots />
-        <h1>Log in</h1>
+        <h1>{t('loginForm.logIn')}</h1>
         {down && <ServerDown onCheck={checkServer} />}
         <EmailField value={email} onChange={(e) => setEmail(e.target.value)} />
 
         <div className="field">
-          <label htmlFor="password">Password</label>
+          <label htmlFor="password">{t('loginForm.password')}</label>
           <PasswordInput
             id="password"
             name="password"
@@ -174,7 +176,7 @@ export default function LoginForm({
             onClick={() => onForgotPassword(email)}
             disabled={loading}
           >
-            Forgot password?
+            {t('loginForm.forgotPassword')}
           </button>
         </div>
 
@@ -184,7 +186,7 @@ export default function LoginForm({
             checked={remember}
             onChange={(e) => setRemember(e.target.checked)}
           />
-          Stay logged in for 30 days
+          {t('loginForm.stayLoggedInFor30')}
         </label>
 
         {message ? (
@@ -201,7 +203,7 @@ export default function LoginForm({
                 }
                 disabled={loading}
               >
-                Reactivate account
+                {t('loginForm.reactivateAccount')}
               </button>
             )}
             {linkProof && (
@@ -211,7 +213,7 @@ export default function LoginForm({
                 onClick={() => handleSocial(linkProof.provider, { linking: true })}
                 disabled={loading || !password}
               >
-                Add {providerName(linkProof.provider)} and log in
+                {t('loginForm.addAndLogIn', { provider: providerName(linkProof.provider) })}
               </button>
             )}
           </>
@@ -220,12 +222,12 @@ export default function LoginForm({
         )}
 
         <button className="login-btn" type="submit" disabled={loading || down}>
-          {loading ? 'Logging in…' : 'Log in'}
+          {loading ? t('loginForm.loggingIn') : t('loginForm.logIn')}
         </button>
 
         {socialProviders.length > 0 && (
           <div className="social-login">
-            <p className="or">or</p>
+            <p className="or">{t('loginForm.or')}</p>
             <SocialButtons onPick={handleSocial} disabled={loading || down} />
           </div>
         )}
@@ -236,11 +238,10 @@ export default function LoginForm({
           onClick={() => onCreateAccount(email)}
           disabled={loading}
         >
-          New here? Create an account
+          {t('loginForm.newHereCreateAnAccount')}
         </button>
         <p className="hint legal-line">
-          By continuing, you agree to our <a href="/terms">Terms</a> and{' '}
-          <a href="/privacy">Privacy policy</a>.
+          {rich('loginForm.byContinuingYouAgreeTo', [<a href="/terms" />, <a href="/privacy" />])}
         </p>
 
         <Captcha key={captcha.tries} onToken={captcha.setToken} message={message} />

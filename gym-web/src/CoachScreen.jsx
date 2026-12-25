@@ -10,6 +10,7 @@ import useLoad from './useLoad';
 import useSubmit from './useSubmit';
 import { unreadIn } from './useUnread';
 import { shortDate } from './week';
+import { t } from './text';
 
 const firstName = (name) => name.split(' ')[0];
 
@@ -59,10 +60,12 @@ export default function CoachScreen({ token, unread, onRead, onChanged, tapped, 
   return (
     <main className="admin-content">
       <div className="page-head">
-        <h1 className="page-title">{shown ? shown.name : 'Your PT'}</h1>
+        <h1 className="page-title">{shown ? shown.name : t('coachScreen.yourPt')}</h1>
         {shown && (
           <p className="row-sub">
-            {pt ? `Your PT since ${shortDate(pt.since)}` : `Ended ${shortDate(shown.endedAt)}`}
+            {pt
+              ? t('coachScreen.yourPtSince', { date: shortDate(pt.since) })
+              : t('coachScreen.ended', { date: shortDate(shown.endedAt) })}
           </p>
         )}
       </div>
@@ -72,26 +75,30 @@ export default function CoachScreen({ token, unread, onRead, onChanged, tapped, 
         <section className="card hero" aria-labelledby="pt-messages">
           <div className="section-head split-head">
             <h2 id="pt-messages" className="section-title">
-              Messages
+              {t('coachScreen.messages')}
             </h2>
             {unreadIn(unread, pt.id) > 0 && (
-              <span className="count">{unreadIn(unread, pt.id)} new</span>
+              <span className="count">
+                {t('coachScreen.new', { number: unreadIn(unread, pt.id) })}
+              </span>
             )}
           </div>
           {pt.last ? (
             <>
               <p className="chat-last">
-                <strong>{pt.last.mine ? 'You' : first}</strong>
+                <strong>{pt.last.mine ? t('coachScreen.you') : first}</strong>
                 <span className="row-sub">{whenText(pt.last.sentAt)}</span>
               </p>
               <p className="chat-peek">{pt.last.text || DELETED}</p>
             </>
           ) : (
-            <p className="row-sub">No messages yet. Say hello, or ask {first} a question.</p>
+            <p className="row-sub explain">
+              {t('coachScreen.noMessagesYetSayHello', { name: first })}
+            </p>
           )}
           <div className="card-actions">
             <button className="pill-btn filled" type="button" onClick={() => setOpen(pt)}>
-              Open messages
+              {t('coachScreen.openMessages')}
             </button>
           </div>
         </section>
@@ -101,7 +108,7 @@ export default function CoachScreen({ token, unread, onRead, onChanged, tapped, 
         <section className="card pt-sees" aria-labelledby="pt-sees">
           <div className="section-head split-head">
             <h2 id="pt-sees" className="section-title">
-              What they can see
+              {t('coachScreen.whatTheyCanSee')}
             </h2>
             <button
               className="ghost-btn danger"
@@ -109,28 +116,29 @@ export default function CoachScreen({ token, unread, onRead, onChanged, tapped, 
               onClick={() => setEnding(true)}
               disabled={loading}
             >
-              End coaching
+              {t('coachScreen.endCoaching')}
             </button>
           </div>
-          <p className="row-sub">
-            Your workouts, food log and weigh-ins. They can change your routines and calorie
-            targets. Your water, body measurements and profile photo stay private.
-          </p>
-          <p className="row-sub">
-            Your messages are between you and {first}. The Repnetic team only reads them if one of
-            you reports them.
+          <p className="row-sub explain">{t('coachScreen.yourWorkoutsFoodLogAnd')}</p>
+          <p className="row-sub explain">
+            {t('coachScreen.yourMessagesAreBetweenYou', { name: first })}
           </p>
         </section>
       )}
       {past.map((p) => (
         <section className="card" key={p.id} aria-labelledby={`past-${p.id}`}>
           <h2 id={`past-${p.id}`} className="section-title">
-            {p === shown ? 'Messages' : `Messages with ${p.name}`}
+            {p === shown
+              ? t('coachScreen.messages')
+              : t('coachScreen.messagesWith', { name: p.name })}
           </h2>
           <p className="row-sub">
-            {p !== shown && `Coaching ended ${shortDate(p.endedAt)}. `}
-            {firstName(p.name)} can’t see these or write to you any more. They’re yours to keep or
-            delete.
+            {p !== shown
+              ? t('coachScreen.coachingEndedCantSeeThese', {
+                  date: shortDate(p.endedAt),
+                  name: firstName(p.name),
+                })
+              : t('coachScreen.cantSeeTheseOrWrite', { name: firstName(p.name) })}
           </p>
           <div className="card-actions">
             <button
@@ -139,10 +147,10 @@ export default function CoachScreen({ token, unread, onRead, onChanged, tapped, 
               onClick={() => setDeleting(p)}
               disabled={loading}
             >
-              Delete
+              {t('coachScreen.delete')}
             </button>
             <button className="outline-btn" type="button" onClick={() => setOpen(p)}>
-              Read messages
+              {t('coachScreen.readMessages')}
             </button>
           </div>
         </section>
@@ -164,9 +172,9 @@ export default function CoachScreen({ token, unread, onRead, onChanged, tapped, 
       )}
       {ending && pt && (
         <ConfirmDialog
-          title={`Stop being coached by ${pt.name}?`}
-          body="They’ll stop seeing your workouts, food and messages, and won’t be able to invite you again. Routines they made stay yours, and you can still read the messages."
-          confirmLabel="End"
+          title={t('coachScreen.stopBeingCoachedBy', { name: pt.name })}
+          body={t('coachScreen.theyllStopSeeingYourWorkouts')}
+          confirmLabel={t('coachScreen.end')}
           danger
           onConfirm={end}
           onCancel={() => setEnding(false)}
@@ -174,13 +182,13 @@ export default function CoachScreen({ token, unread, onRead, onChanged, tapped, 
       )}
       {deleting && (
         <ConfirmDialog
-          title={`Delete your messages with ${deleting.name}?`}
+          title={t('coachScreen.deleteYourMessagesWith', { name: deleting.name })}
           body={
             pt || past.length > 1
-              ? 'They go for good.'
-              : 'They go for good, and the PT tab goes with them.'
+              ? t('coachScreen.theyGoForGood')
+              : t('coachScreen.theyGoForGoodAnd')
           }
-          confirmLabel="Delete"
+          confirmLabel={t('coachScreen.delete')}
           danger
           onConfirm={clear}
           onCancel={() => setDeleting(null)}

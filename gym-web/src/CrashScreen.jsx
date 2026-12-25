@@ -1,5 +1,6 @@
 import { Component } from 'react';
 import { reportError } from './api';
+import { t } from './text';
 
 // Shown instead of a blank page when a screen throws while drawing. The workout in progress is kept
 // in localStorage (Draft.jsx), so Reload brings it back. React still needs a class for this.
@@ -22,10 +23,10 @@ export default class CrashScreen extends Component {
       <div className="admin-page">
         <main className="admin-content">
           <section className="card empty-state" role="alert">
-            <p className="headline">Something went wrong.</p>
-            <p className="hint">If you were in a workout, it&apos;s saved on this phone.</p>
+            <p className="headline">{t('crashScreen.somethingWentWrong')}</p>
+            <p className="hint">{t('crashScreen.ifYouWereInA')}</p>
             <button className="login-btn" type="button" onClick={() => window.location.reload()}>
-              Reload
+              {t('crashScreen.reload')}
             </button>
           </section>
         </main>

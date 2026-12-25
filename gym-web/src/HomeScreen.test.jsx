@@ -11,6 +11,7 @@ import {
   getRoutines,
   getWorkoutDays,
   getWorkouts,
+  getYear,
   saveHealth,
 } from './api';
 import seed from '../../exercises.json';
@@ -256,6 +257,22 @@ test('the top is the routine done longest ago, and Start opens it as a workout',
   fireEvent.click(start());
   expect((await screen.findByLabelText('Workout name')).value).toBe('Pull');
   expect(screen.getAllByText('Bench Press').length).toBeGreaterThan(0);
+});
+
+test('in December Your 2026 comes under Up next, so a small phone shows Start workout', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 15, 12) });
+  onTestFinished(() => vi.useRealTimers());
+  getYear.mockResolvedValueOnce({
+    workouts: [2, 3, 4, 5, 6].map((d) => new Date(2026, 2, d, 12).toISOString()),
+    records: [],
+    lifts: [],
+  });
+  getRoutines.mockResolvedValueOnce(routines);
+  getWorkouts.mockResolvedValue(done);
+  renderHome();
+  const start = await screen.findByRole('button', { name: 'Start workout' });
+  const year = await screen.findByRole('button', { name: /^Your 2026/, disabled: false });
+  expect(start.compareDocumentPosition(year)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
 test('with Plus the top says the weight to try on the first exercise', async () => {

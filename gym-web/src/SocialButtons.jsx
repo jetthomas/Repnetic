@@ -1,4 +1,5 @@
 import { providerName, socialProviders } from './socialSignIn';
+import { t } from './text';
 
 // The services' own marks, which their buttons must carry. Apple's takes the text colour
 const AppleLogo = () => (
@@ -40,7 +41,7 @@ export default function SocialButtons({ onPick, disabled }) {
       disabled={disabled}
     >
       {provider === 'apple' ? <AppleLogo /> : <GoogleLogo />}
-      Continue with {providerName(provider)}
+      {t('socialButtons.continueWith', { provider: providerName(provider) })}
     </button>
   ));
 }

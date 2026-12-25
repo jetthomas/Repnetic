@@ -1,4 +1,7 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+};
 
 use axum::{
     Json,
@@ -16,8 +19,8 @@ use crate::captcha::check_captcha;
 use crate::extractors::{Account, AuthUser, has_plus, verify_credentials};
 use crate::models::{
     BirthDateAnswer, Claims, Confirmation, Credentials, EmailChangeRequest, ForgotRequest,
-    LoginResponse, NameChange, NewAvatar, NewUser, Notice, PasswordChange, PrivacyAcceptance,
-    Profile, ProfileQuery, ResetRequest, SupportMessage, TokenRequest,
+    LanguageChoice, LoginResponse, NameChange, NewAvatar, NewUser, Notice, PasswordChange,
+    PrivacyAcceptance, Profile, ProfileQuery, ResetRequest, SupportMessage, TokenRequest,
 };
 use crate::nutrition::sane;
 use crate::passwords::{
@@ -26,10 +29,11 @@ use crate::passwords::{
 };
 use crate::social::{confirm_member, revoke_apple};
 use crate::state::{
-    ApiResult, AppState, Conn, Db, all_rows, bad_request, batch, client_ip, col, connect,
-    count_rows, internal, last_visit, may_mail, may_write_in, one_row, record, send_mail,
-    send_mail_reply_to, send_security_notice, send_verify_mail, set_user,
+    ApiResult, AppState, Conn, Db, all_rows, allow, bad_request, batch, client_ip, col, connect,
+    count_rows, internal, last_visit, may_mail, may_try_password, may_write_in, one_row, record,
+    send_mail, send_mail_reply_to, send_security_notice, send_verify_mail, set_user,
 };
+use crate::text::{Language, fill, now, speaking, t};
 use crate::tokens::{
     CLEAR_REFRESH, cookie, make_challenge, make_email_token, make_self_reset_token, make_token,
     read_email_token, read_token, refresh_key, reset_key, self_reset_key, session_valid,
@@ -51,7 +55,7 @@ pub async fn register(
     check_names(first_name, last_name)?;
     check_age(c.birth_date).map_err(bad_request)?;
     if !valid_email(&c.email) || !fits(&c.email, 256) {
-        return Err(bad_request("Invalid email address."));
+        return Err(bad_request(t("account.badEmail")));
     }
     check_password(&c.password, &[&c.email, first_name, last_name]).map_err(bad_request)?;
     let hash = hash_password(c.password.clone()).await?;
@@ -84,8 +88,8 @@ pub async fn register(
                 send_mail(
                     state.clone(),
                     email.clone(),
-                    "Someone tried to sign up with your email",
-                    "Someone tried to create a Repnetic account with this email. If that was you, log in or use Forgot password.".into(),
+                    t("mail.takenSubject"),
+                    t("mail.taken").into(),
                 );
             }
             Ok(StatusCode::OK)
@@ -99,10 +103,10 @@ pub async fn register(
 pub fn check_age(birth_date: chrono::NaiveDate) -> Result<(), &'static str> {
     let today = chrono::Utc::now().date_naive() + chrono::Duration::days(1);
     if !sane(birth_date) || birth_date > today {
-        return Err("Enter your real date of birth.");
+        return Err(t("account.badBirthDate"));
     }
     if birth_date + chrono::Months::new(16 * 12) > today {
-        return Err("You need to be 16 or over to use Repnetic.");
+        return Err(t("account.tooYoung"));
     }
     Ok(())
 }
@@ -110,15 +114,13 @@ pub fn check_age(birth_date: chrono::NaiveDate) -> Result<(), &'static str> {
 // Trimmed names, as sign-up and the Account screen take them
 fn check_names(first_name: &str, last_name: &str) -> ApiResult<()> {
     if first_name.is_empty() || last_name.is_empty() {
-        return Err(bad_request("First and last name are required."));
+        return Err(bad_request(t("account.namesNeeded")));
     }
     if !fits(first_name, 100) || !fits(last_name, 100) {
-        return Err(bad_request("Names must be 100 characters or fewer."));
+        return Err(bad_request(t("account.namesTooLong")));
     }
     if !plain(first_name, false) || !plain(last_name, false) {
-        return Err(bad_request(
-            "Names can't contain hidden or control characters.",
-        ));
+        return Err(bad_request(t("shared.hiddenInNames")));
     }
     Ok(())
 }
@@ -135,15 +137,12 @@ pub async fn login(
     let account = verify_credentials(&mut db, &c, ip).await?;
     // Checked after the password so a stranger can't probe which emails are deactivated
     if !account.active {
-        return Err((StatusCode::FORBIDDEN, "Account is deactivated.".into()));
+        return Err((StatusCode::FORBIDDEN, t("account.deactivated").into()));
     }
     if !account.email_verified {
         send_verify_mail(&state, &mut db, c.email.to_lowercase(), account.id, ip).await?;
         // 409, not 403: the frontend reads 403 as "deactivated"
-        return Err((
-            StatusCode::CONFLICT,
-            "Check your email: we've sent a new link to finish signing up.".into(),
-        ));
+        return Err((StatusCode::CONFLICT, t("account.checkEmail").into()));
     }
     login_or_challenge(&mut db, &state, &account, c.remember).await
 }
@@ -214,7 +213,7 @@ pub async fn forgot_password(
     let email = r.email.to_lowercase();
     let row = one_row(
         &mut db,
-        "SELECT Id, Email, PasswordHash, Active FROM dbo.Users WHERE Email = @P1",
+        "SELECT Id, Email, PasswordHash, Active, Language FROM dbo.Users WHERE Email = @P1",
         &[&email],
     )
     .await?;
@@ -235,20 +234,21 @@ pub async fn forgot_password(
         )
         .map_err(internal)?;
         // A deactivated member gets the link too: reactivating needs the password they've forgotten
-        let after = if col(&row, "Active")? {
-            ""
+        let text = if col(&row, "Active")? {
+            "mail.reset"
         } else {
-            "\n\nYour account is deactivated. After choosing the new password, log in with it and tap Reactivate account. Everything you logged is still there."
+            "mail.resetDeactivated"
         };
-        send_mail(
-            state.clone(),
-            email,
-            "Reset your Repnetic password",
-            format!(
-                "Choose a new password:\n{}/#reset={token}\n\nThe link works for 15 minutes.{after}\n\nIf you didn't ask for this, you can ignore this email.",
-                state.frontend_url
-            ),
-        );
+        let link = format!("{}/#reset={token}", state.frontend_url);
+        // Whoever asks may be on a new phone, still in English
+        speaking(Language::saved(&row).or(Some(now())), || {
+            send_mail(
+                state.clone(),
+                email,
+                t("mail.resetSubject"),
+                fill(text, &[("link", &link)]),
+            )
+        });
     }
     Ok(StatusCode::OK)
 }
@@ -270,7 +270,7 @@ pub async fn reset_password(
     Conn(mut db): Conn,
     Json(r): Json<ResetRequest>,
 ) -> ApiResult<StatusCode> {
-    let invalid = || bad_request("This reset link is invalid or has expired.");
+    let invalid = || bad_request(t("account.badResetLink"));
     // Unchecked read, only to find whose key to check with: reset_kind below checks it properly
     let unverified: Claims = insecure_decode_claims(&r.token).map_err(|_| invalid())?;
     let id: i32 = unverified.sub.parse().map_err(|_| invalid())?;
@@ -291,7 +291,7 @@ pub async fn reset_password(
         let code = r.code.as_deref().ok_or_else(|| {
             (
                 StatusCode::UNAUTHORIZED,
-                "Enter your two-factor code to finish.".to_string(),
+                t("account.codeToFinish").to_string(),
             )
         })?;
         let totp = totp_for(&state.totp_key, id, col(&row, "TotpSecret")?, email)?;
@@ -305,12 +305,12 @@ pub async fn reset_password(
         // Also turns 2FA off: an admin reset link is the way back in after losing the phone
         (
             "UPDATE dbo.Users SET PasswordHash = @P1, EmailVerified = 1, PendingBirthDate = NULL, TotpEnabled = 0, TotpSecret = NULL, TotpFailures = 0, SessionVersion = SessionVersion + 1 WHERE Id = @P2",
-            "Your password was reset with a link from an admin, and two-factor was turned off.",
+            t("mail.resetByAdmin"),
         )
     } else {
         (
             "UPDATE dbo.Users SET PasswordHash = @P1, EmailVerified = 1, PendingBirthDate = NULL, SessionVersion = SessionVersion + 1 WHERE Id = @P2",
-            "Your password was reset.",
+            t("mail.passwordReset"),
         )
     };
     db.execute(sql, &[&hash, &id]).await.map_err(internal)?;
@@ -323,11 +323,7 @@ pub async fn verify_email(
     Conn(mut db): Conn,
     Json(r): Json<TokenRequest>,
 ) -> ApiResult<StatusCode> {
-    let invalid = || {
-        bad_request(
-            "This link is invalid or has expired. Log in with your email and password, and we'll send a new one.",
-        )
-    };
+    let invalid = || bad_request(t("account.badVerifyLink"));
     let (id, _) = read_token(&r.token, &verify_key(&state.jwt_secret)).ok_or_else(invalid)?;
     // One transaction: confirming takes the date of birth given at sign-up off the account and puts
     // it on the profile, or does neither, so a failed try can be tried again. The date is taken only
@@ -392,7 +388,7 @@ pub async fn get_profile(
     let photo = q.photo.unwrap_or(true);
     let row = one_row(
         &mut db,
-        "SELECT u.FirstName, u.LastName, u.Email, u.IsAdmin, u.IsCoach, u.MembershipStatus,
+        "SELECT u.FirstName, u.LastName, u.Email, u.IsAdmin, u.IsCoach, u.Language, u.MembershipStatus,
                 u.MembershipEndsAt, IIF(@P2 = 1, u.Avatar, NULL) AS Avatar, u.PrivacyAccepted, u.AgeChecked,
                 CAST(IIF(u.PasswordHash IS NULL, 0, 1) AS BIT) AS HasPassword,
                 (SELECT STRING_AGG(Provider, ',') FROM dbo.UserLogins WHERE UserId = @P1) AS Logins,
@@ -432,6 +428,7 @@ pub async fn get_profile(
             .map_or_else(Vec::new, |s| s.split(',').map(String::from).collect()),
         privacy_accepted: row.get("PrivacyAccepted"),
         age_checked,
+        language: row.get::<&str, _>("Language").map(str::to_string),
         is_coach: col(&row, "IsCoach")?,
         has_pt: col::<i32>(&row, "HasPt")? > 0,
         pt_invites: col(&row, "PtInvites")?,
@@ -508,11 +505,28 @@ pub async fn put_name(
     Ok(StatusCode::OK)
 }
 
-const EMAIL_TAKEN: &str = "Another account already uses that email.";
+// Kept on the account, so the member's other devices, reminders and emails follow it
+pub async fn put_language(
+    AuthUser(user_id, mut db): AuthUser,
+    Json(l): Json<LanguageChoice>,
+) -> ApiResult<StatusCode> {
+    if Language::from_code(&l.language).is_none() {
+        return Err(bad_request(t("account.badLanguage")));
+    }
+    db.execute(
+        "UPDATE dbo.Users SET Language = @P1 WHERE Id = @P2",
+        &[&l.language, &user_id],
+    )
+    .await
+    .map_err(internal)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+const EMAIL_TAKEN: &str = "account.emailTaken";
 
 // Mails a link to the new address, and the email changes only when it's opened: proof they read that
-// inbox. Unlike sign-up it says when the address is taken, but only after the password, and the per-IP
-// limit and may_mail keep that from being a fast way to find out who's a member
+// inbox. Unlike sign-up it says when the address is taken, but only after the password, and only to a
+// few tries (new-email below), so it's no fast way to find out who's a member
 pub async fn change_email(
     State(state): State<Arc<AppState>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -522,12 +536,21 @@ pub async fn change_email(
 ) -> ApiResult<StatusCode> {
     let to = r.email.trim().to_lowercase();
     if !valid_email(&to) || !fits(&to, 256) {
-        return Err(bad_request("Invalid email address."));
+        return Err(bad_request(t("account.badEmail")));
     }
-    let row = confirm_member(&state, &mut db, user_id, r.confirmation).await?;
+    let ip = client_ip(peer.ip(), &headers);
+    let row = confirm_member(&state, &mut db, user_id, ip, r.confirmation).await?;
     let from = col::<&str>(&row, "Email")?;
     if to == from {
-        return Err(bad_request("That's already your email."));
+        return Err(bad_request(t("account.sameEmail")));
+    }
+    // Before the check for a taken address, which answers without spending may_mail:
+    // 5 tries a member, then one more every 20 minutes
+    if !allow(&mut db, &format!("new-email:{user_id}"), 20 * 60, 5).await? {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            t("account.triesTwenty").into(),
+        ));
     }
     let taken = count_rows(
         &mut db,
@@ -536,12 +559,12 @@ pub async fn change_email(
     )
     .await?;
     if taken > 0 {
-        return Err((StatusCode::CONFLICT, EMAIL_TAKEN.into()));
+        return Err((StatusCode::CONFLICT, t(EMAIL_TAKEN).into()));
     }
-    if !may_mail(&mut db, "email", &to, client_ip(peer.ip(), &headers)).await? {
+    if !may_mail(&mut db, "email", &to, ip).await? {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
-            "We've sent a few links already. Try again in 20 minutes.".into(),
+            t("account.linksTwenty").into(),
         ));
     }
     let token = make_email_token(
@@ -555,10 +578,10 @@ pub async fn change_email(
     send_mail(
         state.clone(),
         to,
-        "Confirm your new Repnetic email",
-        format!(
-            "Open this link to use this address for Repnetic:\n{}/#email={token}\n\nThe link works for an hour. If you didn't ask for this, ignore this email.",
-            state.frontend_url
+        t("mail.newEmailSubject"),
+        fill(
+            "mail.newEmail",
+            &[("link", &format!("{}/#email={token}", state.frontend_url))],
         ),
     );
     Ok(StatusCode::OK)
@@ -572,7 +595,7 @@ pub async fn confirm_email(
     Conn(mut db): Conn,
     Json(r): Json<TokenRequest>,
 ) -> ApiResult<StatusCode> {
-    let invalid = || bad_request("This link is invalid or has expired.");
+    let invalid = || bad_request(t("account.badLink"));
     let change = read_email_token(&r.token, &state.jwt_secret).ok_or_else(invalid)?;
     let changed = match db
         .execute(
@@ -585,7 +608,7 @@ pub async fn confirm_email(
         Ok(done) => done.total(),
         // 2627 / 2601: someone signed up with it after the link was sent
         Err(tiberius::error::Error::Server(e)) if e.code() == 2627 || e.code() == 2601 => {
-            return Err((StatusCode::CONFLICT, EMAIL_TAKEN.into()));
+            return Err((StatusCode::CONFLICT, t(EMAIL_TAKEN).into()));
         }
         Err(e) => return Err(internal(e)),
     };
@@ -595,7 +618,7 @@ pub async fn confirm_email(
     send_security_notice(
         &state,
         &change.from,
-        &format!("Your Repnetic email was changed to {}.", change.to),
+        &fill("mail.emailChanged", &[("email", &change.to)]),
     );
     // Stripe mails receipts and failed-payment notices to the address it got at checkout. The email
     // has changed either way, so a failure here is only logged (internal() does that)
@@ -644,7 +667,7 @@ pub fn check_avatar(image: &str) -> ApiResult<()> {
     if image.len() > MAX_AVATAR_CHARS {
         return Err((
             StatusCode::PAYLOAD_TOO_LARGE,
-            "That picture is too big. Try another photo.".into(),
+            t("account.pictureTooBig").into(),
         ));
     }
     let jpeg = image.starts_with("/9j/")
@@ -652,9 +675,7 @@ pub fn check_avatar(image: &str) -> ApiResult<()> {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='));
     if !jpeg {
-        return Err(bad_request(
-            "That picture can't be used. Try another photo.",
-        ));
+        return Err(bad_request(t("account.pictureBad")));
     }
     Ok(())
 }
@@ -692,12 +713,12 @@ pub async fn send_support(
 ) -> ApiResult<StatusCode> {
     let message = m.message.trim();
     if message.is_empty() || !fits(message, 2000) {
-        return Err(bad_request("Write 1 to 2,000 characters."));
+        return Err(bad_request(t("account.supportLength")));
     }
     if !plain(message, true) {
-        return Err(bad_request("The message can't contain hidden characters."));
+        return Err(bad_request(t("shared.hiddenInMessage")));
     }
-    may_write_in(&mut db, &format!("support:{user_id}")).await?;
+    may_write_in(&mut db, "support", user_id).await?;
     let row = member_row(&mut db, user_id).await?;
     let email = col::<&str>(&row, "Email")?;
     let name = [row.get::<&str, _>("FirstName"), row.get("LastName")]
@@ -712,13 +733,20 @@ pub async fn send_support(
         .chars()
         .take(200)
         .collect();
-    let body = format!(
-        "{name} <{email}> (member {user_id}) wrote from the app:\n\n{message}\n\nPhone or browser: {ua}\n\nReply to this email to answer them."
+    let body = fill(
+        "owner.support",
+        &[
+            ("name", &name),
+            ("email", &email),
+            ("id", &user_id),
+            ("message", &message),
+            ("ua", &ua),
+        ],
     );
     // Their name in the subject, so Gmail doesn't thread different members' messages together
-    let subject = format!(
-        "Repnetic support: {}",
-        if name.is_empty() { email } else { &name }
+    let subject = fill(
+        "owner.supportSubject",
+        &[("name", if name.is_empty() { &email } else { &name })],
     );
     // Waited for, unlike other mail: if it doesn't go, the member is told and the app keeps their message
     send_mail_reply_to(
@@ -746,7 +774,7 @@ async fn check_can_leave(
     if !can_join(status) {
         return Err((
             StatusCode::CONFLICT,
-            format!("Cancel Plus in Manage membership first, then {verb}."),
+            fill("account.cancelFirst", &[("verb", &verb)]),
         ));
     }
     // set_role keeps one admin by refusing to remove your own access; leaving mustn't get round that
@@ -761,7 +789,7 @@ async fn check_can_leave(
     {
         return Err((
             StatusCode::CONFLICT,
-            format!("You're the only admin. Make someone else an admin first, then {verb}."),
+            fill("account.onlyAdmin", &[("verb", &verb)]),
         ));
     }
     Ok(())
@@ -769,12 +797,22 @@ async fn check_can_leave(
 
 pub async fn delete_account(
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     AuthUser(user_id, mut db): AuthUser,
     Json(r): Json<Confirmation>,
 ) -> ApiResult<StatusCode> {
-    let row = confirm_member(&state, &mut db, user_id, r).await?;
+    let ip = client_ip(peer.ip(), &headers);
+    let row = confirm_member(&state, &mut db, user_id, ip, r).await?;
     let status = current_status(&state, &mut db, user_id).await?;
-    check_can_leave(&mut db, user_id, &row, status.as_deref(), "deactivate").await?;
+    check_can_leave(
+        &mut db,
+        user_id,
+        &row,
+        status.as_deref(),
+        t("account.deactivate"),
+    )
+    .await?;
     db.execute(
         "UPDATE dbo.Users SET Active = 0 WHERE Id = @P1",
         &[&user_id],
@@ -790,12 +828,22 @@ pub async fn delete_account(
 // alone isn't enough (guideline 5.1.1(v))
 pub async fn erase_account(
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     AuthUser(user_id, mut db): AuthUser,
     Json(r): Json<Confirmation>,
 ) -> ApiResult<StatusCode> {
-    let row = confirm_member(&state, &mut db, user_id, r).await?;
+    let ip = client_ip(peer.ip(), &headers);
+    let row = confirm_member(&state, &mut db, user_id, ip, r).await?;
     let status = current_status(&state, &mut db, user_id).await?;
-    check_can_leave(&mut db, user_id, &row, status.as_deref(), "delete").await?;
+    check_can_leave(
+        &mut db,
+        user_id,
+        &row,
+        status.as_deref(),
+        t("account.delete"),
+    )
+    .await?;
     // Read before the delete takes them; Apple is told after, so a failed delete changes nothing there
     let apple = all_rows(
         &mut db,
@@ -821,7 +869,7 @@ pub async fn erase_account(
 
 // 400 for a wrong current password, not 401: the frontend reads 401 as "session expired"
 fn wrong_password() -> (StatusCode, String) {
-    bad_request("Your current password is wrong.")
+    bad_request(t("account.wrongPassword"))
 }
 
 // The stored hash, which reset links are keyed to. "" for a member who joined with Apple or Google
@@ -843,14 +891,24 @@ pub async fn member_row(db: &mut Db, user_id: i32) -> ApiResult<Row> {
     .ok_or_else(|| internal("user missing"))
 }
 
-// Checks the signed-in member's current password before a security change. Returns their row
+// Checks the signed-in member's current password before a security change, within the same tries as
+// logging in: someone with a stolen session mustn't get more guesses at it. Returns their row
 // (member_row), so callers don't query the user twice
-pub async fn require_password(db: &mut Db, user_id: i32, password: String) -> ApiResult<Row> {
+pub async fn require_password(
+    db: &mut Db,
+    user_id: i32,
+    ip: IpAddr,
+    password: String,
+) -> ApiResult<Row> {
+    if !may_try_password(db, user_id, ip).await? {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            t("shared.triesMinute").into(),
+        ));
+    }
     let row = member_row(db, user_id).await?;
     let Some(stored) = row.get::<&str, _>("PasswordHash") else {
-        return Err(bad_request(
-            "Your account has no password. Choose one with Forgot password on the login screen.",
-        ));
+        return Err(bad_request(t("account.noPassword")));
     };
     if !password_matches(password, stored.to_string()).await? {
         return Err(wrong_password());
@@ -868,11 +926,13 @@ fn own_words(row: &Row) -> Vec<&str> {
 
 pub async fn change_password(
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     AuthUser(user_id, mut db): AuthUser,
     Json(r): Json<PasswordChange>,
 ) -> ApiResult<Response> {
-    let row = require_password(&mut db, user_id, r.current).await?;
+    let ip = client_ip(peer.ip(), &headers);
+    let row = require_password(&mut db, user_id, ip, r.current).await?;
     check_password(&r.new, &own_words(&row)).map_err(bad_request)?;
     let hash = hash_password(r.new).await?;
     // Signs out every other device; this one gets a new token below
@@ -885,7 +945,7 @@ pub async fn change_password(
     .and_then(|r| r.get(0))
     .ok_or_else(|| internal("update returned no version"))?;
     if let Some(email) = row.get::<&str, _>("Email") {
-        send_security_notice(&state, email, "Your password was changed.");
+        send_security_notice(&state, email, t("mail.passwordChanged"));
     }
     let token = make_token(user_id, new_version, &state.jwt_secret).map_err(internal)?;
     let resp = Json(LoginResponse {
@@ -909,7 +969,7 @@ pub async fn refresh(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
 ) -> ApiResult<Response> {
-    let expired = || (StatusCode::UNAUTHORIZED, "not signed in".to_string());
+    let expired = || (StatusCode::UNAUTHORIZED, t("app.notSignedIn").to_string());
     let token = cookie(&headers, "refresh").ok_or_else(expired)?;
     let (id, ver) = read_token(token, &refresh_key(&state.jwt_secret)).ok_or_else(expired)?;
     let mut db = connect(&state).await.map_err(internal)?;
@@ -1022,7 +1082,8 @@ mod tests {
         let hash = hash_password(password.into()).await.unwrap();
         let pid = std::process::id();
         let id = add_admin(&mut db, &format!("only-admin-{pid}@test.invalid"), &hash).await;
-        let row = require_password(&mut db, id, password.into())
+        let ip = std::net::Ipv4Addr::LOCALHOST.into();
+        let row = require_password(&mut db, id, ip, password.into())
             .await
             .unwrap();
         let err = check_can_leave(&mut db, id, &row, None, "delete")

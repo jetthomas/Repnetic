@@ -6,6 +6,8 @@ import useModal from './useModal';
 import { money, priceText } from './plusPrice';
 import { Picks } from './Steps';
 import useSubmit from './useSubmit';
+import { t } from './text';
+import rich from './rich';
 
 // The pop-up that sells Plus: what's in it and what it costs, then on to Stripe's payment page.
 // The price, renewal and how to cancel show before paying, as Australian Consumer Law expects. With a
@@ -20,36 +22,42 @@ export default function UpgradeDialog({ token, onClose }) {
   const { data: price } = useLoad(() => getPlusPrice(token), [token], 'plus-price');
   const [yearly, setYearly] = useState(false);
   const paying = yearly ? price.yearly : price;
-  const every = paying?.intervalCount === 1 ? `each ${paying.interval}` : 'each period';
+  const every =
+    { month: t('upgradeDialog.eachMonth'), year: t('upgradeDialog.eachYear') }[
+      paying?.intervalCount === 1 && paying.interval
+    ] ?? t('upgradeDialog.eachPeriod');
   return (
     <dialog ref={ref} className="sheet" aria-labelledby="upgrade-title" onCancel={onClose}>
-      <h2 id="upgrade-title">Upgrade to Repnetic Plus</h2>
+      <h2 id="upgrade-title">{t('upgradeDialog.upgradeToRepneticPlus')}</h2>
       {/* Its height kept while the price loads, so the list doesn't jump down when it arrives */}
       {!price?.yearly && <p className="upgrade-price">{price && priceText(price)}</p>}
       <ul>
-        <li>Scan a barcode to fill in a food, in grams</li>
-        <li>High-protein recipes, and recipes of your own</li>
-        <li>Progress charts for every exercise</li>
-        <li>What&apos;s working: food next to your lifts</li>
-        <li>Weekly sets per muscle against a target</li>
-        <li>Up to a year of muscle history</li>
-        <li>Suggested weights for every set</li>
-        <li>More than 3 routines and 5 exercises of your own</li>
+        <li>{t('upgradeDialog.scanABarcodeToFill')}</li>
+        <li>{t('upgradeDialog.highProteinRecipesAndRecipes')}</li>
+        <li>{t('upgradeDialog.howToDoEachExercise')}</li>
+        <li>{t('upgradeDialog.progressChartsForEveryExercise')}</li>
+        <li>{t('upgradeDialog.whatsWorkingFoodNextTo')}</li>
+        <li>{t('upgradeDialog.weeklySetsPerMuscleAgainst')}</li>
+        <li>{t('upgradeDialog.upToAYearOf')}</li>
+        <li>{t('upgradeDialog.suggestedWeightsForEverySet')}</li>
+        <li>{t('upgradeDialog.moreThan3RoutinesAnd')}</li>
       </ul>
       {price?.yearly && (
         <>
           <h3 id="upgrade-pay" className="visually-hidden">
-            How to pay
+            {t('upgradeDialog.howToPay')}
           </h3>
           <Picks
             name="upgrade-pay"
             labelledBy="upgrade-pay"
             options={[
-              ['month', priceText(price), 'Paid monthly'],
+              ['month', priceText(price), t('upgradeDialog.paidMonthly')],
               [
                 'year',
                 priceText(price.yearly),
-                `Works out at ${money(Math.round(price.yearly.amount / 12), price.yearly.currency)} a month`,
+                t('upgradeDialog.worksOutAtAMonth', {
+                  price: money(Math.round(price.yearly.amount / 12), price.yearly.currency),
+                }),
               ],
             ]}
             value={yearly ? 'year' : 'month'}
@@ -57,19 +65,18 @@ export default function UpgradeDialog({ token, onClose }) {
           />
         </>
       )}
-      <p className="upgrade-terms">Have a discount code? Enter it on the next page.</p>
+      <p className="upgrade-terms">{t('upgradeDialog.haveADiscountCodeEnter')}</p>
       <p className="upgrade-terms">
-        Renews {every} until you cancel. Cancel any time in Account, Manage membership, and Plus
-        lasts to the end of what you&apos;ve paid for. By continuing, you agree to our{' '}
-        <a href="/terms" target="_blank" rel="noreferrer">
-          Terms
-        </a>
-        .
+        {rich(
+          'upgradeDialog.renewsUntilYouCancelCancel',
+          [<a href="/terms" target="_blank" rel="noreferrer" />],
+          { every },
+        )}
       </p>
       <ErrorMsg>{message}</ErrorMsg>
       <div className="sheet-actions">
         <button ref={notNow} className="pill-btn" type="button" onClick={onClose}>
-          Not now
+          {t('upgradeDialog.notNow')}
         </button>
         <button
           className="pill-btn filled"
@@ -84,7 +91,7 @@ export default function UpgradeDialog({ token, onClose }) {
             })
           }
         >
-          {loading ? 'Opening…' : 'Continue to payment'}
+          {loading ? t('upgradeDialog.opening') : t('upgradeDialog.continueToPayment')}
         </button>
       </div>
     </dialog>

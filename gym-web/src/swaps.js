@@ -3,6 +3,7 @@
 // (commonFoods.js), so their numbers are the USDA's
 import { popularFood } from './commonFoods.js';
 import { forGrams } from './meals.js';
+import { t } from './text.js';
 
 // Under 30% of its calories from protein and over half from fat, in an entry of 100 kcal or more:
 // cheddar, nuts and chocolate are; salmon, eggs and a knob of butter aren't
@@ -37,7 +38,7 @@ export function swapsFor(entries) {
 // [name, the meal it's logged to, [popular food, grams]...]
 const IDEAS = [
   [
-    'Greek yogurt, oats and berries',
+    t('swaps.greekYogurtOatsAndBerries'),
     'breakfast',
     [
       ['Greek yogurt, fat-free', 200],
@@ -46,7 +47,7 @@ const IDEAS = [
     ],
   ],
   [
-    'Tuna and chickpea salad',
+    t('swaps.tunaAndChickpeaSalad'),
     'lunch',
     [
       ['Tuna, canned in water', 100],
@@ -56,7 +57,7 @@ const IDEAS = [
     ],
   ],
   [
-    'Chicken, rice and broccoli',
+    t('swaps.chickenRiceAndBroccoli'),
     'dinner',
     [
       ['Chicken breast, cooked', 150],
@@ -65,7 +66,7 @@ const IDEAS = [
     ],
   ],
   [
-    'Cottage cheese and pineapple',
+    t('swaps.cottageCheeseAndPineapple'),
     'snacks',
     [
       ['Cottage cheese', 150],

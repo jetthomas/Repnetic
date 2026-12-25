@@ -8,31 +8,33 @@ import { Calendar, Check, Dumbbell, Grid, Timer, Users, Utensils } from './icons
 import { money, priceText } from './plusPrice';
 import { ThemeToggle } from './ThemeButton';
 import useLoad from './useLoad';
+import { num, PLUS as UP, t } from './text';
 
 // Own macros make the target 2,350 kcal; the food eaten so far leaves 914
 const SAMPLE_PROFILE = { proteinTargetG: 180, carbsTargetG: 250, fatTargetG: 70 };
 const SAMPLE_FOOD = [{ kcal: 1436, proteinG: 121, carbsG: 148, fatG: 40 }];
 // As the What's working card has them: label, weeks, kg a week, as text
 const SAMPLE_FINDING = [
-  ['140 g or more', 6, 0.8, '+0.8\u00a0kg'],
-  ['Under 140 g', 5, 0.2, '+0.2\u00a0kg'],
+  [t('welcome.n140GOrMore'), 6, 0.8, `${UP}${num(0.8)}\u00a0kg`],
+  [t('welcome.under140G'), 5, 0.2, `${UP}${num(0.2)}\u00a0kg`],
 ];
 
 const FREE = [
-  'Every workout, with PRs and a rest timer',
-  'Food, calories and water',
-  'A map of the muscles you trained',
-  '3 routines and 5 exercises of your own',
-  'Works with no signal',
+  t('welcome.everyWorkoutWithPrsAnd'),
+  t('welcome.foodCaloriesAndWater'),
+  t('welcome.aMapOfTheMuscles'),
+  t('welcome.n3RoutinesAnd5Exercises'),
+  t('welcome.worksWithNoSignal'),
 ];
 const PLUS = [
-  'Everything in Free',
-  'Scan a barcode to add a food',
-  'Progress charts for every exercise',
-  'What’s working: your food next to your lifts',
-  'Suggested weights for every set',
-  'High-protein recipes',
-  '100 routines and 200 exercises of your own',
+  t('welcome.everythingInFree'),
+  t('welcome.scanABarcodeToAdd'),
+  t('welcome.howToDoEachExercise'),
+  t('welcome.progressChartsForEveryExercise'),
+  t('welcome.whatsWorkingYourFoodNext'),
+  t('welcome.suggestedWeightsForEverySet'),
+  t('welcome.highProteinRecipes'),
+  t('welcome.n100RoutinesAnd200Exercises'),
 ];
 const Includes = ({ list }) => (
   <ul>
@@ -46,32 +48,12 @@ const Includes = ({ list }) => (
 );
 
 const FEATURES = [
-  [
-    Dumbbell,
-    'Every set, every PR',
-    'Log a set in a tap, and your personal bests are spotted for you as you go.',
-  ],
-  [
-    Utensils,
-    'Food and calories',
-    'Pick from popular foods or add your own, and watch protein, carbs and fat add up. Plus scans barcodes.',
-  ],
-  [
-    Grid,
-    'Ready-made plans',
-    'No routine yet? Start a proven split or a bodyweight plan on day one.',
-  ],
-  [
-    Calendar,
-    'Bring your history',
-    'Import your old workouts from another app’s CSV export, so you keep every PR.',
-  ],
-  [
-    Timer,
-    'Works with no signal',
-    'Keep logging in a basement gym. It all uploads when you’re back online.',
-  ],
-  [Users, 'Train with a PT', 'Your personal trainer can see your workouts and set your routines.'],
+  [Dumbbell, t('welcome.everySetEveryPr'), t('welcome.logASetInA')],
+  [Utensils, t('welcome.foodAndCalories'), t('welcome.pickFromPopularFoodsOr')],
+  [Grid, t('welcome.readyMadePlans'), t('welcome.noRoutineYetStartA')],
+  [Calendar, t('welcome.bringYourHistory'), t('welcome.importYourOldWorkoutsFrom')],
+  [Timer, t('welcome.worksWithNoSignal'), t('welcome.keepLoggingInABasement')],
+  [Users, t('welcome.trainWithAPt'), t('welcome.yourPersonalTrainerCanSee')],
 ];
 
 // What a signed-out visitor to the website sees at '/': what the app is, before being asked to log in.
@@ -86,27 +68,24 @@ export default function Welcome({ onCreateAccount, onLogIn }) {
         <Brand />
         <div className="head-actions">
           <button className="ghost-btn" type="button" onClick={onLogIn}>
-            Log in
+            {t('welcome.logIn')}
           </button>
           <button className="pill-btn filled" type="button" onClick={onCreateAccount}>
-            Sign up
+            {t('welcome.signUp')}
           </button>
         </div>
       </header>
       <main className="admin-content welcome">
         <section className="welcome-hero">
           <div>
-            <h1 className="welcome-title">Log your lifts and your food in one app.</h1>
-            <p className="welcome-lead">
-              Every set, every PR and every meal, side by side. Free to start, and it keeps working
-              when the gym has no signal.
-            </p>
+            <h1 className="welcome-title">{t('welcome.logYourLiftsAndYour')}</h1>
+            <p className="welcome-lead">{t('welcome.everySetEveryPrAnd')}</p>
             <div className="welcome-actions">
               <button className="pill-btn filled" type="button" onClick={onCreateAccount}>
-                Create a free account
+                {t('welcome.createAFreeAccount')}
               </button>
               <a className="outline-btn" href="/tools">
-                Try the free calculators
+                {t('welcome.tryTheFreeCalculators')}
               </a>
             </div>
           </div>
@@ -115,31 +94,31 @@ export default function Welcome({ onCreateAccount, onLogIn }) {
           <div
             className="welcome-preview"
             role="region"
-            aria-label="A look at the app"
+            aria-label={t('welcome.aLookAtTheApp')}
             tabIndex={0}
           >
             <section className="card hero next-up" inert>
               <div className="next-text">
-                <p className="row-sub">Up next</p>
-                <h2 className="next-title">Push day</h2>
+                <p className="row-sub">{t('welcome.upNext')}</p>
+                <h2 className="next-title">{t('welcome.pushDay')}</h2>
               </div>
               <Barbell side={[20, 10]} unit="kg" both />
               <div className="next-text">
                 <p className="next-first">
-                  <strong>Bench press, 80 kg</strong>
+                  <strong>{t('welcome.benchPress80Kg')}</strong>
                 </p>
               </div>
             </section>
             <section className="card" inert>
-              <p className="row-sub">What’s working, part of Plus</p>
+              <p className="row-sub">{t('welcome.whatsWorkingPartOfPlus')}</p>
               <div className="finding">
-                <h3>Bench press went up faster in weeks you averaged 140 g or more protein</h3>
+                <h3>{t('welcome.benchPressWentUpFaster')}</h3>
                 <dl className="bar-list">
                   {SAMPLE_FINDING.map(([label, weeks, value, text]) => (
                     <div key={label}>
                       <dt>
                         {label}
-                        <span className="bar-note">{weeks} weeks</span>
+                        <span className="bar-note">{t('welcome.weeks', { weeks })}</span>
                       </dt>
                       <dd>
                         <Meter value={value} max={0.8} />
@@ -155,7 +134,7 @@ export default function Welcome({ onCreateAccount, onLogIn }) {
             </div>
             <section className="card welcome-more" aria-labelledby="welcome-more">
               <h2 id="welcome-more" className="section-title">
-                Also in Repnetic
+                {t('welcome.alsoInRepnetic')}
               </h2>
               <ul>
                 {FEATURES.map(([Icon, title]) => (
@@ -171,14 +150,14 @@ export default function Welcome({ onCreateAccount, onLogIn }) {
 
         <section className="welcome-features" aria-labelledby="welcome-features">
           <h2 id="welcome-features" className="welcome-heading">
-            Everything a lifter tracks, in one place
+            {t('welcome.everythingALifterTracksIn')}
           </h2>
           <div className="welcome-grid">
             {FEATURES.map(([Icon, title, body]) => (
               <div key={title} className="card">
                 <Icon size={24} />
                 <h3>{title}</h3>
-                <p className="row-sub">{body}</p>
+                <p className="row-sub explain">{body}</p>
               </div>
             ))}
           </div>
@@ -186,21 +165,21 @@ export default function Welcome({ onCreateAccount, onLogIn }) {
 
         <section aria-labelledby="welcome-plans">
           <h2 id="welcome-plans" className="welcome-heading">
-            Free, and what Plus adds
+            {t('welcome.freeAndWhatPlusAdds')}
           </h2>
           <div className="plans">
             <div className="card">
-              <h3 className="section-title">Free</h3>
+              <h3 className="section-title">{t('welcome.free')}</h3>
               <p className="plan-price">
                 <strong>$0</strong>
               </p>
               <Includes list={FREE} />
               <button className="pill-btn filled" type="button" onClick={onCreateAccount}>
-                Create a free account
+                {t('welcome.createAFreeAccount')}
               </button>
             </div>
             <div className="card hero">
-              <h3 className="section-title">Plus</h3>
+              <h3 className="section-title">{t('welcome.plus')}</h3>
               <p className="plan-price">
                 {price ? (
                   <>
@@ -208,11 +187,11 @@ export default function Welcome({ onCreateAccount, onLogIn }) {
                     {priceText(price).slice(each.length)}
                   </>
                 ) : (
-                  error && 'You’ll see the price before you pay.'
+                  error && t('welcome.youllSeeThePriceBefore')
                 )}
               </p>
               <Includes list={PLUS} />
-              <p className="row-sub">Start free, then upgrade in Account. Cancel any time.</p>
+              <p className="row-sub explain">{t('welcome.startFreeThenUpgradeIn')}</p>
             </div>
           </div>
         </section>
@@ -220,34 +199,32 @@ export default function Welcome({ onCreateAccount, onLogIn }) {
         <section className="card welcome-tools" aria-labelledby="welcome-tools">
           <div>
             <h2 id="welcome-tools" className="section-title">
-              Free gym calculators
+              {t('welcome.freeGymCalculators')}
             </h2>
-            <p className="row-sub">
-              Plates to load, your one-rep max, warm-up sets and daily calories. No account needed.
-            </p>
+            <p className="row-sub explain">{t('welcome.platesToLoadYourOne')}</p>
           </div>
           <a className="outline-btn" href="/tools">
-            Open the calculators
+            {t('welcome.openTheCalculators')}
           </a>
         </section>
 
         {/* Folded: few visitors need it on their first look */}
-        <Fold name="welcome-install" title="Add it to your home screen">
+        <Fold name="welcome-install" title={t('welcome.addItToYourHome')}>
           <div className="welcome-grid two">
             <div>
-              <h3>iPhone</h3>
-              <ol className="row-sub">
-                <li>Open repnetic.app in Safari.</li>
-                <li>Tap the Share button.</li>
-                <li>Tap Add to Home Screen.</li>
+              <h3>{t('welcome.iphone')}</h3>
+              <ol className="row-sub explain">
+                <li>{t('welcome.openRepneticAppInSafari')}</li>
+                <li>{t('welcome.tapTheShareButton')}</li>
+                <li>{t('welcome.tapAddToHomeScreen')}</li>
               </ol>
             </div>
             <div>
-              <h3>Android</h3>
-              <ol className="row-sub">
-                <li>Open repnetic.app in Chrome.</li>
-                <li>Tap the menu at the top right.</li>
-                <li>Tap Add to Home screen.</li>
+              <h3>{t('welcome.android')}</h3>
+              <ol className="row-sub explain">
+                <li>{t('welcome.openRepneticAppInChrome')}</li>
+                <li>{t('welcome.tapTheMenuAtThe')}</li>
+                <li>{t('welcome.tapAddToHomeScreen2')}</li>
               </ol>
             </div>
           </div>
@@ -255,18 +232,18 @@ export default function Welcome({ onCreateAccount, onLogIn }) {
 
         <section className="card welcome-end" aria-labelledby="welcome-end">
           <h2 id="welcome-end" className="welcome-heading">
-            Start with your next workout
+            {t('welcome.startWithYourNextWorkout')}
           </h2>
-          <p className="row-sub">Free to start. No card needed.</p>
+          <p className="row-sub explain">{t('welcome.freeToStartNoCard')}</p>
           <button className="pill-btn filled" type="button" onClick={onCreateAccount}>
-            Create a free account
+            {t('welcome.createAFreeAccount')}
           </button>
         </section>
 
         <footer className="welcome-foot">
-          <a href="/tools">Free calculators</a>
-          <a href="/privacy">Privacy policy</a>
-          <a href="/terms">Terms</a>
+          <a href="/tools">{t('welcome.freeCalculators')}</a>
+          <a href="/privacy">{t('welcome.privacyPolicy')}</a>
+          <a href="/terms">{t('welcome.terms')}</a>
           <ThemeToggle className="theme-foot" />
         </footer>
       </main>

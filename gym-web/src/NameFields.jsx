@@ -1,4 +1,5 @@
 import Field from './Field';
+import { t } from './text';
 
 // First and last name, for signing up and changing them. onFirst and onLast get the text
 export default function NameFields({ first, last, onFirst, onLast }) {
@@ -6,8 +7,8 @@ export default function NameFields({ first, last, onFirst, onLast }) {
     <>
       <Field
         id="firstName"
-        label="First name"
-        error={first.trim() ? '' : 'Enter your first name.'}
+        label={t('nameFields.firstName')}
+        error={first.trim() ? '' : t('nameFields.enterYourFirstName')}
         name="firstName"
         autoComplete="given-name"
         value={first}
@@ -17,8 +18,8 @@ export default function NameFields({ first, last, onFirst, onLast }) {
       />
       <Field
         id="lastName"
-        label="Last name"
-        error={last.trim() ? '' : 'Enter your last name.'}
+        label={t('nameFields.lastName')}
+        error={last.trim() ? '' : t('nameFields.enterYourLastName')}
         name="lastName"
         autoComplete="family-name"
         value={last}

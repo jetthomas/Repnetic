@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import ShowWord from './ShowWord';
 
 // A card that opens and closes from its title row, which also carries `note`: the one thing to know
 // while it's closed; `sub` is a line under the title. Open or closed is remembered on this device by `name`; `open` is the first time
@@ -23,7 +24,7 @@ export default function Fold({ name, title, sub, note, open: first = false, hero
           {sub && <p className="row-sub">{sub}</p>}
         </hgroup>
         {note}
-        <span className="show-word" aria-hidden="true" />
+        <ShowWord />
       </summary>
       <div className="fold-body">{children}</div>
     </details>

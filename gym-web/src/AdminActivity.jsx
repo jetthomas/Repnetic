@@ -6,6 +6,7 @@ import { busiest, chartTop, lastDays, loginCharts, total } from './perDay';
 import Skeleton from './Skeleton';
 import useLoad from './useLoad';
 import { dayKey } from './week';
+import { t } from './text';
 
 // Admin's Activity tab: logins and failed logins per day, over the last 30 days or the days picked.
 // It starts at 30 days each time it opens
@@ -27,7 +28,7 @@ export default function AdminActivity({ token }) {
     <>
       <div className="range-picker">
         <label>
-          From
+          {t('adminActivity.from')}
           <input
             type="date"
             value={range.from}
@@ -37,7 +38,7 @@ export default function AdminActivity({ token }) {
           />
         </label>
         <label>
-          To
+          {t('adminActivity.to')}
           <input
             type="date"
             value={range.to}
@@ -53,7 +54,7 @@ export default function AdminActivity({ token }) {
             type="button"
             onClick={() => setRange(lastDays(n))}
           >
-            {n} days
+            {t('adminActivity.days', { number: n })}
           </button>
         ))}
       </div>

@@ -23,6 +23,7 @@ use crate::state::{
     send_mail_reply_to,
 };
 use crate::stripe;
+use crate::text::{fill, t};
 
 // A new Checkout only makes sense with no subscription, or one that has fully ended.
 // Anything else (active, past_due, paused...) is changed in the Customer Portal instead
@@ -31,20 +32,14 @@ pub fn can_join(status: Option<&str>) -> bool {
 }
 
 fn already_joined() -> (StatusCode, String) {
-    (
-        StatusCode::CONFLICT,
-        "You already have Plus. Use Manage membership to change it.".to_string(),
-    )
+    (StatusCode::CONFLICT, t("billing.alreadyPlus").to_string())
 }
 
 // Each member route here calls Stripe, whose rate limit the whole app shares, so one member can't
 // spend it: 5 at once, then one more every 10 s
 async fn billing_limit(db: &mut Db, user_id: i32) -> ApiResult<()> {
     if !allow(db, &format!("billing:{user_id}"), 10, 5).await? {
-        return Err((
-            StatusCode::TOO_MANY_REQUESTS,
-            "Too many tries. Wait a moment and try again.".into(),
-        ));
+        return Err((StatusCode::TOO_MANY_REQUESTS, t("shared.tries").into()));
     }
     Ok(())
 }
@@ -101,7 +96,7 @@ pub async fn create_checkout(
         yearly_price(&state)
             .await
             .and_then(|p| p["id"].as_str())
-            .ok_or_else(|| bad_request("Plus can't be paid yearly right now. Pick monthly."))?
+            .ok_or_else(|| bad_request(t("billing.noYearly")))?
     } else {
         &state.stripe_price_id
     };
@@ -113,7 +108,7 @@ pub async fn create_checkout(
     .await?
     .ok_or_else(|| internal("user missing"))?;
     if col::<bool>(&row, "IsAdmin")? {
-        return Err((StatusCode::CONFLICT, "Admins get Plus for free.".into()));
+        return Err((StatusCode::CONFLICT, t("billing.adminsFree").into()));
     }
     if !can_join(row.get("MembershipStatus")) {
         return Err(already_joined());
@@ -171,7 +166,7 @@ pub async fn create_portal(
     billing_limit(&mut db, user_id).await?;
     let customer = saved_customer(&mut db, user_id)
         .await?
-        .ok_or_else(|| (StatusCode::CONFLICT, "Join Plus first.".to_string()))?;
+        .ok_or_else(|| (StatusCode::CONFLICT, t("billing.joinFirst").to_string()))?;
     let return_url = format!("{}/", state.frontend_url);
     let session = stripe::post(
         &state,
@@ -301,26 +296,15 @@ pub async fn webhook(
 // the other two name the charge they're about
 fn money_notice(kind: &str, object: &Value) -> (&'static str, String) {
     let (subject, what) = match kind {
-        "charge.refunded" => (
-            "Repnetic: a payment was refunded",
-            "A payment was refunded.",
-        ),
-        "charge.dispute.created" => (
-            "Repnetic: a payment is disputed, answer it in Stripe",
-            "A member asked their bank for their money back. Stripe gives you until a deadline to answer; if you don't, the money and a fee are gone.",
-        ),
-        _ => (
-            "Repnetic: Stripe thinks a payment is fraud",
-            "The card's bank reported a payment as likely fraud. Refunding it now usually avoids a dispute and its fee.",
-        ),
+        "charge.refunded" => (t("owner.refundSubject"), t("owner.refund")),
+        "charge.dispute.created" => (t("owner.disputeSubject"), t("owner.dispute")),
+        _ => (t("owner.fraudSubject"), t("owner.fraud")),
     };
     let charge = object["charge"]
         .as_str()
         .or(object["id"].as_str())
         .unwrap_or("");
-    let body = format!(
-        "{what}\n\nLook at it here:\nhttps://dashboard.stripe.com/payments/{charge}\n\nThe member keeps Plus until their subscription is cancelled in Stripe."
-    );
+    let body = fill("owner.payment", &[("what", &what), ("charge", &charge)]);
     (subject, body)
 }
 

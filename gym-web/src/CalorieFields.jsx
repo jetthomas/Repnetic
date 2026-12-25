@@ -1,15 +1,19 @@
+import { useState } from 'react';
+import birthDateCheck from './birthDate';
+import BirthDateField from './BirthDateField';
 import Field from './Field';
-import { decimal, digits } from './numberInput';
+import { decimal, digits, inBox } from './numberInput';
 import Segmented from './Segmented';
 import { ACTIVITIES, GOALS, gramsCheck, kcalCheck } from './targets';
 import { bodyWeightCheck, heightCheck } from './units';
+import { t } from './text';
 
 // The boxes the calorie forms share: the member's own (ProfileForm), their PT's (ClientTargets), the
 // set-up steps (Steps.jsx) and the free calculator (Tools)
 
 export const GoalField = ({ value, onChange }) => (
   <Segmented
-    legend="Goal"
+    legend={t('calorieFields.goal')}
     name="goal"
     options={GOALS}
     value={value}
@@ -22,10 +26,10 @@ export function WeightField({ id, unit, value, onChange }) {
   return (
     <Field
       id={id}
-      label={`Weight (${unit})`}
+      label={t('calorieFields.weight', { unit })}
       {...bodyWeightCheck(value, unit)}
       inputMode="decimal"
-      value={value}
+      value={inBox(value)}
       onChange={decimal(onChange)}
     />
   );
@@ -35,28 +39,33 @@ export function HeightField({ id, value, onChange }) {
   return (
     <Field
       id={id}
-      label="Height (cm)"
+      label={t('calorieFields.heightCm')}
       {...heightCheck(value)}
       inputMode="decimal"
-      value={value}
+      value={inBox(value)}
       onChange={decimal(onChange)}
     />
   );
 }
 
-// `check`: max, and an error if there is one (bornCheck). `children`: a line under the box
-export function BirthField({ id, check, value, onChange, children }) {
+// Sign-up's three boxes, holding YYYY-MM-DD: '' until they make a real date. Left blank is fine here.
+// `age`: the youngest it takes. `hint`: a line under them
+export function BirthField({ age, hint = null, value, onChange }) {
+  const [typed, setTyped] = useState(() => {
+    const [year = '', month = '', day = ''] = value ? value.split('-') : [];
+    return { day, month, year };
+  });
+  const blank = !typed.day && !typed.month && !typed.year;
   return (
-    <Field
-      id={id}
-      label="Date of birth"
-      {...check}
-      type="date"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      {children}
-    </Field>
+    <BirthDateField
+      value={typed}
+      check={blank ? { error: '' } : birthDateCheck(typed, age)}
+      hint={hint}
+      onChange={(next) => {
+        setTyped(next);
+        onChange(birthDateCheck(next, age).date ?? '');
+      }}
+    />
   );
 }
 
@@ -64,7 +73,7 @@ export function BirthField({ id, check, value, onChange, children }) {
 export function SexField({ id, note, value, onChange }) {
   return (
     <div className="field">
-      <label htmlFor={id}>Sex</label>
+      <label htmlFor={id}>{t('calorieFields.sex')}</label>
       <select
         id={id}
         className="role-select"
@@ -72,9 +81,9 @@ export function SexField({ id, note, value, onChange }) {
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
-        <option value="">Prefer not to say</option>
-        <option value="female">Female</option>
-        <option value="male">Male</option>
+        <option value="">{t('calorieFields.preferNotToSay')}</option>
+        <option value="female">{t('calorieFields.female')}</option>
+        <option value="male">{t('calorieFields.male')}</option>
       </select>
       {note && (
         <p className="row-sub" id={`${id}-note`}>
@@ -88,14 +97,14 @@ export function SexField({ id, note, value, onChange }) {
 export function ActivityField({ id, value, onChange }) {
   return (
     <div className="field span-2">
-      <label htmlFor={id}>Activity level</label>
+      <label htmlFor={id}>{t('calorieFields.activityLevel')}</label>
       <select
         id={id}
         className="role-select"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
-        <option value="">Choose…</option>
+        <option value="">{t('calorieFields.choose')}</option>
         {ACTIVITIES.map((label, i) => (
           <option key={label} value={i + 1}>
             {label}

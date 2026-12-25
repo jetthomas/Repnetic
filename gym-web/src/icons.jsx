@@ -157,6 +157,13 @@ export const More = (p) => (
   </Icon>
 );
 
+// Hold to drag
+export const Grip = (p) => (
+  <Icon {...p}>
+    <path d="M5 8h14M5 12h14M5 16h14" />
+  </Icon>
+);
+
 export const Minus = (p) => (
   <Icon {...p}>
     <path d="M6 12h12" />

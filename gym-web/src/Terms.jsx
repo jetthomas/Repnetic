@@ -1,4 +1,5 @@
 import LegalPage, { SupportMail } from './LegalPage';
+import { t } from './text';
 
 // The terms of using Repnetic and buying Plus, written for Australian Consumer Law: nothing here
 // may take away a consumer guarantee. Shown at /terms (Stripe's payment page links to it) and from
@@ -7,7 +8,7 @@ const UPDATED = '2026-12-17';
 
 export default function Terms() {
   return (
-    <LegalPage title="Terms" updated={UPDATED}>
+    <LegalPage title={t('app.terms')} updated={UPDATED}>
       <p>
         Repnetic is a workout and nutrition tracker run by Jet Thomas in Australia (&quot;we&quot;).
         By creating an account or using Repnetic you agree to these terms and to our{' '}

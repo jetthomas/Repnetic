@@ -25,6 +25,8 @@ import WaterCard from './WaterCard';
 import { addDays, atNoon, dateText, shortDate } from './week';
 import useLoad from './useLoad';
 import useToday from './useToday';
+import { LOCALE, t } from './text';
+import rich from './rich';
 
 // A filled bar: `value` out of `max`, full once it goes over. 0 of 0 is empty (a goal of 0 g of fat)
 export function Meter({ value, max }) {
@@ -45,7 +47,7 @@ export function MacroTiles({ entries, target }) {
           <dt>{label}</dt>
           <dd>
             <strong>{Math.round(total(entries, field))}</strong>
-            <span>/ {target[field]} g</span>
+            <span>{t('caloriesScreen.ofGoal', { goal: target[field] })}</span>
           </dd>
           <Meter value={total(entries, field)} max={target[field]} />
         </div>
@@ -83,16 +85,18 @@ export function RingSummary({ eaten, goal }) {
     <div className="ring-summary">
       <Ring value={eaten} max={goal} big>
         <span className="ring-value">
-          <Odometer text={Math.abs(goal - eaten).toLocaleString()} />
+          <Odometer text={Math.abs(goal - eaten).toLocaleString(LOCALE)} />
         </span>
-        <span className="eyebrow">{eaten > goal ? 'kcal over' : 'kcal left'}</span>
+        <span className="eyebrow">
+          {eaten > goal ? t('caloriesScreen.kcalOver') : t('caloriesScreen.kcalLeft')}
+        </span>
       </Ring>
       <p className="ring-eaten">
-        Eaten{' '}
-        <strong>
-          <Odometer text={eaten.toLocaleString()} />
-        </strong>{' '}
-        of <strong>{goal.toLocaleString()}</strong>
+        {rich(
+          'caloriesScreen.eatenOf',
+          [<strong />, <Odometer text={eaten.toLocaleString(LOCALE)} />, <strong />],
+          { goal: goal.toLocaleString(LOCALE) },
+        )}
       </p>
     </div>
   );
@@ -102,11 +106,14 @@ export function RingSummary({ eaten, goal }) {
 // eaten against the goal, the macros, then each meal's foods
 const CaloriesShareCard = forwardRef(function CaloriesShareCard({ date, entries, target }, ref) {
   const eaten = total(entries, 'kcal');
-  const kcal = (n) => `${Math.round(n).toLocaleString()} kcal`;
+  const kcal = (n) => t('caloriesScreen.kcal', { amount: Math.round(n).toLocaleString(LOCALE) });
   const stats = [
-    ['Eaten', kcal(eaten)],
-    ['Goal', kcal(target.kcal)],
-    [eaten > target.kcal ? 'Over' : 'Left', kcal(Math.abs(target.kcal - eaten))],
+    [t('caloriesScreen.eaten'), kcal(eaten)],
+    [t('caloriesScreen.goal'), kcal(target.kcal)],
+    [
+      eaten > target.kcal ? t('caloriesScreen.over') : t('caloriesScreen.left'),
+      kcal(Math.abs(target.kcal - eaten)),
+    ],
   ];
 
   return (
@@ -120,7 +127,7 @@ const CaloriesShareCard = forwardRef(function CaloriesShareCard({ date, entries,
             year: 'numeric',
           })}
         </p>
-        <h1 className="share-title">Calories</h1>
+        <h1 className="share-title">{t('caloriesScreen.calories')}</h1>
       </header>
 
       <dl className="share-stats">
@@ -160,7 +167,7 @@ const CaloriesShareCard = forwardRef(function CaloriesShareCard({ date, entries,
 
       <footer className="share-foot">
         <Brand />
-        repnetic.app
+        {t('caloriesScreen.repneticApp')}
       </footer>
     </div>
   );
@@ -206,9 +213,9 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
   // On the target form too, or a member with no target would never see it
   const refusedNote = refused && (
     <>
-      <ErrorMsg>{`A food logged with no signal couldn't be saved: ${refused}`}</ErrorMsg>
+      <ErrorMsg>{t('caloriesScreen.aFoodLoggedWithNo', { number: refused })}</ErrorMsg>
       <button className="link-btn danger" type="button" onClick={() => drop(token, 'food')}>
-        Discard it
+        {t('caloriesScreen.discardIt')}
       </button>
     </>
   );
@@ -243,7 +250,7 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
     setNotice('');
     mealAction.run(async () => {
       const before = (await getFood(token, addDays(date, -1))).filter((e) => e.meal === meal);
-      if (!before.length) throw new Error('Nothing was logged in this meal the day before.');
+      if (!before.length) throw new Error(t('caloriesScreen.nothingWasLoggedInThis'));
       await addFoods(token, { date, meal, foods: before });
       reloadDay();
     });
@@ -255,7 +262,7 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
     setNotice('');
     mealAction.run(async () => {
       await saveMeal(token, { name: mealName(foods), foods });
-      setNotice('Saved to My foods. Tap + on a meal to log it again.');
+      setNotice(t('caloriesScreen.savedToMyFoodsTap'));
     });
   }
 
@@ -278,16 +285,16 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
     <div className={target ? 'day-recipes' : 'group'}>
       <button className="row" type="button" onClick={onOpenRecipes}>
         <span className="row-text">
-          <span className="meal-title">Recipes</span>
+          <span className="meal-title">{t('caloriesScreen.recipes')}</span>
           <span className="row-sub">
             {plus === undefined ? (
               <span className="skeleton-text" aria-hidden="true">
-                Your own and high-protein ones
+                {t('caloriesScreen.yourOwnAndHighProtein')}
               </span>
             ) : plus ? (
-              'Your own and high-protein ones'
+              t('caloriesScreen.yourOwnAndHighProtein')
             ) : (
-              'Part of Repnetic Plus'
+              t('caloriesScreen.partOfRepneticPlus')
             )}
           </span>
         </span>
@@ -315,11 +322,11 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
       <main className="admin-content calories">
         {target && (
           <button className="ghost-btn back-btn" type="button" onClick={() => setEditing(false)}>
-            Back
+            {t('caloriesScreen.back')}
           </button>
         )}
         <div className="page-head">
-          <h1 className="page-title">Calories</h1>
+          <h1 className="page-title">{t('caloriesScreen.calories')}</h1>
         </div>
         {refusedNote}
         {target ? (
@@ -350,23 +357,25 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
       <div className="page-head">
         <div>
           <p className="eyebrow">{dayName}</p>
-          <h1 className="page-title">{isToday ? 'Today' : 'Calories'}</h1>
+          <h1 className="page-title">
+            {isToday ? t('caloriesScreen.today') : t('caloriesScreen.calories')}
+          </h1>
         </div>
         <div className="head-actions">
           <button
             className="outline-btn step"
             type="button"
-            aria-label="Previous day"
+            aria-label={t('caloriesScreen.previousDay')}
             onClick={() => setDate(addDays(date, -1))}
           >
-            Prev
+            {t('caloriesScreen.prev')}
           </button>
           {/* The date box lies unseen over the icon, so a tap opens the phone's own calendar */}
           <label className="outline-btn icon day-pick">
             <Calendar size={18} />
             <input
               type="date"
-              aria-label="Pick a day"
+              aria-label={t('caloriesScreen.pickADay')}
               max={today}
               value={date}
               onChange={(e) => setDate(e.target.value)}
@@ -377,27 +386,27 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
           <button
             className="outline-btn step"
             type="button"
-            aria-label="Next day"
+            aria-label={t('caloriesScreen.nextDay')}
             disabled={isToday}
             onClick={() => setDate(addDays(date, 1))}
           >
-            Next
+            {t('caloriesScreen.next')}
           </button>
           {/* Used now and then, so in the ⋯ menu */}
           {exporting.loading ? (
-            <span className="hint">Preparing…</span>
+            <span className="hint">{t('caloriesScreen.preparing')}</span>
           ) : (
             <MoreMenu
               name={dayName}
               actions={[
                 [
-                  'Edit target',
+                  t('caloriesScreen.editTarget'),
                   () => setEditing(true),
                   false,
                   false,
-                  `${target.kcal.toLocaleString()} kcal`,
+                  t('caloriesScreen.kcal2', { kcal: target.kcal.toLocaleString(LOCALE) }),
                 ],
-                ['Export image', exportImage, false, !entries],
+                [t('caloriesScreen.exportImage'), exportImage, false, !entries],
               ]}
             />
           )}
@@ -409,7 +418,7 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
       {/* waiting: the day's foods are on their way, so what they decide is on grey, not a made-up 0 */}
       <section
         className={entries === null ? 'card hero waiting' : 'card hero'}
-        aria-label="Summary"
+        aria-label={t('caloriesScreen.summary')}
       >
         <RingSummary eaten={eaten} goal={target.kcal} />
         <dl className="macros">
@@ -426,7 +435,7 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
       </section>
 
       {target.raised && (
-        <section className="card" aria-label="About your target">
+        <section className="card" aria-label={t('caloriesScreen.aboutYourTarget')}>
           <TargetNote target={target} />
         </section>
       )}
@@ -446,11 +455,16 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
                 busy={busy && !copyable}
                 onAdd={() => setAddingTo(meal)}
                 actions={[
-                  ['Save as meal', () => saveAsMeal(meal, foods), false, mealAction.loading],
+                  [
+                    t('caloriesScreen.saveAsMeal'),
+                    () => saveAsMeal(meal, foods),
+                    false,
+                    mealAction.loading,
+                  ],
                 ]}
                 foodActions={(f) => [
-                  ['Edit', () => setEditingFood({ food: f, date })],
-                  ['Remove', () => remove(f), true, removal.loading],
+                  [t('caloriesScreen.edit'), () => setEditingFood({ food: f, date })],
+                  [t('caloriesScreen.remove'), () => remove(f), true, removal.loading],
                 ]}
               >
                 {copyable && (
@@ -460,7 +474,7 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
                     disabled={mealAction.loading}
                     onClick={() => copyPrevious(meal)}
                   >
-                    {busy ? 'Copying…' : 'Copy previous day'}
+                    {busy ? t('caloriesScreen.copying') : t('caloriesScreen.copyPreviousDay')}
                   </button>
                 )}
                 {actionFor === date + meal && (

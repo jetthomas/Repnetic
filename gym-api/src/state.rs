@@ -22,6 +22,7 @@ use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 use crate::captcha::Turnstile;
 use crate::models::ClientError;
 use crate::social::{Apple, Provider};
+use crate::text::{fill, t};
 use crate::tokens::make_verify_token;
 
 pub struct AppState {
@@ -51,6 +52,16 @@ pub struct AppState {
     pub apple: Option<Apple>,
     // The captcha on sign-up and forgot password; None until .env sets it up, and then it isn't checked
     pub turnstile: Option<Turnstile>,
+}
+
+// For every request the API makes to another service. None of them redirects, so a redirect is refused:
+// following one could send the server somewhere nobody checked (a phone's push address, say)
+pub fn http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .expect("could not build the HTTPS client")
 }
 
 // True while `bucket` has tries left: up to `burst` at once, then one more every `every_secs`.
@@ -85,10 +96,7 @@ pub async fn ip_limit(
     let ip = client_ip(peer.ip(), req.headers());
     let mut db = connect(&state).await.map_err(internal)?;
     if !allow(&mut db, &format!("ip:{ip}"), 2, 30).await? {
-        return Err((
-            StatusCode::TOO_MANY_REQUESTS,
-            "Too many tries. Wait a moment and try again.".into(),
-        ));
+        return Err((StatusCode::TOO_MANY_REQUESTS, t("shared.tries").into()));
     }
     // Handed on to the route (Conn, authenticate), so it doesn't open a second one
     req.extensions_mut()
@@ -190,13 +198,7 @@ pub async fn busy_limit(
     req: Request,
     next: Next,
 ) -> Response {
-    let busy = || {
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "The server is busy. Try again in a moment.",
-        )
-            .into_response()
-    };
+    let busy = || (StatusCode::SERVICE_UNAVAILABLE, t("shared.busy")).into_response();
     // The client's own cap first, so a client at it never takes one of everyone's slots
     let Some(_place) = clients.take(client_ip(peer.ip(), req.headers())) else {
         return busy();
@@ -206,13 +208,7 @@ pub async fn busy_limit(
     };
     tokio::time::timeout(limit, next.run(req))
         .await
-        .unwrap_or_else(|_| {
-            (
-                StatusCode::SERVICE_UNAVAILABLE,
-                "That took too long. Try again in a moment.",
-            )
-                .into_response()
-        })
+        .unwrap_or_else(|_| (StatusCode::SERVICE_UNAVAILABLE, t("shared.slow")).into_response())
 }
 
 // The API only listens on 127.0.0.1 behind a proxy (Vite or Caddy), so the client IP is the last
@@ -403,7 +399,7 @@ pub fn internal<E: std::fmt::Display>(e: E) -> (StatusCode, String) {
     eprintln!("error: {e}");
     (
         StatusCode::INTERNAL_SERVER_ERROR,
-        "server error".to_string(),
+        t("shared.server").to_string(),
     )
 }
 
@@ -444,10 +440,16 @@ pub async fn client_error(
             .await
             .unwrap_or(false)
     {
-        let body = format!(
-            "A member's app reported an error.\n\nKind: {kind}\nMessage: {message}\nPhone or browser: {ua}\n\nWhere in the code:\n{stack}\n\nThe same error isn't emailed again for a day; the API log has every report."
+        let body = fill(
+            "owner.crash",
+            &[
+                ("kind", &kind),
+                ("message", &message),
+                ("ua", &ua),
+                ("stack", &stack),
+            ],
         );
-        send_mail(state.clone(), to.clone(), "Repnetic app error", body);
+        send_mail(state.clone(), to.clone(), t("owner.crashSubject"), body);
     }
     StatusCode::NO_CONTENT
 }
@@ -501,17 +503,26 @@ pub async fn may_mail(db: &mut Db, kind: &str, email: &str, ip: IpAddr) -> ApiRe
     )
 }
 
-// Refuses a member's message to support, or a report, past its limit. `bucket`: whose, and which.
-// The same Gmail sends members' password resets, so: 3 a member, then 1 an hour, and 20 from
-// everyone, then 1 every 30 minutes (under 70 a day). Narrowest first, as in may_mail
-pub async fn may_write_in(db: &mut Db, bucket: &str) -> ApiResult<()> {
-    if !(allow(db, bucket, 3600, 3).await? && allow(db, "support", 30 * 60, 20).await?) {
-        return Err((
-            StatusCode::TOO_MANY_REQUESTS,
-            "You've sent a few already. Try again in an hour.".into(),
-        ));
+// Refuses a member's message to support (`kind` "support") or their report of a chat ("report") past
+// its limit. The same Gmail sends members' password resets, so: 3 a member, then 1 an hour, and 20 from
+// everyone, then 1 every 30 minutes (under 70 a day). Each kind has its own 20, so a flood of messages
+// to support can't stop reports. Narrowest first, as in may_mail
+pub async fn may_write_in(db: &mut Db, kind: &str, user_id: i32) -> ApiResult<()> {
+    let refused = |msg: &str| Err((StatusCode::TOO_MANY_REQUESTS, msg.to_string()));
+    if !allow(db, &format!("{kind}:{user_id}"), 3600, 3).await? {
+        return refused(t("shared.sentAFew"));
+    }
+    if !allow(db, kind, 30 * 60, 20).await? {
+        return refused(t("shared.manyMessages"));
     }
     Ok(())
+}
+
+// One try at a member's password, at login or to confirm a change. 10 tries at one account from one
+// IP, then one more every 90 s. Keyed by IP as well, so a stranger guessing at a member's password
+// only locks out their own address, not the member
+pub async fn may_try_password(db: &mut Db, user_id: i32, ip: IpAddr) -> ApiResult<bool> {
+    allow(db, &format!("login:{user_id}:{ip}"), 90, 10).await
 }
 
 // The same confirmation email for a new sign-up and for a login before the address is confirmed
@@ -529,10 +540,10 @@ pub async fn send_verify_mail(
     send_mail(
         state.clone(),
         email,
-        "Confirm your Repnetic email",
-        format!(
-            "Confirm your email to finish signing up:\n{}/#verify={token}\n\nThe link works for 24 hours.\n\nIf you didn't create this account, ignore this email.",
-            state.frontend_url
+        t("mail.verifySubject"),
+        fill(
+            "mail.verify",
+            &[("link", &format!("{}/#verify={token}", state.frontend_url))],
         ),
     );
     Ok(())
@@ -544,10 +555,8 @@ pub fn send_security_notice(state: &Arc<AppState>, email: &str, what: &str) {
     send_mail(
         state.clone(),
         email.to_string(),
-        "Your Repnetic account was changed",
-        format!(
-            "{what}\n\nIf this wasn't you, reset your password from the login screen and tell an admin."
-        ),
+        t("mail.changedSubject"),
+        fill("mail.changed", &[("what", &what)]),
     );
 }
 
@@ -675,6 +684,46 @@ mod tests {
             CLIENTS.open.lock().unwrap().is_empty(),
             "and its client's place"
         );
+    }
+
+    #[tokio::test]
+    async fn the_apis_own_requests_dont_follow_redirects() {
+        let app = axum::Router::new()
+            .route(
+                "/",
+                axum::routing::get(|| async { axum::response::Redirect::temporary("/inside") }),
+            )
+            .route("/inside", axum::routing::get(|| async { "secret" }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let res = http_client().get(url).send().await.unwrap();
+        assert_eq!(res.status().as_u16(), 307);
+    }
+
+    // Support's shared allowance spent, by however many accounts: a report of a chat still goes
+    #[tokio::test]
+    #[ignore = "needs SQL Server"]
+    async fn a_flood_of_support_messages_doesnt_stop_reports() {
+        let mut db = test_db().await;
+        batch(&mut db, "BEGIN TRANSACTION").await.unwrap();
+        db.execute(
+            "DELETE FROM dbo.RateLimits WHERE Bucket IN (N'support', N'report');
+             INSERT INTO dbo.RateLimits (Bucket, Tat) VALUES (N'support', DATEADD(DAY, 1, SYSUTCDATETIME()))",
+            &[],
+        )
+        .await
+        .unwrap();
+        // Negative: no member's id
+        let nobody = -(std::process::id() as i32);
+        let (status, text) = may_write_in(&mut db, "support", nobody).await.unwrap_err();
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert!(
+            text.contains("a lot of messages"),
+            "not their doing: {text}"
+        );
+        assert!(may_write_in(&mut db, "report", nobody).await.is_ok());
+        batch(&mut db, "ROLLBACK").await.unwrap();
     }
 
     // Mail anyone can trigger: 20 from one IP, then that IP waits while others don't; and none from

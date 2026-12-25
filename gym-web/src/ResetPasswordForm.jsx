@@ -4,6 +4,7 @@ import ErrorMsg from './ErrorMsg';
 import NewPasswordField from './NewPasswordField';
 import TotpField from './TotpField';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 export default function ResetPasswordForm({ token, onBack }) {
   const [password, setPassword] = useState('');
@@ -21,18 +22,18 @@ export default function ResetPasswordForm({ token, onBack }) {
         if (err.status === 401) setNeedCode(true);
         throw err;
       }
-      onBack(undefined, 'Password updated. Log in with your new password.');
+      onBack(undefined, t('resetPasswordForm.passwordUpdatedLogInWith'));
     });
   }
 
   return (
     <main className="login-page">
       <form className="login-card" onSubmit={handleSubmit}>
-        <h1>New password</h1>
+        <h1>{t('resetPasswordForm.newPassword')}</h1>
 
         <NewPasswordField
           id="password"
-          label="New password"
+          label={t('resetPasswordForm.newPassword')}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
@@ -42,11 +43,11 @@ export default function ResetPasswordForm({ token, onBack }) {
         <ErrorMsg>{message}</ErrorMsg>
 
         <button className="login-btn" type="submit" disabled={loading}>
-          {loading ? 'Saving…' : 'Save new password'}
+          {loading ? t('resetPasswordForm.saving') : t('resetPasswordForm.saveNewPassword')}
         </button>
 
         <button className="link-btn" type="button" onClick={() => onBack()} disabled={loading}>
-          Back to login
+          {t('resetPasswordForm.backToLogin')}
         </button>
       </form>
     </main>

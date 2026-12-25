@@ -125,7 +125,7 @@ test('Prev and Next change the day; there is no day after today', async () => {
   await openBen();
   await screen.findByText('1,500');
   expect(screen.getByRole('button', { name: 'Next day' }).disabled).toBe(true);
-  await press('Previous day');
+  await press('Prev, previous day');
   expect(api.getClientFood).toHaveBeenLastCalledWith(token, 9, yesterday);
   expect(await screen.findByText('Nothing logged on this day.')).toBeTruthy();
   await press('Next day');
@@ -293,7 +293,9 @@ test('macros save as the target; one or two of them, or too few calories, can’
 test('a client who ended coaching: the page says so, whatever was open', async () => {
   await openBen();
   await screen.findByText('Workout 1');
-  api.getClientRoutines.mockRejectedValue(new Error('Client not found.'));
+  api.getClientRoutines.mockRejectedValue(
+    Object.assign(new Error('Este cliente ya no está.'), { status: 410 }),
+  );
   await press('Routines');
   expect(await screen.findByRole('heading', { name: 'Client not found' })).toBeTruthy();
   expect(api.getClients).toHaveBeenCalledTimes(2);

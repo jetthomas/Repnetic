@@ -9,6 +9,7 @@ use crate::passwords::{fits, plain};
 use crate::state::{
     ApiResult, Db, all_rows, bad_request, batch, change_own, col, insert_id, internal, one_row,
 };
+use crate::text::t;
 use crate::workouts::{REPS, RIR, SET_KG, check_exercises};
 
 // Free members keep this many; Plus members up to MAX_ROUTINES, a cap so one account can't fill the disk
@@ -19,27 +20,27 @@ const MAX_ROUTINES: i32 = 100;
 pub fn check_routine(r: &NewRoutine) -> Result<&str, String> {
     let name = r.name.trim();
     if name.is_empty() || !fits(name, 200) {
-        return Err("Routine name must be 1 to 200 characters.".into());
+        return Err(t("routines.nameLength").into());
     }
     if !plain(name, false) {
-        return Err("Routine name can't contain hidden or control characters.".into());
+        return Err(t("routines.nameHidden").into());
     }
     if r.exercises.is_empty() || r.exercises.len() > 50 {
-        return Err("A routine holds 1 to 50 exercises.".into());
+        return Err(t("routines.size").into());
     }
     for e in &r.exercises {
         if !(1..=20).contains(&e.sets) {
-            return Err("Sets must be 1 to 20.".into());
+            return Err(t("routines.sets").into());
         }
         if e.reps.is_some_and(|n| !REPS.contains(&n)) {
-            return Err("Reps must be 1 to 1000.".into());
+            return Err(t("routines.reps").into());
         }
         // NaN fails every comparison, so this rejects it too
         if e.weight_kg.is_some_and(|w| !SET_KG.contains(&w)) {
-            return Err("Weight must be 0 to 1000 kg.".into());
+            return Err(t("routines.weight").into());
         }
         if e.rir.is_some_and(|n| !RIR.contains(&n)) {
-            return Err("RIR must be 0 to 10.".into());
+            return Err(t("routines.rir").into());
         }
     }
     Ok(name)
@@ -154,13 +155,10 @@ pub async fn add_routine(
     .ok_or_else(|| internal("no routine count"))?;
     let (total, own): (i32, i32) = (col(&counts, "Total")?, col(&counts, "Own")?);
     if total >= MAX_ROUTINES {
-        return Err(bad_request("You can keep up to 100 routines."));
+        return Err(bad_request(t("routines.limit")));
     }
     if own_limit.is_some_and(|limit| own >= limit) {
-        return Err((
-            StatusCode::FORBIDDEN,
-            "Free members can keep 3 routines. Upgrade to Plus for more.".into(),
-        ));
+        return Err((StatusCode::FORBIDDEN, t("routines.freeLimit").into()));
     }
     let id = insert_id(
         db,
@@ -191,7 +189,7 @@ pub async fn edit_routine(db: &mut Db, user_id: i32, id: i32, r: &NewRoutine) ->
         db,
         "UPDATE dbo.Routines SET Name = @P3 WHERE Id = @P1 AND UserId = @P2",
         &[&id, &user_id, &name],
-        "Routine not found.",
+        t("routines.notFound"),
     )
     .await?;
     db.execute(
@@ -218,7 +216,7 @@ pub async fn remove_routine(db: &mut Db, user_id: i32, id: i32) -> ApiResult<()>
         db,
         "DELETE FROM dbo.Routines WHERE Id = @P1 AND UserId = @P2",
         &[&id, &user_id],
-        "Routine not found.",
+        t("routines.notFound"),
     )
     .await
 }

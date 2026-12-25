@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { More } from './icons';
 import useModal, { closeOnBackdrop } from './useModal';
+import { t } from './text';
 
 // A ⋯ button that lists the less-used actions for one thing in a pop-up, so they don't crowd its
 // name. actions: [label, onClick, danger?, disabled?, hint?], the hint at the row's end; an element is
@@ -12,7 +13,7 @@ export default function MoreMenu({ name, actions }) {
       <button
         className="ghost-btn icon"
         type="button"
-        aria-label={`More for ${name}`}
+        aria-label={t('moreMenu.moreFor', { name })}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
@@ -66,7 +67,7 @@ export function MenuSheet({ name, actions, onClose, children }) {
       </div>
       <div className="sheet-actions">
         <button className="pill-btn" type="button" onClick={onClose}>
-          Done
+          {t('moreMenu.done')}
         </button>
       </div>
     </dialog>

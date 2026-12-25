@@ -7,6 +7,7 @@ import MacroLine from './MacroLine';
 import { digits, rangeCheck } from './numberInput';
 import { serving } from './recipes';
 import useSubmit from './useSubmit';
+import { t } from './text';
 
 // Makes a recipe, or changes `recipe`: one of the member's own (it has an id), or a ready-made one
 // copied to change (it hasn't). A name, the servings it makes, its ingredients, picked through the
@@ -24,7 +25,7 @@ export default function RecipeEditor({ token, plus, recipe, onSaved, onDelete, o
   function handleSubmit(event) {
     event.preventDefault();
     run(async () => {
-      if (foods.length === 0) throw new Error('Add at least one ingredient.');
+      if (foods.length === 0) throw new Error(t('recipeEditor.addAtLeastOneIngredient'));
       const body = { name, servings: Number(servings), method, foods };
       if (mine) await updateRecipe(token, recipe.id, body);
       else await createRecipe(token, body);
@@ -36,32 +37,32 @@ export default function RecipeEditor({ token, plus, recipe, onSaved, onDelete, o
     <section className="card" aria-labelledby="recipe-edit-title">
       <form onSubmit={handleSubmit}>
         <h2 id="recipe-edit-title" className="section-title">
-          {mine ? 'Edit recipe' : 'New recipe'}
+          {mine ? t('recipeEditor.editRecipe') : t('recipeEditor.newRecipe')}
         </h2>
         <Field
           id="recipe-name"
           className="field recipe-name"
-          label="Name"
-          error={name.trim() ? '' : 'Enter a name for the recipe.'}
+          label={t('recipeEditor.name')}
+          error={name.trim() ? '' : t('recipeEditor.enterANameForThe')}
           required
           // 80, so a logged serving's " (1.5 servings)" still fits a food's 100
           maxLength={80}
-          placeholder="Chicken pasta"
+          placeholder={t('recipeEditor.chickenPasta')}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
         <Field
           id="recipe-servings"
-          label="Servings it makes"
+          label={t('recipeEditor.servingsItMakes')}
           {...(servings === ''
-            ? { error: 'Enter how many servings it makes.' }
-            : rangeCheck(servings, 1, 50, 'Servings must be 1 to 50.'))}
+            ? { error: t('recipeEditor.enterHowManyServingsIt') }
+            : rangeCheck(servings, 1, 50, t('recipeEditor.servingsMustBe1To')))}
           required
           inputMode="numeric"
           value={servings}
           onChange={digits(setServings)}
         />
-        <h3 className="group-title">Ingredients</h3>
+        <h3 className="group-title">{t('recipeEditor.ingredients')}</h3>
         {foods.length > 0 && (
           <ul className="list">
             {foods.map((f, i) => (
@@ -74,45 +75,49 @@ export default function RecipeEditor({ token, plus, recipe, onSaved, onDelete, o
                 <button
                   className="ghost-btn danger"
                   type="button"
-                  aria-label={`Remove ${f.name}`}
+                  aria-label={t('recipeEditor.remove2', { name: f.name })}
                   onClick={() => setFoods(foods.filter((_, k) => k !== i))}
                 >
-                  Remove
+                  {t('recipeEditor.remove')}
                 </button>
               </li>
             ))}
           </ul>
         )}
         <button className="add-btn" type="button" onClick={() => setPicking(true)}>
-          + Add ingredient
+          {t('recipeEditor.addIngredient')}
         </button>
         {foods.length > 0 && (
           <p className="row-sub">
-            A serving: <MacroLine foods={[one]} className="" />
+            {t('recipeEditor.aServing')} <MacroLine foods={[one]} className="" />
           </p>
         )}
         <div className="field recipe-method">
-          <label htmlFor="recipe-method">Method</label>
+          <label htmlFor="recipe-method">{t('recipeEditor.method')}</label>
           <textarea
             id="recipe-method"
             rows={6}
             maxLength={2000}
-            placeholder="A step a line"
+            placeholder={t('recipeEditor.aStepALine')}
             value={method}
             onChange={(e) => setMethod(e.target.value)}
           />
         </div>
         <ErrorMsg>{message}</ErrorMsg>
         <button className="login-btn" type="submit" disabled={loading}>
-          {loading ? 'Saving…' : mine ? 'Save changes' : 'Save recipe'}
+          {loading
+            ? t('recipeEditor.saving')
+            : mine
+              ? t('recipeEditor.saveChanges')
+              : t('recipeEditor.saveRecipe')}
         </button>
         {mine && (
           <button className="link-btn danger" type="button" onClick={onDelete} disabled={loading}>
-            Delete recipe
+            {t('recipeEditor.deleteRecipe')}
           </button>
         )}
         <button className="link-btn" type="button" onClick={onCancel} disabled={loading}>
-          Cancel
+          {t('recipeEditor.cancel')}
         </button>
       </form>
       {picking && (

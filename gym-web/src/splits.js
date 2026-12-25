@@ -3,45 +3,46 @@
 // with sets and reps for the goal. At the gym or bodyweight only: a bodyweight plan is the gym plan with
 // each exercise traded for its calisthenics stand-in (BODYWEIGHT). The exercises are the library's
 // classics, named as exercises.json names them
+import { t } from './text.js';
 
 // [id, label, the main lifts' [sets, reps], the other exercises']
 export const GOALS = [
-  ['muscle', 'Build muscle', [4, 8], [3, 12]],
-  ['strength', 'Get stronger', [5, 5], [3, 8]],
-  ['fat', 'Lose fat', [3, 10], [3, 12]],
+  ['muscle', t('splits.buildMuscle'), [4, 8], [3, 12]],
+  ['strength', t('splits.getStronger'), [5, 5], [3, 8]],
+  ['fat', t('splits.loseFat'), [3, 10], [3, 12]],
 ];
 
 // [id, label, the splits that fit: [split id, label]], the first the one picked to start with
 export const DAYS = [
-  ['2', '2 days', [['full-2', 'Full body']]],
+  ['2', t('splits.2Days'), [['full-2', t('splits.fullBody')]]],
   [
     '3',
-    '3 days',
+    t('splits.3Days'),
     [
-      ['full-3', 'Full body'],
-      ['parts', 'Body parts'],
+      ['full-3', t('splits.fullBody')],
+      ['parts', t('splits.bodyParts')],
     ],
   ],
-  ['4', '4 days', [['upper-lower', 'Upper / lower']]],
+  ['4', t('splits.4Days'), [['upper-lower', t('splits.upperLower')]]],
   [
     '5-6',
-    '5–6 days',
+    t('splits.56Days'),
     [
-      ['ppl', 'Push, pull, legs'],
-      ['parts', 'Body parts'],
+      ['ppl', t('splits.pushPullLegs')],
+      ['parts', t('splits.bodyParts')],
     ],
   ],
 ];
 
 // [id, label]
 export const EQUIPMENT = [
-  ['gym', 'Gym'],
-  ['bodyweight', 'Bodyweight only'],
+  ['gym', t('splits.gym')],
+  ['bodyweight', t('splits.bodyweightOnly')],
 ];
 
 // Full body A and B make the 2-day split; with C, the 3-day one
 const FULL_A = [
-  'Full body A',
+  t('splits.fullBodyA'),
   [
     'Barbell Squat',
     'Barbell Bench Press - Medium Grip',
@@ -51,7 +52,7 @@ const FULL_A = [
   ],
 ];
 const FULL_B = [
-  'Full body B',
+  t('splits.fullBodyB'),
   [
     'Romanian Deadlift',
     'Standing Military Press',
@@ -61,7 +62,7 @@ const FULL_B = [
   ],
 ];
 const FULL_C = [
-  'Full body C',
+  t('splits.fullBodyC'),
   ['Barbell Deadlift', 'Dumbbell Bench Press', 'Pullups', 'Leg Press', 'Side Lateral Raise'],
 ];
 
@@ -72,7 +73,7 @@ const SPLITS = {
   'full-3': [FULL_A, FULL_B, FULL_C],
   'upper-lower': [
     [
-      'Upper body',
+      t('splits.upperBody'),
       [
         'Barbell Bench Press - Medium Grip',
         'Bent Over Barbell Row',
@@ -83,7 +84,7 @@ const SPLITS = {
       ],
     ],
     [
-      'Lower body',
+      t('splits.lowerBody'),
       [
         'Barbell Squat',
         'Romanian Deadlift',
@@ -95,7 +96,7 @@ const SPLITS = {
   ],
   ppl: [
     [
-      'Push day',
+      t('splits.pushDay'),
       [
         'Barbell Bench Press - Medium Grip',
         'Dumbbell Shoulder Press',
@@ -105,11 +106,11 @@ const SPLITS = {
       ],
     ],
     [
-      'Pull day',
+      t('splits.pullDay'),
       ['Bent Over Barbell Row', 'Pullups', 'Seated Cable Rows', 'Face Pull', 'Barbell Curl'],
     ],
     [
-      'Leg day',
+      t('splits.legDay'),
       [
         'Barbell Squat',
         'Romanian Deadlift',
@@ -121,7 +122,7 @@ const SPLITS = {
   ],
   parts: [
     [
-      'Chest & triceps',
+      t('splits.chestTriceps'),
       [
         'Barbell Bench Press - Medium Grip',
         'Incline Dumbbell Press',
@@ -131,11 +132,11 @@ const SPLITS = {
       ],
     ],
     [
-      'Back & biceps',
+      t('splits.backBiceps'),
       ['Bent Over Barbell Row', 'Pullups', 'Seated Cable Rows', 'Barbell Curl', 'Hammer Curls'],
     ],
     [
-      'Legs & shoulders',
+      t('splits.legsShoulders'),
       [
         'Barbell Squat',
         'Romanian Deadlift',
@@ -212,6 +213,22 @@ const SUBSTITUTES = {
     'Triceps Pushdown',
   ],
 };
+
+// What to do in place of a workout's `exercise` (its machine is taken), as library exercises: the one it
+// was itself swapped in for (`from`, an id), so there's always a way back, then its substitutes. One
+// that's only ever a substitute gets the exercise it stands in for, and that one's others. [] for most
+// of the library, which has none picked
+export function standInsFor({ id, name, from }, library) {
+  const main = SUBSTITUTES[name]
+    ? name
+    : Object.keys(SUBSTITUTES).find((n) => SUBSTITUTES[n].includes(name));
+  const others = main ? [main, ...SUBSTITUTES[main]] : [];
+  const found = [
+    library.find((e) => e.id === from),
+    ...others.map((n) => library.find((e) => e.name === n && !e.mine)),
+  ];
+  return [...new Set(found)].filter((e) => e && e.id !== id);
+}
 
 // Each plan exercise's calisthenics stand-ins, best first, for the bodyweight plans. A pull-up bar and
 // dip bars (or rings) are the only kit. Side raises have none, as no bodyweight move works the side

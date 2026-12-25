@@ -1,4 +1,5 @@
 import { duration, shortDate } from './week';
+import { t } from './text';
 
 // A finished workout in a list: its name and day, then "15 sets in 52 min". The rest goes to the button
 export default function WorkoutRow({ workout: w, ...rest }) {
@@ -9,8 +10,9 @@ export default function WorkoutRow({ workout: w, ...rest }) {
         <span className="row-sub">{shortDate(w.date)}</span>
       </span>
       <span className="row-end">
-        {w.sets} {w.sets === 1 ? 'set' : 'sets'}
-        {w.durationSec ? ` in ${duration(w.durationSec)}` : ''}
+        {w.durationSec
+          ? t('workoutRow.setsIn', { n: w.sets, duration: duration(w.durationSec) })
+          : t('workoutRow.sets', { n: w.sets })}
       </span>
     </button>
   );

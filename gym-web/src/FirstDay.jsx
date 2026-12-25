@@ -16,20 +16,22 @@ import useLoad from './useLoad';
 import useSteps from './useSteps';
 import useSubmit from './useSubmit';
 import useToday from './useToday';
+import { t } from './text';
 
 // What each training goal (splits.js) means: its line, and the calorie goal to go with it (targets.js)
 const ABOUT_GOAL = {
-  muscle: ['More sets, and a little more food than you burn', 'lean_bulk'],
-  strength: ['Heavier weights for fewer reps', 'maintain'],
-  fat: ['Eat a little less, and lift to keep your muscle', 'lose'],
+  muscle: [t('firstDay.moreSetsAndALittle'), 'lean_bulk'],
+  strength: [t('firstDay.heavierWeightsForFewerReps'), 'maintain'],
+  fat: [t('firstDay.eatALittleLessAnd'), 'lose'],
 };
 // Days a week trained -> the activity level (targets.js) that covers them
 const ACTIVITY = { 2: 2, 3: 3, 4: 3, '5-6': 4 };
 
 // "3 to 4 sets of 8 to 12", from a goal's main and other lifts
 function setsText([, , [sets, reps], [otherSets, otherReps]]) {
-  const range = (a, b) => (a === b ? a : `${Math.min(a, b)} to ${Math.max(a, b)}`);
-  return `${range(sets, otherSets)} sets of ${range(reps, otherReps)}`;
+  const range = (a, b) =>
+    a === b ? a : t('firstDay.to', { min: Math.min(a, b), max: Math.max(a, b) });
+  return t('firstDay.setsOf', { range: range(sets, otherSets), range2: range(reps, otherReps) });
 }
 
 // A new member's first visit, in place of an empty dashboard: a goal and how they train make a
@@ -111,7 +113,7 @@ export default function FirstDay({ token, profile, onDone }) {
         <Brand />
         <div className="nav-right">
           <button className="ghost-btn" type="button" onClick={() => leave(added.length > 0)}>
-            Do this later
+            {t('firstDay.doThisLater')}
           </button>
         </div>
       </header>
@@ -120,7 +122,7 @@ export default function FirstDay({ token, profile, onDone }) {
           <StepBar step={step} of={4} />
           {step === 1 && (
             <>
-              {title('What do you want to do?')}
+              {title(t('firstDay.whatDoYouWantTo'))}
               <Picks
                 name="first-goal"
                 labelledBy="first-step"
@@ -132,16 +134,16 @@ export default function FirstDay({ token, profile, onDone }) {
           )}
           {step === 2 && (
             <>
-              {title('How do you train?')}
+              {title(t('firstDay.howDoYouTrain'))}
               <Segmented
-                legend="Days a week"
+                legend={t('firstDay.daysAWeek')}
                 name="first-days"
                 options={DAYS.map(([id]) => [id, id.replace('-', '–')])}
                 value={days}
                 onChange={setDays}
               />
               <Segmented
-                legend="Where"
+                legend={t('firstDay.where')}
                 name="first-equipment"
                 options={EQUIPMENT}
                 value={equipment}
@@ -155,22 +157,23 @@ export default function FirstDay({ token, profile, onDone }) {
           )}
           {step === 3 && (
             <>
-              {title('About you')}
-              <p className="row-sub step-lead">
-                For a daily calorie target. Skip it if you only want to log workouts.
-              </p>
+              {title(t('firstDay.aboutYou'))}
+              <p className="row-sub step-lead">{t('firstDay.forADailyCalorieTarget')}</p>
               <AboutFields about={about} onChange={setAbout} />
             </>
           )}
           {step === 4 && (
             <>
-              {title('Your plan is ready')}
+              {title(t('firstDay.yourPlanIsReady'))}
               <section className="card hero" aria-labelledby="first-plan">
                 <h2 id="first-plan" className="card-title">
                   {splitName}
                 </h2>
                 <p className="row-sub">
-                  {daysLabel} a week, {setsText(GOALS.find(([id]) => id === goal))}
+                  {t('firstDay.aWeek', {
+                    days: daysLabel,
+                    sets: setsText(GOALS.find(([id]) => id === goal)),
+                  })}
                 </p>
                 {plan.length > 0 ? (
                   <ul className="first-plan">
@@ -190,27 +193,27 @@ export default function FirstDay({ token, profile, onDone }) {
               </section>
               <section className="card" aria-labelledby="first-calories">
                 <h2 id="first-calories" className="card-title">
-                  Calories
+                  {t('firstDay.calories')}
                 </h2>
                 {target ? (
                   <>
                     <TargetNumbers target={target} />
                     <TargetNote target={target} />
-                    <p className="row-sub step-note">
-                      An estimate from your answers, not medical advice.
-                    </p>
+                    <p className="row-sub step-note">{t('firstDay.anEstimateFromYourAnswers')}</p>
                   </>
                 ) : (
-                  <p className="row-sub">
-                    No target yet. You can set one on the Calories page whenever you like.
-                  </p>
+                  <p className="row-sub">{t('firstDay.noTargetYetYouCan')}</p>
                 )}
               </section>
             </>
           )}
           <ErrorMsg>{message}</ErrorMsg>
           <StepFoot onBack={step > 1 ? back : undefined} disabled={loading || !ready}>
-            {step < 4 ? 'Next' : loading ? 'Saving…' : 'Start with this plan'}
+            {step < 4
+              ? t('firstDay.next')
+              : loading
+                ? t('firstDay.saving')
+                : t('firstDay.startWithThisPlan')}
           </StepFoot>
           {step === 3 && (
             <button
@@ -221,10 +224,10 @@ export default function FirstDay({ token, profile, onDone }) {
                 goTo(4);
               }}
             >
-              Skip this step
+              {t('firstDay.skipThisStep')}
             </button>
           )}
-          {step === 4 && <p className="row-sub first-end">You can change all of it later.</p>}
+          {step === 4 && <p className="row-sub first-end">{t('firstDay.youCanChangeAllOf')}</p>}
         </form>
       </main>
     </>

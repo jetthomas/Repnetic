@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { deleteWeight, getGoalWeight, getWeights, logWeight, putGoalWeight } from './api';
 import ConfirmDialog from './ConfirmDialog';
+import DoneButton from './DoneButton';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import GoalWeight from './GoalWeight';
-import { decimal } from './numberInput';
+import { decimal, inBox } from './numberInput';
 import pulse from './pulse';
 import { bodyWeightCheck, fromKg, toKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
@@ -12,10 +13,12 @@ import { atNoon, dayMonth, dayKey, shortDate } from './week';
 import { everyText, weighInEvery, weighInStatus } from './weighIn';
 import useLoad from './useLoad';
 import { roundToTenth } from './utils';
+import { lowerFirst, num, t } from './text';
+import rich from './rich';
 
-// A quick weigh-in for `date`, and the trend of the last 90 weigh-ins under it. `children` go at the
-// bottom: the Done of the pop-up it opens in (AccountScreen.jsx)
-export default function WeightCard({ token, date, isToday, children }) {
+// A quick weigh-in for `date`, and the trend of the last 90 weigh-ins under it. `onDone` closes the
+// pop-up it opens in (AccountScreen.jsx)
+export default function WeightCard({ token, date, isToday, onDone }) {
   const unit = weightUnit();
   const [weight, setWeight] = useState('');
   const { loading, message, run } = useSubmit();
@@ -71,12 +74,13 @@ export default function WeightCard({ token, date, isToday, children }) {
         setWeight((w) => (w === '' && boxFor.current === date ? typed : w));
         throw err;
       }
-      pulse(button);
+      if (button.name === 'done') onDone();
+      else pulse(button);
       reload();
     });
   }
 
-  const text = (w) => `${fromKg(w.kg, unit)} ${unit}`;
+  const text = (w) => `${num(fromKg(w.kg, unit))} ${unit}`;
 
   // Gone at once, and back if the API couldn't
   function remove() {
@@ -100,28 +104,32 @@ export default function WeightCard({ token, date, isToday, children }) {
   return (
     <section className="card" aria-labelledby="weight-title">
       <h2 id="weight-title" className="card-title">
-        Weight
+        {t('weightCard.weight')}
       </h2>
       {status && (
         <p className="row-sub">
-          {status.due ? 'Weigh-in due today' : `Next weigh-in ${shortDate(atNoon(status.next))}`},{' '}
-          {everyText(every).toLowerCase()}
+          {status.due
+            ? t('weightCard.weighInDueToday', { often: lowerFirst(everyText(every)) })
+            : t('weightCard.nextWeighIn', {
+                date: shortDate(atNoon(status.next)),
+                often: lowerFirst(everyText(every)),
+              })}
         </p>
       )}
-      <form className="weigh-in" onSubmit={handleSubmit}>
+      <form className="weigh-in" id="weigh-in-form" onSubmit={handleSubmit}>
         <Field
           id="weigh-in"
-          label={`${isToday ? "Today's weight" : `Weight on ${shortDate(atNoon(date))}`} (${unit})`}
+          label={`${isToday ? t('weightCard.todaysWeight') : t('weightCard.weightOn', { date: shortDate(atNoon(date)) })} (${unit})`}
           {...bodyWeightCheck(weight, unit)}
           inputMode="decimal"
           // The day's weigh-in, if there is one; typing a new one replaces it
-          placeholder={logged ? String(fromKg(logged.kg, unit)) : ''}
-          value={weight}
+          placeholder={logged ? num(fromKg(logged.kg, unit)) : ''}
+          value={inBox(weight)}
           onChange={decimal(setWeight)}
         />
         {/* Not till the weigh-ins load: a failed save puts the list back as it was before */}
         <button className="outline-btn" type="submit" disabled={loading || !weights || !valid}>
-          {loading ? 'Saving…' : logged ? 'Update' : 'Log'}
+          {loading ? t('weightCard.saving') : logged ? t('weightCard.update') : t('weightCard.log')}
         </button>
       </form>
       <ErrorMsg>{message || error}</ErrorMsg>
@@ -137,12 +145,10 @@ export default function WeightCard({ token, date, isToday, children }) {
         />
       )}
       {weights?.length >= 2 && <WeightChange weights={weights} unit={unit} goal={goal?.kg} />}
-      {weights?.length < 2 && (
-        <p className="hint">Log your weight on two different days to see your trend.</p>
-      )}
+      {weights?.length < 2 && <p className="hint">{t('weightCard.logYourWeightOnTwo')}</p>}
       {newest.length > 0 && (
         <>
-          <h3 className="weigh-ins-title">Weigh-ins</h3>
+          <h3 className="weigh-ins-title">{t('weightCard.weighIns')}</h3>
           <ul className="list" id="weigh-ins">
             {newest.slice(0, showAll ? undefined : 3).map((w) => (
               <li className="food-row" key={w.date}>
@@ -153,11 +159,14 @@ export default function WeightCard({ token, date, isToday, children }) {
                 <button
                   className="ghost-btn danger"
                   type="button"
-                  aria-label={`Remove ${text(w)} on ${shortDate(atNoon(w.date))}`}
+                  aria-label={t('weightCard.removeOn', {
+                    text: text(w),
+                    date: shortDate(atNoon(w.date)),
+                  })}
                   onClick={() => setRemoving(w)}
                   disabled={loading}
                 >
-                  Remove
+                  {t('weightCard.remove')}
                 </button>
               </li>
             ))}
@@ -170,17 +179,24 @@ export default function WeightCard({ token, date, isToday, children }) {
               aria-controls="weigh-ins"
               onClick={() => setShowAll(!showAll)}
             >
-              {showAll ? 'Show fewer' : 'Show all weigh-ins'}
+              {showAll ? t('weightCard.showFewer') : t('weightCard.showAllWeighIns')}
             </button>
           )}
         </>
       )}
-      {children}
+      {onDone && (
+        <DoneButton
+          form="weigh-in-form"
+          typed={weight !== ''}
+          disabled={loading || (weight !== '' && !weights)}
+          onDone={onDone}
+        />
+      )}
       {removing && (
         <ConfirmDialog
-          title={`Remove ${text(removing)}?`}
-          body={`Your weigh-in on ${shortDate(atNoon(removing.date))} goes, and your trend is worked out again.`}
-          confirmLabel="Remove"
+          title={t('weightCard.remove2', { text: text(removing) })}
+          body={t('weightCard.yourWeighInOnGoes', { date: shortDate(atNoon(removing.date)) })}
+          confirmLabel={t('weightCard.remove')}
           danger
           onConfirm={remove}
           onCancel={() => setRemoving(null)}
@@ -198,8 +214,12 @@ export function WeightChange({ weights, unit, goal }) {
     <>
       <p className="row-sub">
         {change === 0
-          ? `No change since ${since}`
-          : `${change < 0 ? 'Down' : 'Up'} ${Math.abs(change)} ${unit} since ${since}`}
+          ? t('weightCard.noChangeSince', { since })
+          : t(change < 0 ? 'weightCard.downSince' : 'weightCard.upSince', {
+              by: Math.abs(change),
+              unit,
+              since,
+            })}
       </p>
       <WeightTrend weights={weights} unit={unit} goal={goal} />
     </>
@@ -245,10 +265,11 @@ function WeightTrend({ weights, unit, goal }) {
   return (
     <figure className="weight-trend">
       <p className="trend-readout" aria-hidden="true">
-        <strong>
-          {values[shown]} {unit}
-        </strong>{' '}
-        on {shortDate(atNoon(weights[shown].date))}
+        {rich('weightCard.on', [<strong />], {
+          weight: values[shown],
+          unit,
+          date: shortDate(atNoon(weights[shown].date)),
+        })}
       </p>
       <div
         className="trend-plot"
@@ -265,7 +286,7 @@ function WeightTrend({ weights, unit, goal }) {
             key="goal"
             style={{ top: `${((hi - at) / (hi - lo)) * 100}%` }}
           >
-            <span>Goal</span>
+            <span>{t('weightCard.goal')}</span>
           </span>
         ))}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -290,11 +311,11 @@ function WeightTrend({ weights, unit, goal }) {
       {/* The line is a picture; a screen reader gets the exact numbers from this table */}
       <div className="visually-hidden">
         <table>
-          <caption>Weight ({unit})</caption>
+          <caption>{t('weightCard.weight2', { unit })}</caption>
           <thead>
             <tr>
-              <th scope="col">Day</th>
-              <th scope="col">Weight</th>
+              <th scope="col">{t('weightCard.day')}</th>
+              <th scope="col">{t('weightCard.weight')}</th>
             </tr>
           </thead>
           <tbody>

@@ -18,6 +18,7 @@ mod routines;
 mod social;
 mod state;
 mod stripe;
+mod text;
 mod tokens;
 mod two_factor;
 mod workouts;
@@ -48,7 +49,8 @@ use crate::admin::{
 use crate::auth::{
     accept_privacy, change_email, change_password, confirm_email, delete_account, delete_avatar,
     erase_account, forgot_password, get_profile, login, logout, put_avatar, put_birth_date,
-    put_name, reactivate_account, refresh, register, reset_password, send_support, verify_email,
+    put_language, put_name, reactivate_account, refresh, register, reset_password, send_support,
+    verify_email,
 };
 use crate::billing::{create_checkout, create_portal, get_price, sync_billing, webhook};
 use crate::coaching::{
@@ -60,7 +62,7 @@ use crate::discounts::{create_discount, list_discounts, turn_off_discount};
 use crate::drafts::{delete_draft, get_draft, put_draft};
 use crate::exercises::{
     create_exercise, create_my_exercise, delete_exercise, delete_my_exercise, exercise_routines,
-    list_exercises, update_exercise, update_my_exercise,
+    how_to, list_exercises, update_exercise, update_my_exercise,
 };
 use crate::messages::{
     WAITING, WAITING_PER_CLIENT, delete_chat, delete_message, edit_message, list_messages,
@@ -84,8 +86,9 @@ use crate::routines::{create_routine, delete_routine, list_routines, update_rout
 use crate::social::{Apple, GOOGLE_KEYS, Provider, social_login};
 use crate::state::{
     ApiResult, AppState, Db, IN_FLIGHT, PER_CLIENT, TIME_LIMIT, batch, busy_limit, client_error,
-    connect, count_rows, internal, ip_limit, one_row,
+    connect, count_rows, http_client, internal, ip_limit, one_row,
 };
+use crate::text::speak_theirs;
 use crate::two_factor::{seal_old_secrets, totp_confirm, totp_disable, totp_setup, totp_verify};
 use crate::workouts::{
     best_lift, create_workout, delete_workout, exercise_progress, export_data, get_workout,
@@ -233,6 +236,10 @@ async fn init_db(state: &AppState) {
     batch(&mut db, "SELECT TOP 0 SetByCoach FROM dbo.Routines")
         .await
         .expect("dbo.Routines has no SetByCoach: run its part of sql/schema.sql");
+    // Every list of exercises reads it
+    batch(&mut db, "SELECT TOP 0 Instructions FROM dbo.Exercises")
+        .await
+        .expect("dbo.Exercises has no Instructions: run its part of sql/schema.sql");
     // Every food logged names it; without it they'd all answer "server error"
     batch(&mut db, "SELECT TOP 0 ClientId FROM dbo.FoodEntries")
         .await
@@ -252,6 +259,10 @@ async fn init_db(state: &AppState) {
     batch(&mut db, "SELECT TOP 0 AgeChecked FROM dbo.Users")
         .await
         .expect("dbo.Users has no AgeChecked: run its part of sql/schema.sql");
+    // GET /account reads it each time the app opens
+    batch(&mut db, "SELECT TOP 0 Language FROM dbo.Users")
+        .await
+        .expect("dbo.Users has no Language: run its part of sql/schema.sql");
     // The hourly clean-up runs it, or unanswered invites outstay the 30 days the privacy policy promises
     let can_expire = one_row(
         &mut db,
@@ -380,6 +391,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/account/support", post(send_support))
         .route("/account/privacy", put(accept_privacy))
         .route("/account/birth-date", put(put_birth_date))
+        .route("/account/language", put(put_language))
         .route("/auth/2fa/confirm", post(totp_confirm))
         .route("/admin/users", get(list_users))
         .route("/admin/stats", get(admin_stats))
@@ -424,6 +436,7 @@ fn routes(state: Arc<AppState>) -> Router {
             "/workouts/{id}",
             get(get_workout).put(update_workout).delete(delete_workout),
         )
+        .route("/exercises/{id}/how-to", get(how_to))
         .route("/exercises/{id}/last", get(last_sets))
         .route("/exercises/{id}/best", get(best_lift))
         .route("/routines", get(list_routines).post(create_routine))
@@ -520,6 +533,8 @@ fn routes(state: Arc<AppState>) -> Router {
                 busy_limit,
             )),
         )
+        // Outermost, so every answer is in the app's language, being turned away included
+        .layer(middleware::from_fn(speak_theirs))
         .with_state(state)
 }
 
@@ -583,10 +598,7 @@ async fn main() {
             .unwrap_or_else(|_| mail_from.email.to_string()),
         mail_from,
         error_mail_to: env::var("ERROR_MAIL_TO").ok(),
-        http: reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            .build()
-            .expect("could not build the HTTPS client"),
+        http: http_client(),
         stripe_key: env_required("STRIPE_KEY"),
         stripe_url: "https://api.stripe.com/v1".into(),
         stripe_price_id: env_required("STRIPE_PRICE_ID"),

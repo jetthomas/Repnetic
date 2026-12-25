@@ -6,6 +6,7 @@ import { weightUnit } from './units';
 import useLoad from './useLoad';
 import { dateText, volumeOf, workoutStats } from './week';
 import WorkoutCards from './WorkoutCards';
+import { t } from './text';
 
 // One of a client's workouts, as their own page shows it (WorkoutDetail.jsx) but only to look at
 export default function ClientWorkout({ token, id, ask, first, workout: workoutId, onBack }) {
@@ -15,9 +16,9 @@ export default function ClientWorkout({ token, id, ask, first, workout: workoutI
     `client-${id}-workout-${workoutId}`,
   );
   return (
-    <main className="admin-content">
+    <main className="admin-content narrow">
       <button className="ghost-btn back-btn" type="button" onClick={onBack}>
-        Back to {first}
+        {t('clientWorkout.backTo', { name: first })}
       </button>
       <ErrorMsg>{error}</ErrorMsg>
       {!workout && !error && <Skeleton cards={2} lines={4} />}

@@ -2,12 +2,15 @@ import { getDbHealth, timeApi } from './api';
 import Fold from './Fold';
 import Skeleton from './Skeleton';
 import useLoad from './useLoad';
+import { LOCALE, t } from './text';
+import rich from './rich';
 
 // Members' visits and load times: Cloudflare Web Analytics, turned on for barmetric.app there
 const CLOUDFLARE = 'https://dash.cloudflare.com/?to=/:account/web-analytics';
 
-const ms = (n) => (n < 1 ? 'under 1 ms' : `${Math.round(n)} ms`);
-const mb = (n) => `${n.toLocaleString()} MB`;
+const ms = (n) =>
+  n < 1 ? t('adminHealth.under1Ms') : t('adminHealth.ms', { amount: Math.round(n) });
+const mb = (n) => t('adminHealth.mb', { number: n.toLocaleString(LOCALE) });
 
 // One part: Up with how it answered, or Down with why
 function Check({ name, up, lines }) {
@@ -21,7 +24,9 @@ function Check({ name, up, lines }) {
           </span>
         ))}
       </span>
-      <span className={`badge ${up ? 'success' : 'danger'}`}>{up ? 'Up' : 'Down'}</span>
+      <span className={`badge ${up ? 'success' : 'danger'}`}>
+        {up ? t('adminHealth.up') : t('adminHealth.down')}
+      </span>
     </li>
   );
 }
@@ -45,17 +50,18 @@ export default function AdminHealth({ token, phone }) {
 
   const checkedAt = data && (
     <p className="row-sub" role="status">
-      Checked at{' '}
-      {data.at.toLocaleTimeString(undefined, {
-        hour: 'numeric',
-        minute: '2-digit',
-        second: '2-digit',
+      {t('adminHealth.checkedAt', {
+        at: data.at.toLocaleTimeString(LOCALE, {
+          hour: 'numeric',
+          minute: '2-digit',
+          second: '2-digit',
+        }),
       })}
     </p>
   );
   const again = (
     <button className="outline-btn" type="button" onClick={reload}>
-      Check again
+      {t('adminHealth.checkAgain')}
     </button>
   );
   const checks = data && (
@@ -64,7 +70,9 @@ export default function AdminHealth({ token, phone }) {
         name="API"
         up={apiUp}
         lines={[
-          apiUp ? `Answered in ${ms(data.api.value)}, from this device` : data.api.reason.message,
+          apiUp
+            ? t('adminHealth.answeredInFromThisDevice', { ms: ms(data.api.value) })
+            : data.api.reason.message,
         ]}
       />
       <Check
@@ -73,19 +81,20 @@ export default function AdminHealth({ token, phone }) {
         lines={
           db
             ? [
-                `Answers a query in ${ms(db.queryMs)}`,
-                db.maxMb ? `${mb(db.usedMb)} used of ${mb(db.maxMb)}` : `${mb(db.usedMb)} used`,
+                t('adminHealth.answersAQueryIn', { ms: ms(db.queryMs) }),
+                db.maxMb
+                  ? t('adminHealth.usedOf', { used: mb(db.usedMb), max: mb(db.maxMb) })
+                  : t('adminHealth.used', { mb: mb(db.usedMb) }),
               ]
-            : [apiUp ? data.db.reason.message : "Can't be checked while the API is down"]
+            : [apiUp ? data.db.reason.message : t('adminHealth.cantBeCheckedWhileThe')]
         }
       />
       <li className="row">
         <span className="row-text">
-          Website
-          <span className="row-sub">Members&apos; visits and load times</span>
+          {rich('adminHealth.websiteMembersVisitsAndLoad', [<span className="row-sub" />])}
         </span>
         <a className="outline-btn" href={CLOUDFLARE} target="_blank" rel="noreferrer">
-          Open Cloudflare
+          {t('adminHealth.openCloudflare')}
         </a>
       </li>
     </ul>
@@ -96,11 +105,11 @@ export default function AdminHealth({ token, phone }) {
     return (
       <Fold
         name="admin-status"
-        title="Status"
+        title={t('adminHealth.status')}
         note={
           data && (
             <span className={`fold-note ${ok ? 'good' : 'bad'}`}>
-              {ok ? 'All up' : 'Something is down'}
+              {ok ? t('adminHealth.allUp') : t('adminHealth.somethingIsDown')}
             </span>
           )
         }
@@ -122,7 +131,7 @@ export default function AdminHealth({ token, phone }) {
       <div className="section-head split-head">
         <div>
           <h2 id="status-title" className="card-title">
-            Status
+            {t('adminHealth.status')}
           </h2>
           {data && checkedAt}
         </div>

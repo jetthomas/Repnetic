@@ -1,3 +1,5 @@
+import { keyOf, t } from './text.js';
+
 // The 17 muscle names the API accepts; keep in step with MUSCLES in gym-api/src/exercises.rs
 export const MUSCLES = [
   'abdominals',
@@ -18,6 +20,26 @@ export const MUSCLES = [
   'traps',
   'triceps',
 ];
+
+// As the screens show them; the API's names are English in every language
+export const muscleName = (muscle) => t(`muscles.${keyOf(muscle)}`);
+
+// Every equipment value in the library, so editing a library exercise keeps its own
+export const EQUIPMENT = [
+  'bands',
+  'barbell',
+  'body only',
+  'cable',
+  'dumbbell',
+  'e-z curl bar',
+  'exercise ball',
+  'foam roll',
+  'kettlebells',
+  'machine',
+  'medicine ball',
+  'other',
+];
+export const equipmentName = (equipment) => equipment && t(`equipment.${keyOf(equipment)}`);
 
 // Hard sets per muscle a week that most lifters grow best on: a common guide, not a rule
 export const WEEKLY_TARGET = { low: 10, high: 20 };
@@ -48,7 +70,12 @@ export function weeklySets(rows, days = 7) {
     .map(([muscle, n]) => ({
       muscle,
       sets: n,
-      note: n < low ? `${low - n} to go` : n > high ? `Over ${high}` : 'On target',
+      note:
+        n < low
+          ? t('muscles.toGo', { sets: low - n })
+          : n > high
+            ? t('muscles.over', { high })
+            : t('muscles.onTarget'),
     }))
     .sort((a, b) => b.sets - a.sets || a.muscle.localeCompare(b.muscle));
 }

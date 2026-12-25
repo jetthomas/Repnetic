@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react';
+import { t } from './text';
 
 const EVERY = 30; // seconds between tries
 
@@ -28,7 +29,7 @@ export default function RetryIn({ onTry }) {
   return (
     // Off: a screen reader would read out every second
     <span className="retry-in" role="timer" aria-live="off">
-      Trying again in {left} s
+      {t('retryIn.tryingAgainInS', { number: left })}
     </span>
   );
 }

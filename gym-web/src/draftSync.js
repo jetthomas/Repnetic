@@ -4,6 +4,7 @@ import { clearDraft, draftText, loadDraft, parseDraft, saveDraft } from './Draft
 import { flush, isWaiting, onOutboxChange, queue, userIdOf } from './outbox';
 import { cancelRestEnd } from './restAlert';
 import { toWorkout } from './workout';
+import { t } from './text.js';
 
 // The workout in progress on the member's other devices (KAN-17). This device's own copy (Draft.jsx) is
 // what the app runs on, so all of this can fail and nothing stops working. Each change goes to the
@@ -31,7 +32,6 @@ const alike = (a, b) =>
   a === b || (!!a && JSON.stringify(parseDraft(a)) === JSON.stringify(parseDraft(b)));
 export const startedElsewhere = (userId, draft) => !!syncedFor(userId, draft.clientId)?.from;
 
-const say = (n) => `${n} ${n === 1 ? 'set' : 'sets'}`;
 const ticked = (draft) => draft.exercises.flatMap((e) => e.sets).filter((s) => s.done);
 // A tick is known by its time, so it's still the same one after a set above it is removed
 const tickTimes = (draft) => new Set(draft ? ticked(draft).map((s) => s.doneAt) : []);
@@ -183,12 +183,12 @@ async function fetchAndSettle(token) {
     tell({ ask: { kind: 'late', name: mine.name, finished: found.finished, sets: sets.length } });
   }
   if (what === 'end') {
-    const name = mine.name || 'Your workout';
+    const name = mine.name || t('draftSync.yourWorkout');
     end(
       userId,
       found.finished
-        ? `${name} was finished on another device. It’s in History.`
-        : `${name} was discarded on another device.`,
+        ? t('draftSync.wasFinishedOnAnotherDevice', { name })
+        : t('draftSync.wasDiscardedOnAnotherDevice', { name }),
     );
     if (theirs) take(userId, theirs, found.draft, true, {});
   }
@@ -198,7 +198,9 @@ async function fetchAndSettle(token) {
     const next = untouched ? theirs : merge(mine, theirs, base);
     const more = ticked(next).length - ticked(mine).length;
     const toast =
-      more > 0 ? { text: `${say(more)} added from another device`, at: Date.now() } : null;
+      more > 0
+        ? { text: t('draftSync.addedFromAnotherDevice', { n: more }), at: Date.now() }
+        : null;
     take(userId, next, found.draft, synced?.from, { toast });
   }
   // The server doesn't have it (never did, or lost it): it goes as a new one
@@ -323,7 +325,10 @@ export function pickDraft(theirs) {
   saveToHistory(other);
   const patch = {
     ask: null,
-    toast: { text: `${other.name || 'Workout'} is in History`, at: Date.now() },
+    toast: {
+      text: t('draftSync.isInHistory', { name: other.name || t('draftSync.workout') }),
+      at: Date.now(),
+    },
   };
   if (theirs) {
     cancelRestEnd();
@@ -347,7 +352,7 @@ export function settleLate(keep) {
         sets: e.sets.filter((s) => fresh.includes(s)),
       })),
     });
-  end(userId, keep ? `${say(fresh.length)} saved to History.` : '');
+  end(userId, keep ? t('draftSync.savedToHistory', { n: fresh.length }) : '');
   flush(session).then(syncDraft);
 }
 

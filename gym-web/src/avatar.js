@@ -1,3 +1,5 @@
+import { t } from './text.js';
+
 // Profile picture limits. The API caps the stored picture again (MAX_AVATAR_CHARS in gym-api/src/auth.rs);
 // this one only stops a member waiting on a file that will never fit
 const MAX_PHOTO_MB = 20; // the photo picked
@@ -8,10 +10,10 @@ const SIZE_PX = 256; // the stored picture is SIZE_PX x SIZE_PX
 // Drawing it on a canvas also drops the EXIF data (camera, date, GPS location)
 export async function toAvatar(file) {
   if (file.size > MAX_PHOTO_MB * 1024 * 1024) {
-    throw new Error(`Pick a photo under ${MAX_PHOTO_MB} MB.`);
+    throw new Error(t('avatar.pickAPhotoUnderMb', { max: MAX_PHOTO_MB }));
   }
   const img = await createImageBitmap(file).catch(() => {
-    throw new Error("That file isn't a photo we can read. Try another one.");
+    throw new Error(t('avatar.thatFileIsntAPhoto'));
   });
   const side = Math.min(img.width, img.height);
   const canvas = document.createElement('canvas');

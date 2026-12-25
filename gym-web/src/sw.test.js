@@ -62,6 +62,25 @@ test('the service worker keeps this build and the one before it, and drops older
   assert.deepEqual(assets(), [...files('B'), ...files('C')].sort());
 });
 
+test('of the languages, only one this phone has used is kept for no signal, and stays kept', async () => {
+  const cache = fakeCache();
+  const languages = (build) =>
+    new Response(
+      JSON.stringify({
+        'index.html': { file: `assets/index-${build}.js` },
+        'src/text/fr.json': { file: `assets/fr-${build}.js` },
+        'src/text/es.json': { file: `assets/es-${build}.js` },
+      }),
+    );
+  await keepBuild(cache, languages('A'));
+  assert.ok(!cache.kept.has('/assets/fr-A.js'));
+  // Loaded once, so the fetch listener kept it
+  cache.kept.set('/assets/fr-A.js', new Response('fr'));
+  await keepBuild(cache, languages('B'));
+  assert.ok(cache.kept.has('/assets/fr-B.js'));
+  assert.ok(!cache.kept.has('/assets/es-B.js'));
+});
+
 // Opening /robots.txt or /tools in the browser is a page visit too: keeping that as '/' would make the
 // next app open show robots.txt, or the calculators' title, instead of the app
 test('any page visit keeps a fresh copy of the app itself, and only if it is a web page', async () => {

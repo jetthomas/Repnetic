@@ -14,6 +14,7 @@ import useToday from './useToday';
 import { addDays, atNoon, shortDate } from './week';
 import { WeightChange } from './WeightCard';
 import WorkoutRow from './WorkoutRow';
+import { LOCALE, t } from './text';
 
 // What a client logged, for their PT to look at: workouts, food by day and weigh-ins
 export default function ClientOverview({ token, id, ask, first, onOpen }) {
@@ -53,16 +54,18 @@ function Workouts({ token, id, ask, first, onOpen }) {
   return (
     <section className="card hero" aria-labelledby="client-workouts">
       <h2 id="client-workouts" className="section-title">
-        Workouts
+        {t('clientOverview.workouts')}
       </h2>
       <ErrorMsg>{older.message || error}</ErrorMsg>
       {!list && !error && <Skeleton lines={6} />}
       {list?.length === 0 && (
-        <p className="row-sub client-empty">{first} hasn’t logged a workout yet.</p>
+        <p className="row-sub client-empty">
+          {t('clientOverview.hasntLoggedAWorkoutYet', { name: first })}
+        </p>
       )}
       {list?.length > 0 && (
         <>
-          <p className="row-sub">Last 7 days</p>
+          <p className="row-sub">{t('clientOverview.last7Days')}</p>
           <StatRow stats={weekStats(week)} />
           <div className="list" id="client-workout-list">
             {list.slice(0, all ? undefined : 3).map((w) => (
@@ -78,7 +81,7 @@ function Workouts({ token, id, ask, first, onOpen }) {
                   disabled={older.loading}
                   onClick={showOlder}
                 >
-                  Show older workouts
+                  {t('clientOverview.showOlderWorkouts')}
                 </button>
               )}
               <button
@@ -88,7 +91,7 @@ function Workouts({ token, id, ask, first, onOpen }) {
                 aria-controls="client-workout-list"
                 onClick={() => setAll(!all)}
               >
-                {all ? 'Show fewer' : 'Show all workouts'}
+                {all ? t('clientOverview.showFewer') : t('clientOverview.showAllWorkouts')}
               </button>
             </div>
           )}
@@ -122,33 +125,37 @@ function Food({ token, id, ask }) {
       <div className="section-head split-head">
         <div>
           <h2 id="client-food" className="section-title">
-            Food
+            {t('clientOverview.food')}
           </h2>
-          <p className="row-sub">{date === today ? 'Today' : shortDate(atNoon(date))}</p>
+          <p className="row-sub">
+            {date === today ? t('clientOverview.today') : shortDate(atNoon(date))}
+          </p>
         </div>
         <div className="head-actions">
           <button
             className="outline-btn step"
             type="button"
-            aria-label="Previous day"
+            aria-label={t('clientOverview.previousDay')}
             onClick={() => setPicked(addDays(date, -1))}
           >
-            Prev
+            {t('clientOverview.prev')}
           </button>
           <button
             className="outline-btn step"
             type="button"
-            aria-label="Next day"
+            aria-label={t('clientOverview.nextDay')}
             disabled={date === today}
             onClick={() => setPicked(addDays(date, 1) === today ? null : addDays(date, 1))}
           >
-            Next
+            {t('clientOverview.next')}
           </button>
         </div>
       </div>
       <ErrorMsg>{failed}</ErrorMsg>
       {!failed && (!entries || goal.data === undefined) && <Skeleton lines={5} />}
-      {entries?.length === 0 && <p className="row-sub client-empty">Nothing logged on this day.</p>}
+      {entries?.length === 0 && (
+        <p className="row-sub client-empty">{t('clientOverview.nothingLoggedOnThisDay')}</p>
+      )}
       {entries?.length > 0 && goal.data !== undefined && (
         <>
           {/* No target when it's an estimate from the client's own answers: those are private */}
@@ -160,7 +167,7 @@ function Food({ token, id, ask }) {
             aria-controls="client-meals"
             onClick={() => setOpen(!open)}
           >
-            {open ? 'Hide what they ate' : 'Show what they ate'}
+            {open ? t('clientOverview.hideWhatTheyAte') : t('clientOverview.showWhatTheyAte')}
           </button>
           <div id="client-meals" className="client-meals" hidden={!open}>
             {MEALS.map(([meal, label]) => {
@@ -169,12 +176,16 @@ function Food({ token, id, ask }) {
                 foods.length > 0 && (
                   <section className="meal" key={meal}>
                     <h3 className="meal-title">{label}</h3>
-                    <p className="row-sub">{total(foods, 'kcal').toLocaleString()} kcal</p>
+                    <p className="row-sub">
+                      {t('clientOverview.kcal', {
+                        total: total(foods, 'kcal').toLocaleString(LOCALE),
+                      })}
+                    </p>
                     <ul className="meal-foods">
                       {foods.map((f) => (
                         <li key={f.id}>
                           <span>{f.name}</span>
-                          <span className="meal-kcal">{f.kcal.toLocaleString()}</span>
+                          <span className="meal-kcal">{f.kcal.toLocaleString(LOCALE)}</span>
                         </li>
                       ))}
                     </ul>
@@ -198,12 +209,12 @@ function Weight({ token, id, ask }) {
   return (
     <section className="card" aria-labelledby="client-weight">
       <h2 id="client-weight" className="section-title">
-        Weight
+        {t('clientOverview.weight')}
       </h2>
       <ErrorMsg>{error}</ErrorMsg>
       {!weights && !error && <Skeleton lines={5} />}
       {weights?.length < 2 && (
-        <p className="row-sub client-empty">Needs two weigh-ins to show a trend.</p>
+        <p className="row-sub client-empty">{t('clientOverview.needsTwoWeighInsTo')}</p>
       )}
       {weights?.length >= 2 && <WeightChange weights={weights} unit={weightUnit()} />}
     </section>

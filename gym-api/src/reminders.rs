@@ -14,6 +14,7 @@ use crate::state::{
     ApiResult, AppState, Db, all_rows, bad_request, col, connect, count_rows, internal, one_row,
     set_user,
 };
+use crate::text::{Language, fill, speaking_during, t};
 
 const EVERY_DAY: &str = "1234567";
 
@@ -72,10 +73,7 @@ pub async fn put_reminders(
     AuthUser(user_id, mut db): AuthUser,
     Json(r): Json<Reminders>,
 ) -> ApiResult<StatusCode> {
-    let zone: Tz = r
-        .zone
-        .parse()
-        .map_err(|_| bad_request("Your phone's time zone isn't one we know."))?;
+    let zone: Tz = r.zone.parse().map_err(|_| bad_request(t("push.badZone")))?;
     let wanted = [
         ("train", r.train.map(|t| (t.days, t.hour))),
         ("weigh", r.weigh.map(|w| (EVERY_DAY.to_string(), w.hour))),
@@ -88,10 +86,10 @@ pub async fn put_reminders(
                 // In order and each once, so 1 to 7 of them
                 let one_each = days.as_bytes().windows(2).all(|two| two[0] < two[1]);
                 if days.is_empty() || !one_each || !days.chars().all(|d| ('1'..='7').contains(&d)) {
-                    return Err(bad_request("Pick the days to be reminded on."));
+                    return Err(bad_request(t("push.pickDays")));
                 }
                 if !(0..=23).contains(hour) {
-                    return Err(bad_request("Pick a time from the list."));
+                    return Err(bad_request(t("push.pickTime")));
                 }
                 next_at(zone, days, *hour, Utc::now()).map(|t| t.naive_utc())
             }
@@ -198,11 +196,22 @@ async fn remind(state: &Arc<AppState>, due: &Due) -> ApiResult<()> {
     // Their own rows only, as for one of their own requests
     set_user(&mut db, due.user_id).await.map_err(internal)?;
     let today = Utc::now().with_timezone(&due.zone).date_naive();
-    let text = if due.kind == "train" {
-        train_text(&mut db, due, today).await?
-    } else {
-        weigh_text(&mut db, due, today).await?
-    };
+    let language = one_row(
+        &mut db,
+        "SELECT Language FROM dbo.Users WHERE Id = @P1",
+        &[&due.user_id],
+    )
+    .await?
+    .as_ref()
+    .and_then(Language::saved);
+    let text = speaking_during(language, async {
+        if due.kind == "train" {
+            train_text(&mut db, due, today).await
+        } else {
+            weigh_text(&mut db, due, today).await
+        }
+    })
+    .await?;
     match text {
         Some(text) => send(state, &mut db, devices, &due.kind, REMINDER_KEPT, &text).await,
         None => Ok(()), // done already
@@ -239,13 +248,14 @@ async fn train_text(db: &mut Db, due: &Due, today: NaiveDate) -> ApiResult<Optio
     let body = match routine {
         Some(r) => {
             let n: i32 = col(&r, "Exercises")?;
-            let exercises = if n == 1 { "exercise" } else { "exercises" };
-            format!("{} is next. {n} {exercises}.", col::<&str>(&r, "Name")?)
+            let name = col::<&str>(&r, "Name")?;
+            let key = if n == 1 { "push.nextOne" } else { "push.next" };
+            fill(key, &[("routine", &name), ("n", &n)])
         }
-        None => "Tap to start a workout.".to_string(),
+        None => t("push.startWorkout").to_string(),
     };
     Ok(Some(
-        json!({ "title": "Time to train", "body": body, "remind": "train" }),
+        json!({ "title": t("push.train"), "body": body, "remind": "train" }),
     ))
 }
 
@@ -259,21 +269,25 @@ async fn weigh_text(db: &mut Db, due: &Due, today: NaiveDate) -> ApiResult<Optio
     .await?;
     let body = match last {
         Some(r) if col::<NaiveDate>(&r, "Date")? >= today => return Ok(None),
-        Some(r) => format!("Your last one was {}.", weight(col(&r, "Kg")?, due.lb)),
-        None => "Tap to log your weight.".to_string(),
+        Some(r) => fill(
+            "push.lastWeight",
+            &[("weight", &weight(col(&r, "Kg")?, due.lb))],
+        ),
+        None => t("push.logWeight").to_string(),
     };
     Ok(Some(
-        json!({ "title": "Time to weigh in", "body": body, "remind": "weigh" }),
+        json!({ "title": t("push.weigh"), "body": body, "remind": "weigh" }),
     ))
 }
 
 // As the app shows it (fromKg in units.js): lb to a tenth, kg to a hundredth, no zeros at the end
 fn weight(kg: f64, lb: bool) -> String {
-    if lb {
+    let shown = if lb {
         format!("{} lb", (kg / 0.45359237 * 10.0).round() / 10.0)
     } else {
         format!("{} kg", (kg * 100.0).round() / 100.0)
-    }
+    };
+    shown.replace('.', t("push.decimalPoint"))
 }
 
 #[cfg(test)]

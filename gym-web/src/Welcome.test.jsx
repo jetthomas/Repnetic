@@ -17,7 +17,7 @@ test("the Plus card has Stripe's price", async () => {
     intervalCount: 1,
   });
   await act(async () => render(<Welcome />));
-  expect(plan().querySelector('.plan-price').textContent).toBe('$12.50 a month');
+  expect(plan().querySelector('.plan-price').textContent).toMatch(/^A?\$12\.50 a month$/);
 });
 
 test('with the server down it says when the price shows, and the rest is still there', async () => {

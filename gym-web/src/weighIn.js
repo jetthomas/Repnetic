@@ -1,4 +1,5 @@
 import { addDays } from './week.js';
+import { t } from './text.js';
 
 // How often the member means to weigh in, in days (1 = every day). Kept on this device, like the
 // weight unit; set in Account, and the Weight card on Calories says when the next one is due
@@ -6,7 +7,11 @@ export const weighInEvery = () => Number(localStorage.getItem('weigh-in-every'))
 export const saveWeighInEvery = (days) => localStorage.setItem('weigh-in-every', days);
 
 export const everyText = (days) =>
-  days === 1 ? 'Every day' : days === 7 ? 'Once a week' : `Every ${days} days`;
+  days === 1
+    ? t('weighIn.everyDay')
+    : days === 7
+      ? t('weighIn.onceAWeek')
+      : t('weighIn.everyDays', { days });
 
 // The body weight that stood on `day` (YYYY-MM-DD): the last weigh-in on or before it. weights: oldest
 // first, as the API sends them. undefined = none that early

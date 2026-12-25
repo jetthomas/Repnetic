@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
-import { decimal } from './numberInput';
+import { decimal, inBox } from './numberInput';
 import { bodyWeightCheck, fromKg, toKg } from './units';
 import useSubmit from './useSubmit';
 import { roundToTenth } from './utils';
+import { t } from './text';
 
 // The weight the member is aiming for, on the Weight card: a button until one is set, then how far
 // `latest` (their newest weigh-in, if any) is from it. onSave(kg), or null to take it off
@@ -34,26 +35,26 @@ export default function GoalWeight({ kg, latest, unit, onSave }) {
         <div className="weigh-in">
           <Field
             id="goal-weight"
-            label={`Goal weight (${unit})`}
+            label={t('goalWeight.goalWeight', { unit })}
             {...check}
             inputMode="decimal"
             autoFocus
-            value={typed}
+            value={inBox(typed)}
             onChange={decimal(setTyped)}
           />
           <button
             className="outline-btn"
             type="submit"
-            aria-label="Save goal weight"
+            aria-label={t('goalWeight.saveGoalWeight')}
             disabled={loading || !typed || !!check.error}
           >
-            {loading ? 'Saving…' : 'Save'}
+            {loading ? t('goalWeight.saving') : t('goalWeight.save')}
           </button>
         </div>
         <ErrorMsg>{message}</ErrorMsg>
         <div className="goal-more">
           <button className="link-btn" type="button" onClick={() => setTyped(null)}>
-            Cancel
+            {t('goalWeight.cancel')}
           </button>
           {kg && (
             <button
@@ -62,7 +63,7 @@ export default function GoalWeight({ kg, latest, unit, onSave }) {
               disabled={loading}
               onClick={() => save(null)}
             >
-              Remove goal
+              {t('goalWeight.removeGoal')}
             </button>
           )}
         </div>
@@ -72,26 +73,32 @@ export default function GoalWeight({ kg, latest, unit, onSave }) {
   if (!kg)
     return (
       <button className="outline-btn goal-set" type="button" onClick={open}>
-        Set a goal weight
+        {t('goalWeight.setAGoalWeight')}
       </button>
     );
   const left = latest && roundToTenth(fromKg(latest, unit) - fromKg(kg, unit));
   return (
     <div className="goal-row">
       <p className="row-text">
-        <strong>
-          Goal weight {fromKg(kg, unit)} {unit}
-        </strong>
+        <strong>{t('goalWeight.goalWeight2', { weight: fromKg(kg, unit), unit })}</strong>
         {latest && (
           <span className="row-sub">
             {left === 0
-              ? 'You’re there'
-              : `${Math.abs(left)} ${unit} to ${left > 0 ? 'lose' : 'gain'}`}
+              ? t('goalWeight.youreThere')
+              : t(left > 0 ? 'goalWeight.toLose' : 'goalWeight.toGain', {
+                  amount: Math.abs(left),
+                  unit,
+                })}
           </span>
         )}
       </p>
-      <button className="outline-btn" type="button" aria-label="Change goal weight" onClick={open}>
-        Change
+      <button
+        className="outline-btn"
+        type="button"
+        aria-label={t('goalWeight.changeGoalWeight')}
+        onClick={open}
+      >
+        {t('goalWeight.change')}
       </button>
     </div>
   );

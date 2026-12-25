@@ -17,6 +17,7 @@ import SegmentedNav from './SegmentedNav';
 import { ThemeToggle } from './ThemeButton';
 import { prefetch } from './useLoad';
 import { dayKey } from './week';
+import { t } from './text';
 
 // The bar across the top of every signed-in screen. Until the profile loads, or if it fails,
 // the account button just says Account. On a phone the tabs move to a bar at the bottom.
@@ -36,17 +37,22 @@ export default function NavBar({
   const waiting = useWaiting(token);
   const news = (coach) => unread.reduce((n, c) => n + (c.coach === coach ? c.count : 0), 0);
   const tabs = [
-    { value: 'home', label: 'Dashboard', icon: <Grid /> },
-    showWorkout && { value: 'workout', label: 'Workout', icon: <Dumbbell /> },
-    showCalories && { value: 'calories', label: 'Calories', icon: <Utensils /> },
-    profile?.isCoach && { value: 'clients', label: 'Clients', icon: <Users />, count: news(true) },
+    { value: 'home', label: t('navBar.dashboard'), icon: <Grid /> },
+    showWorkout && { value: 'workout', label: t('navBar.workout'), icon: <Dumbbell /> },
+    showCalories && { value: 'calories', label: t('navBar.calories'), icon: <Utensils /> },
+    profile?.isCoach && {
+      value: 'clients',
+      label: t('navBar.clients'),
+      icon: <Users />,
+      count: news(true),
+    },
     (profile?.hasPt || profile?.pastPt) && {
       value: 'coach',
-      label: 'PT',
+      label: t('navBar.pt'),
       icon: <UserCheck />,
       count: news(false),
     },
-    isAdmin && { value: 'admin', label: 'Admin', icon: <Shield /> },
+    isAdmin && { value: 'admin', label: t('navBar.admin'), icon: <Shield /> },
   ].filter(Boolean);
 
   // A tab with the mouse over it: its page's data loads before the click, so it opens full. The
@@ -84,12 +90,12 @@ export default function NavBar({
           main.focus();
         }}
       >
-        Skip to content
+        {t('navBar.skipToContent')}
       </a>
       <Brand />
       <SegmentedNav
         className="nav-links"
-        label="Main"
+        label={t('navBar.main')}
         items={tabs}
         value={page}
         onChange={onNavigate}
@@ -98,7 +104,7 @@ export default function NavBar({
       <div className="nav-right">
         {waiting > 0 && (
           <span className="badge muted nav-waiting" role="status">
-            {waiting} waiting to upload
+            {t('navBar.waitingToUpload', { waiting })}
           </span>
         )}
         {/* Not on phones, where it's one more button in a full bar: Account has the switch too */}
@@ -115,14 +121,14 @@ export default function NavBar({
           >
             {profile ? (
               <>
-                <span className="visually-hidden">Account </span>
+                <span className="visually-hidden">{t('navBar.account')} </span>
                 <span className="nav-name">{profile.firstName || displayName(profile)}</span>
                 <span className="avatar" aria-hidden="true">
                   <ProfilePhoto profile={profile} />
                 </span>
               </>
             ) : (
-              'Account'
+              t('navBar.account')
             )}
           </button>
         </div>

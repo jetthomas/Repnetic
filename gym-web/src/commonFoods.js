@@ -1,3 +1,5 @@
+import { keyOf, t } from './text.js';
+
 // Popular foods the Add food sheet suggests as the member types, so "banana" fills in itself.
 // Per 100 g like a scanned packet, plus a usual portion: a medium banana, 80 g for chopped fruit or
 // veg, 100 g of meat or fish. From the USDA's FoodData Central, SR Legacy (April 2018), which is
@@ -106,8 +108,8 @@ const ROWS = [
   ['Orange juice', 200, 49, 0.7, 11.5, 0.1],
 ];
 
-export const COMMON_FOODS = ROWS.map(([name, grams, kcal, proteinG, carbsG, fatG]) => ({
-  name,
+export const COMMON_FOODS = ROWS.map(([english, grams, kcal, proteinG, carbsG, fatG]) => ({
+  name: t(`foods.${keyOf(english)}`),
   grams,
   kcal,
   proteinG,
@@ -115,7 +117,8 @@ export const COMMON_FOODS = ROWS.map(([name, grams, kcal, proteinG, carbsG, fatG
   fatG,
 }));
 
-export const popularFood = (name) => COMMON_FOODS.find((f) => f.name === name);
+// By its name in ROWS
+export const popularFood = (english) => COMMON_FOODS[ROWS.findIndex(([name]) => name === english)];
 
 // The US name for foods the library only has under that one
 const US_NAMES = {
@@ -140,7 +143,7 @@ const wordsOf = (text) => text.toLowerCase().split(/[^\p{L}\p{N}%]+/u);
 // USDA's FoodData Central again: the Survey Foods (October 2024) and SR Legacy (April 2018), public
 // domain, without baby food, near-copies ("NS as to fat content") and names too long for the form
 export function toLibrary(rows) {
-  const popular = new Set(COMMON_FOODS.map((f) => f.name.toLowerCase()));
+  const popular = new Set(ROWS.map(([english]) => english.toLowerCase()));
   return rows
     .filter(([name]) => !popular.has(name.toLowerCase()))
     .map(([name, kcal, proteinG, carbsG, fatG]) => ({
@@ -155,7 +158,11 @@ export function toLibrary(rows) {
     .sort((a, b) => a.name.length - b.name.length);
 }
 
-const POPULAR = COMMON_FOODS.map((f) => ({ ...f, words: wordsOf(f.name) }));
+// Found by their English name too, whatever language the app is in
+const POPULAR = COMMON_FOODS.map((f, i) => ({
+  ...f,
+  words: [...new Set(wordsOf(`${f.name} ${ROWS[i][0]}`))],
+}));
 
 // The foods for what's typed: { foods: the first 5, total }. A food matches when each typed word starts
 // one of its words, in any order: "breast chick" finds the chicken breasts, "eggs" finds Egg. The name

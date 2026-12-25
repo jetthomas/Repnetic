@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { saveHealth } from './api';
-import { bornCheck } from './birthDate';
 import {
   ActivityField,
   BirthField,
@@ -18,6 +17,7 @@ import TargetNote from './TargetNote';
 import targets, { ownMacros } from './targets';
 import { fromKg, toKg, weightUnit } from './units';
 import useSubmit from './useSubmit';
+import { LOCALE, t } from './text';
 
 // The questions behind the calorie target, to change it. Every one can be left blank. Setting it up
 // is in steps (CalorieSteps.jsx)
@@ -66,75 +66,61 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
 
   return (
     <form className="card profile-form" onSubmit={handleSubmit}>
-      <h2 className="card-title">Your calorie target</h2>
-      <p className="row-sub">
-        Used only to estimate your calories. Admins can't see any of it, and every answer is
-        optional.
-      </p>
+      <h2 className="card-title">{t('profileForm.yourCalorieTarget')}</h2>
+      <p className="row-sub">{t('profileForm.usedOnlyToEstimateYour')}</p>
       <div className="form-grid">
         <GoalField value={goal} onChange={setGoal} />
         <WeightField id="weight" unit={unit} value={weight} onChange={setWeight} />
         <HeightField id="height" value={height} onChange={setHeight} />
-        <BirthField
-          id="birth-date"
-          check={bornCheck(birthDate, today)}
-          value={birthDate}
-          onChange={setBirthDate}
-        />
+        <BirthField value={birthDate} onChange={setBirthDate} />
         <SexField id="sex" value={sex} onChange={setSex} />
         <ActivityField id="activity" value={activity} onChange={setActivity} />
         <KcalField
           id="own-target"
           className="field span-2"
-          label="Or set your own daily calories"
+          label={t('profileForm.orSetYourOwnDaily')}
           value={own}
           onChange={setOwn}
         />
         <MacroFields
-          legend="Or set your own macros"
+          legend={t('profileForm.orSetYourOwnMacros')}
           macros={[
-            ['own-protein', 'Protein (g)', protein, setProtein],
-            ['own-carbs', 'Carbs (g)', carbs, setCarbs],
-            ['own-fat', 'Fat (g)', fat, setFat],
+            ['own-protein', t('profileForm.proteinG'), protein, setProtein],
+            ['own-carbs', t('profileForm.carbsG'), carbs, setCarbs],
+            ['own-fat', t('profileForm.fatG'), fat, setFat],
           ]}
         />
       </div>
       <div className="estimate" role="status">
         {macros.some ? (
-          <p className="row-sub">Fill in protein, carbs and fat, or leave all three blank.</p>
+          <p className="row-sub">{t('profileForm.fillInProteinCarbsAnd')}</p>
         ) : macros.bad ? (
-          <p className="field-error">Your macros must come to 800 to 10,000 calories.</p>
+          <p className="field-error">{t('profileForm.yourMacrosMustComeTo')}</p>
         ) : target ? (
           <>
-            <p className="eyebrow">Your target</p>
+            <p className="eyebrow">{t('profileForm.yourTarget')}</p>
             <p className="estimate-value">
-              {target.kcal.toLocaleString()} <span>kcal a day.</span>
+              {target.kcal.toLocaleString(LOCALE)} <span>{t('profileForm.kcalADay')}</span>
             </p>
             <p className="row-sub">
               {macros.all
-                ? 'From your own macros: 4 kcal a gram of protein or carbs, 9 of fat.'
+                ? t('profileForm.fromYourOwnMacros4')
                 : own
-                  ? 'Your own number.'
-                  : 'An estimate; adjust it if your weight is not moving the way you want.'}
+                  ? t('profileForm.yourOwnNumber')
+                  : t('profileForm.anEstimateAdjustItIf')}
             </p>
             <TargetNote target={target} />
-            <p className="row-sub">
-              A general guide, not medical advice. Check with a doctor before a big change to how
-              you eat.
-            </p>
+            <p className="row-sub">{t('profileForm.aGeneralGuideNotMedical')}</p>
           </>
         ) : (
-          <p className="row-sub">
-            Fill in weight, height, date of birth and activity level for an estimate, or type your
-            own calories or macros.
-          </p>
+          <p className="row-sub">{t('profileForm.fillInWeightHeightDate')}</p>
         )}
       </div>
       <ErrorMsg>{message}</ErrorMsg>
       <div className="form-buttons">
         {profile && (
           <button className="outline-btn wide" type="button" onClick={onCancel}>
-            Cancel
+            {t('profileForm.cancel')}
           </button>
         )}
         <button
@@ -142,7 +128,7 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
           type="submit"
           disabled={loading || !target || macros.some || macros.bad}
         >
-          {loading ? 'Saving…' : 'Save'}
+          {loading ? t('profileForm.saving') : t('profileForm.save')}
         </button>
       </div>
       {profile && <DeleteHealthData token={token} onDeleted={onSaved} />}

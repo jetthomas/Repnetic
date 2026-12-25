@@ -9,6 +9,9 @@ import useModal, { closeOnBackdrop } from './useModal';
 import useSubmit from './useSubmit';
 import useToday from './useToday';
 import { dayKey, longestStreak, workoutDays } from './week';
+import { muscleName } from './muscles';
+import { dateOf, LOCALE, t } from './text';
+import rich from './rich';
 
 const ENOUGH = 5; // workouts in a year before there's a picture worth sharing
 const CAR_KG = 1500; // a typical car
@@ -46,10 +49,10 @@ export default function YearReview({ token, seasonal }) {
           moves. Anyone else would see it go again */}
       <button className="year-row" type="button" disabled={!data} onClick={() => setOpen(true)}>
         <span>
-          <strong>Your {year}</strong>
-          <span className="row-sub">Your year in one picture</span>
+          <strong>{t('yearReview.your', { year })}</strong>
+          <span className="row-sub">{t('yearReview.yourYearInOnePicture')}</span>
         </span>
-        <span aria-hidden="true">Open</span>
+        <span aria-hidden="true">{t('yearReview.open')}</span>
       </button>
       {open && <YearDialog year={year} data={data} onClose={() => setOpen(false)} />}
     </>
@@ -65,7 +68,7 @@ function YearDialog({ year, data, onClose }) {
     <dialog
       ref={ref}
       className="year-sheet"
-      aria-label={`Your ${year}`}
+      aria-label={t('yearReview.your', { year })}
       closedby="any"
       onCancel={onClose}
       onClick={closeOnBackdrop(onClose)}
@@ -74,7 +77,7 @@ function YearDialog({ year, data, onClose }) {
       <ErrorMsg>{sharing.message}</ErrorMsg>
       <div className="year-actions">
         <button className="outline-btn" type="button" onClick={onClose}>
-          Close
+          {t('yearReview.close')}
         </button>
         <button
           className="pill-btn filled"
@@ -86,7 +89,7 @@ function YearDialog({ year, data, onClose }) {
             )
           }
         >
-          {sharing.loading ? 'Making the picture…' : 'Share'}
+          {sharing.loading ? t('yearReview.makingThePicture') : t('yearReview.share')}
         </button>
       </div>
     </dialog>
@@ -97,38 +100,36 @@ function YearDialog({ year, data, onClose }) {
 // body weight, as it's made to be posted
 function YearCard({ ref, year, data }) {
   const unit = weightUnit();
-  const shown = (kg) => Math.round(fromKg(kg, unit)).toLocaleString();
+  const shown = (kg) => Math.round(fromKg(kg, unit)).toLocaleString(LOCALE);
   const trained = workoutDays(data.workouts);
   const records = workoutDays(data.records);
   const cars = Math.round(data.volumeKg / CAR_KG);
   return (
     <div ref={ref} className="year-card">
-      <h1>My {year}</h1>
+      <h1>{t('yearReview.my', { year })}</h1>
       <YearDots year={year} trained={trained} records={records} />
       <p className="year-key">
-        <i /> Trained <i className="pr" /> New record
+        <i /> {rich('yearReview.trainedNewRecord', [<i className="pr" />])}
       </p>
       <div className="year-lifted">
-        <p>
-          <strong>{shown(data.volumeKg)}</strong> {unit} lifted
-        </p>
+        <p>{rich('yearReview.lifted', [<strong />], { number: shown(data.volumeKg), unit })}</p>
         {cars > 0 && (
           <p className="row-sub">
-            As heavy as {cars.toLocaleString()} {cars === 1 ? 'car' : 'cars'}
+            {t('yearReview.asHeavyAsCars', { n: cars, cars: cars.toLocaleString(LOCALE) })}
           </p>
         )}
       </div>
       <dl className="year-stats">
         <div>
-          <dt>Workouts</dt>
+          <dt>{t('yearReview.workouts')}</dt>
           <dd>{data.workouts.length}</dd>
         </div>
         <div>
-          <dt>Hours</dt>
+          <dt>{t('yearReview.hours')}</dt>
           <dd>{data.durationSec ? Math.round(data.durationSec / 3600) : '–'}</dd>
         </div>
         <div>
-          <dt>Weeks in a row</dt>
+          <dt>{t('yearReview.weeksInARow')}</dt>
           <dd>{longestStreak(trained)}</dd>
         </div>
       </dl>
@@ -143,14 +144,14 @@ function YearCard({ ref, year, data }) {
         ))}
         {data.muscle && (
           <div className="year-muscle">
-            <dt>Most trained</dt>
-            <dd>{data.muscle[0].toUpperCase() + data.muscle.slice(1)}</dd>
+            <dt>{t('yearReview.mostTrained')}</dt>
+            <dd>{muscleName(data.muscle)[0].toUpperCase() + muscleName(data.muscle).slice(1)}</dd>
           </div>
         )}
       </dl>
       <footer>
         <Brand />
-        repnetic.app
+        {t('yearReview.repneticApp')}
       </footer>
     </div>
   );
@@ -178,11 +179,15 @@ function YearDots({ year, trained, records }) {
       className="year-dots"
       viewBox="0 0 312 158"
       role="img"
-      aria-label={`${trained.size} days trained in ${year}, ${records.size} of them with a new record`}
+      aria-label={t('yearReview.daysTrainedInOfThem', {
+        days: trained.size,
+        year,
+        records: records.size,
+      })}
     >
       {Array.from({ length: 12 }, (_, m) => (
         <text key={m} x="0" y={11 + m * 13} stroke="none">
-          {new Date(year, m, 1).toLocaleDateString(undefined, { month: 'short' })}
+          {dateOf(new Date(year, m, 1), { month: 'short' })}
         </text>
       ))}
       <g strokeLinecap="round" strokeWidth="6.8">

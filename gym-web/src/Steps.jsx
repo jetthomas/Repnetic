@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { HeightField, SexField, WeightField } from './CalorieFields';
 import { weightUnit } from './units';
+import { LOCALE, t } from './text';
 
 // The parts of a form in steps (useSteps.js): the calorie set-up and a new member's first day
 
@@ -13,9 +14,7 @@ export function StepBar({ step, of }) {
           <i key={i} className={i < step ? 'at' : undefined} />
         ))}
       </div>
-      <p className="row-sub step-count">
-        Step {step} of {of}
-      </p>
+      <p className="row-sub step-count">{t('steps.stepOf', { step, of })}</p>
     </>
   );
 }
@@ -72,7 +71,7 @@ export function AboutFields({ about, onChange, children }) {
       {children}
       <SexField
         id="about-sex"
-        note="Only used in the calorie sum."
+        note={t('steps.onlyUsedInTheCalorie')}
         value={about.sex}
         onChange={set('sex')}
       />
@@ -85,13 +84,13 @@ export function TargetNumbers({ target }) {
   return (
     <>
       <p className="big-kcal">
-        {target.kcal.toLocaleString()} <small>kcal a day</small>
+        {target.kcal.toLocaleString(LOCALE)} <small>{t('steps.kcalADay')}</small>
       </p>
       <dl className="macro-three">
         {[
-          ['Protein', target.proteinG],
-          ['Carbs', target.carbsG],
-          ['Fat', target.fatG],
+          [t('steps.protein'), target.proteinG],
+          [t('steps.carbs'), target.carbsG],
+          [t('steps.fat'), target.fatG],
         ].map(([label, g]) => (
           <div key={label}>
             <dt>{label}</dt>
@@ -109,7 +108,7 @@ export function StepFoot({ onBack, disabled, children }) {
     <div className="step-foot">
       {onBack && (
         <button className="outline-btn" type="button" onClick={onBack}>
-          Back
+          {t('steps.back')}
         </button>
       )}
       <button className="pill-btn filled" type="submit" disabled={disabled}>

@@ -89,3 +89,24 @@ test('macros that come to too few calories say so, and Save waits', () => {
   expect(status()).toBe('Your macros must come to 800 to 10,000 calories.');
   expect(save().disabled).toBe(true);
 });
+
+test('the saved date of birth fills three boxes; a half-typed one stops Save, a blank one saves as none', async () => {
+  const onSaved = vi.fn();
+  const profile = { goal: 'bulk', kcalTarget: 2500, birthDate: '1996-03-07' };
+  render(<ProfileForm token="t" profile={profile} today="2026-11-30" onSaved={onSaved} />);
+  const boxes = ['Day', 'Month', 'Year'].map((name) => screen.getByLabelText(name));
+  expect(boxes.map((b) => b.value)).toEqual(['07', '03', '1996']);
+  saveHealth.mockClear();
+  type('Month', '');
+  fireEvent.click(save());
+  expect(screen.getByText('Enter your date of birth.')).toBeTruthy();
+  expect(saveHealth).not.toHaveBeenCalled();
+  type('Month', '4');
+  fireEvent.click(save());
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+  expect(saveHealth.mock.calls[0][1].birthDate).toBe('1996-04-07');
+  for (const name of ['Day', 'Month', 'Year']) type(name, '');
+  fireEvent.click(save());
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
+  expect(saveHealth.mock.calls[1][1].birthDate).toBeNull();
+});

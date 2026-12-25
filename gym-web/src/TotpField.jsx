@@ -2,11 +2,12 @@ import { useState } from 'react';
 import CodeInput from './CodeInput';
 import FieldError from './FieldError';
 import useFieldError from './useFieldError';
+import { t } from './text';
 
 // A recovery code box (K7MQX-3RHPA), with its error as the member types (useFieldError)
 function RecoveryInput({ id, value, onChange, autoFocus }) {
   const errorId = `${id}-error`;
-  const error = value.length < 11 ? 'Enter the 11-character recovery code, like K7MQX-3RHPA.' : '';
+  const error = value.length < 11 ? t('totpField.enterThe11CharacterRecovery') : '';
   const field = useFieldError({
     error,
     errorId,
@@ -41,7 +42,7 @@ export default function TotpField({ id, value, onChange, autoFocus }) {
   return (
     <div className="field">
       <label htmlFor={id}>
-        {recovery ? 'Recovery code' : '6-digit code from your authenticator app'}
+        {recovery ? t('totpField.recoveryCode') : t('totpField.n6DigitCodeFromYour')}
       </label>
       {recovery ? (
         <RecoveryInput id={id} value={value} onChange={onChange} autoFocus={autoFocus} />
@@ -56,7 +57,7 @@ export default function TotpField({ id, value, onChange, autoFocus }) {
           onChange('');
         }}
       >
-        {recovery ? 'Use a code from your app' : 'Use a recovery code'}
+        {recovery ? t('totpField.useACodeFromYour') : t('totpField.useARecoveryCode')}
       </button>
     </div>
   );

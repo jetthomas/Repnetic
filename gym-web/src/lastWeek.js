@@ -1,4 +1,5 @@
 import { addDays, dayKey, duration } from './week.js';
+import { t } from './text.js';
 
 // The last 7 days, today included, by the member's own calendar: how many workouts, their sets, and
 // the time recorded (a workout logged afterwards has none)
@@ -18,7 +19,7 @@ export default function lastWeek(workouts, today = new Date()) {
 
 // Its figures as StatRow takes them; "–" for time when none was recorded
 export const weekStats = (week) => [
-  ['Workouts', week.workouts],
-  ['Sets', week.sets],
-  ['Time', week.durationSec ? duration(week.durationSec) : '–'],
+  [t('lastWeek.workouts'), week.workouts],
+  [t('lastWeek.sets'), week.sets],
+  [t('lastWeek.time'), week.durationSec ? duration(week.durationSec) : '–'],
 ];

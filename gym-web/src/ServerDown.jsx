@@ -1,21 +1,20 @@
 import { Capacitor } from '@capacitor/core';
 import RetryIn from './RetryIn';
 import useSubmit from './useSubmit';
+import { t } from './text';
+import rich from './rich';
 
 // On Log in and Sign up while the server is down (useServerDown.js)
 export default function ServerDown({ onCheck }) {
   const { loading, run } = useSubmit();
   return (
     <div className="server-down" role="status">
-      <strong>Our server is down right now</strong>
+      <strong>{t('serverDown.ourServerIsDownRight')}</strong>
       <p className="row-sub">
-        You can&apos;t sign up or log in until it&apos;s back.
+        {t('serverDown.youCantSignUpOr')}
         {/* The phone apps have no page for them */}
         {!Capacitor.isNativePlatform() && (
-          <>
-            {' '}
-            The <a href="/tools">free calculators</a> still work.
-          </>
+          <> {rich('serverDown.theFreeCalculatorsStillWork', [<a href="/tools" />])}</>
         )}
       </p>
       <div className="retry-row">
@@ -25,7 +24,7 @@ export default function ServerDown({ onCheck }) {
           onClick={() => run(onCheck)}
           disabled={loading}
         >
-          {loading ? 'Checking…' : 'Check again'}
+          {loading ? t('serverDown.checking') : t('serverDown.checkAgain')}
         </button>
         <RetryIn onTry={onCheck} />
       </div>

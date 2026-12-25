@@ -76,6 +76,9 @@ const motion = rules.flatMap((r) =>
   ),
 );
 
+// The light round Upgrade: decoration as Account opens, not an answer to a tap, and it goes round evenly
+const glow = ({ where }) => /^\.rim\b/.test(where);
+
 test('UI motion stays under 300ms', () => {
   // The first time in an item is its duration; a second one is its delay
   const ms = (item) => {
@@ -85,7 +88,7 @@ test('UI motion stays under 300ms', () => {
   // A loop (the skeleton's shine) isn't an answer to a tap, so it may run longer
   assert.deepEqual(
     motion
-      .filter(({ item }) => ms(item) >= 300 && !item.includes('infinite'))
+      .filter((m) => ms(m.item) >= 300 && !m.item.includes('infinite') && !glow(m))
       .map(({ where }) => where),
     [],
   );
@@ -97,7 +100,7 @@ test("motion uses the app's own curves, never CSS's built-in ones or ease-in", (
   const followsProgress = ({ where }) => where.startsWith('.import-btn-left {');
   assert.deepEqual(
     motion
-      .filter((m) => !followsProgress(m) && !/var\(--ease-(out|in-out)\)/.test(m.item))
+      .filter((m) => !followsProgress(m) && !glow(m) && !/var\(--ease-(out|in-out)\)/.test(m.item))
       .map(({ where }) => where),
     [],
   );
@@ -150,4 +153,10 @@ test("Admin's filters wrap onto another line rather than scroll sideways", () =>
   const filters = rules.filter((r) => /admin-filters/.test(r.selector)).map((r) => r.body);
   assert.ok(filters.length > 0);
   assert.doesNotMatch(filters.join(';'), /flex-wrap:\s*nowrap|overflow-x/);
+});
+
+test('a box’s hint has the app’s own grey, or each browser picks one too faint to read', () => {
+  const hint = rules.find((r) => r.selector === '::placeholder' && !r.within.length);
+  assert.match(hint?.body ?? '', /color: var\(--muted-foreground\)/);
+  assert.match(hint.body, /opacity: 1/);
 });

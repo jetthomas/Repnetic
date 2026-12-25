@@ -27,6 +27,7 @@ use crate::models::{PushDevice, PushGone, PushKey};
 use crate::state::{
     ApiResult, AppState, Db, all_rows, bad_request, col, connect, count_rows, internal, one_row,
 };
+use crate::text::{Language, fill, speaking, t};
 
 // The API's own key, which every push service checks its notifications against. Made from JWT_SECRET,
 // so there's nothing more to set up; if that changes, each phone signs up again as it opens the app
@@ -90,7 +91,7 @@ pub async fn add_push(
         || d.keys.p256dh.len() > 100
         || browser_keys(&d.keys.p256dh, &d.keys.auth).is_none()
     {
-        return Err(bad_request("This browser can't get notifications."));
+        return Err(bad_request(t("push.badBrowser")));
     }
     // SessionVersion: logging out, or a new password, bumps the member's, and their notifications stop
     // until this is asked again. Those left behind go here, and so do all but the 9 newest others
@@ -347,21 +348,33 @@ async fn tell_phones(state: &Arc<AppState>, chat: i32, message: i32, to: i32) ->
     }
     let sender = one_row(
         &mut db,
-        "SELECT u.FirstName FROM dbo.Coaching c
-         JOIN dbo.Users u ON u.Id = IIF(c.CoachId = @P2, c.ClientId, c.CoachId) WHERE c.Id = @P1",
+        "SELECT u.FirstName, me.Language FROM dbo.Coaching c
+         JOIN dbo.Users u ON u.Id = IIF(c.CoachId = @P2, c.ClientId, c.CoachId)
+         JOIN dbo.Users me ON me.Id = @P2 WHERE c.Id = @P1",
         &[&chat, &to],
     )
     .await?;
-    let from = sender
-        .as_ref()
-        .and_then(|r| r.get::<&str, _>("FirstName"))
-        .filter(|name| !name.is_empty())
-        .unwrap_or(if here.coach { "a client" } else { "your PT" });
+    let (title, body) = speaking(sender.as_ref().and_then(Language::saved), || {
+        let from = sender
+            .as_ref()
+            .and_then(|r| r.get::<&str, _>("FirstName"))
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| {
+                if here.coach {
+                    t("push.aClient")
+                } else {
+                    t("push.yourPt")
+                }
+            });
+        let title = match here.count {
+            1 => fill("push.message", &[("from", &from)]),
+            n => fill("push.messages", &[("n", &n), ("from", &from)]),
+        };
+        (title, t("push.tapToRead"))
+    });
     let text = json!({
-        "title": match here.count {
-            1 => format!("New message from {from}"),
-            n => format!("{n} new messages from {from}"),
-        },
+        "title": title,
+        "body": body,
         "chat": chat,
         // The page of the app it opens
         "page": if here.coach { "clients" } else { "coach" },

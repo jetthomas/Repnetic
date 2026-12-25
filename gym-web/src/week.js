@@ -1,4 +1,5 @@
 import { fromKg } from './units.js';
+import { dateOf, LOCALE, t } from './text.js';
 
 // YYYY-MM-DD in the browser's time zone
 export const dayKey = (d) => d.toLocaleDateString('en-CA');
@@ -29,7 +30,7 @@ export const workoutDays = (dates) => new Set(dates.map((d) => dayKey(new Date(d
 export function dateText(date, options) {
   const d = new Date(date);
   const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString(undefined, sameYear ? options : { ...options, year: 'numeric' });
+  return dateOf(d, sameYear ? options : { ...options, year: 'numeric' });
 }
 
 // "Tue, 24 Nov": a workout's day in History and on the dashboard's Workout card
@@ -41,10 +42,10 @@ export const dayMonth = (date) => dateText(date, { day: 'numeric', month: 'short
 
 // A length of time: "52 min", "2 h 55 min", "3 h". Under half a minute would round to "0 min"
 export function duration(sec) {
-  if (sec < 30) return 'under 1 min';
+  if (sec < 30) return t('week.under1Min');
   const min = Math.round(sec / 60);
-  if (min < 60) return `${min} min`;
-  return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
+  if (min < 60) return t('week.min', { min });
+  return t(min % 60 ? 'week.hoursMin' : 'week.hours', { h: Math.floor(min / 60), min: min % 60 });
 }
 
 // Total weight moved, in kg: weight × reps over every working set (with the body weight on a
@@ -57,9 +58,9 @@ export const volumeOf = (workout) =>
 
 // A saved workout's [label, value] stats, on its page and its share card. `volume` is in kg
 export const workoutStats = (workout, volume, unit) => [
-  ['Duration', workout.durationSec ? duration(workout.durationSec) : '–'],
-  ['Sets', workout.sets],
-  ['Volume', `${Math.round(fromKg(volume, unit)).toLocaleString()} ${unit}`],
+  [t('week.duration'), workout.durationSec ? duration(workout.durationSec) : '–'],
+  [t('week.sets'), workout.sets],
+  [t('week.volume'), `${Math.round(fromKg(volume, unit)).toLocaleString(LOCALE)} ${unit}`],
 ];
 
 // Weeks in a row (Monday to Sunday) with at least one workout: rest days are part of training, so a

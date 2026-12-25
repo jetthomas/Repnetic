@@ -1,4 +1,5 @@
 import saveFile from './saveFile';
+import { t } from './text.js';
 
 // Turns the share card's DOM node into a PNG 1080 px wide and saves it: the share sheet in the phone
 // apps, a download on the web, or with `share` the sheet on a phone's browser too (saveFile.js)
@@ -19,7 +20,7 @@ export async function exportCardImage(node, { name, share }) {
     ),
   });
   // null when the browser can't make a canvas that big
-  if (!blob) throw new Error("Couldn't make the image. Try again.");
+  if (!blob) throw new Error(t('exportImage.couldntMakeTheImageTry'));
 
   const safe = (name || 'workout')
     .replace(/[^\w-]+/g, '-')

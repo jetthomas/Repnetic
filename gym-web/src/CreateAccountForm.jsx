@@ -16,6 +16,8 @@ import { signInWith, socialProviders } from './socialSignIn';
 import useCaptcha from './useCaptcha';
 import useServerDown from './useServerDown';
 import useSubmit from './useSubmit';
+import { t } from './text';
+import rich from './rich';
 
 // onLoggedIn: as LoginForm's, for Apple or Google, which sign them straight in
 export default function CreateAccountForm({ onBack, onLoggedIn, initialEmail = '' }) {
@@ -38,14 +40,11 @@ export default function CreateAccountForm({ onBack, onLoggedIn, initialEmail = '
       const remember = true; // as Log in starts
       try {
         const result = await socialLogin({ ...proof, remember, reactivate: false });
-        if (result.challenge)
-          onBack('', 'You already have an account. Log in here, then enter your code.');
+        if (result.challenge) onBack('', t('createAccountForm.youAlreadyHaveAnAccount'));
         else onLoggedIn({ ...result, remember });
       } catch (err) {
-        if (err.status === 403)
-          onBack('', 'Your account is deactivated. Log in here to reactivate it.');
-        else if (err.status === 409)
-          onBack('', 'You already have an account with a password. Log in with it here.');
+        if (err.status === 403) onBack('', t('createAccountForm.yourAccountIsDeactivatedLog'));
+        else if (err.status === 409) onBack('', t('createAccountForm.youAlreadyHaveAnAccount2'));
         else throw err;
       }
     });
@@ -75,31 +74,26 @@ export default function CreateAccountForm({ onBack, onLoggedIn, initialEmail = '
           <PlateDots />
           {/* The form has gone, so a screen reader goes on from here */}
           <h1 tabIndex={-1} ref={(h1) => h1?.focus({ preventScroll: true })}>
-            Check your email
+            {t('createAccountForm.checkYourEmail')}
           </h1>
           <span className="inbox-icon">
             <Mail size={30} />
           </span>
-          <p>
-            We sent a link to <strong>{email}</strong>
-          </p>
-          <p className="hint">Open it to finish making your account.</p>
+          <p>{rich('createAccountForm.weSentALinkTo', [<strong />], { email })}</p>
+          <p className="hint">{t('createAccountForm.openItToFinishMaking')}</p>
           <button
             className="login-btn"
             type="button"
-            onClick={() => onBack(email, 'Open the link we emailed you first, then log in.')}
+            onClick={() => onBack(email, t('createAccountForm.openTheLinkWeEmailed'))}
           >
-            Go to log in
+            {t('createAccountForm.goToLogIn')}
           </button>
           <button className="link-btn" type="button" onClick={() => setSent(false)}>
-            Wrong address? Change it
+            {t('createAccountForm.wrongAddressChangeIt')}
           </button>
           <div className="inbox-help">
-            <h2>Nothing after a few minutes?</h2>
-            <p className="hint">
-              Look in your spam folder. Or log in with the password you just chose, and we&apos;ll
-              send a new link.
-            </p>
+            <h2>{t('createAccountForm.nothingAfterAFewMinutes')}</h2>
+            <p className="hint">{t('createAccountForm.lookInYourSpamFolder')}</p>
           </div>
         </div>
       </main>
@@ -110,13 +104,13 @@ export default function CreateAccountForm({ onBack, onLoggedIn, initialEmail = '
     <main className="login-page">
       <form className="login-card" onSubmit={handleSubmit}>
         <PlateDots />
-        <h1>Create account</h1>
+        <h1>{t('createAccountForm.createAccount')}</h1>
         {down && <ServerDown onCheck={checkServer} />}
 
         {socialProviders.length > 0 && (
           <div className="social-login first">
             <SocialButtons onPick={handleSocial} disabled={loading || down} />
-            <p className="or">or use your email</p>
+            <p className="or">{t('createAccountForm.orUseYourEmail')}</p>
           </div>
         )}
 
@@ -135,7 +129,7 @@ export default function CreateAccountForm({ onBack, onLoggedIn, initialEmail = '
 
         <NewPasswordField
           id="password"
-          label="Password"
+          label={t('createAccountForm.password')}
           name="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -144,11 +138,13 @@ export default function CreateAccountForm({ onBack, onLoggedIn, initialEmail = '
         <ErrorMsg>{message}</ErrorMsg>
 
         <button className="login-btn" type="submit" disabled={loading || down}>
-          {loading ? 'Creating account…' : 'Create account'}
+          {loading ? t('createAccountForm.creatingAccount') : t('createAccountForm.createAccount')}
         </button>
         <p className="hint legal-line">
-          By creating an account, you agree to our <PolicyLink page="terms">Terms</PolicyLink> and{' '}
-          <PolicyLink page="privacy">Privacy policy</PolicyLink>.
+          {rich('createAccountForm.byCreatingAnAccountYou', [
+            <PolicyLink page="terms" />,
+            <PolicyLink page="privacy" />,
+          ])}
         </p>
 
         <LoginFoot onBack={onBack} loading={loading} captcha={captcha} message={message} />

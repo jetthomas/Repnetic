@@ -2,27 +2,33 @@ import birthDateCheck from './birthDate';
 import FieldError from './FieldError';
 import { digits } from './numberInput';
 import useFieldError from './useFieldError';
+import { t } from './text';
 
 // Day, month and year in three boxes: `value` is { day, month, year } as typed, and birthDateCheck
-// turns it into a date. On sign-up, and once for members who never gave theirs (AgeGate.jsx)
-export default function BirthDateField({ value, onChange }) {
-  const check = birthDateCheck(value);
+// turns it into a date. On sign-up, once for members who never gave theirs (AgeGate.jsx), and in the
+// calorie forms (BirthField). `hint`: the line under them, null for none
+export default function BirthDateField({
+  value,
+  onChange,
+  check = birthDateCheck(value),
+  hint = t('birthDateField.toCheckYoure16Or'),
+}) {
   const box = (part) => digits((text) => onChange({ ...value, [part]: text }));
   // On the year box, the last one typed in; shown under all three
   const dob = useFieldError({
     error: check.error,
     wait: check.wait,
     errorId: 'dob-error',
-    describedBy: 'dob-hint',
+    describedBy: hint && 'dob-hint',
     onChange: box('year'),
   });
   return (
     <fieldset className="field">
-      <legend>Date of birth</legend>
+      <legend>{t('birthDateField.dateOfBirth')}</legend>
       <div className="field-pair dob">
         <input
-          aria-label="Day"
-          placeholder="DD"
+          aria-label={t('birthDateField.day')}
+          placeholder={t('birthDateField.dd')}
           inputMode="numeric"
           autoComplete="bday-day"
           maxLength={2}
@@ -30,8 +36,8 @@ export default function BirthDateField({ value, onChange }) {
           onChange={box('day')}
         />
         <input
-          aria-label="Month"
-          placeholder="MM"
+          aria-label={t('birthDateField.month')}
+          placeholder={t('birthDateField.mm')}
           inputMode="numeric"
           autoComplete="bday-month"
           maxLength={2}
@@ -39,8 +45,8 @@ export default function BirthDateField({ value, onChange }) {
           onChange={box('month')}
         />
         <input
-          aria-label="Year"
-          placeholder="YYYY"
+          aria-label={t('birthDateField.year')}
+          placeholder={t('birthDateField.yyyy')}
           inputMode="numeric"
           autoComplete="bday-year"
           maxLength={4}
@@ -51,9 +57,11 @@ export default function BirthDateField({ value, onChange }) {
       <FieldError id="dob-error" shown={dob.shown}>
         {check.error}
       </FieldError>
-      <p className="hint" id="dob-hint">
-        To check you&apos;re 16 or over, and to work out your calorie target.
-      </p>
+      {hint && (
+        <p className="hint" id="dob-hint">
+          {hint}
+        </p>
+      )}
     </fieldset>
   );
 }

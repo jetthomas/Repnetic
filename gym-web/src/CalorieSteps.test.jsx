@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { saveHealth } from './api';
 import CalorieSteps from './CalorieSteps';
 
@@ -130,13 +130,17 @@ test('Save after all four steps leaves for the page they opened on too', async (
 });
 
 test('a date of birth under 16 stops at its own box, as sign-up and the API refuse it', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 23, 12) });
+  onTestFinished(() => vi.useRealTimers());
   render(<CalorieSteps token="t" profile={known} today="2026-12-23" onSaved={vi.fn()} />);
   fireEvent.click(screen.getByLabelText(/^Maintain/));
   tap('Next');
   await title('About you');
-  type('Date of birth', '2010-12-24');
-  expect(screen.getByLabelText('Date of birth').validity.valid).toBe(false);
+  type('Day', '24');
+  type('Month', '12');
+  type('Year', '2010');
+  expect(screen.getByLabelText('Year').validity.valid).toBe(false);
   expect(screen.getByText('You need to be 16 or over to use Repnetic.')).toBeTruthy();
-  type('Date of birth', '2010-12-23');
-  expect(screen.getByLabelText('Date of birth').validity.valid, '16 today').toBe(true);
+  type('Day', '23');
+  expect(screen.getByLabelText('Year').validity.valid, '16 today').toBe(true);
 });

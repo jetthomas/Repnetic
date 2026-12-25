@@ -7,6 +7,10 @@ import './theme.js';
 import { reportError } from './api.js';
 import App from './App.jsx';
 import CrashScreen from './CrashScreen.jsx';
+import { DIR, LANGUAGE } from './text.js';
+
+document.documentElement.lang = LANGUAGE;
+document.documentElement.dir = DIR;
 
 // Production only: in development the worker would keep serving old files while you edit.
 // Not in the phone apps (iPhone, and Android later): they carry their own files, and their web views

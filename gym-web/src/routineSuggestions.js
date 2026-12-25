@@ -4,6 +4,7 @@
 // a bench press on its own leaves a push day's upper chest, shoulders and triceps. Each part suggests
 // its classic exercise, named as the library names it (exercises.json); a library without those gets
 // the closest fit instead
+import { keyOf, t } from './text.js';
 
 const works = (e, ...muscles) => muscles.some((m) => e.primaryMuscles.includes(m));
 const named = (e, pattern) => pattern.test(e.name);
@@ -196,7 +197,7 @@ export function suggestFor(ids, library, name = '', max = 4) {
     const exercise = pickFor(part, library, byName, taken);
     if (!exercise) continue;
     taken.add(exercise.id);
-    suggestions.push({ exercise, why: part.why });
+    suggestions.push({ exercise, why: t(`routineSuggestions.${keyOf(part.why)}`) });
   }
   return { day, suggestions };
 }

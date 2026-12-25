@@ -395,6 +395,12 @@ IF COL_LENGTH('dbo.Users', 'AgeChecked') IS NULL
     ALTER TABLE dbo.Users ADD AgeChecked BIT NOT NULL CONSTRAINT DF_Users_AgeChecked DEFAULT 0;
 GO
 
+-- The language picked in Account > App ("de"), which emails and notifications follow too. NULL = never
+-- picked one, so English. The codes are in gym-api/src/text.rs, which checks them
+IF COL_LENGTH('dbo.Users', 'Language') IS NULL
+    ALTER TABLE dbo.Users ADD Language VARCHAR(5) NULL;
+GO
+
 -- Sign-ups whose email was never confirmed go after 30 days: nobody can log in to one, and the address
 -- may be someone else's. Run by the API's hourly clean-up. A login, an admin or a payment means it was
 -- used after all, so it stays. Rows of any other kind stop the delete (their foreign keys), which
@@ -587,4 +593,9 @@ IF OBJECT_ID('dbo.Reminders', 'U') IS NULL
         PRIMARY KEY (UserId, Kind),
         INDEX IX_Reminders_NextAt (NextAt)
     );
+GO
+-- How to do each shared exercise (Plus), a step a line; NULL = none, as for members' own. Filled in by
+-- exercise-steps.sql, run after this
+IF COL_LENGTH('dbo.Exercises', 'Instructions') IS NULL
+    ALTER TABLE dbo.Exercises ADD Instructions NVARCHAR(MAX) NULL;
 GO

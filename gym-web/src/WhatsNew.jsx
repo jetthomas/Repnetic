@@ -3,6 +3,7 @@ import ErrorMsg from './ErrorMsg';
 import Skeleton from './Skeleton';
 import useLoad from './useLoad';
 import useModal, { closeOnBackdrop } from './useModal';
+import { t } from './text';
 
 // What's new: the announcement an admin posted (Admin > Overview, notices.rs), over whatever page the
 // app opens on. However it closes (Got it, a tap outside, Escape, a swipe down) counts as seen
@@ -17,12 +18,12 @@ export default function WhatsNew({ notice, onClose }) {
       onCancel={onClose}
       onClick={closeOnBackdrop(onClose)}
     >
-      <p className="eyebrow">What’s new</p>
+      <p className="eyebrow">{t('whatsNew.whatsNew')}</p>
       <h2 id="whats-new-title">{notice.title}</h2>
       <p className="notice-body">{notice.body}</p>
       <div className="sheet-actions">
         <button className="pill-btn filled" type="button" onClick={onClose}>
-          Got it
+          {t('whatsNew.gotIt')}
         </button>
       </div>
     </dialog>
@@ -44,12 +45,14 @@ export function ComingUp({ token, onClose }) {
     >
       <section className="card hero">
         <h2 id="coming-up-title" className="card-title">
-          What’s coming up
+          {t('whatsNew.whatsComingUp')}
         </h2>
-        <p className="row-sub">What we’re working on next. Plans can change.</p>
+        <p className="row-sub">{t('whatsNew.whatWereWorkingOnNext')}</p>
         <ErrorMsg>{error}</ErrorMsg>
         {items === undefined && !error && <Skeleton lines={3} />}
-        {items?.length === 0 && <p className="row-sub notice-list">Nothing announced yet.</p>}
+        {items?.length === 0 && (
+          <p className="row-sub notice-list">{t('whatsNew.nothingAnnouncedYet')}</p>
+        )}
         {items?.length > 0 && (
           <ul className="list notice-list">
             {items.map((i) => (
@@ -64,7 +67,7 @@ export function ComingUp({ token, onClose }) {
         )}
         <div className="sheet-actions">
           <button className="pill-btn filled" type="button" onClick={onClose}>
-            Done
+            {t('whatsNew.done')}
           </button>
         </div>
       </section>

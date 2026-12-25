@@ -5,12 +5,13 @@ import { turnOffReminders, turnOnPush } from './push';
 import { SelectRow, SwitchRow } from './SettingRows';
 import useLoad from './useLoad';
 import useSubmit from './useSubmit';
+import { dateOf, LOCALE, t } from './text';
 
-const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const DAYS = Array.from({ length: 7 }, (_, i) => new Date(2026, 0, 5 + i));
 // 5 in the morning to 10 at night
 const HOURS = Array.from({ length: 18 }, (_, i) => [
   i + 5,
-  new Date(2026, 0, 1, i + 5).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
+  new Date(2026, 0, 1, i + 5).toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' }),
 ]);
 
 // Account, App: when to be reminded to train and to weigh in, sent as phone notifications
@@ -85,8 +86,8 @@ export default function Reminders({ token, unit, push, off, onPush }) {
     <>
       <SwitchRow
         id="remind-train"
-        label="Remind me to train"
-        sub={cant ? off : 'Not on days you’ve already trained'}
+        label={t('reminders.remindMeToTrain')}
+        sub={cant ? off : t('reminders.notOnDaysYouveAlready')}
         checked={!!train}
         // Said once, for both. One turned on before can always be turned off
         disabled={cant && !train}
@@ -94,26 +95,26 @@ export default function Reminders({ token, unit, push, off, onPush }) {
       />
       {train && (
         <div className="remind row-panel">
-          <div className="day-picks" role="group" aria-label="Days to be reminded to train">
-            {DAYS.map((name, i) => {
+          <div className="day-picks" role="group" aria-label={t('reminders.daysToBeRemindedTo')}>
+            {DAYS.map((date, i) => {
               const day = String(i + 1);
               return (
                 <button
-                  key={name}
+                  key={day}
                   type="button"
                   aria-pressed={train.days.includes(day)}
-                  aria-label={name}
+                  aria-label={dateOf(date, { weekday: 'long' })}
                   onClick={() => flipDay(day)}
                 >
-                  <span>{name[0]}</span>
+                  <span>{dateOf(date, { weekday: 'narrow' })}</span>
                 </button>
               );
             })}
           </div>
           <SelectRow
             id="remind-train-at"
-            label="Time"
-            spoken="Time to be reminded to train"
+            label={t('reminders.time')}
+            spoken={t('reminders.timeToBeRemindedTo')}
             value={train.hour}
             options={HOURS}
             onChange={(hour) => change({ ...data, train: { ...train, hour: Number(hour) } })}
@@ -122,8 +123,8 @@ export default function Reminders({ token, unit, push, off, onPush }) {
       )}
       <SwitchRow
         id="remind-weigh"
-        label="Remind me to weigh in"
-        sub="Every day, unless you already have"
+        label={t('reminders.remindMeToWeighIn')}
+        sub={t('reminders.everyDayUnlessYouAlready')}
         checked={!!weigh}
         disabled={cant && !weigh}
         onChange={(on) => change({ ...data, weigh: on ? { hour: 7 } : null }, on)}
@@ -132,8 +133,8 @@ export default function Reminders({ token, unit, push, off, onPush }) {
         <div className="remind row-panel">
           <SelectRow
             id="remind-weigh-at"
-            label="Time"
-            spoken="Time to be reminded to weigh in"
+            label={t('reminders.time')}
+            spoken={t('reminders.timeToBeRemindedTo2')}
             value={weigh.hour}
             options={HOURS}
             onChange={(hour) => change({ ...data, weigh: { hour: Number(hour) } })}

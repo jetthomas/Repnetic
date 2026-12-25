@@ -1,12 +1,13 @@
 import { getFood } from './api.js';
 import { addDays } from './week.js';
+import { t } from './text.js';
 
 // The four meals of a day, as the API stores them and as the screens show them
 export const MEALS = [
-  ['breakfast', 'Breakfast'],
-  ['lunch', 'Lunch'],
-  ['dinner', 'Dinner'],
-  ['snacks', 'Snacks'],
+  ['breakfast', t('meals.breakfast')],
+  ['lunch', t('meals.lunch')],
+  ['dinner', t('meals.dinner')],
+  ['snacks', t('meals.snacks')],
 ];
 
 export const mealLabel = (meal) => MEALS.find(([m]) => m === meal)[1];
@@ -66,9 +67,9 @@ export function servingsOf(food, n) {
 
 // The three macros, as the API names them and as the screens label them
 export const MACROS = [
-  ['Protein', 'proteinG'],
-  ['Carbs', 'carbsG'],
-  ['Fat', 'fatG'],
+  [t('meals.protein'), 'proteinG'],
+  [t('meals.carbs'), 'carbsG'],
+  [t('meals.fat'), 'fatG'],
 ];
 
 // "Oats, Banana, Milk": a saved meal's name from its foods, as many as fit in the API's 100 characters

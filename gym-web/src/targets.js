@@ -1,4 +1,5 @@
 import { rangeCheck } from './numberInput.js';
+import { t } from './text.js';
 
 // What each activity level multiplies resting energy by, from 1 (sedentary) to 5 (very active)
 const ACTIVITY = [1.2, 1.375, 1.55, 1.725, 1.9];
@@ -9,19 +10,19 @@ const MIN_KCAL = { female: 1200, male: 1500 };
 
 // The goals ADJUST knows, as the forms name them, and what each means
 export const GOALS = [
-  ['lose', 'Lose weight', '500 kcal a day under what you burn'],
-  ['maintain', 'Maintain', 'Eat what you burn'],
-  ['lean_bulk', 'Lean bulk', '250 kcal a day over, for slow muscle gain'],
-  ['bulk', 'Bulk', '500 kcal a day over'],
+  ['lose', t('targets.loseWeight'), t('targets.n500KcalADayUnder')],
+  ['maintain', t('targets.maintain'), t('targets.eatWhatYouBurn')],
+  ['lean_bulk', t('targets.leanBulk'), t('targets.n250KcalADayOver')],
+  ['bulk', t('targets.bulk'), t('targets.n500KcalADayOver')],
 ];
 
 // The activity levels, 1 to 5 as targets() takes them (the forms' choices)
 export const ACTIVITIES = [
-  'Sedentary: desk job, little exercise',
-  'Light: exercise 1 to 3 days a week',
-  'Moderate: exercise 3 to 5 days a week',
-  'Active: exercise 6 to 7 days a week',
-  'Very active: physical job plus training',
+  t('targets.sedentaryDeskJobLittleExercise'),
+  t('targets.lightExercise1To3'),
+  t('targets.moderateExercise3To5'),
+  t('targets.activeExercise6To7'),
+  t('targets.veryActivePhysicalJobPlus'),
 ];
 
 // The calories and macros a member, or their PT, may set (check_profile in nutrition.rs)
@@ -31,8 +32,8 @@ const MAX_GRAMS = 1000;
 const kcalOk = (kcal) => kcal >= MIN_TARGET && kcal <= MAX_TARGET;
 // { error, wait } for each as typed (rangeCheck)
 export const kcalCheck = (text) =>
-  rangeCheck(text, MIN_TARGET, MAX_TARGET, 'A calorie target must be 800 to 10,000.');
-export const gramsCheck = (text) => rangeCheck(text, 0, MAX_GRAMS, 'Must be 1,000 g or less.');
+  rangeCheck(text, MIN_TARGET, MAX_TARGET, t('targets.aCalorieTargetMustBe'));
+export const gramsCheck = (text) => rangeCheck(text, 0, MAX_GRAMS, t('targets.mustBe1000G'));
 
 // How far their own macros are along, as the API takes them: `all` three or none; `some`: one or two
 // of them; `bad`: all three, but making too few or too many calories

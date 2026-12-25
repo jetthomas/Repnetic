@@ -1,13 +1,14 @@
 import { rangeCheck } from './numberInput.js';
 import { roundToTenth } from './utils.js';
+import { t } from './text.js';
 
 // The parts the API takes (nutrition.rs BODY_PARTS), in the order the card lists them
 export const PARTS = [
-  ['waist', 'Waist'],
-  ['chest', 'Chest'],
-  ['hips', 'Hips'],
-  ['arm', 'Arm'],
-  ['thigh', 'Thigh'],
+  ['waist', t('measurements.waist')],
+  ['chest', t('measurements.chest')],
+  ['hips', t('measurements.hips')],
+  ['arm', t('measurements.arm')],
+  ['thigh', t('measurements.thigh')],
 ];
 
 const CM_PER_IN = 2.54;
@@ -24,7 +25,7 @@ export function measurementCheck(text, unit) {
   const per = unit === 'in' ? CM_PER_IN : 1;
   const min = Math.ceil((10 / per) * 10) / 10;
   const max = Math.floor((300 / per) * 10) / 10;
-  return rangeCheck(text, min, max, `A measurement must be ${min} to ${max} ${unit}.`);
+  return rangeCheck(text, min, max, t('measurements.aMeasurementMustBeTo', { min, max, unit }));
 }
 
 // Each part that has been measured, in PARTS order: its name, first and latest. `list` is
@@ -38,6 +39,9 @@ export const byPart = (list) =>
 // "Down 1.5 cm", "Up 0.2 in" or "No change", from the first measurement to the latest
 export function changeText(first, last, unit) {
   const change = roundToTenth(fromCm(last.cm, unit) - fromCm(first.cm, unit));
-  if (change === 0) return 'No change';
-  return `${change < 0 ? 'Down' : 'Up'} ${Math.abs(change)} ${unit}`;
+  if (change === 0) return t('measurements.noChange');
+  return t(change < 0 ? 'measurements.downBy' : 'measurements.upBy', {
+    by: Math.abs(change),
+    unit,
+  });
 }

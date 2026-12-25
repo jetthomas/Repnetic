@@ -29,7 +29,7 @@ import {
 } from './api';
 import App from './App';
 import CrashScreen from './CrashScreen';
-import { POLICY_VERSION } from './PrivacyPolicy';
+import { POLICY_VERSION } from './policyVersion';
 
 vi.mock('./socialSignIn', () => ({
   socialProviders: ['google'],
@@ -37,7 +37,7 @@ vi.mock('./socialSignIn', () => ({
   signInWith: vi.fn(() => Promise.resolve({ provider: 'google', idToken: 'id' })),
 }));
 vi.mock('./api', async () => {
-  const { POLICY_VERSION } = await import('./PrivacyPolicy');
+  const { POLICY_VERSION } = await import('./policyVersion');
   const answers = (value) => vi.fn(() => Promise.resolve(value));
   return {
     refresh: vi.fn(),
@@ -846,7 +846,7 @@ test('the free tools open at /tools without logging in', async () => {
   onTestFinished(() => window.history.replaceState(null, '', '/'));
   render(<App />);
   await heading('Free gym calculators');
-  expect(screen.getByRole('button', { name: 'One-rep max' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'One-rep max' })).toBeTruthy();
 });
 
 test('an address the app doesn’t have says so, with a way home', async () => {

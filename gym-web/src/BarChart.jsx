@@ -1,3 +1,5 @@
+import { t } from './text';
+
 // shortcut: plain CSS bars; switch to a chart library if you ever need lines, zoom or legends
 // `max` is shared between charts so their bar heights can be compared
 export default function BarChart({
@@ -47,8 +49,8 @@ export default function BarChart({
           <caption>{title}</caption>
           <thead>
             <tr>
-              <th scope="col">Day</th>
-              <th scope="col">Count</th>
+              <th scope="col">{t('barChart.day')}</th>
+              <th scope="col">{t('barChart.count')}</th>
             </tr>
           </thead>
           <tbody>

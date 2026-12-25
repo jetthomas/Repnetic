@@ -104,3 +104,23 @@ test("a failed log doesn't put its number back once another part is picked", asy
   await act(async () => fail(new Error("Couldn't connect.")));
   expect(screen.getByLabelText('Chest today (cm)').value).toBe('');
 });
+
+test('Done saves a typed measurement, then closes; a wrong one stays open', async () => {
+  getMeasurements.mockResolvedValue([]);
+  const onDone = vi.fn();
+  render(<MeasurementsCard token="t" date={day} isToday onDone={onDone} />);
+  await screen.findByText(/Log a measurement/);
+  const done = () => fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  logMeasurement.mockClear();
+  type('Waist today (cm)', '900');
+  done();
+  expect(screen.getByText('A measurement must be 10 to 300 cm.')).toBeTruthy();
+  expect(onDone).not.toHaveBeenCalled();
+  type('Waist today (cm)', '81.5');
+  done();
+  await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+  expect(logMeasurement.mock.calls).toEqual([['t', day, 'waist', 81.5]]);
+  done();
+  expect(onDone, 'nothing typed: it only closes').toHaveBeenCalledTimes(2);
+  expect(logMeasurement).toHaveBeenCalledTimes(1);
+});
