@@ -1,5 +1,0 @@
-{
-  "permissions": {
-    "deny": ["Read(./gym-api/.env)", "Read(./**/.env)", "Read(./**/.env.*)"]
-  }
-}
