@@ -6655,13 +6655,12 @@ async fn a_reminder_that_cannot_be_read_does_not_stop_the_others() {
     let (a, b, c) = (api.member().await, api.member().await, api.member().await);
     let (service, posts) = fake_push_service().await;
     let weigh = json!({ "zone": "UTC", "weigh": { "hour": 7 } });
-    // The broken ones came due first, so they're looked at first
-    for (m, minutes) in [(&a, 30), (&b, 20), (&c, 1)] {
+    for m in [&a, &b, &c] {
         let body = Some(weigh.clone());
         api.by(m, Method::PUT, "/me/reminders", body).await;
         add_phone(&api, m, &service).await;
-        reminders_due(&api, m, minutes).await;
     }
+    // Broken before they're due: the tests share a database, so another one's send_due may get to them
     let mut db = connect(&api.state).await.unwrap();
     db.execute(
         "UPDATE dbo.Reminders SET Zone = 'Mars/Olympus' WHERE UserId = @P1;
@@ -6670,6 +6669,10 @@ async fn a_reminder_that_cannot_be_read_does_not_stop_the_others() {
     )
     .await
     .unwrap();
+    // The broken ones came due first, so they're looked at first
+    for (m, minutes) in [(&a, 30), (&b, 20), (&c, 1)] {
+        reminders_due(&api, m, minutes).await;
+    }
     crate::reminders::send_due(&api.state).await.unwrap();
     tokio::time::sleep(ANNOUNCED).await;
     let to: Vec<_> = posts.lock().unwrap().iter().map(|p| p.0.clone()).collect();
