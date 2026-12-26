@@ -166,7 +166,8 @@
     "main": "メイン",
     "backOnline": "オンラインに戻りました",
     "noSignal": "圏外です。",
-    "yourWorkoutIsSavedOn": "ワークアウトはこのスマホに保存されていて、オンラインに戻ると送信されます。"
+    "yourWorkoutIsSavedOn": "ワークアウトはこのスマホに保存されていて、オンラインに戻ると送信されます。",
+    "ourServerIsDown": "現在サーバーが停止しています。"
   },
   "barChart": {
     "day": "日",
@@ -1637,7 +1638,8 @@
     "remove2": "削除",
     "discardThisWorkout": "このワークアウトを破棄しますか？",
     "everythingLoggedInItIs": "記録した内容はすべて削除され、他の端末からも消えます。",
-    "discard": "破棄"
+    "discard": "破棄",
+    "phoneIsFull": "スマホの空き容量がないため、このワークアウトは端末に保存されていません。「終了」をタップするまでこのページを離れないでください。"
   },
   "workoutShareCard": {
     "bw": "自重 + {weight} {unit}",

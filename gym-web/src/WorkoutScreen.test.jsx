@@ -136,6 +136,30 @@ test('Finish sends the ticked sets, timed to the last tick, and leaves the worko
   });
 });
 
+test('with the phone full the workout goes on, says so, and Finish waits for the server', async () => {
+  const onDone = open();
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError');
+  });
+  onTestFinished(() => full.mockRestore());
+  const warning = () => screen.queryByText(/storage is full/);
+  expect(warning()).toBeNull();
+  tap('Set 1 done');
+  expect(warning()).toBeTruthy();
+  createWorkout.mockClear();
+  createWorkout.mockRejectedValueOnce(new Error("Couldn't connect."));
+  await act(async () => tap('Finish'));
+  expect(screen.getByText("Couldn't connect.")).toBeTruthy();
+  expect(onDone, 'not left while it is only here').not.toHaveBeenCalled();
+  await act(async () => tap('Finish'));
+  expect(onDone).toHaveBeenCalled();
+  expect(createWorkout.mock.calls[1][1]).toMatchObject({
+    clientId: 'c1',
+    exercises: [{ exerciseId: 1, sets: [{ weightKg: 80, reps: 8 }] }],
+  });
+  expect(createWorkout.mock.calls[1][1].saveId).toHaveLength(36);
+});
+
 // 80 kg shows as 176.4 lb, which is 80.014 kg typed back in
 test('editing a saved workout in lb changes that one, and leaves its weights exactly as they were', async () => {
   createWorkout.mockClear();

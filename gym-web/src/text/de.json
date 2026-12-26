@@ -167,7 +167,8 @@
     "main": "Hauptmenü",
     "backOnline": "Wieder online",
     "noSignal": "Kein Empfang.",
-    "yourWorkoutIsSavedOn": "Dein Workout ist auf diesem Handy gespeichert und wird hochgeladen, sobald du wieder online bist."
+    "yourWorkoutIsSavedOn": "Dein Workout ist auf diesem Handy gespeichert und wird hochgeladen, sobald du wieder online bist.",
+    "ourServerIsDown": "Unser Server ist gerade nicht erreichbar."
   },
   "barChart": {
     "day": "Tag",
@@ -1663,7 +1664,8 @@
     "remove2": "Entfernen",
     "discardThisWorkout": "Dieses Workout verwerfen?",
     "everythingLoggedInItIs": "Alles darin Eingetragene wird gelöscht, auch auf deinen anderen Geräten.",
-    "discard": "Verwerfen"
+    "discard": "Verwerfen",
+    "phoneIsFull": "Der Speicher deines Handys ist voll, deshalb wird dieses Workout nicht darauf gespeichert. Bleib auf dieser Seite, bis du auf Beenden tippst."
   },
   "workoutShareCard": {
     "bw": "KG + {weight} {unit}",

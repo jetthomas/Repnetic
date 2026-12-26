@@ -166,7 +166,8 @@
     "main": "主菜单",
     "backOnline": "已恢复连接",
     "noSignal": "没有信号。",
-    "yourWorkoutIsSavedOn": "训练已保存在这部手机上，恢复连接后会自动上传。"
+    "yourWorkoutIsSavedOn": "训练已保存在这部手机上，恢复连接后会自动上传。",
+    "ourServerIsDown": "服务器暂时无法访问。"
   },
   "barChart": {
     "day": "日期",
@@ -1637,7 +1638,8 @@
     "remove2": "移除",
     "discardThisWorkout": "放弃此训练？",
     "everythingLoggedInItIs": "其中记录的所有内容都会被删除，其他设备上也会同步删除。",
-    "discard": "放弃"
+    "discard": "放弃",
+    "phoneIsFull": "手机存储空间已满，这次训练没有保存在手机上。请停留在此页面，直到你点按“完成”。"
   },
   "workoutShareCard": {
     "bw": "自重 + {weight} {unit}",

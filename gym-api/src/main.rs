@@ -73,7 +73,7 @@ use crate::notices::{
     post_announcement, see_announcement,
 };
 use crate::nutrition::{
-    add_food, add_foods, barcode_food, create_recipe, create_saved_meal, delete_food,
+    add_food, add_foods, barcode_food, change_water, create_recipe, create_saved_meal, delete_food,
     delete_health, delete_measurement, delete_recipe, delete_saved_meal, delete_weight,
     get_goal_weight, get_health, get_water, list_food, list_measurements, list_recipes,
     list_saved_meals, list_weights, put_goal_weight, put_health, put_measurement, put_water,
@@ -244,6 +244,14 @@ async fn init_db(state: &AppState) {
     batch(&mut db, "SELECT TOP 0 ClientId FROM dbo.FoodEntries")
         .await
         .expect("dbo.FoodEntries has no ClientId: run its part of sql/schema.sql");
+    // The same for every workout, routine, saved meal and glass of water
+    batch(
+        &mut db,
+        "SELECT TOP 0 SaveId FROM dbo.Workouts; SELECT TOP 0 ClientId FROM dbo.Routines;
+         SELECT TOP 0 ClientId FROM dbo.SavedMeals; SELECT TOP 0 LastAdd FROM dbo.WaterIntake",
+    )
+    .await
+    .expect("SaveId, ClientId or LastAdd is missing: run the last part of sql/schema.sql");
     // GET /account reads them each time the app opens
     batch(
         &mut db,
@@ -333,7 +341,8 @@ async fn init_db(state: &AppState) {
     }
 }
 
-// "ok" for scripts and uptime checks; a small page when a person opens it in a browser
+// "ok" while the API runs, even with no database, for containerapp.yaml's probe: a restart wouldn't bring
+// the database back. A small page when a person opens it in a browser. Uptime checks want /ready
 async fn health(headers: HeaderMap) -> Response {
     let browser = headers
         .get(header::ACCEPT)
@@ -350,6 +359,9 @@ async fn health(headers: HeaderMap) -> Response {
 // and so do the API tests (api_tests.rs), so they exercise exactly what members reach
 fn routes(state: Arc<AppState>) -> Router {
     let limited = Router::new()
+        // For uptime checks, and the server-down notice on Log in: ip_limit has asked the database by the
+        // time this answers, and answers 503 itself when it can't
+        .route("/ready", get(async || "ok"))
         // runs a full Argon2 hash, so it needs a limit too
         .route("/auth/register", post(register))
         .route("/auth/login", post(login))
@@ -467,7 +479,10 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/food/barcode/{code}", get(barcode_food))
         .route("/exercises/{id}/progress", get(exercise_progress))
         .route("/stripe/webhook", post(webhook))
-        .route("/me/water", get(get_water).put(put_water))
+        .route(
+            "/me/water",
+            get(get_water).put(put_water).post(change_water),
+        )
         .route(
             "/me/measurements",
             get(list_measurements).put(put_measurement),

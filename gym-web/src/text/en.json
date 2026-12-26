@@ -327,7 +327,8 @@
     "main": "Main",
     "backOnline": "Back online",
     "noSignal": "No signal.",
-    "yourWorkoutIsSavedOn": "Your workout is saved on this phone and will upload when you're back online."
+    "yourWorkoutIsSavedOn": "Your workout is saved on this phone and will upload when you're back online.",
+    "ourServerIsDown": "Our server is down right now."
   },
   "barChart": {
     "day": "Day",
@@ -1860,7 +1861,8 @@
     "remove2": "Remove",
     "discardThisWorkout": "Discard this workout?",
     "everythingLoggedInItIs": "Everything logged in it is deleted, on your other devices too.",
-    "discard": "Discard"
+    "discard": "Discard",
+    "phoneIsFull": "Your phone's storage is full, so this workout isn't being saved on it. Stay on this page until you tap Finish."
   },
   "workoutShareCard": {
     "bw": "BW + {weight} {unit}",

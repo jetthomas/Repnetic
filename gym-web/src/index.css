@@ -3333,6 +3333,11 @@ html:has(dialog:modal) {
   margin-top: 16px;
 }
 
+/* The payment error keeps .msg's gap, which .sheet p takes away */
+.sheet .upgrade-terms + .msg {
+  margin-top: 16px;
+}
+
 .upgrade-terms a {
   font-weight: 600;
   color: var(--foreground);

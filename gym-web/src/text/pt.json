@@ -167,7 +167,8 @@
     "main": "Principal",
     "backOnline": "Online de novo",
     "noSignal": "Sem sinal.",
-    "yourWorkoutIsSavedOn": "Seu treino está salvo neste celular e será enviado quando você voltar a ficar online."
+    "yourWorkoutIsSavedOn": "Seu treino está salvo neste celular e será enviado quando você voltar a ficar online.",
+    "ourServerIsDown": "Nosso servidor está fora do ar agora."
   },
   "barChart": {
     "day": "Dia",
@@ -1663,7 +1664,8 @@
     "remove2": "Remover",
     "discardThisWorkout": "Descartar este treino?",
     "everythingLoggedInItIs": "Tudo o que foi registrado nele é excluído, também nos seus outros dispositivos.",
-    "discard": "Descartar"
+    "discard": "Descartar",
+    "phoneIsFull": "O armazenamento do seu celular está cheio, então este treino não está sendo salvo nele. Fique nesta página até tocar em Concluir."
   },
   "workoutShareCard": {
     "bw": "PC + {weight} {unit}",

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { createRoutine, saveHealth } from './api';
+import { createRoutine } from './api';
 import Brand from './Brand';
 import ErrorMsg from './ErrorMsg';
 import { keptExercises, loadLibrary } from './exerciseCache';
+import saveFirstTargets from './firstTargets';
 import { userIdOf } from './outbox';
 import { routineExercises } from './routineBody';
 import Segmented from './Segmented';
@@ -87,7 +88,7 @@ export default function FirstDay({ token, profile, onDone }) {
       return goTo(step + 1);
     }
     run(async () => {
-      if (target) await saveHealth(token, { ...health, today });
+      if (target) await saveFirstTargets(token, { ...health, today }, profile);
       // One at a time, in order, so they're listed as the plan shows them
       for (const r of plan) {
         if (added.includes(r.name)) continue;

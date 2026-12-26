@@ -9,10 +9,11 @@ use chrono::{Datelike, NaiveDate};
 use serde_json::{Value, json};
 
 use crate::auth::check_age;
+use crate::coaching::duplicate;
 use crate::extractors::{AuthUser, PlusUser};
 use crate::models::{
     BodyWeight, DayQuery, Food, FoodEntry, GoalWeight, HealthProfile, Measurement, NewFood,
-    NewFoods, NewRecipe, NewSavedMeal, RecentFoodQuery, SavedMeal, Water,
+    NewFoods, NewRecipe, NewSavedMeal, RecentFoodQuery, SavedMeal, Targets, Water, WaterChange,
 };
 use crate::passwords::{fits, plain};
 use crate::state::{
@@ -20,7 +21,7 @@ use crate::state::{
     insert_id, internal, one_row,
 };
 use crate::text::t;
-use crate::workouts::is_client_id;
+use crate::workouts::{check_client_id, is_client_id};
 use tiberius::Row;
 
 // Everything here is health information: every query is tied to one member's id. That's the one in the
@@ -235,6 +236,7 @@ pub async fn health_of(db: &mut Db, user_id: i32) -> ApiResult<Option<HealthProf
         fat_target_g: r.get("FatTargetG"),
         weight_kg: r.get("WeightKg"),
         today: None,
+        was: None,
     }))
 }
 
@@ -273,22 +275,25 @@ pub async fn save_targets(db: &mut Db, user_id: i32, p: HealthProfile) -> ApiRes
 
 pub async fn put_health(
     AuthUser(user_id, mut db): AuthUser,
-    Json(p): Json<HealthProfile>,
+    Json(mut p): Json<HealthProfile>,
 ) -> ApiResult<StatusCode> {
     check_profile(&p).map_err(bad_request)?;
+    // An early return closes the connection, which undoes the transaction
+    batch(&mut db, "BEGIN TRANSACTION").await?;
+    if let Some(was) = p.was.take() {
+        keep_newer_targets(&mut db, user_id, &was, &mut p).await?;
+    }
     // Update the member's row, or make it the first time. UPDLOCK + HOLDLOCK lock the row,
     // or the gap where it would go, so two first saves at once can't both INSERT (a duplicate key, 500)
     db.execute(
-        "BEGIN TRANSACTION;
-         UPDATE dbo.Profiles WITH (UPDLOCK, HOLDLOCK) SET Goal = @P2, BirthDate = @P3, Sex = @P4,
+        "UPDATE dbo.Profiles WITH (UPDLOCK, HOLDLOCK) SET Goal = @P2, BirthDate = @P3, Sex = @P4,
                 HeightCm = @P5, Activity = @P6, KcalTarget = @P7,
                 ProteinTargetG = @P8, CarbsTargetG = @P9, FatTargetG = @P10
          WHERE UserId = @P1;
          IF @@ROWCOUNT = 0
             INSERT INTO dbo.Profiles (UserId, Goal, BirthDate, Sex, HeightCm, Activity, KcalTarget,
                                       ProteinTargetG, CarbsTargetG, FatTargetG)
-            VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9, @P10);
-         COMMIT;",
+            VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9, @P10);",
         &[
             &user_id,
             &p.goal,
@@ -304,11 +309,54 @@ pub async fn put_health(
     )
     .await
     .map_err(internal)?;
+    batch(&mut db, "COMMIT").await?;
     // `today` is the member's own date, not the server's
     if let (Some(kg), Some(day)) = (p.weight_kg, p.today) {
         log_weight(&mut db, user_id, day, kg).await?;
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+// For a form opened when the targets were `was`, and saved after their PT or another device set others:
+// targets the member left alone in it (`p`) don't undo the newer ones, and ones they changed too are
+// refused, so they see the newer ones before deciding. The caller has the transaction open
+async fn keep_newer_targets(
+    db: &mut Db,
+    user_id: i32,
+    was: &Targets,
+    p: &mut HealthProfile,
+) -> ApiResult<()> {
+    let saved = one_row(
+        db,
+        "SELECT Goal, KcalTarget, ProteinTargetG, CarbsTargetG, FatTargetG
+         FROM dbo.Profiles WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @P1",
+        &[&user_id],
+    )
+    .await?;
+    let now = Targets {
+        goal: saved
+            .as_ref()
+            .and_then(|r| r.get::<&str, _>("Goal"))
+            .map(str::to_string),
+        kcal_target: saved.as_ref().and_then(|r| r.get("KcalTarget")),
+        protein_target_g: saved.as_ref().and_then(|r| r.get("ProteinTargetG")),
+        carbs_target_g: saved.as_ref().and_then(|r| r.get("CarbsTargetG")),
+        fat_target_g: saved.as_ref().and_then(|r| r.get("FatTargetG")),
+    };
+    let sent = p.targets();
+    // The second: this same form, sent again after an answer that never arrived
+    if now == *was || now == sent {
+        return Ok(());
+    }
+    if sent != *was {
+        return Err((StatusCode::CONFLICT, t("nutrition.targetsChanged").into()));
+    }
+    p.goal = now.goal;
+    p.kcal_target = now.kcal_target;
+    p.protein_target_g = now.protein_target_g;
+    p.carbs_target_g = now.carbs_target_g;
+    p.fat_target_g = now.fat_target_g;
+    Ok(())
 }
 
 // A weight is one row per day in the weight log: a second weigh-in that day replaces the first.
@@ -408,7 +456,49 @@ pub async fn get_water(
     };
     Ok(Json(Water { date: q.date, ml }))
 }
-// Sets the day's total (it doesn't add to it), so sending it twice is harmless
+// Adds to the day's total, or takes off it, and answers with the new one: two devices each add their own,
+// where a total worked out on one would undo the other's. Sent twice, it counts once
+pub async fn change_water(
+    AuthUser(user_id, mut db): AuthUser,
+    Json(w): Json<WaterChange>,
+) -> ApiResult<Json<Water>> {
+    if !recent(w.date) {
+        return Err(bad_request(t(NOT_RECENT)));
+    }
+    check_client_id(w.client_id.as_deref())?;
+    // An early return closes the connection, which undoes the transaction
+    batch(&mut db, "BEGIN TRANSACTION").await?;
+    let bad = || bad_request(t("nutrition.badWater"));
+    if !WATER_ML.contains(&w.ml.checked_abs().ok_or_else(bad)?) {
+        return Err(bad());
+    }
+    // shortcut: only the last amount's id is kept, so one sent again after another device's has gone in
+    // between counts twice; keep every id if that ever shows
+    let row = one_row(
+        &mut db,
+        "DECLARE @day TABLE (Ml INT);
+         UPDATE dbo.WaterIntake WITH (UPDLOCK, HOLDLOCK)
+         SET Ml = CASE WHEN LastAdd = @P4 THEN Ml WHEN Ml + @P3 < 0 THEN 0 ELSE Ml + @P3 END,
+             LastAdd = @P4
+         OUTPUT INSERTED.Ml INTO @day
+         WHERE UserId = @P1 AND [Date] = @P2;
+         IF @@ROWCOUNT = 0
+            INSERT INTO dbo.WaterIntake (UserId, [Date], Ml, LastAdd) OUTPUT INSERTED.Ml INTO @day
+            VALUES (@P1, @P2, CASE WHEN @P3 < 0 THEN 0 ELSE @P3 END, @P4);
+         SELECT Ml FROM @day;",
+        &[&user_id, &w.date, &w.ml, &w.client_id],
+    )
+    .await?
+    .ok_or_else(|| internal("no water total"))?;
+    let ml = col(&row, "Ml")?;
+    if !WATER_ML.contains(&ml) {
+        return Err(bad());
+    }
+    batch(&mut db, "COMMIT").await?;
+    Ok(Json(Water { date: w.date, ml }))
+}
+
+// Sets the day's total: an import, and apps from before change_water
 pub async fn put_water(
     AuthUser(user_id, mut db): AuthUser,
     Json(w): Json<Water>,
@@ -622,11 +712,8 @@ pub async fn add_food(
     }
     // A phone that never heard our answer sends the food again: it's stored already.
     // Two copies arriving in the same instant: the unique index fails the second (insert_food)
-    if let Some(c) = &f.client_id {
-        let sql = "SELECT COUNT(*) FROM dbo.FoodEntries WHERE UserId = @P1 AND ClientId = @P2";
-        if count_rows(&mut db, sql, &[&user_id, c]).await? > 0 {
-            return Ok(StatusCode::OK);
-        }
+    if logged_already(&mut db, user_id, f.client_id.as_deref()).await? {
+        return Ok(StatusCode::OK);
     }
     if day_count(&mut db, user_id, f.date).await? >= DAY_LIMIT {
         return Err(bad_request(t(DAY_FULL)));
@@ -667,15 +754,20 @@ async fn insert_food(
     .await;
     match added {
         Ok(_) => Ok(true),
-        // 2627 / 2601: UX_FoodEntries_User_Client, a copy with this clientId that came in the same
-        // instant is stored already. false = not added, nothing wrong
-        Err(tiberius::error::Error::Server(e))
-            if client_id.is_some() && (e.code() == 2627 || e.code() == 2601) =>
-        {
-            Ok(false)
-        }
+        // UX_FoodEntries_User_Client: a copy with this clientId that came in the same instant is stored
+        // already. false = not added, nothing wrong
+        Err(e) if client_id.is_some() && duplicate(&e) => Ok(false),
         Err(e) => Err(internal(e)),
     }
+}
+
+// Whether a food with this client_id is stored
+async fn logged_already(db: &mut Db, user_id: i32, client_id: Option<&str>) -> ApiResult<bool> {
+    let Some(c) = client_id else {
+        return Ok(false);
+    };
+    let sql = "SELECT COUNT(*) FROM dbo.FoodEntries WHERE UserId = @P1 AND ClientId = @P2";
+    Ok(count_rows(db, sql, &[&user_id, &c]).await? > 0)
 }
 
 // How many foods the member has logged on `day`, for the per-day cap
@@ -701,15 +793,20 @@ pub async fn add_foods(
     if !recent(f.date) {
         return Err(bad_request(t(NOT_RECENT)));
     }
+    // Sent again, as in add_food: the first food holds the id for all of them, stored all or none
+    check_client_id(f.client_id.as_deref())?;
+    if logged_already(&mut db, user_id, f.client_id.as_deref()).await? {
+        return Ok(StatusCode::OK);
+    }
     // At most 30 foods, so the cast can't wrap
     if day_count(&mut db, user_id, f.date).await? + names.len() as i32 > DAY_LIMIT {
         return Err(bad_request(t(DAY_FULL)));
     }
     // One statement, so all or none without a transaction. LOOP JOIN as in
     // workouts::insert_exercises: a scan for the foreign key would deadlock two saves
-    db.execute(
-        "INSERT INTO dbo.FoodEntries (UserId, [Date], Meal, Name, Kcal, ProteinG, CarbsG, FatG)
-         SELECT @P1, @P2, @P3, Name, Kcal, ProteinG, CarbsG, FatG
+    let added = db.execute(
+        "INSERT INTO dbo.FoodEntries (UserId, [Date], Meal, Name, Kcal, ProteinG, CarbsG, FatG, ClientId)
+         SELECT @P1, @P2, @P3, Name, Kcal, ProteinG, CarbsG, FatG, IIF(Position = 0, @P5, NULL)
          FROM OPENJSON(@P4) WITH (Position INT '$.position', Name NVARCHAR(MAX) '$.name',
                                   Kcal INT '$.kcal', ProteinG FLOAT '$.proteinG',
                                   CarbsG FLOAT '$.carbsG', FatG FLOAT '$.fatG')
@@ -720,11 +817,16 @@ pub async fn add_foods(
             &f.date,
             &f.meal.as_str(),
             &foods_json(&names, &f.foods),
+            &f.client_id,
         ],
     )
-    .await
-    .map_err(internal)?;
-    Ok(StatusCode::CREATED)
+    .await;
+    match added {
+        Ok(_) => Ok(StatusCode::CREATED),
+        // As in insert_food
+        Err(e) if f.client_id.is_some() && duplicate(&e) => Ok(StatusCode::OK),
+        Err(e) => Err(internal(e)),
+    }
 }
 
 // The member's saved meals, plain ones ("My foods" in the food sheet) or recipes, by name, each with
@@ -808,28 +910,44 @@ pub async fn create_saved_meal(
     Json(m): Json<NewSavedMeal>,
 ) -> ApiResult<StatusCode> {
     let (name, names) = check_saved_meal(&m).map_err(bad_request)?;
+    check_client_id(m.client_id.as_deref())?;
     // An early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Counted inside it and locked, like create_recipe, so two at once can't both take the last place
-    let count = count_rows(
-        &mut db,
-        "SELECT COUNT(*) FROM dbo.SavedMeals WITH (UPDLOCK, HOLDLOCK)
-         WHERE UserId = @P1 AND Servings IS NULL",
-        &[&user_id],
-    )
-    .await?;
+    let sql = "SELECT COUNT(*) AS Total, COUNT(CASE WHEN ClientId = @P2 THEN 1 END) AS Same
+               FROM dbo.SavedMeals WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @P1 AND Servings IS NULL";
+    let Some(count) = count_unless_kept(&mut db, sql, user_id, &m.client_id).await? else {
+        return Ok(StatusCode::OK);
+    };
     if count >= MAX_SAVED_MEALS {
         return Err(bad_request(t("nutrition.mealLimit")));
     }
     let id = insert_id(
         &mut db,
-        "INSERT INTO dbo.SavedMeals (UserId, Name) OUTPUT INSERTED.Id VALUES (@P1, @P2)",
-        &[&user_id, &name],
+        "INSERT INTO dbo.SavedMeals (UserId, Name, ClientId) OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3)",
+        &[&user_id, &name, &m.client_id],
     )
     .await?;
     insert_foods(&mut db, id, &names, &m.foods).await?;
     batch(&mut db, "COMMIT").await?;
     Ok(StatusCode::CREATED)
+}
+
+// How many the member keeps (`sql` counts Total, and Same with this client_id), or None when this one is
+// kept already, by a try whose answer never reached the phone
+async fn count_unless_kept(
+    db: &mut Db,
+    sql: &str,
+    user_id: i32,
+    client_id: &Option<String>,
+) -> ApiResult<Option<i32>> {
+    let row = one_row(db, sql, &[&user_id, client_id])
+        .await?
+        .ok_or_else(|| internal("no count"))?;
+    Ok(match col::<i32>(&row, "Same")? {
+        0 => Some(col(&row, "Total")?),
+        _ => None,
+    })
 }
 
 pub async fn delete_saved_meal(
@@ -857,24 +975,23 @@ pub async fn create_recipe(
     Json(r): Json<NewRecipe>,
 ) -> ApiResult<StatusCode> {
     let (name, method, names) = check_recipe(&r).map_err(bad_request)?;
+    check_client_id(r.client_id.as_deref())?;
     // An early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Counted inside it and locked like put_health's row, so two at once can't both take the last place
-    let count = count_rows(
-        &mut db,
-        "SELECT COUNT(*) FROM dbo.SavedMeals WITH (UPDLOCK, HOLDLOCK)
-         WHERE UserId = @P1 AND Servings IS NOT NULL",
-        &[&user_id],
-    )
-    .await?;
+    let sql = "SELECT COUNT(*) AS Total, COUNT(CASE WHEN ClientId = @P2 THEN 1 END) AS Same
+               FROM dbo.SavedMeals WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @P1 AND Servings IS NOT NULL";
+    let Some(count) = count_unless_kept(&mut db, sql, user_id, &r.client_id).await? else {
+        return Ok(StatusCode::OK);
+    };
     if count >= MAX_RECIPES {
         return Err(bad_request(t("nutrition.recipeLimit")));
     }
     let id = insert_id(
         &mut db,
-        "INSERT INTO dbo.SavedMeals (UserId, Name, Servings, Method) OUTPUT INSERTED.Id
-         VALUES (@P1, @P2, @P3, @P4)",
-        &[&user_id, &name, &r.servings, &method],
+        "INSERT INTO dbo.SavedMeals (UserId, Name, Servings, Method, ClientId) OUTPUT INSERTED.Id
+         VALUES (@P1, @P2, @P3, @P4, @P5)",
+        &[&user_id, &name, &r.servings, &method, &r.client_id],
     )
     .await?;
     insert_foods(&mut db, id, &names, &r.foods).await?;
@@ -957,6 +1074,15 @@ pub async fn update_food(
     .await?;
     Ok(StatusCode::NO_CONTENT)
 }
+// Open Food Facts didn't answer, or not with a food
+fn foods_down<E: std::fmt::Display>(e: E) -> (StatusCode, String) {
+    eprintln!("Open Food Facts: {e}");
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        t("nutrition.foodsBusy").to_string(),
+    )
+}
+
 // Plus: a packaged food by its barcode, per 100 g. Looked up on Open Food Facts the first time,
 // then kept in dbo.BarcodeFoods, so repeat scans are instant and stay under their limit
 // of 15 product reads a minute. API: https://openfoodfacts.github.io/openfoodfacts-server/api/
@@ -998,18 +1124,15 @@ pub async fn barcode_food(
         .header(reqwest::header::USER_AGENT, &state.food_user_agent)
         .send()
         .await
-        .map_err(internal)?;
+        .map_err(foods_down)?;
     // An unknown barcode is a 404 with {"status":0}; anything else not OK (503 = their limit) is a retry later
     if res.status() == reqwest::StatusCode::NOT_FOUND {
         return Err(not_found());
     }
     if !res.status().is_success() {
-        return Err((
-            StatusCode::SERVICE_UNAVAILABLE,
-            t("nutrition.foodsBusy").to_string(),
-        ));
+        return Err(foods_down(res.status()));
     }
-    let body: Value = res.json().await.map_err(internal)?;
+    let body: Value = res.json().await.map_err(foods_down)?;
     if body["status"].as_i64() != Some(1) {
         return Err(not_found());
     }
@@ -1160,6 +1283,7 @@ mod tests {
     #[test]
     fn recipes_are_checked() {
         let recipe = |name: &str, servings: i32, method: &str| NewRecipe {
+            client_id: None,
             name: name.into(),
             servings,
             method: method.into(),
@@ -1205,6 +1329,7 @@ mod tests {
     #[test]
     fn saved_meals_are_checked() {
         let meal = |name: &str, foods: Vec<Food>| NewSavedMeal {
+            client_id: None,
             name: name.into(),
             foods,
         };
@@ -1252,6 +1377,7 @@ mod tests {
             fat_target_g: None,
             weight_kg: None,
             today: None,
+            was: None,
         }
     }
 

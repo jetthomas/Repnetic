@@ -529,8 +529,8 @@ BEGIN
 END
 GO
 
--- A food logged with no signal is made on the phone with this id, so one sent twice is stored once.
--- NULL for foods logged online; the index only covers the ones that have one
+-- The id the phone made for a food, so one sent twice is stored once. NULL for foods from an app from
+-- before it, and all but the first of several logged at once; the index only covers the ones that have one
 IF COL_LENGTH('dbo.FoodEntries', 'ClientId') IS NULL
     ALTER TABLE dbo.FoodEntries ADD ClientId VARCHAR(36) NULL;
 GO
@@ -598,4 +598,17 @@ GO
 -- exercise-steps.sql, run after this
 IF COL_LENGTH('dbo.Exercises', 'Instructions') IS NULL
     ALTER TABLE dbo.Exercises ADD Instructions NVARCHAR(MAX) NULL;
+GO
+-- What stores each thing once when the phone never hears the answer and sends it again. Routines and
+-- SavedMeals (recipes too): the id the phone made for it, as FoodEntries.ClientId. WaterIntake.LastAdd: the
+-- id of the last amount added. Workouts.SaveId: the tap on Finish that saved it; another device's
+-- Finish on the same workout has another, and brings the sets this one lacks
+IF COL_LENGTH('dbo.Routines', 'ClientId') IS NULL
+    ALTER TABLE dbo.Routines ADD ClientId VARCHAR(36) NULL;
+IF COL_LENGTH('dbo.SavedMeals', 'ClientId') IS NULL
+    ALTER TABLE dbo.SavedMeals ADD ClientId VARCHAR(36) NULL;
+IF COL_LENGTH('dbo.WaterIntake', 'LastAdd') IS NULL
+    ALTER TABLE dbo.WaterIntake ADD LastAdd VARCHAR(36) NULL;
+IF COL_LENGTH('dbo.Workouts', 'SaveId') IS NULL
+    ALTER TABLE dbo.Workouts ADD SaveId VARCHAR(36) NULL;
 GO

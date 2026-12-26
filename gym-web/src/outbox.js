@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { addFood, createWorkout } from './api.js';
+import { readKept } from './phoneStore.js';
 
 // Finished workouts, and foods logged with no signal, that haven't reached the server yet. They stay
 // in this browser until they do, so neither is lost. Each item holds a `workout` or a `food`; the
@@ -18,14 +19,9 @@ export const userIdOf = (token) =>
 export const rememberUser = (token) =>
   token ? localStorage.setItem('user-id', userIdOf(token)) : localStorage.removeItem('user-id');
 
-function read() {
-  try {
-    return JSON.parse(localStorage.getItem(KEY)) ?? [];
-  } catch {
-    return [];
-  }
-}
+const read = () => readKept(KEY) ?? [];
 
+// Throws when the phone is full
 function write(items) {
   localStorage.setItem(KEY, JSON.stringify(items));
   // Tells useWaiting (below) to count again
@@ -36,10 +32,14 @@ const mine = (token) => read().filter((i) => i.userId === userIdOf(token));
 // The server stores each clientId once
 const idOf = (i) => (i.workout ?? i.food).clientId;
 
+// The server's way to tell a workout finished on two devices, whose sets are put together, from the same
+// save sent twice, which adds nothing
+export const withSaveId = (workout) => ({ saveId: crypto.randomUUID(), ...workout });
+
 // Each save is tagged with who made it, so a shared phone can't upload it to someone else's account.
 // `draft` is the workout as the workout screen had it, so a refused one can be reopened there (reopen)
 export function queue(token, workout, draft) {
-  write([...read(), { userId: userIdOf(token), workout, draft }]);
+  write([...read(), { userId: userIdOf(token), workout: withSaveId(workout), draft }]);
 }
 
 // A food logged in offline mode: { date, meal, name, kcal, proteinG, carbsG, fatG }

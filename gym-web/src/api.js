@@ -32,7 +32,7 @@ async function request(path, options = {}, retried = false) {
   // Its messages come back in the app's language
   if (LANGUAGE !== 'en') headers['X-Language'] = LANGUAGE;
 
-  let res;
+  let res, text, data;
   try {
     res = await fetch(BASE + path, {
       method,
@@ -42,15 +42,14 @@ async function request(path, options = {}, retried = false) {
       signal: signal ?? AbortSignal.timeout(timeout),
       keepalive,
     });
+    // The API sends JSON on success and plain text on errors
+    text = await res.text();
+    const isJson = res.headers.get('content-type')?.includes('application/json');
+    data = text && isJson ? JSON.parse(text) : text;
   } catch {
-    // fetch only throws when the server can't be reached at all (or took too long)
+    // The server can't be reached at all, took too long, or its answer was cut off halfway
     throw new Error(t('api.couldntConnectCheckYourInternet'));
   }
-
-  // The API sends JSON on success and plain text on errors
-  const text = await res.text();
-  const isJson = res.headers.get('content-type')?.includes('application/json');
-  const data = text && isJson ? JSON.parse(text) : text;
 
   if (!res.ok) {
     // The token lasts an hour. A 401 comes before the API does anything, so sending it again is safe,
@@ -74,6 +73,28 @@ async function request(path, options = {}, retried = false) {
   }
 
   return data;
+}
+
+// Adds something, once: the server stores each clientId once. Without it, one whose answer got lost is
+// added twice, by Chrome, which sends it again by itself, or by the member's next tap. So the same thing
+// sent again soon after getting no answer keeps its id; later on, it's more likely a second helping
+const SAME_TRY_MS = 2 * 60_000;
+const unanswered = new Map(); // what was sent -> { clientId, at }
+async function addOnce(path, token, body) {
+  const sent = path + JSON.stringify(body);
+  const last = unanswered.get(sent);
+  const clientId = last && Date.now() - last.at < SAME_TRY_MS ? last.clientId : crypto.randomUUID();
+  try {
+    // An outbox food comes with its own
+    const answer = await request(path, { method: 'POST', token, body: { clientId, ...body } });
+    unanswered.delete(sent);
+    return answer;
+  } catch (err) {
+    // Refused = not added, so there's nothing to add twice
+    if (err.status < 500) unanswered.delete(sent);
+    else unanswered.set(sent, { clientId, at: Date.now() });
+    throw err;
+  }
 }
 
 // Only mails a link to `email`: the change happens when it's opened (confirmEmail).
@@ -189,8 +210,7 @@ export const getBest = (token, exerciseId, reps) =>
 // The member's routines: [{ id, name, exercises: [{ exerciseId, name, equipment, sets, reps, weightKg, rir }] }]
 export const getRoutines = (token) => request('/routines', { token });
 // { name, exercises: [{ exerciseId, sets, reps, weightKg, rir }] }, targets null = none; free members can keep 3
-export const createRoutine = (token, routine) =>
-  request('/routines', { method: 'POST', token, body: routine });
+export const createRoutine = (token, routine) => addOnce('/routines', token, routine);
 export const updateRoutine = (token, id, routine) =>
   request(`/routines/${id}`, { method: 'PUT', token, body: routine });
 export const deleteRoutine = (token, id) => request(`/routines/${id}`, { method: 'DELETE', token });
@@ -249,6 +269,9 @@ export const addUpcoming = (token, item) =>
   request('/admin/upcoming', { method: 'POST', token, body: item });
 export const removeUpcoming = (token, id) =>
   request(`/admin/upcoming/${id}`, { method: 'DELETE', token });
+
+// Throws a 500 or more while the server, or the database behind it, is down
+export const serverReady = () => request('/ready');
 
 // How long the API takes to answer this device, in ms. /health touches no database
 export async function timeApi() {
@@ -338,7 +361,7 @@ export const verify2fa = (challenge, code, remember) =>
 export const verifyEmail = (token) => request('/auth/verify', { method: 'POST', body: { token } });
 
 // The member's own food, body and membership; the server never takes a user id here
-export const addFood = (token, food) => request('/me/food', { method: 'POST', token, body: food });
+export const addFood = (token, food) => addOnce('/me/food', token, food);
 export const deleteFood = (token, id) => request(`/me/food/${id}`, { method: 'DELETE', token });
 export const deleteHealth = (token) => request('/me/health', { method: 'DELETE', token });
 export const getFood = (token, date) => request(`/me/food?date=${date}`, { token });
@@ -352,8 +375,19 @@ export const getRecentFood = (token, meal = '') =>
 export const lookupBarcode = (token, code) =>
   request(`/food/barcode/${encodeURIComponent(code)}`, { token });
 export const openPortal = (token) => request('/billing/portal', { method: 'POST', token });
-export const saveHealth = (token, profile) =>
-  request('/me/health', { method: 'PUT', token, body: profile });
+// `was`: the profile as the form opened with it (null = none yet), so targets the member's PT set since
+// aren't undone. They stay if left alone here; if changed here too, it's a 409 and nothing is saved
+export function saveHealth(token, profile, was) {
+  const {
+    goal = null,
+    kcalTarget = null,
+    proteinTargetG = null,
+    carbsTargetG = null,
+    fatTargetG = null,
+  } = was ?? {};
+  const targets = { goal, kcalTarget, proteinTargetG, carbsTargetG, fatTargetG };
+  return request('/me/health', { method: 'PUT', token, body: { ...profile, was: targets } });
+}
 // What Plus costs, from Stripe: { amount (cents), currency, interval, intervalCount }
 export const getPlusPrice = (token) => request('/billing/price', { token }); // no token: a visitor
 export const startCheckout = (token, yearly = false) =>
@@ -362,17 +396,15 @@ export const syncBilling = (token) => request('/billing/sync', { method: 'POST',
 export const updateFood = (token, id, food) =>
   request(`/me/food/${id}`, { method: 'PUT', token, body: food });
 // Several foods into one meal at once: { date, meal, foods: [{ name, kcal, proteinG, carbsG, fatG }] }
-export const addFoods = (token, body) => request('/me/food/many', { method: 'POST', token, body });
+export const addFoods = (token, body) => addOnce('/me/food/many', token, body);
 // Saved meals, "My foods" in the food sheet: [{ id, name, foods }]. One with a single food is a custom food
 export const getSavedMeals = (token) => request('/me/meals', { token });
-export const saveMeal = (token, meal) =>
-  request('/me/meals', { method: 'POST', token, body: meal });
+export const saveMeal = (token, meal) => addOnce('/me/meals', token, meal);
 export const deleteSavedMeal = (token, id) =>
   request(`/me/meals/${id}`, { method: 'DELETE', token });
 // The member's recipes (Plus): [{ id, name, servings, method, foods }], by name
 export const getRecipes = (token) => request('/me/recipes', { token });
-export const createRecipe = (token, recipe) =>
-  request('/me/recipes', { method: 'POST', token, body: recipe });
+export const createRecipe = (token, recipe) => addOnce('/me/recipes', token, recipe);
 // Replaces it: name, servings, method and every food
 export const updateRecipe = (token, id, recipe) =>
   request(`/me/recipes/${id}`, { method: 'PUT', token, body: recipe });
@@ -391,7 +423,10 @@ export const deleteWeight = (token, date) =>
   request(`/me/weights/${date}`, { method: 'DELETE', token });
 // The day's water: { date, ml }, ml 0 when none is logged
 export const getWater = (token, date) => request(`/me/water?date=${date}`, { token });
-// Sets the day's total (it doesn't add to it), so sending it twice is harmless
+// Adds to the day's total, or takes off it (ml below 0), and answers with the new one, another device's
+// water included
+export const addWater = (token, date, ml) => addOnce('/me/water', token, { date, ml });
+// Sets the day's total, for an import
 export const setWater = (token, date, ml) =>
   request('/me/water', { method: 'PUT', token, body: { date, ml } });
 // Body measurements, oldest first: [{ date, part, cm }]
@@ -419,7 +454,7 @@ export const getClientWeights = (token, id) => request(`/coach/clients/${id}/wei
 // Their routines and calorie targets, which the PT can change
 export const getClientRoutines = (token, id) => request(`/coach/clients/${id}/routines`, { token });
 export const createClientRoutine = (token, id, routine) =>
-  request(`/coach/clients/${id}/routines`, { method: 'POST', token, body: routine });
+  addOnce(`/coach/clients/${id}/routines`, token, routine);
 export const updateClientRoutine = (token, id, routineId, routine) =>
   request(`/coach/clients/${id}/routines/${routineId}`, { method: 'PUT', token, body: routine });
 export const deleteClientRoutine = (token, id, routineId) =>

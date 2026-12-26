@@ -30,8 +30,9 @@ use crate::passwords::{
 use crate::social::{confirm_member, revoke_apple};
 use crate::state::{
     ApiResult, AppState, Conn, Db, all_rows, allow, bad_request, batch, client_ip, col, connect,
-    count_rows, internal, last_visit, may_mail, may_try_password, may_write_in, one_row, record,
-    send_mail, send_mail_reply_to, send_security_notice, send_verify_mail, set_user,
+    count_rows, internal, last_visit, may_mail, may_try_password, may_write_in, no_database,
+    one_row, record, send_mail, send_mail_reply_to, send_security_notice, send_verify_mail,
+    set_user,
 };
 use crate::text::{Language, fill, now, speaking, t};
 use crate::tokens::{
@@ -642,6 +643,9 @@ pub async fn accept_privacy(
     AuthUser(user_id, mut db): AuthUser,
     Json(body): Json<PrivacyAcceptance>,
 ) -> ApiResult<StatusCode> {
+    if !sane(body.version) {
+        return Err(bad_request(t("nutrition.badDate")));
+    }
     save_privacy(&mut db, user_id, body.version).await?;
     Ok(StatusCode::OK)
 }
@@ -973,7 +977,7 @@ pub async fn refresh(
     let expired = || (StatusCode::UNAUTHORIZED, t("app.notSignedIn").to_string());
     let token = cookie(&headers, "refresh").ok_or_else(expired)?;
     let (id, ver) = read_token(token, &refresh_key(&state.jwt_secret)).ok_or_else(expired)?;
-    let mut db = connect(&state).await.map_err(internal)?;
+    let mut db = connect(&state).await.map_err(no_database)?;
     let row = one_row(
         &mut db,
         "SELECT Active, IsAdmin, SessionVersion, TotpEnabled FROM dbo.Users WHERE Id = @P1",

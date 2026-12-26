@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { saveHealth } from './api';
 import { BirthField, KcalField } from './CalorieFields';
 import ErrorMsg from './ErrorMsg';
+import saveFirstTargets from './firstTargets';
 import { numberOrNull } from './numberInput';
 import { AboutFields, Picks, StepBar, StepFoot, StepTitle, TargetNumbers } from './Steps';
 import TargetNote from './TargetNote';
@@ -22,6 +22,7 @@ const LEVELS = ACTIVITIES.map((level, i) => {
 // at least, or null
 export default function CalorieSteps({ token, profile, today, onSaved }) {
   const { step, goTo, back, leaveSteps } = useSteps('calorieStep');
+  const [opened] = useState(profile);
   const unit = weightUnit();
   const [goal, setGoal] = useState(profile?.goal ?? null);
   const [birthDate, setBirthDate] = useState(profile?.birthDate ?? '');
@@ -60,12 +61,13 @@ export default function CalorieSteps({ token, profile, today, onSaved }) {
     event.preventDefault();
     if (step < 4) return goTo(step + 1);
     run(async () => {
-      await saveHealth(token, {
+      const typed = {
         ...answers,
         kcalTarget: own === null ? null : Number(own),
         // Only a weight typed here is a weigh-in, as in ProfileForm.jsx
         today: about.weight !== shownWeight ? today : null,
-      });
+      };
+      await saveFirstTargets(token, typed, opened);
       leaveSteps();
       onSaved();
     });

@@ -1,6 +1,6 @@
 {
   "shared": {
-    "server": "server error",
+    "server": "Something went wrong on our side. Try again in a minute.",
     "busy": "The server is busy. Try again in a moment.",
     "slow": "That took too long. Try again in a moment.",
     "tries": "Too many tries. Wait a moment and try again.",
@@ -8,7 +8,8 @@
     "hiddenInNames": "Names can't contain hidden or control characters.",
     "hiddenInMessage": "The message can't contain hidden characters.",
     "sentAFew": "You've sent a few already. Try again in an hour.",
-    "manyMessages": "We're getting a lot of messages. Try again in half an hour."
+    "manyMessages": "We're getting a lot of messages. Try again in half an hour.",
+    "down": "Repnetic's server isn't answering. Try again in a minute."
   },
   "account": {
     "badEmail": "Invalid email address.",
@@ -128,7 +129,8 @@
     "noYearly": "Plus can't be paid yearly right now. Pick monthly.",
     "adminsFree": "Admins get Plus for free.",
     "joinFirst": "Join Plus first.",
-    "plusOnly": "Upgrade to Plus to use this."
+    "plusOnly": "Upgrade to Plus to use this.",
+    "stripeDown": "The payment service isn't answering. Try again in a few minutes."
   },
   "coaching": {
     "ptsOnly": "PTs only.",
@@ -238,7 +240,8 @@
     "badBarcode": "That isn't a food barcode.",
     "manyScans": "Too many scans. Wait a minute and try again.",
     "noFood": "We couldn't find that food. Type it in instead.",
-    "foodsBusy": "The food database is busy. Try again in a minute."
+    "foodsBusy": "The food database is busy. Try again in a minute.",
+    "targetsChanged": "Your targets were changed while this was open. The new ones are shown now: check them, then save."
   },
   "app": {
     "notLoggedIn": "not logged in",

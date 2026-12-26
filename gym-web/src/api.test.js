@@ -1,12 +1,16 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  addFood,
+  addWater,
+  createRoutine,
   createWorkout,
   getExercises,
   getExport,
   login,
   refresh,
   reportError,
+  saveHealth,
   setOnSessionExpired,
 } from './api.js';
 
@@ -44,6 +48,87 @@ test("a web page or an empty 500 from in between isn't shown as the message", as
     assert.equal(err.message, "Repnetic's server isn't answering. Try again in a minute.");
     assert.equal(err.status, status, 'the status stays, for the outbox and offline mode');
   }
+});
+
+test('an answer cut off halfway reads as no connection, not as the browser words it', async () => {
+  answer = async () =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('[{"id":1'));
+          c.error(new TypeError('Failed to fetch'));
+        },
+      }),
+      { headers: { 'content-type': 'application/json' } },
+    );
+  const err = await failure(getExercises('t'));
+  assert.equal(err.message, "Couldn't connect. Check your internet and try again.");
+  assert.equal(err.status, undefined, 'so it is tried again');
+});
+
+test('something added with no answer keeps its id when it is sent again, for a while', async () => {
+  mock.timers.enable({ apis: ['Date'] });
+  const ids = [];
+  const answers = [];
+  answer = async (url, init) => {
+    ids.push(JSON.parse(init.body).clientId);
+    const status = answers.shift();
+    if (!status) throw new TypeError('Failed to fetch');
+    return new Response(null, { status });
+  };
+  const send = (status, name = 'Oats') => {
+    answers.push(status);
+    return addFood('t', { name }).catch(() => {});
+  };
+  await send(undefined); // the answer is lost
+  await send(502); // the member's second tap, then a third
+  await send(201);
+  assert.match(ids[0], /^[0-9a-f-]{36}$/);
+  assert.deepEqual([ids[1], ids[2]], [ids[0], ids[0]]);
+  await send(201); // another bowl
+  assert.notEqual(ids[3], ids[0]);
+  await send(400); // refused, so not added
+  await send(201);
+  assert.notEqual(ids[5], ids[4]);
+  await send(undefined);
+  await send(201, 'Milk');
+  assert.notEqual(ids[7], ids[6], 'something else has its own');
+  mock.timers.tick(3 * 60_000);
+  await send(201); // long after: a second helping
+  assert.notEqual(ids[8], ids[6]);
+  mock.timers.reset();
+});
+
+test('a routine and water get an id too, and a food from the outbox keeps its own', async () => {
+  const sent = [];
+  answer = async (url, init) => {
+    sent.push([init.method, url, JSON.parse(init.body)]);
+    return new Response(null, { status: 201 });
+  };
+  await createRoutine('t', { name: 'Push' });
+  await addWater('t', '2026-12-27', -250);
+  await addFood('t', { clientId: 'mine', name: 'Oats' });
+  const [routine, water, food] = sent.map(([method, url, { clientId, ...body }]) => {
+    assert.equal(method, 'POST');
+    return [url, clientId, body];
+  });
+  assert.equal(routine[1].length, 36);
+  assert.deepEqual([water[0], water[2]], ['/api/me/water', { date: '2026-12-27', ml: -250 }]);
+  assert.equal(water[1].length, 36);
+  assert.equal(food[1], 'mine');
+});
+
+test('a calorie profile goes with the targets its form opened with', async () => {
+  let sent;
+  answer = async (url, init) => {
+    sent = JSON.parse(init.body);
+    return new Response(null, { status: 204 });
+  };
+  await saveHealth('t', { goal: 'lose' }, { goal: 'bulk', kcalTarget: 2600, heightCm: 170 });
+  const none = { kcalTarget: null, proteinTargetG: null, carbsTargetG: null, fatTargetG: null };
+  assert.deepEqual(sent, { goal: 'lose', was: { ...none, goal: 'bulk', kcalTarget: 2600 } });
+  await saveHealth('t', { goal: 'lose' }, null);
+  assert.deepEqual(sent.was, { ...none, goal: null });
 });
 
 test('the login check gives up after 6 s; the library waits as long as it is told', async () => {

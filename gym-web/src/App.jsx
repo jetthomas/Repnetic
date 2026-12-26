@@ -217,6 +217,7 @@ export default function App() {
   // Opened with no signal by a member who stayed logged in: only the workout and calories screens,
   // saving to this phone
   const [offline, setOffline] = useState(false);
+  const [serverDown, setServerDown] = useState(false); // why: not the signal but the server
   const [offlineDone, setOfflineDone] = useState(false);
   const [offlineTab, setOfflineTab] = useState('workout'); // or 'calories', its other tab
   // Whose workout offline mode holds: the cookie that signs in again may be someone else's
@@ -307,6 +308,7 @@ export default function App() {
           // way the cookie may still be good, and the workout can be saved on the phone
           if ((!err.status || err.status >= 500) && userIdOf(null)) {
             offlineOwner.current = userIdOf(null);
+            setServerDown(err.status >= 500);
             setOffline(true);
           }
           // No cookie, or it expired: show the login form
@@ -402,7 +404,7 @@ export default function App() {
         if (userIdOf(r.accessToken) !== offlineOwner.current) setOffline(false);
         signedInWithCookie(r);
       })
-      .catch(() => {});
+      .catch((err) => setServerDown(err.status >= 500));
 
   // Offline mode's Calories tab once signed in again: the whole page, with the day and the target.
   // Foods added since signing in missed that upload, so send them now
@@ -816,7 +818,8 @@ export default function App() {
             t('app.backOnline')
           ) : (
             <>
-              {t('app.noSignal')} <RetryIn onTry={signInAgain} />
+              {serverDown ? t('app.ourServerIsDown') : t('app.noSignal')}{' '}
+              <RetryIn onTry={signInAgain} />
             </>
           )}
         </p>

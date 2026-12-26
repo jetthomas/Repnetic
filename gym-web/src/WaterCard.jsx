@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { getWater, setWater } from './api';
+import { addWater, getWater } from './api';
 import { Meter } from './CaloriesScreen';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
@@ -39,9 +39,9 @@ export default function WaterCard({ token, date }) {
   const most = fromMl(MOST, unit);
   const customValid = Number(custom) >= 1 && Number(custom) <= most;
 
-  // Shown at once, and the new total (not the change) saved behind it. If a save fails, the total
-  // goes back to `before`: what it was before that tap, which is the last total saved, as the taps
-  // before it were saved in order and the ones after it are dropped. `button` pulses once its save
+  // Shown at once, and the change (not the new total, which would undo what another device added) saved
+  // behind it. If a save fails, the total goes back to `before`: what it was before that tap, as the
+  // taps before it were saved in order and the ones after it are dropped. `button` pulses once its save
   // goes through; not if it fails, or is dropped behind one that did
   function change(by, button) {
     const before = ml;
@@ -51,17 +51,20 @@ export default function WaterCard({ token, date }) {
     setData({ date, ml: total });
     if (by > 0) setLast(by);
     setMessage('');
-    q.last = q.last.then(async () => {
+    const mine = q.last.then(async () => {
       if (round !== (q.round[date] ?? 0)) return;
       try {
-        await setWater(token, date, total);
+        const saved = await addWater(token, date, by);
         pulse(button);
+        // The server's total, once no tap is waiting that it doesn't count yet
+        if (q.last === mine) setData((d) => (d?.date === date ? saved : d));
       } catch (err) {
         q.round[date] = round + 1;
         setData((d) => (d?.date === date ? { date, ml: before } : d));
         setMessage(err.message);
       }
     });
+    q.last = mine;
   }
 
   function addCustom(event) {

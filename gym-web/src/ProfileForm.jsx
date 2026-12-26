@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { saveHealth } from './api';
+import { getHealth, saveHealth } from './api';
 import {
   ActivityField,
   BirthField,
@@ -38,6 +38,17 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
   const [carbs, setCarbs] = useState(String(profile?.carbsTargetG ?? ''));
   const [fat, setFat] = useState(String(profile?.fatTargetG ?? ''));
   const { loading, message, run } = useSubmit();
+  // The profile whose targets are in the boxes, to tell if their PT, or another device, has set others since
+  const [opened, setOpened] = useState(profile);
+  async function showNewTargets() {
+    const now = await getHealth(token);
+    setOpened(now);
+    setGoal(now.goal ?? 'maintain');
+    setOwn(String(now.kcalTarget ?? ''));
+    setProtein(String(now.proteinTargetG ?? ''));
+    setCarbs(String(now.carbsTargetG ?? ''));
+    setFat(String(now.fatTargetG ?? ''));
+  }
 
   const answers = {
     goal,
@@ -59,7 +70,16 @@ export default function ProfileForm({ token, profile, today, onSaved, onCancel }
     run(async () => {
       // `today` files the weight under the member's own date. Only a weight typed here is a weigh-in:
       // left as it was, it's an old one, and sending `today` would copy it to today in the weight log
-      await saveHealth(token, { ...answers, today: weight !== shownWeight ? today : null });
+      try {
+        await saveHealth(
+          token,
+          { ...answers, today: weight !== shownWeight ? today : null },
+          opened,
+        );
+      } catch (err) {
+        if (err.status === 409) await showNewTargets();
+        throw err;
+      }
       onSaved();
     });
   }

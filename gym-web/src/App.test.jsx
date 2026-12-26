@@ -77,6 +77,7 @@ vi.mock('./api', async () => {
     getPlusPrice: answers(null),
     // Admin's Status card
     timeApi: answers(84),
+    serverReady: answers('ok'),
     getDbHealth: answers({ queryMs: 1, usedMb: 41, maxMb: null }),
     getDiscounts: answers([]),
     // What's new
@@ -675,6 +676,19 @@ test('offline mode tries every 30 s to sign in again, and stops once it has', as
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("offline because the server is down, it says that, and 'No signal' once there is none", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  localStorage.setItem('user-id', '7');
+  refresh.mockRejectedValue(Object.assign(new Error('down'), { status: 503 }));
+  await act(async () => render(<App />));
+  const note = () => document.querySelector('.offline-note').textContent;
+  expect(note()).toBe('Our server is down right now. Trying again in 30 s');
+  refresh.mockRejectedValue(new Error("Couldn't connect."));
+  await act(async () => vi.advanceTimersByTime(30_000));
+  expect(note()).toBe('No signal. Trying again in 30 s');
 });
 
 test('offline, the Calories tab logs food on the phone, and once signed in it uploads and the whole page opens', async () => {

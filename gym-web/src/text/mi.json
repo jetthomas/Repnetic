@@ -167,7 +167,8 @@
     "main": "Matua",
     "backOnline": "Kua tuihono anō",
     "noSignal": "Kāore he pūhiko.",
-    "yourWorkoutIsSavedOn": "Kua tiakina tō whakapakari ki tēnei waea, ka tukuna ina tuihono anō koe."
+    "yourWorkoutIsSavedOn": "Kua tiakina tō whakapakari ki tēnei waea, ka tukuna ina tuihono anō koe.",
+    "ourServerIsDown": "Kei te hinga tā mātou tūmau ināianei."
   },
   "barChart": {
     "day": "Rā",
@@ -1663,7 +1664,8 @@
     "remove2": "Tango",
     "discardThisWorkout": "Whakarere i tēnei whakapakari?",
     "everythingLoggedInItIs": "Ka mukua ngā mea katoa i tuhia ki roto, i ō pūrere kē atu hoki.",
-    "discard": "Whakarere"
+    "discard": "Whakarere",
+    "phoneIsFull": "Kua kī te rokiroki o tō waea, nā reira kāore tēnei whakapakari e tiakina ana ki reira. Noho mai ki tēnei whārangi kia pāwhiria rā anō e koe te Whakaoti."
   },
   "workoutShareCard": {
     "bw": "TT + {weight} {unit}",
