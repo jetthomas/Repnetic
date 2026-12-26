@@ -1,7 +1,14 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { deletePush, getPushKey, savePush } from './api';
-import { pushChoice, pushState, showUnread, turnOffPush } from './push';
+import {
+  pushChoice,
+  pushState,
+  showUnread,
+  turnOffPush,
+  turnOffReminders,
+  turnOnPush,
+} from './push';
 import PushCard from './PushCard';
 
 vi.mock('./api', () => ({ getPushKey: vi.fn(), savePush: vi.fn(), deletePush: vi.fn() }));
@@ -152,6 +159,23 @@ test('turning it off ends it here and at the API', async () => {
   expect(mine.unsubscribe).toHaveBeenCalled();
   expect(deletePush).toHaveBeenCalledWith(token, 'https://push.test/1');
   expect([pushState('7'), pushChoice('7')]).toEqual(['off', 'no']);
+});
+
+test('both reminders off ends notifications here, unless messages are on', async () => {
+  browser('granted');
+  await turnOnPush(token, true); // for a reminder only
+  const { unsubscribe } = sub;
+  await turnOffReminders(token);
+  expect(unsubscribe).toHaveBeenCalled();
+  expect(deletePush).toHaveBeenCalledWith(token, 'https://push.test/1');
+
+  deletePush.mockClear();
+  await turnOnPush(token); // for messages
+  await turnOnPush(token, true);
+  await turnOffReminders(token);
+  expect(sub, 'messages still come').not.toBeNull();
+  expect(deletePush).not.toHaveBeenCalled();
+  expect(pushState('7')).toBe('on');
 });
 
 test('the icon’s number follows the app’s, and a read chat’s notification goes', async () => {

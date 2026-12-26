@@ -13,6 +13,7 @@ import ErrorMsg from './ErrorMsg';
 import MoreMenu from './MoreMenu';
 import { displayName, initials } from './names';
 import { userIdOf } from './outbox';
+import { keep, readKept } from './phoneStore';
 import perDay, { busiest, chartTop, lastDays, total } from './perDay';
 import SegmentedNav from './SegmentedNav';
 import Skeleton, { SkeletonRows } from './Skeleton';
@@ -131,10 +132,10 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
   const active = users?.filter((u) => u.active).length;
   // The counts when this admin last opened the page, on this device: read once, as it opens
   const seenKey = `admin-seen-${userIdOf(token)}`;
-  const [seen] = useState(() => JSON.parse(localStorage.getItem(seenKey)));
+  const [seen] = useState(() => readKept(seenKey));
   // And remembered for next time, so a change shows until the page is opened (or refreshed) again
   useEffect(() => {
-    if (accounts != null) localStorage.setItem(seenKey, JSON.stringify({ accounts, active }));
+    if (accounts != null) keep(seenKey, { accounts, active });
   }, [seenKey, accounts, active]);
 
   // One row's change: `setBusy` marks the row while `call` runs, and a failure shows on the row
@@ -211,7 +212,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
     };
   }
 
-  // Opens the Members tab on one member, or on everyone a filter picks
+  // Opens the Members tab on one member, or on everyone who needs attention
   function seeMembers(member) {
     setQuery(member ? member.email : '');
     setFilter(member ? 'all' : 'attention');
@@ -341,7 +342,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
       : [];
   const chartMax = chartTop(charts);
 
-  // The Overview's parts: side by side on a wide screen, each in its own fold on a phone
+  // The Overview's parts, one under another; on a phone each in its own fold
   const attentionBody = (
     <>
       <ErrorMsg>{error}</ErrorMsg>

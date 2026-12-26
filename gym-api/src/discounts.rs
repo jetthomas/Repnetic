@@ -18,7 +18,7 @@ use crate::state::{ApiResult, AppState, Db, allow, bad_request, internal};
 use crate::stripe;
 use crate::text::{fill, t};
 
-// Stripe's own limit on how far ahead a coupon can end
+// Stripe's own limit on how far ahead a promotion code can end
 const MOST_AHEAD_SECS: i64 = 5 * 365 * 24 * 60 * 60;
 
 // Each route calls Stripe, whose rate limit the whole app shares: 20 at once, then one every 2 s
@@ -73,7 +73,7 @@ fn discount_of(promo: &Value, coupon: &Value) -> Option<DiscountCode> {
     })
 }
 
-// Every code, newest first, each with its coupon
+// The codes, newest first, each with its coupon
 pub async fn list_discounts(
     State(state): State<Arc<AppState>>,
     AdminUser(admin_id, mut db): AdminUser,
@@ -111,7 +111,7 @@ pub async fn create_discount(
 ) -> ApiResult<(StatusCode, Json<DiscountCode>)> {
     let code = check_discount(&body, Utc::now().timestamp()).map_err(bad_request)?;
     discount_limit(&mut db, admin_id).await?;
-    // Stripe refuses a second active code with the same word, but only with an error the member can't
+    // Stripe refuses a second active code with the same word, but only with an error the admin can't
     // be shown, and only after the coupon is made. Asking first keeps both from happening
     if !code.is_empty() {
         let same = stripe::get(

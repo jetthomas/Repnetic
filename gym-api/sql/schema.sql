@@ -1,8 +1,8 @@
 -- Every table, column and index the API uses. Run as your ADMIN user (not gym_app), before
 -- security.sql. Safe to run again: it skips whatever already exists, so an existing database
 -- only gets what's new (e.g. the Events indexes).
--- Change Gym_App if your DB_NAME differs.
-USE Gym_App;
+-- Change Repnetic if your DB_NAME differs.
+USE Repnetic;
 -- The filtered indexes on dbo.Coaching need it, and so does every procedure that writes to that table
 -- (it's saved with the procedure). SSMS and VS Code have it on already; sqlcmd (CI) doesn't
 SET QUOTED_IDENTIFIER ON;
@@ -133,7 +133,7 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Events_At')
     CREATE INDEX IX_Events_At ON dbo.Events (At) INCLUDE (Kind);
 GO
 
--- BarMetric Plus (Stripe). Added to Users rather than a new table: one membership per member
+-- Repnetic Plus (Stripe). Added to Users rather than a new table: one membership per member
 IF COL_LENGTH('dbo.Users', 'StripeCustomerId') IS NULL
     ALTER TABLE dbo.Users ADD
         StripeCustomerId NVARCHAR(255) NULL,  -- cus_..., made the first time they join
@@ -365,7 +365,7 @@ IF OBJECT_ID('dbo.WaterIntake', 'U') IS NULL
     );
 GO
 
--- Body measurements (Calories screen): one value a member, day and part, always in cm
+-- Body measurements (Account): one value a member, day and part, always in cm
 IF OBJECT_ID('dbo.BodyMeasurements', 'U') IS NULL
     CREATE TABLE dbo.BodyMeasurements (
         UserId INT NOT NULL REFERENCES dbo.Users(Id),
@@ -529,8 +529,8 @@ BEGIN
 END
 GO
 
--- A food logged with no signal is made on the phone with this id, so one sent twice is stored once.
--- NULL for foods logged online; the index only covers the ones that have one
+-- The id the phone made for a food, so one sent twice is stored once. NULL for foods from an app from
+-- before it, and all but the first of several logged at once; the index only covers the ones that have one
 IF COL_LENGTH('dbo.FoodEntries', 'ClientId') IS NULL
     ALTER TABLE dbo.FoodEntries ADD ClientId VARCHAR(36) NULL;
 GO
@@ -598,4 +598,17 @@ GO
 -- exercise-steps.sql, run after this
 IF COL_LENGTH('dbo.Exercises', 'Instructions') IS NULL
     ALTER TABLE dbo.Exercises ADD Instructions NVARCHAR(MAX) NULL;
+GO
+-- What stores each thing once when the phone never hears the answer and sends it again. Routines and
+-- SavedMeals (recipes too): the id the phone made for it, as FoodEntries.ClientId. WaterIntake.LastAdd: the
+-- id of the last amount added. Workouts.SaveId: the tap on Finish that saved it; another device's
+-- Finish on the same workout has another, and brings the sets this one lacks
+IF COL_LENGTH('dbo.Routines', 'ClientId') IS NULL
+    ALTER TABLE dbo.Routines ADD ClientId VARCHAR(36) NULL;
+IF COL_LENGTH('dbo.SavedMeals', 'ClientId') IS NULL
+    ALTER TABLE dbo.SavedMeals ADD ClientId VARCHAR(36) NULL;
+IF COL_LENGTH('dbo.WaterIntake', 'LastAdd') IS NULL
+    ALTER TABLE dbo.WaterIntake ADD LastAdd VARCHAR(36) NULL;
+IF COL_LENGTH('dbo.Workouts', 'SaveId') IS NULL
+    ALTER TABLE dbo.Workouts ADD SaveId VARCHAR(36) NULL;
 GO

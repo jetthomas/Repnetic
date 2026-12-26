@@ -1,6 +1,7 @@
 import { getRecentFood, getSavedMeals } from './api.js';
 import { MEALS } from './meals.js';
 import { userIdOf } from './outbox.js';
+import { keep, readKept } from './phoneStore.js';
 
 // Recent foods and My foods as last downloaded, kept on this phone for the food sheet in offline mode
 // (no token, so no download). Per member, because they're their own foods. Recent foods per meal too
@@ -13,10 +14,10 @@ let forgets = 0;
 
 function kept(name, token, load) {
   const k = key(name, userIdOf(token));
-  if (!token) return Promise.resolve(JSON.parse(localStorage.getItem(k)) ?? []);
+  if (!token) return Promise.resolve(readKept(k) ?? []);
   const started = forgets;
   return load(token).then((list) => {
-    if (started === forgets) localStorage.setItem(k, JSON.stringify(list));
+    if (started === forgets) keep(k, list);
     return list;
   });
 }

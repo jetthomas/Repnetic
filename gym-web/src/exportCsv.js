@@ -14,7 +14,8 @@ const supersets = (exercises) => {
 };
 
 // One cell, quoted when it holds a comma, quote or line break. Text starting with = + - @ gets a
-// leading ' so a spreadsheet shows it rather than running it as a formula: exercise names are typed by admins
+// leading ' so a spreadsheet shows it rather than running it as a formula: members
+// type the names, notes and foods
 function cell(value) {
   if (value == null) return '';
   let text = String(value);
@@ -26,7 +27,7 @@ function cell(value) {
 // Numbers, in five sections: a title row, that section's headings, then a row per set, food,
 // weigh-in, day's water or measurement, oldest first (the API sends them in date order). A blank
 // row between sections. The import reads it back (OWN in importCsv.js), so a heading changed here
-// changes there too. water and measurements = [] for an API from before them, which doesn't send them
+// changes there too
 export default function toCsv({ workouts, food, bodyWeights, water = [], measurements = [] }) {
   const sections = [
     [

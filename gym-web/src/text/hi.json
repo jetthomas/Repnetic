@@ -167,7 +167,8 @@
     "main": "मुख्य",
     "backOnline": "फिर से ऑनलाइन",
     "noSignal": "सिग्नल नहीं है।",
-    "yourWorkoutIsSavedOn": "आपका वर्कआउट इस फ़ोन पर सेव है और ऑनलाइन होते ही अपलोड हो जाएगा।"
+    "yourWorkoutIsSavedOn": "आपका वर्कआउट इस फ़ोन पर सेव है और ऑनलाइन होते ही अपलोड हो जाएगा।",
+    "ourServerIsDown": "हमारा सर्वर अभी बंद है।"
   },
   "barChart": {
     "day": "दिन",
@@ -329,7 +330,6 @@
     "cancel": "रद्द करें",
     "editYourMessage": "अपना मैसेज बदलें",
     "message": "{name} को मैसेज",
-    "enter": "एंटर",
     "save": "सेव करें",
     "send": "भेजें",
     "charactersLeft": "{number} अक्षर बाकी",
@@ -632,7 +632,6 @@
   },
   "exercisePicker": {
     "addExercise": "एक्सरसाइज़ जोड़ें",
-    "escape": "Escape",
     "backToTheList": "लिस्ट पर वापस",
     "howToDo": "कैसे करें",
     "close": "बंद करें",
@@ -1461,6 +1460,7 @@
     "startANewStreak": "नई स्ट्रीक शुरू करें",
     "trainThisWeekToKeep": "स्ट्रीक बनाए रखने के लिए इस हफ़्ते ट्रेनिंग करें।",
     "today": "आज",
+    "trained": "ट्रेनिंग की",
     "comingUp": "आने वाला",
     "noWorkout": "कोई वर्कआउट नहीं"
   },
@@ -1664,7 +1664,8 @@
     "remove2": "हटाएं",
     "discardThisWorkout": "यह वर्कआउट हटा दें?",
     "everythingLoggedInItIs": "इसमें दर्ज सब कुछ हट जाएगा, आपके दूसरे डिवाइस पर भी।",
-    "discard": "हटा दें"
+    "discard": "हटा दें",
+    "phoneIsFull": "आपके फ़ोन का स्टोरेज भर गया है, इसलिए यह वर्कआउट उसमें सेव नहीं हो रहा। “पूरा करें” दबाने तक इसी पेज पर रहें।"
   },
   "workoutShareCard": {
     "bw": "BW + {weight} {unit}",

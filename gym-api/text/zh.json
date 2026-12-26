@@ -1,6 +1,6 @@
 {
   "shared": {
-    "server": "服务器错误",
+    "server": "我们这边出了点问题，请一分钟后再试。",
     "busy": "服务器繁忙，请稍后再试。",
     "slow": "耗时过长，请稍后再试。",
     "tries": "尝试次数过多，请稍等片刻再试。",
@@ -8,7 +8,8 @@
     "hiddenInNames": "名称不能包含隐藏字符或控制字符。",
     "hiddenInMessage": "消息不能包含隐藏字符。",
     "sentAFew": "你已经发送了好几条，请一小时后再试。",
-    "manyMessages": "我们收到的消息很多，请半小时后再试。"
+    "manyMessages": "我们收到的消息很多，请半小时后再试。",
+    "down": "Repnetic 服务器没有响应，请一分钟后重试。"
   },
   "account": {
     "badEmail": "邮箱地址无效。",
@@ -128,7 +129,8 @@
     "noYearly": "目前无法按年支付 Plus，请选择按月。",
     "adminsFree": "管理员可免费使用 Plus。",
     "joinFirst": "请先加入 Plus。",
-    "plusOnly": "升级到 Plus 才能使用此功能。"
+    "plusOnly": "升级到 Plus 才能使用此功能。",
+    "stripeDown": "支付服务没有响应，请几分钟后再试。"
   },
   "coaching": {
     "ptsOnly": "仅限私教。",
@@ -238,6 +240,7 @@
     "badBarcode": "这不是食品条码。",
     "manyScans": "扫描次数过多，请等一分钟再试。",
     "noFood": "没有找到该食物，请手动输入。",
-    "foodsBusy": "食品数据库繁忙，请一分钟后再试。"
+    "foodsBusy": "食品数据库繁忙，请一分钟后再试。",
+    "targetsChanged": "打开此页面期间，你的目标已被更改。现在显示的是新目标，请确认后再保存。"
   }
 }

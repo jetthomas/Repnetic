@@ -162,6 +162,8 @@ export default function BarcodeScanner({ onCode, onClose }) {
         muted
         playsInline
         autoPlay
+        // See-through: with none, the Android app draws a big play button until the camera starts
+        poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
         aria-label={t('barcodeScanner.barcodeScannerCamera')}
       />
       {/* The box to line the barcode up in: corners, a faint barcode and a moving line (CSS); a tick once read */}

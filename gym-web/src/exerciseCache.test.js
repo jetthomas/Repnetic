@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fakeStorage from './fakeStorage.js';
 import { forgetExercises, keepExercises, keptExercises, loadLibrary } from './exerciseCache.js';
@@ -27,6 +27,19 @@ test('with a copy kept, weak signal waits 4 s for the library, then uses the cop
   };
   assert.deepEqual(await loadLibrary(token), [{ id: 1, name: 'Squat' }]);
   assert.deepEqual(limits, [20000, 4000]);
+  forgetExercises('9');
+});
+
+test('a damaged copy counts as none, and a full phone still gets the library', async () => {
+  localStorage.setItem('exercises-9', '[{"id":1,"na');
+  assert.equal(keptExercises('9'), null);
+  const setItem = mock.method(localStorage, 'setItem', () => {
+    throw new DOMException('full', 'QuotaExceededError');
+  });
+  download = async () =>
+    new Response('[{"id":2,"name":"Row"}]', { headers: { 'content-type': 'application/json' } });
+  assert.deepEqual(await loadLibrary(token), [{ id: 2, name: 'Row' }]);
+  setItem.mock.restore();
   forgetExercises('9');
 });
 

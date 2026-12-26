@@ -33,7 +33,7 @@ export function dateText(date, options) {
   return dateOf(d, sameYear ? options : { ...options, year: 'numeric' });
 }
 
-// "Tue, 24 Nov": a workout's day in History and on the dashboard's Workout card
+// "Tue, 24 Nov": a day in History, and in lists of food, weigh-ins, clients and messages
 export const shortDate = (date) =>
   dateText(date, { weekday: 'short', day: 'numeric', month: 'short' });
 

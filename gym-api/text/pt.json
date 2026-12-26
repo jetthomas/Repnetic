@@ -1,6 +1,6 @@
 {
   "shared": {
-    "server": "erro no servidor",
+    "server": "Algo deu errado do nosso lado. Tente de novo em um minuto.",
     "busy": "O servidor está ocupado. Tente de novo em instantes.",
     "slow": "Demorou demais. Tente de novo em instantes.",
     "tries": "Tentativas demais. Espere um pouco e tente de novo.",
@@ -8,7 +8,8 @@
     "hiddenInNames": "Os nomes não podem conter caracteres ocultos ou de controle.",
     "hiddenInMessage": "A mensagem não pode conter caracteres ocultos.",
     "sentAFew": "Você já enviou alguns. Tente de novo em uma hora.",
-    "manyMessages": "Estamos recebendo muitas mensagens. Tente de novo em meia hora."
+    "manyMessages": "Estamos recebendo muitas mensagens. Tente de novo em meia hora.",
+    "down": "O servidor do Repnetic não responde. Tente de novo em um minuto."
   },
   "account": {
     "badEmail": "Endereço de e-mail inválido.",
@@ -128,7 +129,8 @@
     "noYearly": "No momento não é possível pagar o Plus por ano. Escolha o plano mensal.",
     "adminsFree": "Admins têm o Plus de graça.",
     "joinFirst": "Assine o Plus primeiro.",
-    "plusOnly": "Assine o Plus para usar isto."
+    "plusOnly": "Assine o Plus para usar isto.",
+    "stripeDown": "O serviço de pagamento não está respondendo. Tente de novo em alguns minutos."
   },
   "coaching": {
     "ptsOnly": "Só para personais.",
@@ -238,6 +240,7 @@
     "badBarcode": "Esse não é um código de barras de alimento.",
     "manyScans": "Leituras demais. Espere um minuto e tente de novo.",
     "noFood": "Não encontramos esse alimento. Digite os dados.",
-    "foodsBusy": "O banco de alimentos está ocupado. Tente de novo em um minuto."
+    "foodsBusy": "O banco de alimentos está ocupado. Tente de novo em um minuto.",
+    "targetsChanged": "Suas metas mudaram enquanto isto estava aberto. Agora aparecem as novas: confira e depois salve."
   }
 }

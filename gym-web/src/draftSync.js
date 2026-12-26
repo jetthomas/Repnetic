@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { deleteDraft, getDraft, putDraft } from './api';
 import { clearDraft, draftText, loadDraft, parseDraft, saveDraft } from './Draft';
 import { flush, isWaiting, onOutboxChange, queue, userIdOf } from './outbox';
+import { readKept as read } from './phoneStore';
 import { cancelRestEnd } from './restAlert';
 import { toWorkout } from './workout';
 import { t } from './text.js';
@@ -15,13 +16,6 @@ import { t } from './text.js';
 const syncedKey = (userId) => `draft-synced-${userId}`;
 // The ids of workouts discarded here that the server may not know about yet
 const goneKey = (userId) => `draft-gone-${userId}`;
-const read = (key) => {
-  try {
-    return JSON.parse(localStorage.getItem(key));
-  } catch {
-    return null;
-  }
-};
 const write = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 const syncedFor = (userId, id) => {
   const synced = read(syncedKey(userId));
@@ -79,8 +73,8 @@ export function decide(mine, base, { theirs, finished, discarded }) {
 
 // What the screens show. checked: the server has answered (or can't), so no workout here means none
 // anywhere. note: for the dashboard; toast: { text, at }, for the workout. ask: a question only the
-// member can answer (DraftAsk.jsx)
-const QUIET = { checked: true, note: '', toast: null, ask: null };
+// member can answer (DraftAsk.jsx). phoneFull: the workout can't be kept on this phone
+const QUIET = { checked: true, note: '', toast: null, ask: null, phoneFull: false };
 let news = QUIET;
 function tell(patch) {
   news = { ...news, ...patch };
@@ -245,9 +239,11 @@ export function syncDraft() {
   return run();
 }
 
-// The draft changed on this device: sent once the member pauses, or puts the phone down
-export function draftChanged() {
+// The draft changed on this device: sent once the member pauses, or puts the phone down. `kept`: it's
+// saved on this phone
+export function draftChanged(kept) {
   if (news.note) tell({ note: '' });
+  if (news.phoneFull === kept) tell({ phoneFull: !kept });
   clearTimeout(sendTimer);
   sendTimer = setTimeout(() => {
     sendTimer = null;

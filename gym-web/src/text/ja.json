@@ -166,7 +166,8 @@
     "main": "メイン",
     "backOnline": "オンラインに戻りました",
     "noSignal": "圏外です。",
-    "yourWorkoutIsSavedOn": "ワークアウトはこのスマホに保存されていて、オンラインに戻ると送信されます。"
+    "yourWorkoutIsSavedOn": "ワークアウトはこのスマホに保存されていて、オンラインに戻ると送信されます。",
+    "ourServerIsDown": "現在サーバーが停止しています。"
   },
   "barChart": {
     "day": "日",
@@ -328,7 +329,6 @@
     "cancel": "キャンセル",
     "editYourMessage": "メッセージを編集",
     "message": "{name}さんへのメッセージ",
-    "enter": "Enter",
     "save": "保存",
     "send": "送信",
     "charactersLeft": "あと{number}文字",
@@ -624,7 +624,6 @@
   },
   "exercisePicker": {
     "addExercise": "種目を追加",
-    "escape": "Escape",
     "backToTheList": "リストに戻る",
     "howToDo": "やり方",
     "close": "閉じる",
@@ -1440,6 +1439,7 @@
     "startANewStreak": "新しい連続記録を始めましょう",
     "trainThisWeekToKeep": "今週トレーニングすると連続記録が続きます。",
     "today": "今日",
+    "trained": "トレーニング済み",
     "comingUp": "これから",
     "noWorkout": "ワークアウトなし"
   },
@@ -1638,7 +1638,8 @@
     "remove2": "削除",
     "discardThisWorkout": "このワークアウトを破棄しますか？",
     "everythingLoggedInItIs": "記録した内容はすべて削除され、他の端末からも消えます。",
-    "discard": "破棄"
+    "discard": "破棄",
+    "phoneIsFull": "スマホの空き容量がないため、このワークアウトは端末に保存されていません。「終了」をタップするまでこのページを離れないでください。"
   },
   "workoutShareCard": {
     "bw": "自重 + {weight} {unit}",

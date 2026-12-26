@@ -1,7 +1,8 @@
 import logo from './logo.svg';
 import { t } from './text';
 
-// The logo and name: the nav bar, Log in, the splash screen and the share cards
+// The logo and name: the nav bar, the screens without one (Welcome, Log in, the splash) and the pictures
+// to share
 export default function Brand() {
   return (
     <span className="nav-brand">

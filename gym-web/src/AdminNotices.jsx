@@ -294,7 +294,7 @@ function NoticeForm({
       <Field
         id={`${idPrefix}-title`}
         label={t('adminNotices.title')}
-        // What's new: it shows after New is tapped, so the cursor goes in, ready to type
+        // Only What's new asks for it: tapping New shows the form, so the cursor goes in, ready to type
         autoFocus={autoFocus}
         error={titleError}
         maxLength={80}

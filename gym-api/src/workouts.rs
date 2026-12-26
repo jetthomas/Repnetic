@@ -11,18 +11,20 @@ use serde_json::{Value, json};
 use tiberius::Row;
 use tokio::sync::Semaphore;
 
+use crate::coaching::duplicate;
 use crate::extractors::{AuthUser, Member, PlusUser};
 use crate::models::{
     BestLift, BestQuery, BodyWeight, DatedFood, DaysQuery, Export, ExportQuery, HeaviestSet,
     ImportQuery, Imported, Insights, InsightsQuery, LiftWeeks, LoggedExercise, LoggedSet,
-    Measurement, MuscleSets, NewWorkout, NewWorkouts, NextLift, PageQuery, ProgressPoint, Record,
-    Water, WeekInsight, Workout, WorkoutDetail, YearLift, YearQuery, YearReview,
+    Measurement, MuscleSets, NewWorkout, NewWorkoutExercise, NewWorkouts, NextLift, PageQuery,
+    ProgressPoint, Record, Water, WeekInsight, Workout, WorkoutDetail, YearLift, YearQuery,
+    YearReview,
 };
-use crate::nutrition::{WEIGHT_KG, health_of, to_food};
+use crate::nutrition::{WEIGHT_KG, health_of, sane, to_food};
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, Db, all_rows, allow, bad_request, batch, change_own, col, count_rows, insert_id,
-    internal, one_row, record,
+    ApiResult, Db, all_rows, allow, bad_request, batch, change_own, col, count_rows, internal,
+    one_row, record,
 };
 use crate::text::{fill, t};
 
@@ -81,6 +83,14 @@ fn to_set(r: &Row) -> ApiResult<LoggedSet> {
 // crypto.randomUUID() in the browser: 36 characters of hex and dashes
 pub fn is_client_id(c: &str) -> bool {
     c.len() == 36 && c.chars().all(|ch| ch.is_ascii_hexdigit() || ch == '-')
+}
+
+// For the ids that are optional, as older apps send none
+pub fn check_client_id(c: Option<&str>) -> ApiResult<()> {
+    if c.is_some_and(|c| !is_client_id(c)) {
+        return Err(bad_request(t("app.badClientId")));
+    }
+    Ok(())
 }
 
 // What a set may hold, logged here or planned in a routine (check_routine)
@@ -300,17 +310,111 @@ async fn insert_exercises(db: &mut Db, workout_id: i32, w: &NewWorkout) -> ApiRe
     Ok(count)
 }
 
-// The workout this member already saved under a client ID, if any
-async fn saved_as(db: &mut Db, user_id: i32, client_id: &str) -> ApiResult<Option<Workout>> {
-    let row = one_row(
+// The workout this member already saved under this one's client_id, if any. When it was finished on
+// another device too, `w` may hold sets the saved one lacks: they're added to it first
+async fn saved_as(db: &mut Db, user_id: i32, w: &NewWorkout) -> ApiResult<Option<Workout>> {
+    let Some(client_id) = &w.client_id else {
+        return Ok(None);
+    };
+    let Some(row) = one_row(
         db,
         &format!(
-            "SELECT {WORKOUT_COLS} FROM dbo.Workouts w WHERE w.UserId = @P1 AND w.ClientId = @P2"
+            "SELECT {WORKOUT_COLS}, w.SaveId FROM dbo.Workouts w WHERE w.UserId = @P1 AND w.ClientId = @P2"
         ),
-        &[&user_id, &client_id],
+        &[&user_id, client_id],
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    let saved = to_workout(&row);
+    // The same Finish sent again, after an answer that never arrived: nothing in it is new, and what the
+    // member has changed in the saved one since stays changed
+    if w.save_id.is_none() || row.get::<&str, _>("SaveId") == w.save_id.as_deref() {
+        return Ok(Some(saved));
+    }
+    add_missing_sets(db, user_id, saved, w).await.map(Some)
+}
+
+// Adds the sets of `w` that the saved copy of the same workout lacks, each to its exercise. The saved
+// copy's name, date, length and notes stay
+async fn add_missing_sets(
+    db: &mut Db,
+    user_id: i32,
+    saved: Workout,
+    w: &NewWorkout,
+) -> ApiResult<Workout> {
+    let id = saved.id;
+    batch(db, "BEGIN TRANSACTION").await?;
+    // Locked, so two copies arriving at once take turns: the second sees what the first added
+    one_row(
+        db,
+        "SELECT Id FROM dbo.Workouts WITH (UPDLOCK) WHERE Id = @P1",
+        &[&id],
     )
     .await?;
-    Ok(row.as_ref().map(to_workout))
+    let detail = workout_detail(db, user_id, id).await?;
+    let Some(exercises) = with_missing_sets(detail.exercises, &w.exercises) else {
+        batch(db, "COMMIT").await?;
+        return Ok(detail.workout);
+    };
+    let both = NewWorkout {
+        name: saved.name.clone(),
+        date: saved.date,
+        notes: saved.notes.clone(),
+        client_id: None,
+        save_id: None,
+        duration_sec: saved.duration_sec,
+        exercises,
+    };
+    // An early return closes the connection, which undoes the transaction
+    check_workout(&both).map_err(bad_request)?;
+    check_exercises(db, user_id, both.exercises.iter().map(|e| e.exercise_id)).await?;
+    // The old sets go with their exercises (ON DELETE CASCADE)
+    db.execute(
+        "DELETE FROM dbo.WorkoutExercises WHERE WorkoutId = @P1",
+        &[&id],
+    )
+    .await
+    .map_err(internal)?;
+    let sets = insert_exercises(db, id, &both).await?;
+    batch(db, "COMMIT").await?;
+    Ok(Workout { sets, ..saved })
+}
+
+// `saved` with the sets only `sent` has, or None when it has none. A set is known by what's in it: two
+// alike in `sent` and one in `saved` is one missing
+fn with_missing_sets(
+    saved: Vec<LoggedExercise>,
+    sent: &[NewWorkoutExercise],
+) -> Option<Vec<NewWorkoutExercise>> {
+    let mut out: Vec<NewWorkoutExercise> = saved.into_iter().map(Into::into).collect();
+    // How many of `out` were saved, and which of those an exercise in `sent` is matched with already: the
+    // same one can be in a workout twice
+    let (known, mut taken) = (out.len(), HashSet::new());
+    let mut more = false;
+    for e in sent {
+        let Some(at) =
+            (0..known).find(|i| out[*i].exercise_id == e.exercise_id && taken.insert(*i))
+        else {
+            more = true;
+            out.push(e.clone());
+            continue;
+        };
+        let mut left = out[at].sets.clone();
+        for s in &e.sets {
+            match left.iter().position(|l| l == s) {
+                Some(i) => {
+                    left.remove(i);
+                }
+                None => {
+                    more = true;
+                    out[at].sets.push(s.clone());
+                }
+            }
+        }
+    }
+    more.then_some(out)
 }
 
 pub async fn create_workout(
@@ -354,11 +458,9 @@ async fn save_workout(
     import: bool,
 ) -> ApiResult<(StatusCode, Workout)> {
     let name = check_workout(&w).map_err(bad_request)?.to_string();
-    // A phone that never heard our answer sends the workout again: give it the one already saved.
-    // Two copies arriving in the same instant: the unique index fails the second, which answers 500 and is retried
-    if let Some(c) = &w.client_id
-        && let Some(saved) = saved_as(db, user_id, c).await?
-    {
+    check_client_id(w.save_id.as_deref())?;
+    // A phone that never heard our answer sends the workout again: give it the one already saved
+    if let Some(saved) = saved_as(db, user_id, &w).await? {
         return Ok((StatusCode::OK, saved));
     }
     let count = count_rows(
@@ -390,21 +492,39 @@ async fn save_workout(
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
     batch(db, "BEGIN TRANSACTION").await?;
     let date = w.date.naive_utc();
-    let id = insert_id(
-        db,
-        "INSERT INTO dbo.Workouts (UserId, [Date], Name, Notes, DurationSec, ClientId)
-         OUTPUT INSERTED.Id
-         VALUES (@P1, @P2, @P3, NULLIF(@P4, N''), @P5, COALESCE(@P6, CONVERT(VARCHAR(36), NEWID())))",
-        &[
-            &user_id,
-            &date,
-            &name.as_str(),
-            &w.notes,
-            &w.duration_sec,
-            &w.client_id,
-        ],
-    )
-    .await?;
+    // The error for a second copy can surface from either await, so both feed one match
+    let inserted = match db
+        .query(
+            "INSERT INTO dbo.Workouts (UserId, [Date], Name, Notes, DurationSec, ClientId, SaveId)
+             OUTPUT INSERTED.Id
+             VALUES (@P1, @P2, @P3, NULLIF(@P4, N''), @P5, COALESCE(@P6, CONVERT(VARCHAR(36), NEWID())), @P7)",
+            &[
+                &user_id,
+                &date,
+                &name.as_str(),
+                &w.notes,
+                &w.duration_sec,
+                &w.client_id,
+                &w.save_id,
+            ],
+        )
+        .await
+    {
+        Ok(stream) => stream.into_row().await,
+        Err(e) => Err(e),
+    };
+    let id: i32 = match inserted {
+        Ok(row) => row
+            .and_then(|r| r.get(0))
+            .ok_or_else(|| internal("insert returned no Id"))?,
+        // Another copy, sent in the same instant, went in while this one waited
+        Err(e) if duplicate(&e) => {
+            batch(db, "ROLLBACK").await?;
+            let saved = saved_as(db, user_id, &w).await?;
+            return Ok((StatusCode::OK, saved.ok_or_else(|| internal(e))?));
+        }
+        Err(e) => return Err(internal(e)),
+    };
     let sets = insert_exercises(db, id, &w).await?;
     record(db, user_id, "workout").await?;
     batch(db, "COMMIT").await?;
@@ -753,7 +873,7 @@ pub async fn last_sets(
     Ok(Json(previous_sets(&mut db, user_id, exercise_id).await?))
 }
 
-// last_sets' sets, which best_lift also reads for Plus. The connection must be tagged (authenticate)
+// last_sets' sets, which best_lift also reads. The connection must be tagged (authenticate)
 async fn previous_sets(db: &mut Db, user_id: i32, exercise_id: i32) -> ApiResult<Vec<LoggedSet>> {
     let rows = all_rows(
         db,
@@ -830,13 +950,8 @@ pub async fn muscle_sets(
     Member(user_id, plus, mut db): Member,
     Query(q): Query<DaysQuery>,
 ) -> ApiResult<Json<Vec<MuscleSets>>> {
-    // Free members see the last 30 days, whatever they ask for; Plus picks 1 to 365. Shorter windows are
-    // Plus too: the 7-day one is the weekly sets card (WeeklySets.jsx)
-    let days = if plus {
-        q.days.unwrap_or(30).clamp(1, 365)
-    } else {
-        30
-    };
+    // Free members can look back 30 days, Plus a year (musclemap.jsx offers the same)
+    let days = q.days.unwrap_or(30).clamp(1, if plus { 365 } else { 30 });
     let since = Utc::now().naive_utc() - Duration::days(days.into());
     sets_by_muscle(&mut db, user_id, since, None)
         .await
@@ -1130,7 +1245,11 @@ pub async fn year_review(
     Query(q): Query<YearQuery>,
 ) -> ApiResult<Json<YearReview>> {
     // A leap year, and a day for the clocks
-    if q.to <= q.from || q.to - q.from > Duration::days(367) {
+    if !sane(q.from.date_naive())
+        || !sane(q.to.date_naive())
+        || q.to <= q.from
+        || q.to - q.from > Duration::days(367)
+    {
         return Err(bad_request(t("workouts.oneYear")));
     }
     let (from, to) = (q.from.naive_utc(), q.to.naive_utc());
@@ -1242,6 +1361,7 @@ mod tests {
             date: chrono::Utc::now(),
             notes: None,
             client_id: client_id.map(String::from),
+            save_id: None,
             duration_sec: Some(3600),
             exercises: vec![NewWorkoutExercise {
                 exercise_id: 1,
@@ -1295,7 +1415,9 @@ mod tests {
             w
         };
         assert!(check_workout(&sized(6, 50)).is_ok(), "300 sets in all");
-        assert!(check_workout(&sized(7, 50)).is_err(), "350 sets in all");
+        let mut one_over = sized(6, 50);
+        one_over.exercises.append(&mut sized(1, 1).exercises);
+        assert!(check_workout(&one_over).is_err(), "301 sets in all");
         assert!(check_workout(&sized(1, 51)).is_err(), "51 sets of one");
         assert!(check_workout(&sized(51, 1)).is_err(), "51 exercises");
         let mut with_notes = workout(62.5, 8, None);
@@ -1411,6 +1533,79 @@ mod tests {
             next_lift(&[logged(40.0, 10, None, Some("warmup"))], None),
             None,
             "only warm-ups"
+        );
+    }
+
+    // What the saved copy of a workout lacks, for one finished on two devices
+    #[test]
+    fn only_sets_the_saved_workout_lacks_are_added() {
+        let set = |weight_kg: f64, reps: i32| NewSet {
+            weight_kg,
+            reps,
+            rir: None,
+            side: None,
+            set_type: None,
+            body_weight_kg: None,
+        };
+        let sent = |exercise_id: i32, sets: &[(f64, i32)]| NewWorkoutExercise {
+            exercise_id,
+            sets: sets.iter().map(|(kg, reps)| set(*kg, *reps)).collect(),
+            superset_with_next: false,
+            notes: None,
+        };
+        let saved = |exercise_id: i32, sets: &[(f64, i32)]| LoggedExercise {
+            exercise_id,
+            name: "Press".into(),
+            equipment: None,
+            superset_with_next: false,
+            sets: sets
+                .iter()
+                .map(|(weight_kg, reps)| LoggedSet {
+                    weight_kg: *weight_kg,
+                    reps: *reps,
+                    rir: None,
+                    side: None,
+                    set_type: None,
+                    body_weight_kg: None,
+                })
+                .collect(),
+            notes: None,
+        };
+        let merged = |a: Vec<LoggedExercise>, b: &[NewWorkoutExercise]| {
+            with_missing_sets(a, b).map(|out| {
+                out.iter()
+                    .map(|e| {
+                        let sets = e.sets.iter().map(|s| (s.weight_kg, s.reps)).collect();
+                        (e.exercise_id, sets)
+                    })
+                    .collect::<Vec<(i32, Vec<(f64, i32)>)>>()
+            })
+        };
+        let twice = [(60.0, 8), (60.0, 8)];
+        assert_eq!(
+            merged(vec![saved(1, &twice)], &[sent(1, &twice[..1])]),
+            None
+        );
+        assert_eq!(
+            merged(vec![saved(1, &twice[..1])], &[sent(1, &twice)]),
+            Some(vec![(1, twice.to_vec())]),
+            "two alike and one saved: one is missing"
+        );
+        assert_eq!(
+            merged(
+                vec![saved(1, &[(60.0, 8)]), saved(1, &[(40.0, 12)])],
+                &[
+                    sent(1, &[(60.0, 8)]),
+                    sent(1, &[(40.0, 12)]),
+                    sent(2, &[(20.0, 5)])
+                ],
+            ),
+            Some(vec![
+                (1, vec![(60.0, 8)]),
+                (1, vec![(40.0, 12)]),
+                (2, vec![(20.0, 5)])
+            ]),
+            "the same exercise twice stays two, and a new one goes last"
         );
     }
 }
