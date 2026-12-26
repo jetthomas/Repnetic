@@ -37,8 +37,8 @@ export function Meter({ value, max }) {
   );
 }
 
-// Protein, carbs and fat, each in its colour: eaten out of the goal. One copy for the dashboard's
-// card and the share image, so the two look the same
+// Protein, carbs and fat, each in its colour: eaten out of the goal, on the share
+// image
 export function MacroTiles({ entries, target }) {
   return (
     <dl className="macro-tiles">

@@ -5,7 +5,7 @@ import useLoad from './useLoad';
 import { LOCALE, t } from './text';
 import rich from './rich';
 
-// Members' visits and load times: Cloudflare Web Analytics, turned on for barmetric.app there
+// Members' visits and load times: Cloudflare Web Analytics, turned on for the site there
 const CLOUDFLARE = 'https://dash.cloudflare.com/?to=/:account/web-analytics';
 
 const ms = (n) =>

@@ -167,7 +167,8 @@
     "main": "Principal",
     "backOnline": "De retour en ligne",
     "noSignal": "Pas de réseau.",
-    "yourWorkoutIsSavedOn": "Votre séance est enregistrée sur ce téléphone et sera envoyée dès que vous serez en ligne."
+    "yourWorkoutIsSavedOn": "Votre séance est enregistrée sur ce téléphone et sera envoyée dès que vous serez en ligne.",
+    "ourServerIsDown": "Notre serveur est en panne pour le moment."
   },
   "barChart": {
     "day": "Jour",
@@ -329,7 +330,6 @@
     "cancel": "Annuler",
     "editYourMessage": "Modifiez votre message",
     "message": "Écrire à {name}",
-    "enter": "Entrée",
     "save": "Enregistrer",
     "send": "Envoyer",
     "charactersLeft": "{number} caractères restants",
@@ -632,7 +632,6 @@
   },
   "exercisePicker": {
     "addExercise": "Ajouter un exercice",
-    "escape": "Escape",
     "backToTheList": "Retour à la liste",
     "howToDo": "Comment faire",
     "close": "Fermer",
@@ -1461,6 +1460,7 @@
     "startANewStreak": "Démarrez une nouvelle série",
     "trainThisWeekToKeep": "Entraînez-vous cette semaine pour continuer sur votre lancée.",
     "today": "Auj.",
+    "trained": "entraînement fait",
     "comingUp": "à venir",
     "noWorkout": "pas de séance"
   },
@@ -1664,7 +1664,8 @@
     "remove2": "Retirer",
     "discardThisWorkout": "Abandonner cette séance ?",
     "everythingLoggedInItIs": "Tout ce qui y est noté est supprimé, sur vos autres appareils aussi.",
-    "discard": "Abandonner"
+    "discard": "Abandonner",
+    "phoneIsFull": "Le stockage de votre téléphone est plein : cette séance n'y est donc pas enregistrée. Restez sur cette page jusqu'à ce que vous touchiez Terminer."
   },
   "workoutShareCard": {
     "bw": "PDC + {weight} {unit}",

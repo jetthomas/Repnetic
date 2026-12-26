@@ -10,7 +10,7 @@ use crate::state::{
     ApiResult, Db, all_rows, bad_request, batch, change_own, col, insert_id, internal, one_row,
 };
 use crate::text::t;
-use crate::workouts::{REPS, RIR, SET_KG, check_exercises};
+use crate::workouts::{REPS, RIR, SET_KG, check_client_id, check_exercises};
 
 // Free members keep this many; Plus members up to MAX_ROUTINES, a cap so one account can't fill the disk
 const FREE_ROUTINES: i32 = 3;
@@ -141,18 +141,25 @@ pub async fn add_routine(
     own_limit: Option<i32>,
 ) -> ApiResult<()> {
     let name = check_routine(r).map_err(bad_request)?;
+    check_client_id(r.client_id.as_deref())?;
     check_exercises(db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
     // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
     batch(db, "BEGIN TRANSACTION").await?;
     // Counted inside it and locked, like create_recipe, so two at once can't both take the last place
     let counts = one_row(
         db,
-        "SELECT COUNT(*) AS Total, COUNT(CASE WHEN SetByCoach = 0 THEN 1 END) AS Own
+        "SELECT COUNT(*) AS Total, COUNT(CASE WHEN SetByCoach = 0 THEN 1 END) AS Own,
+                COUNT(CASE WHEN ClientId = @P2 THEN 1 END) AS Same
          FROM dbo.Routines WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @P1",
-        &[&user_id],
+        &[&user_id, &r.client_id],
     )
     .await?
     .ok_or_else(|| internal("no routine count"))?;
+    // A phone that never heard our answer sends the routine again: it's stored already. Before the
+    // limits, as that one may have taken the last place
+    if col::<i32>(&counts, "Same")? > 0 {
+        return batch(db, "COMMIT").await;
+    }
     let (total, own): (i32, i32) = (col(&counts, "Total")?, col(&counts, "Own")?);
     if total >= MAX_ROUTINES {
         return Err(bad_request(t("routines.limit")));
@@ -162,8 +169,9 @@ pub async fn add_routine(
     }
     let id = insert_id(
         db,
-        "INSERT INTO dbo.Routines (UserId, Name, SetByCoach) OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3)",
-        &[&user_id, &name, &own_limit.is_none()],
+        "INSERT INTO dbo.Routines (UserId, Name, SetByCoach, ClientId) OUTPUT INSERTED.Id
+         VALUES (@P1, @P2, @P3, @P4)",
+        &[&user_id, &name, &own_limit.is_none(), &r.client_id],
     )
     .await?;
     insert_items(db, id, r).await?;
@@ -237,6 +245,7 @@ mod tests {
                 rir: Some(2),
                 superset_with_next: false,
             }],
+            client_id: None,
         }
     }
 

@@ -1,6 +1,6 @@
 {
   "shared": {
-    "server": "erreur du serveur",
+    "server": "Un problème est survenu de notre côté. Réessayez dans une minute.",
     "busy": "Le serveur est occupé. Réessayez dans un instant.",
     "slow": "Cela a pris trop de temps. Réessayez dans un instant.",
     "tries": "Trop de tentatives. Patientez un instant, puis réessayez.",
@@ -8,7 +8,8 @@
     "hiddenInNames": "Les noms ne peuvent pas contenir de caractères invisibles ou de contrôle.",
     "hiddenInMessage": "Le message ne peut pas contenir de caractères invisibles.",
     "sentAFew": "Vous en avez déjà envoyé plusieurs. Réessayez dans une heure.",
-    "manyMessages": "Nous recevons beaucoup de messages. Réessayez dans une demi-heure."
+    "manyMessages": "Nous recevons beaucoup de messages. Réessayez dans une demi-heure.",
+    "down": "Le serveur de Repnetic ne répond pas. Réessayez dans une minute."
   },
   "account": {
     "badEmail": "Adresse e-mail non valide.",
@@ -128,7 +129,8 @@
     "noYearly": "Plus ne peut pas être payé à l’année pour le moment. Choisissez le paiement mensuel.",
     "adminsFree": "Plus est gratuit pour les admins.",
     "joinFirst": "Passez d’abord à Plus.",
-    "plusOnly": "Passez à Plus pour utiliser cette fonction."
+    "plusOnly": "Passez à Plus pour utiliser cette fonction.",
+    "stripeDown": "Le service de paiement ne répond pas. Réessayez dans quelques minutes."
   },
   "coaching": {
     "ptsOnly": "Réservé aux coachs.",
@@ -238,6 +240,7 @@
     "badBarcode": "Ce n’est pas un code-barres alimentaire.",
     "manyScans": "Trop de scans. Patientez une minute, puis réessayez.",
     "noFood": "Nous n’avons pas trouvé cet aliment. Saisissez-le à la main.",
-    "foodsBusy": "La base de données des aliments est occupée. Réessayez dans une minute."
+    "foodsBusy": "La base de données des aliments est occupée. Réessayez dans une minute.",
+    "targetsChanged": "Vos objectifs ont été modifiés pendant que cette page était ouverte. Les nouveaux sont affichés : vérifiez-les, puis enregistrez."
   }
 }

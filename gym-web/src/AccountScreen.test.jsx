@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import AccountScreen from './AccountScreen';
-import { changeEmail, eraseAccount, putName } from './api';
+import { changeEmail, changePassword, eraseAccount, putName } from './api';
 import { restSeconds, rirShown } from './Draft';
 import { weightUnit } from './units';
 import { recipesShown } from './recipes';
@@ -12,6 +12,7 @@ vi.mock('./api', () => ({
   eraseAccount: vi.fn(() => Promise.resolve()),
   putName: vi.fn(() => Promise.resolve()),
   changeEmail: vi.fn(() => Promise.resolve()),
+  changePassword: vi.fn(() => Promise.resolve({ accessToken: 'new token' })),
   // The Measurements section's cards
   getWeights: vi.fn(() => Promise.resolve([])),
   getGoalWeight: vi.fn(() => Promise.resolve({ kg: null })),
@@ -204,6 +205,21 @@ test('changing email only sends a link, and says why when it is refused', async 
   fireEvent.click(button('Send link'));
   expect(await screen.findByText(/^We've sent a link to bo@x.com/)).toBeTruthy();
   expect(changeEmail).toHaveBeenLastCalledWith(token, 'bo@x.com', { password: 'secret' });
+});
+
+test('changing the password keeps this device signed in, and says it worked', async () => {
+  const onTokenChanged = vi.fn();
+  renderAccount({ profile: profile({ hasPassword: true }), onTokenChanged });
+  fireEvent.click(button('Change password'));
+  fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'secret' } });
+  fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'a-new-secret-1' } });
+  fireEvent.submit(screen.getByLabelText('New password').closest('form'));
+  const said = await screen.findByText('Password changed. Other devices have been logged out.');
+  // Under the Password row, not at the top of the page, which a phone has scrolled away
+  expect(said.closest('.row-panel').previousElementSibling.textContent).toMatch(/^Password/);
+  expect(changePassword).toHaveBeenCalledWith(token, 'secret', 'a-new-secret-1');
+  expect(onTokenChanged).toHaveBeenCalledWith('new token');
+  expect(screen.queryByLabelText('Current password')).toBeNull();
 });
 
 test.each([

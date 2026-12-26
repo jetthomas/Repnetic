@@ -11,7 +11,7 @@ import rich from './rich';
 
 const day = (monday) => dayMonth(`${monday}T12:00`);
 
-// Plus: how strong the member is on the exercises they do most, week by week, first on the Progress
+// Plus: how strong the member is on the exercises they do most, week by week, on the Progress
 // page. `insights`: ProgressPage's useLoad
 export default function YourLifts({ token, plus, insights: { data, error, reload } }) {
   return (

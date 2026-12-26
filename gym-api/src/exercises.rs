@@ -286,7 +286,7 @@ pub async fn delete_exercise(
     remove_exercise(&mut db, SHARED, id).await
 }
 
-// Free members add this many of their own (the shared library has nearly 900); Plus members up to
+// Free members add this many of their own (the shared library has over 1,000); Plus members up to
 // MAX_OWN_EXERCISES, a cap so one account can't fill the database's disk. Like routines, ones made
 // past the free cap stay usable and editable after Plus ends
 const FREE_OWN_EXERCISES: i32 = 5;

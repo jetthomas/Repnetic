@@ -157,7 +157,7 @@ pub fn matched_step(totp: &Totp, code: &str, now: u64) -> Option<i64> {
     totp.check(code, now).map(|step| step as i64)
 }
 
-// Turns the stored base32 text back into the secret's bytes
+// Turns base32 text back into the secret's bytes: for secrets saved before they were sealed (two_factor.rs)
 pub fn decode_secret(base32: &str) -> Result<Vec<u8>, String> {
     Secret::try_from_base32(base32)
         .map(|s| s.as_bytes().to_vec())
@@ -209,7 +209,6 @@ pub fn totp_for(key: &LessSafeKey, user_id: i32, stored: &str, email: &str) -> A
 // Each guess hits 3 in a million, so 10 tries give an attacker about a 1 in 33,000 chance
 pub const MAX_TOTP_FAILURES: i32 = 10;
 
-// Spends one of the user's tries, then accepts the code at most once
 const RECOVERY_REFUSED: &str = "passwords.badRecoveryCode";
 
 // Spends one of the member's unused recovery codes. Ok(false) = none of theirs matched
@@ -243,6 +242,7 @@ async fn spend_recovery_code(db: &mut Db, id: i32, code: &str) -> ApiResult<bool
     Ok(false)
 }
 
+// Spends one of the user's tries, then accepts the code at most once
 pub async fn use_totp_code(db: &mut Db, id: i32, totp: &Totp, code: &str) -> ApiResult<()> {
     // Spends one try before checking (a correct code gives them all back), so the cap
     // survives restarts and racing requests can't get past it

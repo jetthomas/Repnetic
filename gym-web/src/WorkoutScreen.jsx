@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { getWeights, getWorkouts, logWeight, updateWorkout } from './api';
+import { createWorkout, getWeights, getWorkouts, logWeight, updateWorkout } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import DragHandle from './DragHandle';
 import {
@@ -27,7 +27,7 @@ import HowTo from './HowTo';
 import { Play } from './icons';
 import PlateSheet from './PlateSheet';
 import Odometer from './Odometer';
-import { flush, queue, userIdOf } from './outbox';
+import { flush, queue, userIdOf, withSaveId } from './outbox';
 import { isPr } from './progression';
 import RestBar from './RestBar';
 import { cancelRestEnd, keepAwake, restBuzz, scheduleRestEnd, tickBuzz } from './restAlert';
@@ -57,13 +57,13 @@ import {
 import WorkoutDetail from './WorkoutDetail';
 import { num, PLUS, t, TIMES } from './text';
 
+// The earliest a workout can be: the API refuses any before 1970 (check_workout in workouts.rs)
+const OLDEST = Date.UTC(1970, 0, 1);
+
 // The workout in progress: the exercise being done is open, one row per set; the others a row each.
 // With no draft it waits for Start, or starts one from a routine. `start` begins at once: true for
 // an empty workout (the dashboard's Start), or a draft already laid out ("Do this again").
 // `saved` opens a finished workout for editing instead; saving replaces it on the server
-// The earliest a workout can be: the API refuses any before 1970 (check_workout in workouts.rs)
-const OLDEST = Date.UTC(1970, 0, 1);
-
 export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   const userId = userIdOf(token);
   const [draft, setDraft] = useState(() =>
@@ -118,14 +118,13 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   useEffect(() => {
     // An edit lives only on this screen, so it never replaces a workout in progress
     if (draft && !draft.editingId) {
-      saveDraft(userId, draft);
-      draftChanged();
+      draftChanged(saveDraft(userId, draft));
     }
   }, [userId, draft]);
 
   // Changed or ended on another device. Not under a past workout open here, or being edited: the one
   // in progress opens from Start then (begin)
-  const { toast } = useDraftNews();
+  const { toast, phoneFull } = useDraftNews();
   useEffect(() => {
     if (saved || (!draft && (viewing || editId))) return;
     return onDraftReplaced(() => {
@@ -144,7 +143,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     return () => clearInterval(timer);
   }, []);
 
-  // The phone locked in a pocket: the iPhone app's notification says when the rest is over
+  // The phone locked in a pocket: the phone app's notification says when the rest is over
   useEffect(() => {
     if (restEnds > Date.now()) scheduleRestEnd(restEnds);
     else cancelRestEnd();
@@ -448,12 +447,24 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
       });
       return;
     }
-    // The draft goes along, so if the server refuses this the member can reopen it and fix it
-    queue(token, { clientId: draft.clientId, ...workout }, draft);
-    cancelRestEnd();
-    clearDraft(userId);
-    flush(token);
-    onDone();
+    const finished = { clientId: draft.clientId, ...workout };
+    const leave = () => {
+      cancelRestEnd();
+      clearDraft(userId);
+      flush(token);
+      onDone();
+    };
+    try {
+      // The draft goes along, so if the server refuses this the member can reopen it and fix it
+      queue(token, finished, draft);
+    } catch {
+      // The phone is full, so it can't wait there: straight to the server, and left only once it's saved
+      return saving.run(async () => {
+        await createWorkout(token, withSaveId(finished));
+        leave();
+      });
+    }
+    leave();
   }
 
   const rest = restEnds - now;
@@ -502,6 +513,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
             </span>
           </div>
         )}
+        <ErrorMsg>{phoneFull && !draft.editingId && t('workoutScreen.phoneIsFull')}</ErrorMsg>
         {/* Typed in afterwards, or a saved one being edited: when it was and how long, not a clock */}
         {draft.past && (
           <div className="field-pair">
@@ -650,8 +662,13 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
           </div>
         ) : (
           <div className="finish-row stacked">
-            <button className="login-btn" type="button" onClick={() => finish()}>
-              {t('workoutScreen.finish')}
+            <button
+              className="login-btn"
+              type="button"
+              disabled={saving.loading}
+              onClick={() => finish()}
+            >
+              {saving.loading ? t('workoutScreen.saving') : t('workoutScreen.finish')}
             </button>
             <button className="ghost-btn danger" type="button" onClick={() => setDiscarding(true)}>
               {t('workoutScreen.discardWorkout')}

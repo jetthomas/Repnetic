@@ -458,8 +458,8 @@ pub async fn social_login(
     login_or_challenge(&mut db, &state, &member, r.remember).await
 }
 
-// Checks it's really the member before they deactivate or delete: their password, or a fresh sign-in
-// with an Apple or Google account linked to them. Returns their row, as require_password does
+// Checks it's really the member before they change email, deactivate or delete: their password, or a
+// fresh sign-in with an Apple or Google account linked to them. Returns their row, as require_password does
 pub async fn confirm_member(
     state: &AppState,
     db: &mut Db,

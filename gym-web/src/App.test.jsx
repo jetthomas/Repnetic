@@ -77,6 +77,7 @@ vi.mock('./api', async () => {
     getPlusPrice: answers(null),
     // Admin's Status card
     timeApi: answers(84),
+    serverReady: answers('ok'),
     getDbHealth: answers({ queryMs: 1, usedMb: 41, maxMb: null }),
     getDiscounts: answers([]),
     // What's new
@@ -124,7 +125,7 @@ beforeEach(() => {
   localStorage.removeItem('profile-saved');
   // Their first-day set-up is done, so an empty account opens on the dashboard
   for (const id of ['7', '8']) localStorage.setItem(`first-day-${id}`, '1');
-  // jsdom keeps history.state between tests, and the app reopens the page it names
+  // Back to the first address too: vitest.setup.js clears history's state, not the address
   window.history.replaceState(null, '', '/');
 });
 
@@ -600,7 +601,7 @@ test('StrictMode opening the email link twice sends it once: a link works only o
   expect(confirmEmail).toHaveBeenCalledTimes(1);
 });
 
-// The Mac (or its tunnel) is down: Cloudflare answers, but with an error, not a sign-in
+// The API (or its tunnel) is down: Cloudflare answers, but with an error, not a sign-in
 const serverDown = Object.assign(new Error("Repnetic's server isn't answering."), { status: 530 });
 const signedIn = { accessToken: tokenFor('7'), isAdmin: false, twoFactor: false };
 
@@ -675,6 +676,19 @@ test('offline mode tries every 30 s to sign in again, and stops once it has', as
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("offline because the server is down, it says that, and 'No signal' once there is none", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => vi.useRealTimers());
+  localStorage.setItem('user-id', '7');
+  refresh.mockRejectedValue(Object.assign(new Error('down'), { status: 503 }));
+  await act(async () => render(<App />));
+  const note = () => document.querySelector('.offline-note').textContent;
+  expect(note()).toBe('Our server is down right now. Trying again in 30 s');
+  refresh.mockRejectedValue(new Error("Couldn't connect."));
+  await act(async () => vi.advanceTimersByTime(30_000));
+  expect(note()).toBe('No signal. Trying again in 30 s');
 });
 
 test('offline, the Calories tab logs food on the phone, and once signed in it uploads and the whole page opens', async () => {
@@ -837,7 +851,7 @@ test('the privacy policy opens at /privacy without logging in', async () => {
   onTestFinished(() => window.history.replaceState(null, '', '/'));
   render(<App />);
   await heading('Privacy policy');
-  expect(screen.getByText(/support@repnetic\.app/)).toBeTruthy();
+  expect(await screen.findByText(/support@repnetic\.app/)).toBeTruthy();
   expect(screen.getByRole('link', { name: /Repnetic/ }).getAttribute('href')).toBe('/');
 });
 

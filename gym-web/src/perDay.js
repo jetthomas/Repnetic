@@ -25,11 +25,10 @@ export function lastDays(n) {
 
 export const total = (data) => data.reduce((s, d) => s + d.value, 0);
 
-// Logins and failed logins per day over `range` ({ from, to }): the Activity page's charts, and
-// the Admin tiles' totals
+// Logins and failed logins per day over `range` ({ from, to }): Admin's Activity charts
 export const loginCharts = (stats, { from, to }) => [
   { title: t('perDay.loginsPerDay'), data: perDay(stats, 'login', from, to) },
-  // Orange normally; a day over 20 turns red
+  // Grey normally; a day over 20 turns red
   {
     title: t('perDay.failedLoginsPerDay'),
     data: perDay(stats, 'login_failed', from, to),

@@ -15,8 +15,8 @@ import rich from './rich';
 export default function UpgradeDialog({ token, onClose }) {
   const ref = useModal();
   const notNow = useRef(null);
-  // After useModal's showModal, which focuses the first thing in the pop-up: now the Terms link.
-  // Not now, as before the link was added
+  // After useModal's showModal, which focuses the first thing in the pop-up, a price or a link:
+  // Not now instead
   useEffect(() => notNow.current.focus(), []);
   const { loading, message, run } = useSubmit();
   const { data: price } = useLoad(() => getPlusPrice(token), [token], 'plus-price');

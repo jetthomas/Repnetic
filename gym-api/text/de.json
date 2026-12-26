@@ -1,6 +1,6 @@
 {
   "shared": {
-    "server": "Serverfehler",
+    "server": "Bei uns ist etwas schiefgelaufen. Versuche es in einer Minute noch einmal.",
     "busy": "Der Server ist gerade ausgelastet. Versuche es gleich noch einmal.",
     "slow": "Das hat zu lange gedauert. Versuche es gleich noch einmal.",
     "tries": "Zu viele Versuche. Warte einen Moment und versuche es noch einmal.",
@@ -8,7 +8,8 @@
     "hiddenInNames": "Namen dürfen keine unsichtbaren Zeichen oder Steuerzeichen enthalten.",
     "hiddenInMessage": "Die Nachricht darf keine unsichtbaren Zeichen enthalten.",
     "sentAFew": "Du hast schon einige geschickt. Versuche es in einer Stunde noch einmal.",
-    "manyMessages": "Wir bekommen gerade viele Nachrichten. Versuche es in einer halben Stunde noch einmal."
+    "manyMessages": "Wir bekommen gerade viele Nachrichten. Versuche es in einer halben Stunde noch einmal.",
+    "down": "Der Repnetic-Server antwortet nicht. Versuch es in einer Minute noch einmal."
   },
   "account": {
     "badEmail": "Ungültige E-Mail-Adresse.",
@@ -128,7 +129,8 @@
     "noYearly": "Plus lässt sich gerade nicht jährlich bezahlen. Wähle monatlich.",
     "adminsFree": "Admins bekommen Plus kostenlos.",
     "joinFirst": "Hol dir zuerst Plus.",
-    "plusOnly": "Hol dir Plus, um das zu nutzen."
+    "plusOnly": "Hol dir Plus, um das zu nutzen.",
+    "stripeDown": "Der Zahlungsdienst antwortet nicht. Versuche es in ein paar Minuten noch einmal."
   },
   "coaching": {
     "ptsOnly": "Nur für Trainer.",
@@ -238,6 +240,7 @@
     "badBarcode": "Das ist kein Lebensmittel-Barcode.",
     "manyScans": "Zu viele Scans. Warte eine Minute und versuche es noch einmal.",
     "noFood": "Dieses Lebensmittel haben wir nicht gefunden. Gib es selbst ein.",
-    "foodsBusy": "Die Lebensmitteldatenbank ist gerade ausgelastet. Versuche es in einer Minute noch einmal."
+    "foodsBusy": "Die Lebensmitteldatenbank ist gerade ausgelastet. Versuche es in einer Minute noch einmal.",
+    "targetsChanged": "Deine Ziele wurden geändert, während das hier offen war. Jetzt siehst du die neuen: Prüfe sie und speichere dann."
   }
 }

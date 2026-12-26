@@ -166,7 +166,8 @@
     "main": "主菜单",
     "backOnline": "已恢复连接",
     "noSignal": "没有信号。",
-    "yourWorkoutIsSavedOn": "训练已保存在这部手机上，恢复连接后会自动上传。"
+    "yourWorkoutIsSavedOn": "训练已保存在这部手机上，恢复连接后会自动上传。",
+    "ourServerIsDown": "服务器暂时无法访问。"
   },
   "barChart": {
     "day": "日期",
@@ -328,7 +329,6 @@
     "cancel": "取消",
     "editYourMessage": "编辑消息",
     "message": "发消息给 {name}",
-    "enter": "回车",
     "save": "保存",
     "send": "发送",
     "charactersLeft": "还可输入 {number} 个字符",
@@ -624,7 +624,6 @@
   },
   "exercisePicker": {
     "addExercise": "添加动作",
-    "escape": "Escape",
     "backToTheList": "返回列表",
     "howToDo": "动作讲解",
     "close": "关闭",
@@ -1440,6 +1439,7 @@
     "startANewStreak": "开始新的连续记录",
     "trainThisWeekToKeep": "本周训练一次以保持连续。",
     "today": "今天",
+    "trained": "已训练",
     "comingUp": "未到",
     "noWorkout": "无训练"
   },
@@ -1638,7 +1638,8 @@
     "remove2": "移除",
     "discardThisWorkout": "放弃此训练？",
     "everythingLoggedInItIs": "其中记录的所有内容都会被删除，其他设备上也会同步删除。",
-    "discard": "放弃"
+    "discard": "放弃",
+    "phoneIsFull": "手机存储空间已满，这次训练没有保存在手机上。请停留在此页面，直到你点按“完成”。"
   },
   "workoutShareCard": {
     "bw": "自重 + {weight} {unit}",

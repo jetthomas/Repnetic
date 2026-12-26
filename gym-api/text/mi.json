@@ -1,6 +1,6 @@
 {
   "shared": {
-    "server": "hapa tūmau",
+    "server": "I raru tētahi mea i a mātou. Whakamātau anō ā te meneti.",
     "busy": "Kei te pukumahi te tūmau. Whakamātau anō ākuanei.",
     "slow": "He roa rawa tēnā. Whakamātau anō ākuanei.",
     "tries": "He maha rawa ngā whakamātau. Tatari poto, ka whakamātau anō.",
@@ -8,7 +8,8 @@
     "hiddenInNames": "Kāore e taea he pūāhua huna, he pūāhua whakahaere rānei i ngā ingoa.",
     "hiddenInMessage": "Kāore e taea he pūāhua huna i te karere.",
     "sentAFew": "Kua tukuna kētia e koe ētahi. Whakamātau anō ā te hāora.",
-    "manyMessages": "He maha ngā karere e tae mai ana. Whakamātau anō ā te haurua hāora."
+    "manyMessages": "He maha ngā karere e tae mai ana. Whakamātau anō ā te haurua hāora.",
+    "down": "Kāore te tūmau a Repnetic e whakautu ana. Ngana anō ā te meneti."
   },
   "account": {
     "badEmail": "He hē te wāhitau īmēra.",
@@ -128,7 +129,8 @@
     "noYearly": "Kāore e taea te utu ā-tau mō Plus ināianei. Kōwhiria te utu ā-marama.",
     "adminsFree": "He utu kore a Plus mā ngā kaiwhakahaere.",
     "joinFirst": "Me uru ki a Plus i te tuatahi.",
-    "plusOnly": "Whakapikia ki te Plus kia whakamahia tēnei."
+    "plusOnly": "Whakapikia ki te Plus kia whakamahia tēnei.",
+    "stripeDown": "Kāore te ratonga utu e whakautu ana. Whakamātau anō ā ētahi meneti."
   },
   "coaching": {
     "ptsOnly": "Mā ngā PT anake.",
@@ -238,6 +240,7 @@
     "badBarcode": "Ehara tēnā i te waehere pae kai.",
     "manyScans": "He maha rawa ngā matawai. Tatari kia kotahi meneti, ka whakamātau anō.",
     "noFood": "Kāore i kitea taua kai. Patohia kē.",
-    "foodsBusy": "Kei te pukumahi te pātengi raraunga kai. Whakamātau anō ā te meneti."
+    "foodsBusy": "Kei te pukumahi te pātengi raraunga kai. Whakamātau anō ā te meneti.",
+    "targetsChanged": "I huri ō whāinga i a koe e tuwhera ana i tēnei. Kei te whakaaturia ngā mea hou ināianei: tirohia, kātahi ka tiaki."
   }
 }

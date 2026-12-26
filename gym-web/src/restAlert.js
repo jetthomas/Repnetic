@@ -3,7 +3,7 @@ import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { t } from './text.js';
 
-// The iPhone app tells the member when a rest is over, even with the phone locked in a pocket.
+// The phone apps tell the member when a rest is over, even with the phone locked in a pocket.
 // The website can't (a home-screen web app has no timed notifications), so these do nothing there
 const native = Capacitor.isNativePlatform();
 const ID = 1; // one rest at a time, so a new one replaces it

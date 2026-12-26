@@ -167,7 +167,8 @@
     "main": "Principal",
     "backOnline": "De nuevo en línea",
     "noSignal": "Sin señal.",
-    "yourWorkoutIsSavedOn": "Tu entreno está guardado en este teléfono y se subirá cuando vuelvas a tener conexión."
+    "yourWorkoutIsSavedOn": "Tu entreno está guardado en este teléfono y se subirá cuando vuelvas a tener conexión.",
+    "ourServerIsDown": "Nuestro servidor está caído ahora mismo."
   },
   "barChart": {
     "day": "Día",
@@ -329,7 +330,6 @@
     "cancel": "Cancelar",
     "editYourMessage": "Edita tu mensaje",
     "message": "Mensaje para {name}",
-    "enter": "Intro",
     "save": "Guardar",
     "send": "Enviar",
     "charactersLeft": "Quedan {number} caracteres",
@@ -632,7 +632,6 @@
   },
   "exercisePicker": {
     "addExercise": "Añadir ejercicio",
-    "escape": "Escape",
     "backToTheList": "Volver a la lista",
     "howToDo": "Cómo hacerlo",
     "close": "Cerrar",
@@ -1461,6 +1460,7 @@
     "startANewStreak": "Empieza una nueva racha",
     "trainThisWeekToKeep": "Entrena esta semana para mantener tu racha.",
     "today": "Hoy",
+    "trained": "entrenado",
     "comingUp": "por venir",
     "noWorkout": "sin entreno"
   },
@@ -1664,7 +1664,8 @@
     "remove2": "Quitar",
     "discardThisWorkout": "¿Descartar este entreno?",
     "everythingLoggedInItIs": "Se elimina todo lo registrado en él, también en tus otros dispositivos.",
-    "discard": "Descartar"
+    "discard": "Descartar",
+    "phoneIsFull": "El almacenamiento del teléfono está lleno, así que este entreno no se está guardando en él. Quédate en esta página hasta que toques Terminar."
   },
   "workoutShareCard": {
     "bw": "PC + {weight} {unit}",

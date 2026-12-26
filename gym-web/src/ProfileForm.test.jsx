@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { saveHealth } from './api';
+import { getHealth, saveHealth } from './api';
 import ProfileForm from './ProfileForm';
 
 vi.mock('./api', () => ({
+  getHealth: vi.fn(),
   saveHealth: vi.fn(() => Promise.resolve()),
   deleteHealth: vi.fn(() => Promise.resolve()),
 }));
@@ -109,4 +110,26 @@ test('the saved date of birth fills three boxes; a half-typed one stops Save, a 
   fireEvent.click(save());
   await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
   expect(saveHealth.mock.calls[1][1].birthDate).toBeNull();
+});
+
+test('targets a PT set while the form was open show before anything of theirs is changed', async () => {
+  const opened = { goal: 'lose', kcalTarget: 1800, activity: 2 };
+  const theirs = { goal: 'bulk', kcalTarget: 2600, activity: 2 };
+  const says = 'Your targets were changed while this was open.';
+  saveHealth.mockClear();
+  saveHealth.mockRejectedValueOnce(Object.assign(new Error(says), { status: 409 }));
+  getHealth.mockResolvedValueOnce(theirs);
+  const onSaved = vi.fn();
+  render(<ProfileForm token="t" profile={opened} today="2026-12-27" onSaved={onSaved} />);
+  type('Or set your own daily calories', '2000');
+  fireEvent.click(save());
+  expect(await screen.findByText(says)).toBeTruthy();
+  expect(onSaved).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Or set your own daily calories').value).toBe('2600');
+  expect(saveHealth.mock.calls[0][2]).toBe(opened);
+  // Seen now, so it saves
+  fireEvent.click(save());
+  await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  expect(saveHealth.mock.calls[1][1]).toMatchObject({ goal: 'bulk', kcalTarget: 2600 });
+  expect(saveHealth.mock.calls[1][2]).toBe(theirs);
 });

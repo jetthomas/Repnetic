@@ -98,9 +98,10 @@ pub async fn wait_for_news(
     Ok(Json(News { seen }))
 }
 
-// Every route below starts here: which end of the link this member is on. A PT only while it's
-// active and the client's account open, as for the client's log (coaching.rs, as_client). The client
-// also after it ended, to read what they keep. Every refusal reads the same
+// Which end of the link this member is on. Every route below starts here, but unread and delete_chat,
+// which check it in their own SQL. A PT only while it's active and the client's account open, as for the
+// client's log (coaching.rs, as_client). The client also after it ended, to read what they keep. Every
+// refusal reads the same
 async fn side(db: &mut Db, user_id: i32, link: i32) -> ApiResult<Side> {
     let row = one_row(
         db,

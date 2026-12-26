@@ -163,7 +163,7 @@ body {
 }
 
 /* Archivo's narrow cut for titles and big figures, like the numbers stamped on a plate. Already
-   narrow, so no tighter letter-spacing (this outweighs the titles' own). Inputs are named too: form
+   narrow, so no tighter letter-spacing (this outweighs most titles' own). Inputs are named too: form
    controls don't take the page's font width */
 :is(
   .page-title,
@@ -236,7 +236,7 @@ label:has(> input[type='file']:focus-visible) {
 
 /* ---------- Buttons ---------- */
 
-/* Pills. Secondary is an outline; login-btn and .filled are the white primary; .danger is a red outline.
+/* Pills. Secondary is an outline; login-btn and .filled are the solid primary; .danger is a red outline.
    login-btn, pill-btn and outline-btn share the shape, so code written for any of them keeps working */
 .login-btn,
 .pill-btn,
@@ -708,7 +708,7 @@ form > .hint:first-child {
 }
 
 /* A slow shine across them, so the wait reads as working. It loops rather than answering a tap, so
-   it's the one motion over 300ms (css.test.js) */
+   it may run past 300ms, as the few others that loop do (css.test.js) */
 @media (prefers-reduced-motion: no-preference) {
   .skeleton-bar,
   .skeleton-text {
@@ -761,7 +761,7 @@ form > .hint:first-child {
   width: 18px;
   height: 18px;
   margin: 0;
-  /* Solid white when ticked; the browser picks a dark tick to go on it */
+  /* The main colour when ticked; the browser picks a tick that shows on it */
   accent-color: var(--primary);
   cursor: pointer;
 }
@@ -776,7 +776,7 @@ form > .hint:first-child {
   cursor: pointer;
 }
 
-/* A tick box drawn as an on/off switch: white with a dark knob when on. Pressed, the knob
+/* A tick box drawn as an on/off switch: the main colour when on. Pressed, the knob
    stretches toward the other side (.switch:active), then slides there and settles round */
 .switch {
   flex-shrink: 0;
@@ -825,7 +825,7 @@ form > .hint:first-child {
   }
 }
 
-/* Radio buttons as one bar; the chosen one is solid white */
+/* Radio buttons as one bar; the chosen one is solid */
 .segmented {
   display: grid;
   grid-auto-columns: 1fr;
@@ -1359,7 +1359,7 @@ main:focus {
   height: 36px;
 }
 
-/* SegmentedNav: a pill track whose open button has one white pill sliding behind it.
+/* SegmentedNav: a pill track whose open button has one solid pill sliding behind it.
    The account button sits alone in the same track */
 .seg-nav,
 .account-track {
@@ -1553,7 +1553,7 @@ main:focus {
     scroll-padding-top: calc(64px + env(safe-area-inset-top));
   }
 
-  /* Slimmer, so its track doesn't touch the 64px bar's edges */
+  /* Less room at its sides than on a wide screen */
   .nav-account {
     padding-block: 4px;
     padding-inline: 16px 4px;
@@ -1815,7 +1815,7 @@ main:focus {
   margin-top: 8px;
 }
 
-/* A panel's big name: the last workout */
+/* The crash screen's big line */
 .headline {
   margin: 12px 0 16px;
   font-size: 3rem;
@@ -1849,7 +1849,7 @@ main:focus {
   margin-top: 16px;
 }
 
-/* A card that folds from its title row (Fold.jsx): Admin's Overview on a phone */
+/* A card that folds from its title row (Fold.jsx): Account, Welcome, and Admin's Overview on a phone */
 .fold {
   padding: 0 20px;
 }
@@ -2115,7 +2115,7 @@ button.row:focus-visible {
   margin-top: 8px;
 }
 
-/* A plain divided list inside a panel: History, a meal's foods */
+/* A plain divided list inside a panel: History, a PT's clients, Admin's notices */
 .list {
   margin: 0;
   padding: 0;
@@ -2151,7 +2151,7 @@ button.row:focus-visible {
   border-top: 1px solid var(--border);
 }
 
-/* "62 min · 18 sets" over "yesterday", on the right */
+/* "15 sets in 52 min", on the right */
 .row-end {
   display: grid;
   justify-items: end;
@@ -2845,12 +2845,12 @@ button.row:focus-visible {
 }
 .bar {
   width: 84%;
-  /* --v is the day's share of the tallest bar; 18px stays free for the number above */
+  /* --v is the day's share of the tallest bar; 16px stays free for the number above */
   height: calc((100% - 16px) * var(--v));
   background: var(--primary);
   border-radius: 4px 4px 0 0;
 }
-/* Black and white only: a warning is grey, an alert is red */
+/* A warning is grey, an alert is red */
 .bar.warn {
   background: var(--muted-foreground);
 }
@@ -3074,7 +3074,7 @@ button.row:focus-visible {
   }
 }
 
-/* Repnetic Plus to join or to fix: the one white panel, so it stands out */
+/* Repnetic Plus to join or to fix: the one solid panel, so it stands out */
 .card.plus {
   color: var(--primary-foreground);
   background: var(--primary);
@@ -3219,7 +3219,7 @@ button.row:focus-visible {
   }
 }
 
-/* ---------- Dialog (ConfirmDialog.jsx) ---------- */
+/* ---------- Pop-ups (useModal.js) and what's in them ---------- */
 
 /* A menu takes the focus itself (MoreMenu.jsx); its rows show their own */
 .sheet:focus {
@@ -3330,6 +3330,11 @@ html:has(dialog:modal) {
 }
 
 .sheet .picks + .upgrade-terms {
+  margin-top: 16px;
+}
+
+/* The payment error keeps .msg's gap, which .sheet p takes away */
+.sheet .upgrade-terms + .msg {
   margin-top: 16px;
 }
 
@@ -4192,6 +4197,8 @@ html:has(dialog:modal) {
   border-top: 1px solid var(--border);
 }
 
+/* ---------- Crash screen (CrashScreen.jsx) ---------- */
+
 /* The crash screen (CrashScreen.jsx): one centred panel with the big Reload button */
 .empty-state {
   display: grid;
@@ -4213,6 +4220,8 @@ html:has(dialog:modal) {
   margin: 0;
   font-size: 1rem;
 }
+
+/* ---------- The workout in progress (WorkoutScreen.jsx, ExerciseCard.jsx) ---------- */
 
 /* In progress: the name on the left and the clock on the right, both at title size */
 .workout > .workout-head {
@@ -4667,6 +4676,8 @@ html:has(dialog:modal) {
   }
 }
 
+/* ---------- A routine's exercises (RoutineEditor.jsx), and dragging (useReorder.js) ---------- */
+
 /* A routine's exercises: the name, then its sets and targets in small boxes */
 .routine-item {
   padding-inline: 0;
@@ -4990,7 +5001,9 @@ html:has(.lifted) {
   margin: 0 0 8px;
 }
 
-/* Done: a square that turns solid white with a dark tick */
+/* ---------- Ticking a set, and Finish ---------- */
+
+/* Done: a square with a tick, plate red once it's tapped (below) */
 .tick {
   position: relative;
   display: inline-grid;
@@ -5012,7 +5025,7 @@ html:has(.lifted) {
   border-color: var(--plate-red);
 }
 
-/* The one moment of motion while lifting: the tick pops in as the box turns red */
+/* The tick pops in as the box turns red */
 @media (prefers-reduced-motion: no-preference) {
   .tick[aria-pressed='true'] svg {
     animation: pop-in 180ms var(--ease-out);
@@ -5034,8 +5047,8 @@ html:has(.lifted) {
   margin: 0;
 }
 
-/* Finish takes the full width; Discard sits well below it as a quiet text button, so it's never the
-   thumb's target at the end of a session (it still asks first) */
+/* ---------- Notes over any page (Reconnect.jsx, ExportNote.jsx) ---------- */
+
 /* Can't connect (Reconnect.jsx) and a finished export (ExportNote.jsx): over any page, above the rest
    bar and the phone's tabs. In .rest-bar's colours, with its buttons */
 .float-notes {
@@ -5113,6 +5126,8 @@ html:has(.lifted) {
   color: var(--muted-foreground);
 }
 
+/* Finish takes the full width; Discard sits well below it as a quiet text button, so it's never the
+   thumb's target at the end of a session (it still asks first) */
 .finish-row.stacked {
   flex-direction: column;
   align-items: center;
@@ -5124,7 +5139,9 @@ html:has(.lifted) {
   padding-inline: 28px;
 }
 
-/* The rest timer: a white pill floating at the bottom */
+/* ---------- Rest timer (RestBar.jsx) ---------- */
+
+/* The rest timer: a solid pill floating at the bottom */
 .rest-bar {
   position: fixed;
   bottom: calc(16px + env(safe-area-inset-bottom));
@@ -5227,6 +5244,8 @@ html:has(.rest-bar) {
   }
 }
 
+/* ---------- The workout on a phone ---------- */
+
 /* A phone needs every pixel for the sets: tighter cards, cells and headings, so every column fits */
 @media (max-width: 480px) {
   .workout .card {
@@ -5282,7 +5301,7 @@ html:has(.rest-bar) {
     padding-inline: 0;
   }
 
-  /* Finish across the width; Discard a quiet red line under it, not its equal */
+  /* One under the other */
   .finish-row {
     flex-direction: column;
   }
@@ -5312,6 +5331,8 @@ html:has(.rest-bar) {
     font-size: 0;
   }
 }
+
+/* ---------- The loaded bar (Barbell.jsx), and an exercise's notes ---------- */
 
 /* The bar loaded for the next set, edge to edge across the card (Barbell.jsx) */
 .barbell {
@@ -5468,12 +5489,12 @@ html:has(.rest-bar) {
   font-variant-numeric: tabular-nums;
 }
 
-/* The "Show RIR" tick box on the Account screen */
+/* A tick box in a card (Unilateral on an exercise): the card spaces it */
 .card .check {
   margin: 0;
 }
 
-/* ---------- Muscle map (MuscleMap.jsx) ---------- */
+/* ---------- Muscle map (musclemap.jsx) ---------- */
 
 /* The figure beside its numbers; stacked on a phone */
 .muscle-map {
@@ -5616,7 +5637,7 @@ html:has(.rest-bar) {
   border-radius: 4px;
 }
 
-/* Which plates the gym has: white when on */
+/* Which plates the gym has: solid when on */
 .plate-have span {
   display: block;
   margin: 16px 0 8px;
@@ -5730,7 +5751,6 @@ html:has(.rest-bar) {
     margin-block: -16px;
   }
 
-  /* The gap stands in for the space before an arrow, which a flex box drops */
   .link-btn {
     display: flex;
     align-items: center;
@@ -5756,7 +5776,7 @@ html:has(.rest-bar) {
   margin-top: 0;
 }
 
-/* Buttons side by side: previous day, next day and Edit target; Deactivate and Delete */
+/* Buttons side by side: Prev, the day and Next on Calories; Deactivate and Delete */
 .head-actions {
   display: flex;
   flex-wrap: wrap;
@@ -5771,7 +5791,7 @@ html:has(.rest-bar) {
   }
 }
 
-/* A track with a white fill; --v is how full it is, from 0 to 1 */
+/* A grey track with a solid fill; --v is how full it is, from 0 to 1 */
 .meter {
   height: 8px;
   overflow: hidden;
@@ -5783,7 +5803,7 @@ html:has(.rest-bar) {
   display: block;
   width: calc(100% * var(--v));
   height: 100%;
-  /* White, or the macro's colour inside a macro tile */
+  /* The main colour, or the macro's inside a macro tile */
   background: var(--macro, var(--primary));
   border-radius: 999px;
 }
@@ -5804,7 +5824,7 @@ html:has(.rest-bar) {
   --macro: var(--fat);
 }
 
-/* A white arc on a grey track, drawn clockwise from the top; --v is how full, 0 to 1 */
+/* A solid arc on a grey track, drawn clockwise from the top; --v is how full, 0 to 1 */
 .ring {
   position: relative;
   flex-shrink: 0;
@@ -6007,7 +6027,7 @@ html:has(.rest-bar) {
   color: var(--fat);
 }
 
-/* One food: name with its calories and macros under it, then Edit and Remove */
+/* A row with its name, a line under it and its buttons: an ingredient, a swap, a weigh-in, a client */
 .food-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -6703,6 +6723,8 @@ html:has(.rest-bar) {
   margin: 0;
 }
 
+/* ---------- Welcome page (Welcome.jsx) ---------- */
+
 /* The Welcome page (Welcome.jsx): what a signed-out visitor to the website sees first */
 .welcome-head {
   display: flex;
@@ -7031,6 +7053,8 @@ html:has(.rest-bar) {
   }
 }
 
+/* ---------- Form parts any page uses ---------- */
+
 /* Deleting health data sits apart below a line, like the Account screen's danger zone */
 .form-danger {
   margin-top: 16px;
@@ -7298,7 +7322,7 @@ html:has(.rest-bar) {
   font-size: 0.875rem;
 }
 
-/* Protein, carbs and fat on the calories card, each in its colour */
+/* Protein, carbs and fat on the day's share image, each in its colour */
 .macro-tiles {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -7349,6 +7373,8 @@ html:has(.rest-bar) {
   height: 5px;
 }
 
+/* ---------- A PT's client (ClientOverview.jsx) ---------- */
+
 /* A client's page, for their PT (ClientOverview.jsx): its cards as far apart as the dashboard's */
 .client-over {
   display: grid;
@@ -7393,6 +7419,8 @@ html:has(.rest-bar) {
   font-weight: 600;
   color: var(--foreground);
 }
+
+/* ---------- The dashboard's calories (CaloriesCard.jsx) ---------- */
 
 /* The dashboard's calories (CaloriesCard.jsx): a ring per macro, with what's left and each macro
    eaten out of its goal beside them */
@@ -7510,6 +7538,8 @@ html:has(.rest-bar) {
     font-size: 1rem;
   }
 }
+
+/* ---------- Progress page (ProgressPage.jsx) ---------- */
 
 /* Your lifts (YourLifts.jsx): one lift's line over 12 weeks, then the lifts to pick from */
 .lifts h3 {
@@ -7905,6 +7935,8 @@ html:has(.rest-bar) {
   pointer-events: none;
 }
 
+/* ---------- Barcode scanner (BarcodeScanner.jsx) ---------- */
+
 /* Barcode scanner (BarcodeScanner.jsx): the camera over the whole screen, like a phone's own camera
    app, with the box to aim at in the middle. Its words and buttons are white whatever the theme:
    they sit on the camera picture */
@@ -8036,7 +8068,7 @@ html:has(.rest-bar) {
   color: var(--muted-foreground);
 }
 
-/* Lens buttons, like a phone's camera app: in the app's tab track, the open lens a white pill like
+/* Lens buttons, like a phone's camera app: in the app's tab track, the open lens a solid pill like
    the open tab */
 .lens-picker {
   display: flex;
@@ -8179,6 +8211,8 @@ html:has(.rest-bar) {
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
 }
 
+/* ---------- Superset link (SupersetLink.jsx) ---------- */
+
 /* Between two exercises (cards in a workout, rows in a routine): links them as a superset.
    Off, a quiet dashed pill; on, a solid one. A finished workout shows the solid one as text */
 .superset-link {
@@ -8214,6 +8248,8 @@ p.superset-link {
     color: var(--foreground);
   }
 }
+
+/* ---------- Calendar (WorkoutCalendar.jsx) ---------- */
 
 /* History as a calendar (WorkoutCalendar.jsx): the month between Prev and Next, then the days */
 .calendar {
@@ -8257,7 +8293,7 @@ p.superset-link {
   text-align: center;
 }
 
-/* One day: a circle, filled white on a day trained */
+/* One day: a circle, plate red on a day trained; today is the main colour */
 .cal-day {
   display: inline-grid;
   place-items: center;
@@ -8292,12 +8328,14 @@ p.superset-link {
   outline-offset: 2px;
 }
 
+/* ---------- Import (ImportCard.jsx) ---------- */
+
 /* Import workouts: the kg / lb choice for a file that doesn't say, above its exercises */
 .import-unit {
   margin: 16px 0 0;
 }
 
-/* Import doubles as the progress bar while it saves (ImportCard.jsx): the button stays white up to
+/* Import doubles as the progress bar while it saves (ImportCard.jsx): the button stays solid up to
    --done, and a grey copy with the same words covers the rest. Idle, --done is 100%: a plain button */
 .import-btn {
   position: relative;
@@ -9035,7 +9073,7 @@ a.ghost-btn {
   color: var(--muted-foreground);
 }
 
-/* The macro tiles, as on the home screen; the card's gap spaces them */
+/* The card's gap spaces the macro tiles */
 .share-card .macro-tiles {
   margin: 0;
 }
@@ -9275,6 +9313,8 @@ a.ghost-btn {
   }
 }
 
+/* ---------- Goal weight (GoalWeight.jsx) ---------- */
+
 /* The Weight card's goal (GoalWeight.jsx), and its line on the trend */
 .goal-set {
   width: 100%;
@@ -9325,6 +9365,8 @@ a.ghost-btn {
   color: var(--muted-foreground);
 }
 
+/* ---------- Reminders (Reminders.jsx) ---------- */
+
 /* Reminders (Account, App): what a reminder's own settings are, under its switch */
 .remind {
   padding: 4px 0 12px;
@@ -9368,6 +9410,8 @@ a.ghost-btn {
   background: var(--primary);
   border-color: transparent;
 }
+
+/* ---------- Languages: which way they run, and capitals ---------- */
 
 /* What people type runs the way its own words do, whatever language the app is in */
 .bubble,

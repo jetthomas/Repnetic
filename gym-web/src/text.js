@@ -1,8 +1,9 @@
 import en from './text/en.json' with { type: 'json' };
 
 // Every word the app shows is in text/en.json, by the file that shows it, and its translations sit
-// beside it with the same keys. [code, its own name for itself, the locale for dates and numbers]:
-// Māori takes New Zealand's (dateOf), as few browsers have its own
+// beside it with the same keys, all but the admin's, which stay in English. [code, its own name for
+// itself, the locale for dates and numbers]: Māori takes New Zealand's (dateOf), as few browsers have
+// its own
 export const LANGUAGES = [
   ['en', 'English', 'en-AU'],
   ['mi', 'Te reo Māori', 'en-NZ'],

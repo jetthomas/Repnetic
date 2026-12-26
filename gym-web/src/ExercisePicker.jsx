@@ -82,7 +82,7 @@ export default function ExercisePicker({
       // Chrome doesn't always let onCancel keep it open. So Escape is caught before that, and if the
       // browser closes it anyway (Back on Android), it's closed here too, or it couldn't open again.
       // `open`: StrictMode closes and reopens it as it mounts
-      onKeyDown={(e) => looking && e.key === t('exercisePicker.escape') && leave(e)}
+      onKeyDown={(e) => looking && e.key === 'Escape' && leave(e)}
       onClose={(e) => !e.currentTarget.open && onClose()}
       onClick={(e) => closeOnBackdrop(leave)(e)}
     >

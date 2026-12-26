@@ -95,7 +95,7 @@ export const Shield = (p) => (
   </Icon>
 );
 
-// The Clients tab (a PT's)
+// The Clients tab (a PT's), and Welcome
 export const Users = (p) => (
   <Icon {...p}>
     <circle cx="9" cy="7" r="4" />

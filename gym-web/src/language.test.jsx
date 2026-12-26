@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { LANGUAGES } from './text';
 
@@ -8,6 +8,9 @@ vi.mock('./api', () => ({
   getGoalWeight: vi.fn(() => Promise.resolve({ kg: null })),
   getReminders: vi.fn(() => Promise.resolve({ train: null, weigh: null })),
   getMeasurements: vi.fn(() => Promise.resolve([])),
+  getMessages: vi.fn(() => Promise.resolve({ messages: [], more: false, ended: false })),
+  readMessages: vi.fn(() => Promise.resolve()),
+  sendMessage: vi.fn(() => new Promise(() => {})),
 }));
 
 // The language is read once, as the app starts: each test starts it afresh
@@ -64,6 +67,29 @@ test.each(LANGUAGES.map(([code]) => code))('the app loads in %s', async (code) =
   await start(code);
   const { default: App } = await import('./App');
   expect(App).toBeTypeOf('function');
+});
+
+// A key is called Enter whatever the language, though French keyboards print Entrée on it
+test('Enter sends a chat message in every language, and Shift+Enter starts a line', async () => {
+  await start('fr');
+  const { default: Chat } = await import('./Chat');
+  const { sendMessage } = await import('./api');
+  await act(async () => {
+    render(<Chat token="t" id={4} name="Ben Oka" onRead={vi.fn()} onClose={vi.fn()} />);
+  });
+  const box = screen.getByRole('textbox', { hidden: true });
+  fireEvent.change(box, { target: { value: 'Salut' } });
+  fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
+  expect(sendMessage).not.toHaveBeenCalled();
+  await act(async () => fireEvent.keyDown(box, { key: 'Enter' }));
+  expect(sendMessage).toHaveBeenCalledTimes(1);
+});
+
+test('a day trained is read out in the language picked', async () => {
+  await start('fr');
+  const { default: WeekCard } = await import('./WeekCard');
+  render(<WeekCard dates={[new Date().toISOString()]} any />);
+  expect(screen.getByText('entraînement fait')).toBeTruthy();
 });
 
 // The export's headings are English in every language, and its set types, meals and parts with them

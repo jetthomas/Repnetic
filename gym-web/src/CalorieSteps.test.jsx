@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
-import { saveHealth } from './api';
+import { getHealth, saveHealth } from './api';
 import CalorieSteps from './CalorieSteps';
 
-vi.mock('./api', () => ({ saveHealth: vi.fn(() => Promise.resolve()) }));
+vi.mock('./api', () => ({ getHealth: vi.fn(), saveHealth: vi.fn(() => Promise.resolve()) }));
 
 const type = (label, value) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -69,6 +69,26 @@ test('their own number needs none of the answers about them', async () => {
     weightKg: null,
     today: null,
   });
+});
+
+test('targets a PT set during the steps stay, with the answers saved beside them', async () => {
+  const theirs = { goal: 'bulk', kcalTarget: 2600, heightCm: null, weightKg: null };
+  saveHealth.mockRejectedValueOnce(Object.assign(new Error('changed'), { status: 409 }));
+  getHealth.mockResolvedValueOnce(theirs);
+  const onSaved = vi.fn();
+  render(<CalorieSteps token="t" profile={known} today="2026-12-27" onSaved={onSaved} />);
+  fireEvent.click(screen.getByLabelText(/^Maintain/));
+  tap('Next');
+  type('Weight (kg)', '74.2');
+  tap('Use my own number');
+  await title('Your daily target');
+  type('Daily calories', '2200');
+  tap('Save');
+  await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  expect(saveHealth.mock.calls[0][2]).toBe(known);
+  const [, saved, was] = saveHealth.mock.calls[1];
+  expect(saved).toMatchObject({ goal: 'bulk', kcalTarget: 2600, weightKg: 74.2 });
+  expect(was).toBe(theirs);
 });
 
 test("the phone's Back goes one step back, with the answers kept", async () => {

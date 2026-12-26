@@ -1,8 +1,8 @@
-// Ready-made splits for the Routines screen (ReadySplits.jsx): the member picks a goal, how many days a
-// week they train and, where two splits fit, which one, and gets that split's routines, each exercise
-// with sets and reps for the goal. At the gym or bodyweight only: a bodyweight plan is the gym plan with
-// each exercise traded for its calisthenics stand-in (BODYWEIGHT). The exercises are the library's
-// classics, named as exercises.json names them
+// Ready-made splits, for the Workout tab (ReadySplits.jsx) and a new member's first day (FirstDay.jsx):
+// the member picks a goal, how many days a week they train and, where two splits fit, which one, and
+// gets that split's routines, each exercise with sets and reps for the goal. At the gym or bodyweight
+// only: a bodyweight plan is the gym plan with each exercise traded for its calisthenics stand-in
+// (BODYWEIGHT). The exercises are the library's classics, named as exercises.json names them
 import { t } from './text.js';
 
 // [id, label, the main lifts' [sets, reps], the other exercises']

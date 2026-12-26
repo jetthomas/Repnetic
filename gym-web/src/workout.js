@@ -10,7 +10,7 @@ import { t } from './text.js';
 // added on top (a belt, a vest), 0 when nothing is
 export const isBodyweight = (equipment) => equipment === 'body only';
 
-// An empty row
+// An empty row. Its fields are strings while typing; `weight` is in the draft's unit
 export const newSet = () => ({ weight: '', reps: '', rir: '', done: false });
 
 // A unilateral exercise's row as a left and a right row

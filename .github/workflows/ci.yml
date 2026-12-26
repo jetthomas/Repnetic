@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mssql:
-        # The version the live database runs (gymdb)
+        # The version the live database runs (repnetic-db)
         image: mcr.microsoft.com/mssql/server:2025-latest
         env:
           ACCEPT_EULA: 'Y'
@@ -68,7 +68,7 @@ jobs:
         run: |
           sql="docker exec -i ${{ job.services.mssql.id }} /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P $SA_PASSWORD"
           for i in $(seq 30); do $sql -Q "SELECT 1" > /dev/null && break; sleep 2; done
-          $sql -Q "CREATE DATABASE Gym_App"
+          $sql -Q "CREATE DATABASE Repnetic"
           $sql < sql/schema.sql
           sed "s/<a long random password>/$DB_PASSWORD/" sql/security.sql | $sql
       - run: cargo test -- --ignored
@@ -87,7 +87,7 @@ jobs:
           cache: npm
           cache-dependency-path: gym-web/package-lock.json
       - run: npm ci
-      # Known security holes in package-lock.json. Dev packages too: vite preview serves the live site
+      # Known security holes in package-lock.json. Dev packages too: they build the live site
       - run: npm audit
       - run: npm run lint
       # Like cargo fmt --check above: format on save would otherwise fold drift into unrelated diffs
@@ -95,8 +95,8 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # After a push to main, once the web checks pass: build the Android APK the way Make-Apk-Barmetric.command
-  # does and attach it to a new release. The newest is always at /releases/latest/download/BarMetric.apk
+  # After a push to main, once the web checks pass: build the Android APK and attach it to a new
+  # release. The newest is always at /releases/latest/download/BarMetric.apk
   android-apk:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [web]

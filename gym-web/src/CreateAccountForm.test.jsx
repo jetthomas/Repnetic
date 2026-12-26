@@ -1,12 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { socialLogin, timeApi } from './api';
+import { socialLogin, serverReady } from './api';
 import CreateAccountForm from './CreateAccountForm';
 
 vi.mock('./api', () => ({
   register: vi.fn(() => Promise.resolve()),
   socialLogin: vi.fn(),
-  timeApi: vi.fn(() => Promise.resolve(80)),
+  serverReady: vi.fn(() => Promise.resolve(80)),
 }));
 vi.mock('./socialSignIn', () => ({
   socialProviders: ['google'],
@@ -72,7 +72,7 @@ test('Google on an account that needs more goes to Log in, which asks for it', a
 });
 
 test('with the server down it says so and waits; Check again brings the form back', async () => {
-  timeApi.mockRejectedValueOnce(failed(530));
+  serverReady.mockRejectedValueOnce(failed(530));
   await act(async () => render(<CreateAccountForm />));
   expect(screen.getByText('Our server is down right now')).toBeTruthy();
   const create = screen.getByRole('button', { name: 'Create account' });
@@ -85,7 +85,7 @@ test('with the server down it says so and waits; Check again brings the form bac
 test('with the server down it counts down and checks by itself', async () => {
   vi.useFakeTimers();
   onTestFinished(() => vi.useRealTimers());
-  timeApi.mockRejectedValueOnce(failed(530));
+  serverReady.mockRejectedValueOnce(failed(530));
   await act(async () => render(<CreateAccountForm />));
   await act(async () => vi.advanceTimersByTime(10_000));
   screen.getByText('Trying again in 20 s');
@@ -94,7 +94,7 @@ test('with the server down it counts down and checks by itself', async () => {
 });
 
 test("no signal isn't the server being down", async () => {
-  timeApi.mockRejectedValueOnce(new Error("Couldn't connect."));
+  serverReady.mockRejectedValueOnce(new Error("Couldn't connect."));
   await act(async () => render(<CreateAccountForm />));
   expect(screen.queryByText('Our server is down right now')).toBeNull();
 });

@@ -16,7 +16,7 @@ const tidy = (s) =>
     .trim();
 
 console.log(`-- Made by scripts/exercise-steps.mjs: change the steps there, not here. Safe to run again
-USE Gym_App;
+USE Repnetic;
 SET NOCOUNT ON;
 GO`);
 for (const [id, list] of Object.entries(steps)) {

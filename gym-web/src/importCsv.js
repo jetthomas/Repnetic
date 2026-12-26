@@ -1,6 +1,6 @@
-// Workouts from a CSV file, ready for POST /workouts: another app's export, or Repnetic's own (OWN,
-// below). Both other apps' layouts read here have one row per set, and the header row says which one a
-// file is:
+// A CSV file read in: another app's workouts, or Repnetic's own export (OWN, below), which holds food,
+// weigh-ins, water and measurements too. The workouts come out ready for POST /workouts/import. Both other
+// apps' layouts read here have one row per set, and the header row says which one a file is:
 //  - Title Case: Date, Workout Name, Duration, Exercise Name, Set Order, Weight, Reps, ..., RPE.
 //    Weights carry no unit, so the member says which. Set Order is a number, or W/D/F for a
 //    warm-up, drop or failure set

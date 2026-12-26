@@ -77,7 +77,7 @@ That ID is the iPhone 18 Pro simulator on this Mac. A plugged-in iPhone shows up
 
 ### Each time
 
-1. **Make sure the live site is up.** `localhost` on the phone means the phone itself, so the phone calls the API at `https://repnetic.app/api`: the preview server on this Mac, reached through the `barmetric` Cloudflare tunnel. Check that both are running: `npm run build && npm run preview`, and `cloudflared tunnel run barmetric` unless the tunnel runs as a service. Quick tunnels (`cloudflared tunnel --url …`) don't work: the preview server only answers repnetic.app, so nothing reaches the Mac around Cloudflare's rules. Anything you do in the app is real data on the live site.
+1. **Make sure the live site is up.** `localhost` on the phone means the phone itself, so the phone calls the live API at `https://repnetic.app/api`. Cloudflare passes that through the `barmetric` tunnel to the computer the API runs on, so that computer, the API and the tunnel must all be on. To check, open `https://repnetic.app/api/health` in a browser: it says the API is running. Anything you do in the app is real data on the live site.
 2. **Put that address in `.env.ios`:**
    ```
    VITE_API_URL=https://repnetic.app/api
@@ -96,7 +96,6 @@ After the first run you can usually unplug the cable: Xcode can install over Wi-
 Good to know:
 
 - With a free Apple ID, the app stops opening after 7 days. Press ▶ in Xcode again to reinstall it. The paid Apple Developer Program ($99 a year) adds TestFlight, which installs builds without a cable and keeps them for 90 days.
-- While the tunnel runs, anyone with its address can reach your local site and API. The API's rate limits still apply, but stop the tunnel (Ctrl+C) when you're done testing.
 - Over `https://`, "Stay logged in" works. Over the Simulator's plain `http://localhost` it may not survive the app restarting.
 
 ## Files involved
@@ -111,13 +110,13 @@ Good to know:
 
 ## When something goes wrong
 
-| What you see                                             | Why, and what to do                                                                                                                                                                                                                                        |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unable to find utility "simctl"`                        | The command-line tools point at the standalone Command Line Tools, not Xcode. Run step 2 of the one-time setup.                                                                                                                                            |
-| The app won't log in, and nothing seems to happen        | The app on the Simulator or phone is an old build. Rebuild with `npx vite build --mode ios && npx cap run ios`, or `cap sync` then ▶. Also check that the API is running, and `npm run dev` (Simulator) or `npm run preview` (iPhone, through the tunnel). |
-| You have to log in every time the app opens              | `VITE_API_URL` in `.env.ios` doesn't end in `/api`, so the "Stay logged in" cookie is never sent. Over the Simulator's plain `http://` it may still not stick; over `https://repnetic.app` it should.                                                     |
-| Login fails on a real iPhone, but works in the Simulator | `.env.ios` still says `localhost`, or repnetic.app is down (the preview server or the `barmetric` tunnel isn't running). Redo steps 1–3 of "Each time".                                                                                                   |
-| Xcode's console mentions **App Transport Security**      | iOS blocked a plain `http://` address. Use the tunnel's `https://` address. For the Simulator only, you can instead add **App Transport Security Settings → Allows Local Networking = YES** in the app's Info tab.                                         |
-| A Mac pop-up asks to let Xcode use a **github.com** key  | Xcode wants your saved GitHub login, to download packages or check your repo. **Always Allow** is fine.                                                                                                                                                    |
-| The app crashes when you tap scan barcode                | iOS closes an app that asks for the camera without saying why. The reason is `NSCameraUsageDescription` in `ios/App/App/Info.plist`; put it back if something removed it.                                                                                  |
-| The app stopped opening after a week                     | A free Apple ID's install has expired. Press ▶ in Xcode again.                                                                                                                                                                                             |
+| What you see                                             | Why, and what to do                                                                                                                                                                                                                            |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unable to find utility "simctl"`                        | The command-line tools point at the standalone Command Line Tools, not Xcode. Run step 2 of the one-time setup.                                                                                                                                |
+| The app won't log in, and nothing seems to happen        | The app on the Simulator or phone is an old build. Rebuild with `npx vite build --mode ios && npx cap run ios`, or `cap sync` then ▶. Also check that the API and `npm run dev` are running (Simulator), or that the live site is up (iPhone). |
+| You have to log in every time the app opens              | `VITE_API_URL` in `.env.ios` doesn't end in `/api`, so the "Stay logged in" cookie is never sent. Over the Simulator's plain `http://` it may still not stick; over `https://repnetic.app` it should.                                          |
+| Login fails on a real iPhone, but works in the Simulator | `.env.ios` still says `localhost`, or the live API is down (it or the `barmetric` tunnel isn't running). Redo steps 1–3 of "Each time".                                                                                                        |
+| Xcode's console mentions **App Transport Security**      | iOS blocked a plain `http://` address. Use the live site's `https://` address. For the Simulator only, you can instead add **App Transport Security Settings → Allows Local Networking = YES** in the app's Info tab.                          |
+| A Mac pop-up asks to let Xcode use a **github.com** key  | Xcode wants your saved GitHub login, to download packages or check your repo. **Always Allow** is fine.                                                                                                                                        |
+| The app crashes when you tap scan barcode                | iOS closes an app that asks for the camera without saying why. The reason is `NSCameraUsageDescription` in `ios/App/App/Info.plist`; put it back if something removed it.                                                                      |
+| The app stopped opening after a week                     | A free Apple ID's install has expired. Press ▶ in Xcode again.                                                                                                                                                                                 |

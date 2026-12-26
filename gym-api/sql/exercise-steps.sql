@@ -1,5 +1,5 @@
 -- Made by scripts/exercise-steps.mjs: change the steps there, not here. Safe to run again
-USE Gym_App;
+USE Repnetic;
 SET NOCOUNT ON;
 GO
 UPDATE dbo.Exercises SET Instructions = REPLACE(N'Lie down on the floor and secure your feet. Your legs should be bent at the knees.|Place your hands behind or to the side of your head. You will begin with your back on the ground. This will be your starting position.|Flex your hips and spine to raise your torso toward your knees.|At the top of the contraction your torso should be perpendicular to the ground. Reverse the motion, going only 3/4 of the way down.|Repeat for the recommended amount of repetitions.', N'|', NCHAR(10)) WHERE SourceId = N'3_4_Sit-Up' AND OwnerUserId IS NULL;

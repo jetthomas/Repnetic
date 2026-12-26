@@ -8,8 +8,9 @@ use std::{
     net::SocketAddr,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
+    time::Duration,
 };
 
 use chrono::Datelike;
@@ -23,7 +24,9 @@ use crate::social::{
     Apple, Provider, check_link_password, link_or_create, owner_of,
     tests::{EC_KEY, id_token, key_set},
 };
-use crate::state::{AppState, all_rows, batch, connect, count_rows, one_row, set_user};
+use crate::state::{
+    AppState, all_rows, batch, connect, count_rows, deliver, letter, one_row, set_user,
+};
 use crate::tokens::{
     CLEAR_REFRESH, make_email_token, make_reset_token, make_self_reset_token, make_verify_token,
 };
@@ -86,7 +89,7 @@ struct Api {
     base: String,
     http: reqwest::Client,
     state: Arc<AppState>,
-    // Every form posted to Apple's token and revoke addresses: (path, form)
+    // Every form posted to the fake Apple and Stripe: (path, form)
     apple_calls: Calls,
     // Every email the API sent, as the mail server got it: headers, a blank line, then the body
     mail: Mail,
@@ -101,9 +104,11 @@ async fn fake_mail_server(mail: Mail) -> u16 {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
+    let was_busy = Arc::new(AtomicBool::new(false));
     tokio::spawn(async move {
         while let Ok((socket, _)) = listener.accept().await {
             let mail = mail.clone();
+            let was_busy = was_busy.clone();
             tokio::spawn(async move {
                 let (read, mut write) = socket.into_split();
                 let mut lines = BufReader::new(read).lines();
@@ -124,6 +129,11 @@ async fn fake_mail_server(mail: Mail) -> u16 {
                             // A message saying so is turned away, as a real server might
                             if message.contains("Refuse this one.") {
                                 b"554 refused\r\n"
+                            // And one saying so has to come back later, the first time
+                            } else if message.contains("Too busy for this one.")
+                                && !was_busy.swap(true, Ordering::Relaxed)
+                            {
+                                b"451 later\r\n"
                             } else {
                                 mail.lock().unwrap().push(message);
                                 b"250 kept\r\n"
@@ -147,7 +157,8 @@ const APPLE_WEB: &str = "com.barmetric.web";
 
 // Apple and Google, played by a server on a spare port: the key set they sign tokens with, and
 // Apple's code swap and revoke, which answer as Apple does and note what they were sent. Also
-// Stripe's customer update, the Plus price, and one active Plus subscription for any customer, under /stripe
+// Stripe, under /stripe: the customer update, checkout, discount codes, the Plus price, and one active Plus
+// subscription for any customer
 async fn fake_apple_and_google(calls: Calls) -> String {
     use axum::{
         Form, Json,
@@ -294,6 +305,11 @@ async fn fake_apple_and_google(calls: Calls) -> String {
 
 // The API as main() serves it, on a port of its own, mailing to fake_mail_server
 async fn api() -> Api {
+    api_with(|_| {}).await
+}
+
+// As api(), with something in its state changed, e.g. an address nothing answers at
+async fn api_with(change: impl FnOnce(&mut AppState)) -> Api {
     let _ = dotenvy::dotenv();
     let apple_calls = Calls::default();
     let fake = fake_apple_and_google(apple_calls.clone()).await;
@@ -309,7 +325,7 @@ async fn api() -> Api {
     apple.id.keys_url = format!("{fake}/keys");
     apple.token_url = format!("{fake}/token");
     apple.revoke_url = format!("{fake}/revoke");
-    let state = Arc::new(AppState {
+    let mut state = AppState {
         db_config: crate::db_config(),
         jwt_secret: "api-tests-secret-that-is-at-least-32-chars".into(),
         totp_key: totp_key("api-tests-totp-key-that-is-at-least-32-chars"),
@@ -333,7 +349,7 @@ async fn api() -> Api {
         )),
         apple: Some(apple),
         turnstile: None,
-    });
+    };
     // Every sign-up here spends the mail allowance everyone shares (may_mail), and support messages
     // theirs, which outlast a run in dbo.RateLimits: without this, runs close together on one database
     // would find them spent
@@ -346,6 +362,8 @@ async fn api() -> Api {
         )
         .await
         .unwrap();
+    change(&mut state);
+    let state = Arc::new(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let app = crate::routes(state.clone());
@@ -1541,6 +1559,43 @@ async fn free_members_keep_to_the_free_limits_and_plus_routes_refuse_them() {
     );
 }
 
+// Plus lasts while Stripe is paid or still trying to be (past_due), and stops when it says so
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn plus_stops_when_the_subscription_does() {
+    let api = api().await;
+    let a = api.member().await;
+    let mut db = connect(&api.state).await.unwrap();
+    for (membership, plus) in [
+        ("active", true),
+        ("trialing", true),
+        ("past_due", true),
+        ("canceled", false),
+        ("unpaid", false),
+        ("incomplete_expired", false),
+    ] {
+        db.execute(
+            "UPDATE dbo.Users SET MembershipStatus = @P1 WHERE Id = @P2",
+            &[&membership, &a.id],
+        )
+        .await
+        .unwrap();
+        let (status, _) = api.by(&a, Method::GET, "/me/recipes", None).await;
+        let expected = if plus {
+            StatusCode::OK
+        } else {
+            StatusCode::FORBIDDEN
+        };
+        assert_eq!(status, expected, "{membership}: a Plus page");
+        let (_, account) = api.by(&a, Method::GET, "/account", None).await;
+        assert_eq!(
+            account["plus"],
+            json!(plus),
+            "{membership}: what the app shows"
+        );
+    }
+}
+
 // Recipes are Plus only, kept apart from plain saved meals (an older app would log a recipe's every
 // serving at once), and only their owner can change or delete one
 #[tokio::test]
@@ -1710,6 +1765,7 @@ async fn race(api: &Api, m: &Member, path: &str, body: impl Fn(usize) -> Value) 
         assert!(
             [
                 StatusCode::CREATED,
+                StatusCode::OK, // stored already
                 StatusCode::BAD_REQUEST,
                 StatusCode::FORBIDDEN
             ]
@@ -2271,15 +2327,15 @@ async fn admins_make_and_turn_off_discount_codes() {
 }
 
 // The Plus extras the app shows come from the server, so a changed app can't show them to a free
-// member: the weekly sets card (/me/muscles?days=7) and the weight to try next (`next` from /best)
+// member: muscles further back than 30 days (/me/muscles) and the weight to try next (`next` from /best)
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn plus_extras_come_only_from_the_server() {
     let api = api().await;
     let a = api.member().await;
     let press = api.own_exercise(&a, "Extras press").await;
-    // Today, and 10 days ago: inside 30 days, outside 7
-    for days_ago in [0, 10] {
+    // Today, 10 days ago (inside 30 days, outside 7) and 60 days ago
+    for days_ago in [0, 10, 60] {
         let mut w = workout(&client_id(), press);
         w["date"] = json!((chrono::Utc::now() - chrono::Duration::days(days_ago)).to_rfc3339());
         let (status, text) = api.by(&a, Method::POST, "/workouts", Some(w)).await;
@@ -2287,18 +2343,19 @@ async fn plus_extras_come_only_from_the_server() {
     }
     let best = format!("/exercises/{press}/best");
     let extras = async || {
-        let (_, muscles) = api.by(&a, Method::GET, "/me/muscles?days=7", None).await;
+        let mut sets = Vec::new();
+        for days in [7, 30, 365] {
+            let path = format!("/me/muscles?days={days}");
+            let (_, muscles) = api.by(&a, Method::GET, &path, None).await;
+            sets.push(muscles[0]["sets"].clone());
+        }
         let (_, bests) = api
             .by(&a, Method::GET, &format!("{best}?reps=8"), None)
             .await;
-        (muscles, bests["next"].clone())
+        (json!(sets), bests["next"].clone())
     };
-    let (muscles, next) = extras().await;
-    assert_eq!(
-        muscles,
-        json!([{ "muscle": "chest", "sets": 2.0 }]),
-        "free: always 30 days"
-    );
+    let (sets, next) = extras().await;
+    assert_eq!(sets, json!([1.0, 2.0, 2.0]), "free: 30 days at most");
     assert_eq!(next, Value::Null, "free: no suggestion");
 
     let mut db = connect(&api.state).await.unwrap();
@@ -2308,12 +2365,8 @@ async fn plus_extras_come_only_from_the_server() {
     )
     .await
     .unwrap();
-    let (muscles, next) = extras().await;
-    assert_eq!(
-        muscles,
-        json!([{ "muscle": "chest", "sets": 1.0 }]),
-        "Plus: the 7 days asked for"
-    );
+    let (sets, next) = extras().await;
+    assert_eq!(sets, json!([1.0, 2.0, 3.0]), "Plus: the days asked for");
     assert_eq!(next, json!({ "topKg": 60.0, "up": true }), "every rep hit");
     let (_, bests) = api
         .by(&a, Method::GET, &format!("{best}?reps=10"), None)
@@ -2899,6 +2952,41 @@ async fn a_log_from_years_ago_can_be_put_back() {
     for kind in ["food", "bodyWeights", "water", "measurements"] {
         assert_eq!(export[kind][0]["date"], json!(day), "{kind}");
     }
+}
+
+// A day takes 100 foods, however they're sent, and a list that doesn't all fit adds none of itself
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_day_takes_100_foods_and_no_more() {
+    let api = api().await;
+    let a = api.member().await;
+    let today = chrono::Utc::now().date_naive();
+    let yesterday = today - chrono::Duration::days(1);
+    let oats =
+        json!({ "name": "Oats", "kcal": 300, "proteinG": 10.0, "carbsG": 50.0, "fatG": 5.0 });
+    let many = async |n: usize| {
+        let foods = vec![oats.clone(); n];
+        let body = json!({ "date": today, "meal": "lunch", "foods": foods });
+        api.by(&a, Method::POST, "/me/food/many", Some(body))
+            .await
+            .0
+    };
+    let one = async |date: chrono::NaiveDate| {
+        let body = json!({ "date": date, "meal": "lunch", "name": "Oats", "kcal": 300 });
+        api.by(&a, Method::POST, "/me/food", Some(body)).await.0
+    };
+    for n in [30, 30, 30, 9] {
+        assert_eq!(many(n).await, StatusCode::CREATED);
+    }
+    assert_eq!(many(2).await, StatusCode::BAD_REQUEST, "99 and 2 more");
+    assert_eq!(one(today).await, StatusCode::CREATED, "the 100th");
+    assert_eq!(one(today).await, StatusCode::BAD_REQUEST, "the 101st");
+    assert_eq!(
+        many(1).await,
+        StatusCode::BAD_REQUEST,
+        "the 101st, as a list"
+    );
+    assert_eq!(one(yesterday).await, StatusCode::CREATED, "another day");
 }
 
 // One food, then two at once: each comes back on its day, in its meal, with its own numbers
@@ -3916,6 +4004,45 @@ async fn two_factor_secrets_are_sealed_in_the_database() {
     assert_eq!(status, StatusCode::OK, "{text}");
 }
 
+// A 2FA code someone saw over a shoulder is no use once it has logged its owner in, nor is an older one
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_2fa_code_works_only_once() {
+    let api = api().await;
+    let a = api.member().await;
+    api.turn_on_2fa(&a).await;
+    let mut db = connect(&api.state).await.unwrap();
+    let sealed = one_row(
+        &mut db,
+        "SELECT TotpSecret FROM dbo.Users WHERE Id = @P1",
+        &[&a.id],
+    )
+    .await
+    .unwrap()
+    .and_then(|r| r.get::<&str, _>(0).map(String::from))
+    .unwrap();
+    let secret = open_secret(&api.state.totp_key, a.id, &sealed).unwrap();
+    let totp = make_totp(secret, &a.email).unwrap();
+    let now = chrono::Utc::now().timestamp() as u64;
+    for (code, expected, which) in [
+        (totp.generate(now), StatusCode::OK, "a fresh one"),
+        (totp.generate(now), StatusCode::BAD_REQUEST, "the same one"),
+        (
+            totp.generate(now - 30),
+            StatusCode::BAD_REQUEST,
+            "the one before it",
+        ),
+    ] {
+        let res = api.login(&a.email, PASSWORD, &a.ip, false).await;
+        let body: Value = res.json().await.unwrap();
+        let verify = json!({ "challenge": body["challenge"], "code": code.to_string() });
+        let (status, text) = api
+            .call(Method::POST, "/auth/2fa/verify", None, &a.ip, Some(verify))
+            .await;
+        assert_eq!(status, expected, "{which}: {text}");
+    }
+}
+
 // The app's crash reports: taken without logging in (an app can crash before it), size-capped, and
 // under the per-IP limit, so nobody can flood the log
 #[tokio::test]
@@ -3950,21 +4077,28 @@ async fn crash_reports_are_taken_capped_and_limited() {
         .call(Method::POST, "/client-errors", None, &ip, Some(big))
         .await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
-    // The login limit's burst is 30, and three are spent above
-    let mut limited = false;
-    for _ in 0..30 {
+    // This address's tries, all spent. Not by sending 30: on a slow machine they come back as fast
+    let spent = connect(&api.state)
+        .await
+        .unwrap()
+        .execute(
+            "UPDATE dbo.RateLimits SET Tat = DATEADD(HOUR, 1, SYSUTCDATETIME())
+             WHERE Bucket LIKE CONCAT(N'ip:', @P1)",
+            &[&ip.replace("::1", "::%")],
+        )
+        .await
+        .unwrap();
+    assert_eq!(spent.total(), 1, "the reports above counted against it");
+    for (from, expected) in [
+        (&ip, StatusCode::TOO_MANY_REQUESTS),
+        (&new_ip(), StatusCode::NO_CONTENT),
+    ] {
+        let body = Some(report.clone());
         let (status, _) = api
-            .call(
-                Method::POST,
-                "/client-errors",
-                None,
-                &ip,
-                Some(report.clone()),
-            )
+            .call(Method::POST, "/client-errors", None, from, body)
             .await;
-        limited |= status == StatusCode::TOO_MANY_REQUESTS;
+        assert_eq!(status, expected, "{from}");
     }
-    assert!(limited, "a flood of reports from one IP is turned away");
 }
 
 // A crash report is emailed to ERROR_MAIL_TO, but the same error only once a day
@@ -4001,9 +4135,6 @@ async fn a_crash_report_is_emailed_once() {
     );
 }
 
-// PT coaching (KAN-28) ---------------------------------------------------------------------------
-
-// The Admin screen's role menu: one role each, and only an admin may change one
 // The hourly profile check asks without the photo; the first load (no query) still has it
 #[tokio::test]
 #[ignore = "needs SQL Server"]
@@ -4070,6 +4201,7 @@ async fn admin_counts_a_members_workouts_less_the_deleted() {
     assert_eq!(count().await, 1, "a second delete takes nothing off");
 }
 
+// The Admin screen's role menu: one role each, and only an admin may change one
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn an_admin_sets_one_role_and_only_an_admin_can() {
@@ -4128,6 +4260,8 @@ async fn an_admin_sets_one_role_and_only_an_admin_can() {
         StatusCode::BAD_REQUEST
     );
 }
+
+// PT coaching (KAN-28) ---------------------------------------------------------------------------
 
 // The id of the first invite waiting for `m`, as GET /me/coach lists it
 async fn invite_id(api: &Api, m: &Member) -> i64 {
@@ -5894,6 +6028,27 @@ async fn a_date_of_birth_is_asked_once_of_a_member_who_never_gave_one() {
     assert_eq!(account().await["ageChecked"], true);
 }
 
+// The app offers Reactivate on this answer. Only for the right password, so a stranger can't learn who left
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_deactivated_member_is_told_so_at_login() {
+    let api = api().await;
+    let m = api.member().await;
+    let password = json!({ "password": PASSWORD });
+    let (status, text) = api
+        .by(&m, Method::DELETE, "/auth/delete", Some(password))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let res = api.login(&m.email, PASSWORD, &m.ip, false).await;
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    let text = res.text().await.unwrap();
+    assert!(text.contains("deactivated"), "{text}");
+    let guess = api
+        .login(&m.email, "wrong-Password-guess-1", &m.ip, false)
+        .await;
+    assert_eq!(guess.status(), StatusCode::UNAUTHORIZED);
+}
+
 // Forgot password works for a deactivated member too, and tells them how to get back in
 #[tokio::test]
 #[ignore = "needs SQL Server"]
@@ -6518,13 +6673,12 @@ async fn a_reminder_that_cannot_be_read_does_not_stop_the_others() {
     let (a, b, c) = (api.member().await, api.member().await, api.member().await);
     let (service, posts) = fake_push_service().await;
     let weigh = json!({ "zone": "UTC", "weigh": { "hour": 7 } });
-    // The broken ones came due first, so they're looked at first
-    for (m, minutes) in [(&a, 30), (&b, 20), (&c, 1)] {
+    for m in [&a, &b, &c] {
         let body = Some(weigh.clone());
         api.by(m, Method::PUT, "/me/reminders", body).await;
         add_phone(&api, m, &service).await;
-        reminders_due(&api, m, minutes).await;
     }
+    // Broken before they're due: the tests share a database, so another one's send_due may get to them
     let mut db = connect(&api.state).await.unwrap();
     db.execute(
         "UPDATE dbo.Reminders SET Zone = 'Mars/Olympus' WHERE UserId = @P1;
@@ -6533,6 +6687,10 @@ async fn a_reminder_that_cannot_be_read_does_not_stop_the_others() {
     )
     .await
     .unwrap();
+    // The broken ones came due first, so they're looked at first
+    for (m, minutes) in [(&a, 30), (&b, 20), (&c, 1)] {
+        reminders_due(&api, m, minutes).await;
+    }
     crate::reminders::send_due(&api.state).await.unwrap();
     tokio::time::sleep(ANNOUNCED).await;
     let to: Vec<_> = posts.lock().unwrap().iter().map(|p| p.0.clone()).collect();
@@ -6586,4 +6744,342 @@ async fn a_phone_that_said_no_to_messages_only_gets_reminders() {
             json!({ "title": "Time to weigh in", "body": "Tap to log your weight.", "remind": "weigh" })
         ]
     );
+}
+
+// The same workout finished on two devices, the second with sets the first never had: they're added to
+// the one saved. The same Finish sent again adds nothing, not even a set taken out since
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_workout_finished_on_two_devices_keeps_the_sets_of_both() {
+    let api = api().await;
+    let a = api.member().await;
+    let press = api.own_exercise(&a, "Both press").await;
+    let row = api.own_exercise(&a, "Both row").await;
+    let id = client_id();
+    let finish = |save_id: &str, exercises: Value| {
+        let mut w = workout(&id, press);
+        w["saveId"] = json!(save_id);
+        w["exercises"] = exercises;
+        Some(w)
+    };
+    let set = |kg: f64, reps: i32| json!({ "weightKg": kg, "reps": reps });
+    let (phone, tablet) = (client_id(), client_id());
+    let first = json!([{ "exerciseId": press, "sets": [set(60.0, 8)] }]);
+    let (status, saved) = api
+        .by(&a, Method::POST, "/workouts", finish(&phone, first.clone()))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let more = json!([
+        { "exerciseId": press, "sets": [set(60.0, 8), set(60.0, 8), set(62.5, 6)] },
+        { "exerciseId": row, "sets": [set(40.0, 10)] },
+    ]);
+    // Twice: its answer can get lost too
+    for _ in 0..2 {
+        let (status, both) = api
+            .by(&a, Method::POST, "/workouts", finish(&tablet, more.clone()))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{both}");
+        assert_eq!((&both["id"], &both["sets"]), (&saved["id"], &json!(4)));
+    }
+    let path = format!("/workouts/{}", saved["id"]);
+    let logged = async || -> Vec<(i64, Vec<(f64, i64)>)> {
+        let (_, w) = api.by(&a, Method::GET, &path, None).await;
+        let sets = |e: &Value| {
+            let sets = e["sets"].as_array().unwrap().iter();
+            sets.map(|s| (s["weightKg"].as_f64().unwrap(), s["reps"].as_i64().unwrap()))
+                .collect()
+        };
+        let exercises = w["exercises"].as_array().unwrap().iter();
+        exercises
+            .map(|e| (e["exerciseId"].as_i64().unwrap(), sets(e)))
+            .collect()
+    };
+    assert_eq!(
+        logged().await,
+        [
+            (press.into(), vec![(60.0, 8), (60.0, 8), (62.5, 6)]),
+            (row.into(), vec![(40.0, 10)])
+        ]
+    );
+    let (_, history) = api.by(&a, Method::GET, "/workouts", None).await;
+    assert_eq!(history.as_array().unwrap().len(), 1);
+
+    let mut edited = workout(&id, press);
+    edited["exercises"] = json!([{ "exerciseId": press, "sets": [set(65.0, 5)] }]);
+    let (status, text) = api.by(&a, Method::PUT, &path, Some(edited)).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let (status, _) = api
+        .by(&a, Method::POST, "/workouts", finish(&phone, first))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        logged().await,
+        [(press.into(), vec![(65.0, 5)])],
+        "the edit stays"
+    );
+}
+
+// The app's own retry and a browser's can land in the same instant: one is saved, and no copy gets a 500
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_workout_sent_many_times_at_once_is_saved_once_without_an_error() {
+    let api = api().await;
+    let a = api.member().await;
+    let press = api.own_exercise(&a, "Rush press").await;
+    let mut body = workout(&client_id(), press);
+    body["saveId"] = json!(client_id());
+    assert_eq!(race(&api, &a, "/workouts", |_| body.clone()).await, 1);
+    let (_, history) = api.by(&a, Method::GET, "/workouts", None).await;
+    assert_eq!(history.as_array().unwrap().len(), 1);
+}
+
+// Two devices each add to what the other did, where a total from one would undo the other's. The same
+// tap sent again counts once
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn water_from_two_devices_adds_up() {
+    let api = api().await;
+    let a = api.member().await;
+    let today = chrono::Utc::now().date_naive().to_string();
+    let change = async |ml: i32, id: String| {
+        let body = json!({ "date": today, "ml": ml, "clientId": id });
+        api.by(&a, Method::POST, "/me/water", Some(body)).await
+    };
+    let total = |ml: i32| (StatusCode::OK, json!({ "date": today, "ml": ml }));
+    // An app from before this still sets the total
+    let body = json!({ "date": today, "ml": 1000 });
+    api.by(&a, Method::PUT, "/me/water", Some(body)).await;
+    let tap = client_id();
+    assert_eq!(change(250, tap.clone()).await, total(1250));
+    assert_eq!(change(250, tap).await, total(1250), "sent again");
+    assert_eq!(
+        change(250, client_id()).await,
+        total(1500),
+        "a second glass"
+    );
+    assert_eq!(change(-500, client_id()).await, total(1000));
+    for (ml, id, why) in [
+        (9_500, client_id(), "over a day's most"),
+        (i32::MIN, client_id(), "no such amount"),
+        (250, "x".into(), "not an id"),
+    ] {
+        assert_eq!(change(ml, id).await.0, StatusCode::BAD_REQUEST, "{why}");
+    }
+    assert_eq!(
+        change(-2000, client_id()).await,
+        total(0),
+        "never below nothing"
+    );
+
+    // The first of a day, tapped on both at once
+    let b = api.member().await;
+    let send = |ml: i32| {
+        let body = json!({ "date": today, "ml": ml, "clientId": client_id() });
+        api.by(&b, Method::POST, "/me/water", Some(body))
+    };
+    let ((one, _), (two, _)) = tokio::join!(send(250), send(500));
+    assert_eq!((one, two), (StatusCode::OK, StatusCode::OK));
+    let (_, w) = api
+        .by(&b, Method::GET, &format!("/me/water?date={today}"), None)
+        .await;
+    assert_eq!(w["ml"], 750);
+}
+
+// A lost answer makes the browser, or the member, send a routine again. It's kept once, and the free
+// member whose last place it took isn't told they're at the limit
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_routine_sent_twice_is_kept_once() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let press = api.own_exercise(&sam, "Twice press").await;
+    let mine = |n: usize| {
+        let mut r = routine_of(&format!("Mine {n}"), press);
+        r["clientId"] = json!(client_id());
+        r
+    };
+    for n in 1..=3 {
+        let routine = mine(n);
+        for _ in 0..2 {
+            let (status, text) = api
+                .by(&sam, Method::POST, "/routines", Some(routine.clone()))
+                .await;
+            assert_eq!(status, StatusCode::CREATED, "{text}");
+        }
+    }
+    let (status, _) = api.by(&sam, Method::POST, "/routines", Some(mine(4))).await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "a fourth is still one too many"
+    );
+
+    let link = coached(&api, &pt, &sam).await;
+    let theirs = mine(5);
+    let at = format!("/coach/clients/{link}/routines");
+    assert_eq!(race(&api, &pt, &at, |_| theirs.clone()).await, 8);
+    let (_, own) = api.by(&sam, Method::GET, "/routines", None).await;
+    let names: Vec<_> = own.as_array().unwrap().iter().map(|r| &r["name"]).collect();
+    assert_eq!(names, ["Mine 1", "Mine 2", "Mine 3", "Mine 5"]);
+}
+
+// The same for a meal copied from yesterday, a saved meal and a recipe
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn meals_and_recipes_sent_twice_are_kept_once() {
+    let api = api().await;
+    let a = api.member().await;
+    api.grant(&a, "IsAdmin").await; // has Plus
+    let today = chrono::Utc::now().date_naive().to_string();
+    let food = |name: &str, kcal: i32| json!({ "name": name, "kcal": kcal, "proteinG": 9.0, "carbsG": 30.0, "fatG": 5.0 });
+    let foods = json!([food("Oats", 300), food("Milk", 120)]);
+    let day = format!("/me/food?date={today}");
+    for (path, body, list, kept) in [
+        (
+            "/me/food/many",
+            json!({ "date": today, "meal": "lunch", "foods": foods }),
+            day.as_str(),
+            2,
+        ),
+        (
+            "/me/meals",
+            json!({ "name": "Oats bowl", "foods": foods }),
+            "/me/meals",
+            1,
+        ),
+        (
+            "/me/recipes",
+            json!({ "name": "Oats bake", "servings": 2, "foods": foods }),
+            "/me/recipes",
+            1,
+        ),
+    ] {
+        let mut body = body;
+        body["clientId"] = json!(client_id());
+        assert_eq!(race(&api, &a, path, |_| body.clone()).await, 1, "{path}");
+        let (status, text) = api.by(&a, Method::POST, path, Some(body.clone())).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {text}");
+        let (_, got) = api.by(&a, Method::GET, list, None).await;
+        assert_eq!(got.as_array().unwrap().len(), kept, "{path}: {got}");
+        // Not the same one: another tap, later
+        body["clientId"] = json!(client_id());
+        let (status, text) = api.by(&a, Method::POST, path, Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{path}: {text}");
+        let (_, got) = api.by(&a, Method::GET, list, None).await;
+        assert_eq!(got.as_array().unwrap().len(), kept * 2, "{path}: {got}");
+    }
+}
+
+// A calorie form left open while the PT set targets: saving the member's own answers keeps the PT's
+// targets, and changing the targets there too is refused until they've seen the new ones
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn an_old_form_doesnt_undo_a_pts_targets() {
+    let api = api().await;
+    let (pt, sam) = (api.member().await, api.member().await);
+    let link = coached(&api, &pt, &sam).await;
+    let put = async |body: Value| api.by(&sam, Method::PUT, "/me/health", Some(body)).await;
+    let health = async || api.by(&sam, Method::GET, "/me/health", None).await.1;
+    let none = json!({ "goal": null, "kcalTarget": null });
+    let first = json!({ "goal": "lose", "kcalTarget": 1800, "activity": 2, "was": none });
+    let (status, text) = put(first.clone()).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let theirs = json!({ "goal": "bulk", "kcalTarget": 2600 });
+    let at = format!("/coach/clients/{link}/targets");
+    api.by(&pt, Method::PUT, &at, Some(theirs.clone())).await;
+
+    let was = json!({ "goal": "lose", "kcalTarget": 1800 });
+    let answers = json!({ "goal": "lose", "kcalTarget": 1800, "activity": 4, "was": was });
+    let (status, text) = put(answers).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let now = health().await;
+    assert_eq!(
+        (&now["goal"], &now["kcalTarget"], &now["activity"]),
+        (&json!("bulk"), &json!(2600), &json!(4)),
+        "the PT's targets, the member's answer"
+    );
+
+    let other = json!({ "goal": "lose", "kcalTarget": 2000, "activity": 5, "was": was });
+    let (status, text) = put(other.clone()).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{text}");
+    assert_eq!(health().await, now, "nothing of a refused save is kept");
+    // Having seen them, the member may still choose their own. Sent twice, it's no conflict with itself
+    let mut seen = other;
+    seen["was"] = theirs;
+    for _ in 0..2 {
+        assert_eq!(put(seen.clone()).await.0, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(health().await["kcalTarget"], 2000);
+}
+
+// A date SQL Server can't hold is the sender's mistake, not a server error
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn dates_no_calendar_has_are_refused() {
+    let api = api().await;
+    let a = api.member().await;
+    for (from, to) in [
+        ("%2B12000-01-01T00:00:00Z", "%2B12000-06-01T00:00:00Z"),
+        ("-0044-01-01T00:00:00Z", "-0044-06-01T00:00:00Z"),
+    ] {
+        let path = format!("/me/year?from={from}&to={to}");
+        let (status, text) = api.by(&a, Method::GET, &path, None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{from}: {text}");
+    }
+    let version = Some(json!({ "version": "+12000-01-01" }));
+    let (status, text) = api.by(&a, Method::PUT, "/account/privacy", version).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
+}
+
+// With no database the API says so, with a status the app takes as "try again soon", and /ready tells
+// uptime checks. /health stays ok, or containerapp.yaml would restart an API that isn't at fault
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn with_the_database_down_the_api_says_it_is_down() {
+    let up = api().await;
+    let ip = new_ip();
+    let ready = up.call(Method::GET, "/ready", None, &ip, None).await;
+    assert_eq!(ready, (StatusCode::OK, json!("ok")));
+    let down = api_with(|state| state.db_config.port(1)).await;
+    let ready = down.call(Method::GET, "/ready", None, &ip, None).await;
+    assert_eq!(ready.0, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(
+        ready.1.to_string().contains("isn't answering"),
+        "{}",
+        ready.1
+    );
+    let login = json!({ "email": "sam@test.invalid", "password": PASSWORD });
+    let answer = down
+        .call(Method::POST, "/auth/login", None, &ip, Some(login))
+        .await;
+    assert_eq!(answer, ready, "Log in says the same");
+    let health = down.call(Method::GET, "/health", None, &ip, None).await;
+    assert_eq!(health.0, StatusCode::OK);
+}
+
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn with_stripe_down_the_member_is_told_its_the_payments() {
+    let api = api_with(|state| state.stripe_url = "http://127.0.0.1:1".into()).await;
+    let m = api.member().await;
+    let (status, text) = api.by(&m, Method::POST, "/billing/checkout", None).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(text.to_string().contains("payment service"), "{text}");
+}
+
+// A confirmation email the mail server had no time for goes a little later; one it refused for good
+// isn't sent again
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn an_email_the_mail_server_was_too_busy_for_is_sent_later() {
+    let api = api().await;
+    let to = format!("{}@test.invalid", unique());
+    let mail = |text: &str| letter(&api.state, &to, None, "Hi".into(), text.into()).unwrap();
+    let soon = [Duration::from_millis(10)];
+    deliver(&api.state, mail("Too busy for this one."), &soon).await;
+    assert!(api.mailed(&to, "Too busy for this one.").await);
+    let long = [Duration::from_secs(3600)];
+    let refused = deliver(&api.state, mail("Refuse this one."), &long);
+    let gave_up = tokio::time::timeout(Duration::from_secs(5), refused).await;
+    assert!(gave_up.is_ok(), "no point in waiting an hour");
 }

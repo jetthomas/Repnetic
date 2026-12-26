@@ -1,4 +1,5 @@
 import { getBest } from './api';
+import { keep } from './phoneStore';
 import { weightField, weightUnit } from './units';
 import { newSet } from './workout';
 import { dateOf, t } from './text';
@@ -35,8 +36,8 @@ export function parseDraft(text) {
   }
 }
 
-export const saveDraft = (userId, draft) =>
-  localStorage.setItem(keyFor(userId), JSON.stringify(draft));
+// False when the phone is full: it isn't kept
+export const saveDraft = (userId, draft) => keep(keyFor(userId), draft);
 
 export function clearDraft(userId) {
   localStorage.removeItem(keyFor(userId));
@@ -148,8 +149,6 @@ export const routinePlan = (routine) =>
     sets: Array.from({ length: e.sets }, () => ({})),
     withNext: e.supersetWithNext,
   }));
-
-// Fields are strings while typing; '' = not filled in yet. `weight` is in the draft's unit
 
 // A time as a datetime-local box shows it, "2026-11-28T18:30", in the phone's own time zone
 export function toLocalInput(ms) {

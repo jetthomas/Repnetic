@@ -13,7 +13,7 @@ document.documentElement.lang = LANGUAGE;
 document.documentElement.dir = DIR;
 
 // Production only: in development the worker would keep serving old files while you edit.
-// Not in the phone apps (iPhone, and Android later): they carry their own files, and their web views
+// Not in the phone apps (iPhone and Android): they carry their own files, and their web views
 // don't run workers. Asked at run time, not from the build mode, so an Android build can't miss it
 if (import.meta.env.PROD && !Capacitor.isNativePlatform() && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js');

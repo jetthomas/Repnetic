@@ -66,7 +66,11 @@ export default function WeekCard({ dates, any }) {
                   {done && <span className="visually-hidden">{d.getDate()}</span>}
                 </span>
                 <span className="visually-hidden">
-                  {done ? 'trained' : ahead ? t('weekCard.comingUp') : t('weekCard.noWorkout')}
+                  {done
+                    ? t('weekCard.trained')
+                    : ahead
+                      ? t('weekCard.comingUp')
+                      : t('weekCard.noWorkout')}
                 </span>
               </li>
             );

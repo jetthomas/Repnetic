@@ -244,7 +244,7 @@ pub struct VerifyRequest {
     pub remember: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct NewSet {
     pub weight_kg: f64,
@@ -259,7 +259,7 @@ pub struct NewSet {
     pub body_weight_kg: Option<f64>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewWorkoutExercise {
     pub exercise_id: i32,
@@ -281,6 +281,9 @@ pub struct NewWorkout {
     pub notes: Option<String>,
     // Made on the phone, so a save that is sent twice is stored once
     pub client_id: Option<String>,
+    // Made by the tap on Finish. The same client_id with another one is the same workout finished on
+    // another device too. None = an app from before it
+    pub save_id: Option<String>,
     pub duration_sec: Option<i32>,
     #[serde(default)]
     pub exercises: Vec<NewWorkoutExercise>,
@@ -338,13 +341,34 @@ pub struct LoggedExercise {
     pub notes: Option<String>,
 }
 
+// To save a workout already logged again, with more in it (add_missing_sets)
+impl From<LoggedExercise> for NewWorkoutExercise {
+    fn from(e: LoggedExercise) -> Self {
+        let set = |s: LoggedSet| NewSet {
+            weight_kg: s.weight_kg,
+            reps: s.reps,
+            rir: s.rir,
+            side: s.side,
+            set_type: s.set_type,
+            body_weight_kg: s.body_weight_kg,
+        };
+        NewWorkoutExercise {
+            exercise_id: e.exercise_id,
+            sets: e.sets.into_iter().map(set).collect(),
+            superset_with_next: e.superset_with_next,
+            notes: e.notes,
+        }
+    }
+}
+
 // GET /workouts?offset=200: the next page of History, older than the first `offset` workouts
 #[derive(Deserialize)]
 pub struct PageQuery {
     pub offset: Option<i32>,
 }
 
-// POST /workouts?import=true: a past workout from a CSV (ImportCard), which has its own allowance
+// POST /workouts?import=true: a past workout from a CSV, which has its own allowance. Older apps only;
+// ImportCard posts to /workouts/import now
 #[derive(Deserialize)]
 pub struct ImportQuery {
     pub import: Option<bool>,
@@ -385,6 +409,9 @@ pub struct BestQuery {
 pub struct NewRoutine {
     pub name: String,
     pub exercises: Vec<RoutineItem>,
+    // Made on the phone, so one sent twice is stored once. An edit has none
+    #[serde(rename = "clientId")]
+    pub client_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -480,7 +507,7 @@ pub struct DaysQuery {
     pub days: Option<i32>,
 }
 
-// GET /admin/health: the database's side of the Admin Health tab
+// GET /admin/health: the database's side of Admin's Status card
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DbHealth {
@@ -511,7 +538,7 @@ pub struct RoleChange {
     pub role: String,
 }
 
-// Who is logged in, for the Account screen
+// Who is logged in: the whole app reads it (App.jsx)
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
@@ -585,9 +612,34 @@ pub struct HealthProfile {
     pub weight_kg: Option<f64>, // read: their latest weight; write: logged against `today`
     #[serde(default, skip_serializing)]
     pub today: Option<NaiveDate>, // the member's own date, which can differ from the server's
+    // Write: the targets the form was opened with, so an old form can't undo what their PT, or
+    // another device, set since. None = an app from before it: saved as sent
+    #[serde(default, skip_serializing)]
+    pub was: Option<Targets>,
+}
+
+// The part of the profile a PT can set too
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Targets {
+    pub goal: Option<String>,
+    pub kcal_target: Option<i32>,
+    pub protein_target_g: Option<i32>,
+    pub carbs_target_g: Option<i32>,
+    pub fat_target_g: Option<i32>,
 }
 
 impl HealthProfile {
+    pub fn targets(&self) -> Targets {
+        Targets {
+            goal: self.goal.clone(),
+            kcal_target: self.kcal_target,
+            protein_target_g: self.protein_target_g,
+            carbs_target_g: self.carbs_target_g,
+            fat_target_g: self.fat_target_g,
+        }
+    }
+
     // What a member's PT may see and send: not their date of birth, sex, height or activity (KAN-28)
     pub fn without_answers(self) -> Self {
         HealthProfile {
@@ -723,7 +775,7 @@ pub struct NewFood {
     pub carbs_g: f64,
     #[serde(default)]
     pub fat_g: f64,
-    // Made on the phone for a food logged with no signal, so one sent twice is stored once
+    // Made on the phone, so one sent twice is stored once
     pub client_id: Option<String>,
 }
 
@@ -794,6 +846,15 @@ pub struct Water {
     pub ml: i32,
 }
 
+// POST /me/water: an amount to add to the day, or to take off (below 0)
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WaterChange {
+    pub date: NaiveDate,
+    pub ml: i32,
+    pub client_id: Option<String>, // as NewFood's
+}
+
 // One body measurement: read from GET /me/measurements, sent to PUT /me/measurements
 #[derive(Serialize, Deserialize)]
 pub struct Measurement {
@@ -808,6 +869,8 @@ pub struct NewFoods {
     pub date: NaiveDate,
     pub meal: String,
     pub foods: Vec<Food>,
+    #[serde(rename = "clientId")]
+    pub client_id: Option<String>, // as NewFood's, for all of them
 }
 
 // A saved meal ("My foods"): a name and the foods it logs. One food in it is a custom food
@@ -815,6 +878,8 @@ pub struct NewFoods {
 pub struct NewSavedMeal {
     pub name: String,
     pub foods: Vec<Food>,
+    #[serde(rename = "clientId")]
+    pub client_id: Option<String>, // as NewFood's
 }
 
 #[derive(Serialize)]
@@ -838,6 +903,8 @@ pub struct NewRecipe {
     #[serde(default)]
     pub method: String,
     pub foods: Vec<Food>,
+    #[serde(rename = "clientId")]
+    pub client_id: Option<String>, // as NewFood's; an edit has none
 }
 
 // A crash or uncaught error in a member's app, sent by CrashScreen.jsx and main.jsx

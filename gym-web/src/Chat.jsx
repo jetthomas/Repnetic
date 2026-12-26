@@ -329,12 +329,7 @@ export default function Chat({ token, id, name, past, onRead, onClose }) {
               onKeyDown={(e) => {
                 // With a mouse and keyboard, Enter sends and Shift+Enter starts a line. A phone's
                 // Enter always starts one. isComposing: Enter picking a word in Japanese, say
-                if (
-                  e.key === t('chat.enter') &&
-                  !e.shiftKey &&
-                  !e.nativeEvent.isComposing &&
-                  !onTouch()
-                )
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !onTouch())
                   send(e);
               }}
             />

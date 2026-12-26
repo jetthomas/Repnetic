@@ -30,8 +30,9 @@ use crate::passwords::{
 use crate::social::{confirm_member, revoke_apple};
 use crate::state::{
     ApiResult, AppState, Conn, Db, all_rows, allow, bad_request, batch, client_ip, col, connect,
-    count_rows, internal, last_visit, may_mail, may_try_password, may_write_in, one_row, record,
-    send_mail, send_mail_reply_to, send_security_notice, send_verify_mail, set_user,
+    count_rows, internal, last_visit, may_mail, may_try_password, may_write_in, no_database,
+    one_row, record, send_mail, send_mail_reply_to, send_security_notice, send_verify_mail,
+    set_user,
 };
 use crate::text::{Language, fill, now, speaking, t};
 use crate::tokens::{
@@ -642,6 +643,9 @@ pub async fn accept_privacy(
     AuthUser(user_id, mut db): AuthUser,
     Json(body): Json<PrivacyAcceptance>,
 ) -> ApiResult<StatusCode> {
+    if !sane(body.version) {
+        return Err(bad_request(t("nutrition.badDate")));
+    }
     save_privacy(&mut db, user_id, body.version).await?;
     Ok(StatusCode::OK)
 }
@@ -878,7 +882,7 @@ pub fn password_hash(row: &Row) -> &str {
     row.get("PasswordHash").unwrap_or("")
 }
 
-// The signed-in member's row, with every column the security changes read
+// The signed-in member's row, with the columns the security changes read
 pub async fn member_row(db: &mut Db, user_id: i32) -> ApiResult<Row> {
     one_row(
         db,
@@ -964,7 +968,8 @@ pub async fn change_password(
     )
 }
 
-// Swaps the "Stay logged in" cookie for a fresh access token; called once per page load
+// Swaps the "Stay logged in" cookie for a fresh access token: when the app opens, when the hour-long
+// token runs out, and before a log out that waited for signal
 pub async fn refresh(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -972,7 +977,7 @@ pub async fn refresh(
     let expired = || (StatusCode::UNAUTHORIZED, t("app.notSignedIn").to_string());
     let token = cookie(&headers, "refresh").ok_or_else(expired)?;
     let (id, ver) = read_token(token, &refresh_key(&state.jwt_secret)).ok_or_else(expired)?;
-    let mut db = connect(&state).await.map_err(internal)?;
+    let mut db = connect(&state).await.map_err(no_database)?;
     let row = one_row(
         &mut db,
         "SELECT Active, IsAdmin, SessionVersion, TotpEnabled FROM dbo.Users WHERE Id = @P1",
@@ -1052,9 +1057,9 @@ mod tests {
         }
     }
 
-    // CI has no database. Run after schema.sql and security.sql: cargo test -- --ignored.
-    // It all happens in one transaction that's rolled back (or dropped with the connection if the
-    // test fails), so the database is left as it was, its real admins included
+    // Needs SQL Server, as CI's api-db job has. Run after schema.sql and security.sql:
+    // cargo test -- --ignored. It all happens in one transaction that's rolled back (or dropped with the
+    // connection if the test fails), so the database is left as it was, its real admins included
     #[tokio::test]
     #[ignore = "needs SQL Server"]
     async fn the_only_admin_cant_leave() {
@@ -1090,7 +1095,16 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.0, StatusCode::CONFLICT, "{}", err.1);
-        add_admin(&mut db, &format!("second-admin-{pid}@test.invalid"), &hash).await;
+        let second = add_admin(&mut db, &format!("second-admin-{pid}@test.invalid"), &hash).await;
+        let set_active = "UPDATE dbo.Users SET Active = @P1 WHERE Id = @P2";
+        db.execute(set_active, &[&false, &second]).await.unwrap();
+        assert!(
+            check_can_leave(&mut db, id, &row, None, "delete")
+                .await
+                .is_err(),
+            "a deactivated admin can't run the app"
+        );
+        db.execute(set_active, &[&true, &second]).await.unwrap();
         assert!(
             check_can_leave(&mut db, id, &row, None, "delete")
                 .await
@@ -1169,7 +1183,7 @@ mod tests {
     }
 
     // A table that points at a member and isn't in DeleteMember makes deleting an account fail
-    // with a foreign-key error. CI has no database, so this reads schema.sql as text: every
+    // with a foreign-key error. A plain `cargo test` has no database, so this reads schema.sql as text: every
     // CREATE TABLE, and every ALTER TABLE that adds a column pointing at a member
     #[test]
     fn delete_member_clears_every_table_that_points_at_a_member() {
@@ -1196,8 +1210,7 @@ mod tests {
                 }
             }
         }
-        // Workouts, Events, RecoveryCodes, Profiles, BodyWeights, FoodEntries and Exercises:
-        // proves the parsing found them
-        assert!(checked >= 7, "found only {checked} tables");
+        // As many as there are today: proves the parsing found them
+        assert!(checked >= 16, "found only {checked} tables");
     }
 }

@@ -1,10 +1,12 @@
 // Talks to Stripe's REST API. Stripe has no official Rust library, so this is a thin wrapper:
 // form-encoded requests in, JSON out. Docs: https://docs.stripe.com/api
+use axum::http::StatusCode;
 use hmac::{Hmac, KeyInit, Mac};
 use serde_json::Value;
 use sha2::Sha256;
 
 use crate::state::{ApiResult, AppState, internal};
+use crate::text::t;
 
 // Pinned so a change on Stripe's side can't alter the JSON this code reads.
 // Upgrade on purpose: https://docs.stripe.com/upgrades
@@ -43,9 +45,12 @@ async fn send(state: &AppState, req: reqwest::RequestBuilder) -> ApiResult<Value
         .header("Stripe-Version", API_VERSION)
         .send()
         .await
-        .map_err(internal)?;
+        .map_err(down)?;
     let status = res.status();
-    let body: Value = res.json().await.map_err(internal)?;
+    if status.is_server_error() {
+        return Err(down(status));
+    }
+    let body: Value = res.json().await.map_err(down)?;
     if !status.is_success() {
         // Logged in full on the server; the member only sees t("shared.server")
         return Err(internal(format!(
@@ -55,6 +60,13 @@ async fn send(state: &AppState, req: reqwest::RequestBuilder) -> ApiResult<Value
     }
     Ok(body)
 }
+
+// Stripe didn't answer. 500, not 503: the app takes a 503 as Repnetic's own server being away
+fn down<E: std::fmt::Display>(e: E) -> (StatusCode, String) {
+    let (status, _) = internal(format!("Stripe: {e}"));
+    (status, t("billing.stripeDown").to_string())
+}
+
 // True when a webhook really came from Stripe: https://docs.stripe.com/webhooks#verify-manually
 // The Stripe-Signature header looks like t=1798765432,v1=5257a8...,v1=38c9f7...
 pub fn verify_signature(header: &str, body: &[u8], secret: &str, now: i64) -> bool {

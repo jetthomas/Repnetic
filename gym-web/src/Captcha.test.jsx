@@ -7,7 +7,7 @@ vi.mock('./api', () => ({
   login: vi.fn(),
   reactivateAccount: vi.fn(),
   register: vi.fn(),
-  timeApi: vi.fn(() => Promise.resolve(80)),
+  serverReady: vi.fn(() => Promise.resolve(80)),
 }));
 vi.mock('./socialSignIn', () => ({ socialProviders: [], providerName: () => '' }));
 
@@ -26,19 +26,14 @@ const scriptLoaded = () =>
   );
 
 test('forgot password waits for the robot check, sends its token, then gets a new one', async () => {
-  vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '1x00000000000000000000AA');
+  const widgets = captchaWidgets();
   // Imported after the key is set: Captcha.jsx reads it when it loads
   const { default: ForgotPasswordForm } = await import('./ForgotPasswordForm');
-  const widgets = [];
-  window.turnstile = { render: (_, opts) => widgets.push(opts), remove: vi.fn() };
   const onBack = vi.fn();
   // jsdom 31.3+ answers matchMedia as a light-mode phone, so pick dark here
   localStorage.setItem('theme', 'dark');
   render(<ForgotPasswordForm initialEmail="sam@example.com" onBack={onBack} />);
-  // Cloudflare's script arrives
-  await act(async () =>
-    document.querySelector('script[src*="turnstile"]').dispatchEvent(new Event('load')),
-  );
+  await scriptLoaded();
   expect(widgets).toHaveLength(1);
   expect(widgets[0].theme).toBe('dark');
   expect(widgets[0]).toMatchObject({ appearance: 'interaction-only', size: 'flexible' });

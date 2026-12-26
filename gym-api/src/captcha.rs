@@ -8,7 +8,7 @@ use crate::text::t;
 
 pub const VERIFY_URL: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
-// Cloudflare Turnstile, the captcha on sign-up and forgot password (TURNSTILE_SECRET)
+// Cloudflare Turnstile, the captcha on sign-up, login, reactivate and forgot password (TURNSTILE_SECRET)
 pub struct Turnstile {
     pub secret: String,
     pub verify_url: String,
@@ -32,7 +32,8 @@ struct Answer {
 
 impl Turnstile {
     // Asks Cloudflare whether the form's token came from a person passing the check. A token works
-    // once, so a bot can't solve one and reuse it. Cloudflare down means no sign-ups, not unchecked ones
+    // once, so a bot can't solve one and reuse it. Cloudflare down means nobody
+    // gets through those forms, not that they go unchecked
     pub async fn check(
         &self,
         http: &reqwest::Client,

@@ -121,7 +121,7 @@ export default function MeasurementsCard({ token, date, isToday, onDone }) {
           value={inBox(value)}
           onChange={decimal(setValue)}
         />
-        {/* Named for the part: the Weight card above has a Log button too */}
+        {/* Named for the part: "Log" alone wouldn't say what it logs */}
         <button
           className="outline-btn"
           type="submit"

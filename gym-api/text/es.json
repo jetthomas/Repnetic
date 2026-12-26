@@ -1,6 +1,6 @@
 {
   "shared": {
-    "server": "error del servidor",
+    "server": "Algo ha fallado por nuestra parte. Inténtalo de nuevo en un minuto.",
     "busy": "El servidor está ocupado. Inténtalo de nuevo en un momento.",
     "slow": "Ha tardado demasiado. Inténtalo de nuevo en un momento.",
     "tries": "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
@@ -8,7 +8,8 @@
     "hiddenInNames": "Los nombres no pueden contener caracteres ocultos ni de control.",
     "hiddenInMessage": "El mensaje no puede contener caracteres ocultos.",
     "sentAFew": "Ya has enviado varios. Vuelve a intentarlo dentro de una hora.",
-    "manyMessages": "Estamos recibiendo muchos mensajes. Vuelve a intentarlo dentro de media hora."
+    "manyMessages": "Estamos recibiendo muchos mensajes. Vuelve a intentarlo dentro de media hora.",
+    "down": "El servidor de Repnetic no responde. Inténtalo de nuevo en un minuto."
   },
   "account": {
     "badEmail": "La dirección de correo no es válida.",
@@ -128,7 +129,8 @@
     "noYearly": "Ahora mismo no se puede pagar Plus por año. Elige el pago mensual.",
     "adminsFree": "Los administradores tienen Plus gratis.",
     "joinFirst": "Primero hazte de Plus.",
-    "plusOnly": "Pásate a Plus para usar esto."
+    "plusOnly": "Pásate a Plus para usar esto.",
+    "stripeDown": "El servicio de pagos no responde. Inténtalo de nuevo en unos minutos."
   },
   "coaching": {
     "ptsOnly": "Solo para entrenadores.",
@@ -238,6 +240,7 @@
     "badBarcode": "Ese no es un código de barras de alimento.",
     "manyScans": "Demasiados escaneos. Espera un minuto y vuelve a intentarlo.",
     "noFood": "No hemos encontrado ese alimento. Escríbelo a mano.",
-    "foodsBusy": "La base de datos de alimentos está ocupada. Inténtalo de nuevo en un minuto."
+    "foodsBusy": "La base de datos de alimentos está ocupada. Inténtalo de nuevo en un minuto.",
+    "targetsChanged": "Tus objetivos cambiaron mientras tenías esto abierto. Ahora se muestran los nuevos: revísalos y guarda."
   }
 }

@@ -47,6 +47,22 @@ test('a sent workout leaves the outbox', async () => {
   assert.deepEqual(waiting(), []);
 });
 
+test('each Finish has an id of its own, the same however often it is sent', async () => {
+  const ids = [];
+  const send = async (_t, w) => {
+    ids.push(w.saveId);
+    if (ids.length === 1) throw new Error('no answer');
+  };
+  queue(token, workout('a'));
+  await flush(token, send);
+  await flush(token, send);
+  queue(token, workout('a')); // finished on this device too, after another
+  await flush(token, send);
+  assert.equal(ids[0].length, 36);
+  assert.equal(ids[1], ids[0]);
+  assert.notEqual(ids[2], ids[0]);
+});
+
 test('no signal, a server error or an expired login keep it for the next try', async () => {
   for (const status of [undefined, 500, 401, 429]) {
     store.clear();

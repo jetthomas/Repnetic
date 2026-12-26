@@ -41,7 +41,7 @@ export default function ReadySplits({ token, free, onAdded, onClose }) {
   const [edited, setEdited] = useState(null); // { key, plan }
   const { data: loaded, error } = useLoad(() => loadLibrary(token), [token], 'library');
   // Till the download's in, the copy kept on this phone: the plan is drawn as the sheet opens, so
-  // its first box is there for the cursor (just below)
+  // its first box is there for the cursor (focusOnOpen, above)
   const [kept] = useState(() => keptExercises(userIdOf(token)));
   const library = loaded ?? kept ?? undefined;
   const { loading, message, run } = useSubmit();

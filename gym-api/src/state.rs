@@ -94,7 +94,7 @@ pub async fn ip_limit(
     next: Next,
 ) -> ApiResult<Response> {
     let ip = client_ip(peer.ip(), req.headers());
-    let mut db = connect(&state).await.map_err(internal)?;
+    let mut db = connect(&state).await.map_err(no_database)?;
     if !allow(&mut db, &format!("ip:{ip}"), 2, 30).await? {
         return Err((StatusCode::TOO_MANY_REQUESTS, t("shared.tries").into()));
     }
@@ -112,7 +112,7 @@ pub struct Opened(Arc<Mutex<Option<Db>>>);
 pub async fn take_or_connect(state: &AppState, ext: &Extensions) -> ApiResult<Db> {
     match take_opened(ext) {
         Some(db) => Ok(db),
-        None => connect(state).await.map_err(internal),
+        None => connect(state).await.map_err(no_database),
     }
 }
 
@@ -211,8 +211,9 @@ pub async fn busy_limit(
         .unwrap_or_else(|_| (StatusCode::SERVICE_UNAVAILABLE, t("shared.slow")).into_response())
 }
 
-// The API only listens on 127.0.0.1 behind a proxy (Vite or Caddy), so the client IP is the last
-// X-Forwarded-For entry that isn't this machine. Earlier entries come from the client and can be faked.
+// The API only listens on 127.0.0.1 behind a proxy (Vite, or the live site's tunnel), so the client IP
+// is the last X-Forwarded-For entry that isn't this machine. Earlier entries come from the client and
+// can be faked.
 // Loopback entries are skipped: behind a local tunnel (cloudflared -> Vite) Vite adds 127.0.0.1,
 // and the real visitor is the entry Cloudflare added just before it.
 // The client's IP as the rate limits see it
@@ -245,7 +246,7 @@ pub fn client_ip(peer: IpAddr, headers: &HeaderMap) -> IpAddr {
 
 pub type Db = Client<Compat<TcpStream>>;
 
-// The gym's time zone, as SQL Server names it: the admin and progress charts count the gym's days, not UTC's
+// The gym's time zone, as SQL Server names it: the admin charts count the gym's days, not UTC's
 pub const GYM_TZ: &str = "AUS Eastern Standard Time";
 
 pub type ApiResult<T> = Result<T, (StatusCode, String)>;
@@ -403,6 +404,15 @@ pub fn internal<E: std::fmt::Display>(e: E) -> (StatusCode, String) {
     )
 }
 
+// The database can't be reached. 503, not internal()'s 500: it passes, so the app waits and tries again
+pub fn no_database<E: std::fmt::Display>(e: E) -> (StatusCode, String) {
+    eprintln!("no database: {e}");
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        t("shared.down").to_string(),
+    )
+}
+
 // A member's app crashed or hit an uncaught error (POST /client-errors): written to the log, so errors
 // reach us without anyone having to report them. Nothing in it names the member. Each part is cut
 // short and printed with {:?}, so a report can't flood the log or forge a line in it
@@ -457,10 +467,32 @@ pub async fn client_error(
 // Sends in the background: the response must not wait, or its timing would reveal who has an account
 pub fn send_mail(state: Arc<AppState>, to: String, subject: &'static str, body: String) {
     tokio::spawn(async move {
-        if let Err(e) = send_mail_reply_to(&state, &to, None, subject.into(), body).await {
-            eprintln!("mail error: {e}");
+        match letter(&state, &to, None, subject.into(), body) {
+            Ok(msg) => deliver(&state, msg, &MAIL_RETRIES).await,
+            Err(e) => eprintln!("mail error: {e}"),
         }
     });
+}
+
+// How long to wait before each new try at an email the mail server didn't take. Under the 15 minutes a
+// reset link lasts, in all
+const MAIL_RETRIES: [Duration; 3] = [
+    Duration::from_secs(10),
+    Duration::from_secs(60),
+    Duration::from_secs(8 * 60),
+];
+
+// Sends an email, trying again after each of `waits`: nobody is told that a sign-up or reset link didn't
+// go, so one lost while the mail server was away for a moment would never come. Not one it refused for good
+pub async fn deliver(state: &AppState, msg: Message, waits: &[Duration]) {
+    let mut waits = waits.iter();
+    while let Err(e) = state.mailer.send(msg.clone()).await {
+        eprintln!("mail error: {e}");
+        match waits.next() {
+            Some(wait) if !e.is_permanent() => tokio::time::sleep(*wait).await,
+            _ => return,
+        }
+    }
 }
 
 // Sends now and waits for the mail server to take it, with answers going to `reply_to`: the member
@@ -472,14 +504,24 @@ pub async fn send_mail_reply_to(
     subject: String,
     body: String,
 ) -> Result<(), String> {
+    let msg = letter(state, to, reply_to, subject, body)?;
+    state.mailer.send(msg).await.map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn letter(
+    state: &AppState,
+    to: &str,
+    reply_to: Option<Mailbox>,
+    subject: String,
+    body: String,
+) -> Result<Message, String> {
     let to = to.parse().map_err(|_| "not a valid address")?;
     let mut msg = Message::builder().from(state.mail_from.clone()).to(to);
     if let Some(reply_to) = reply_to {
         msg = msg.reply_to(reply_to);
     }
-    let msg = msg.subject(subject).body(body).map_err(|e| e.to_string())?;
-    state.mailer.send(msg).await.map_err(|e| e.to_string())?;
-    Ok(())
+    msg.subject(subject).body(body).map_err(|e| e.to_string())
 }
 
 // False once an address has had its share of one kind of mail that anyone can trigger, asked for from

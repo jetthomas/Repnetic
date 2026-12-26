@@ -170,7 +170,8 @@
     "main": "الرئيسي",
     "backOnline": "عاد الاتصال",
     "noSignal": "لا توجد إشارة.",
-    "yourWorkoutIsSavedOn": "تمرينك محفوظ على هذا الهاتف وسيُرفع عند عودة الاتصال."
+    "yourWorkoutIsSavedOn": "تمرينك محفوظ على هذا الهاتف وسيُرفع عند عودة الاتصال.",
+    "ourServerIsDown": "خادمنا متوقف حاليًا."
   },
   "barChart": {
     "day": "اليوم",
@@ -332,7 +333,6 @@
     "cancel": "إلغاء",
     "editYourMessage": "عدّل رسالتك",
     "message": "رسالة إلى {name}",
-    "enter": "إدخال",
     "save": "حفظ",
     "send": "إرسال",
     "charactersLeft": "المتبقي {number} حرفًا",
@@ -656,7 +656,6 @@
   },
   "exercisePicker": {
     "addExercise": "إضافة تمرين",
-    "escape": "Escape",
     "backToTheList": "العودة إلى القائمة",
     "howToDo": "طريقة الأداء",
     "close": "إغلاق",
@@ -1524,6 +1523,7 @@
     "startANewStreak": "ابدأ سلسلة جديدة",
     "trainThisWeekToKeep": "تدرّب هذا الأسبوع للحفاظ على سلسلتك.",
     "today": "اليوم",
+    "trained": "تم التدريب",
     "comingUp": "قادم",
     "noWorkout": "لا تمرين"
   },
@@ -1742,7 +1742,8 @@
     "remove2": "إزالة",
     "discardThisWorkout": "تجاهل هذا التمرين؟",
     "everythingLoggedInItIs": "يُحذف كل ما سُجّل فيه، على أجهزتك الأخرى أيضًا.",
-    "discard": "تجاهل"
+    "discard": "تجاهل",
+    "phoneIsFull": "مساحة تخزين هاتفك ممتلئة، لذا لا يُحفظ هذا التمرين عليه. ابقَ في هذه الصفحة حتى تضغط على إنهاء."
   },
   "workoutShareCard": {
     "bw": "وزن الجسم + {weight} {unit}",

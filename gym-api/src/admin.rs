@@ -235,7 +235,7 @@ pub async fn admin_stats(
     ))
 }
 
-// The Admin Health tab's database row: how long one query takes, and the space the data uses
+// The database row on Admin's Status card: how long one query takes, and the space the data uses
 pub async fn admin_health(AdminUser(_, mut db): AdminUser) -> ApiResult<Json<DbHealth>> {
     let started = Instant::now();
     batch(&mut db, "SELECT 1").await?;

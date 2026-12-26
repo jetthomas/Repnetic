@@ -2,7 +2,7 @@ import { addDays } from './week.js';
 import { t } from './text.js';
 
 // How often the member means to weigh in, in days (1 = every day). Kept on this device, like the
-// weight unit; set in Account, and the Weight card on Calories says when the next one is due
+// weight unit; set in Account, where the Weight pop-up says when the next one is due
 export const weighInEvery = () => Number(localStorage.getItem('weigh-in-every')) || 1;
 export const saveWeighInEvery = (days) => localStorage.setItem('weigh-in-every', days);
 

@@ -327,7 +327,8 @@
     "main": "Main",
     "backOnline": "Back online",
     "noSignal": "No signal.",
-    "yourWorkoutIsSavedOn": "Your workout is saved on this phone and will upload when you're back online."
+    "yourWorkoutIsSavedOn": "Your workout is saved on this phone and will upload when you're back online.",
+    "ourServerIsDown": "Our server is down right now."
   },
   "barChart": {
     "day": "Day",
@@ -489,7 +490,6 @@
     "cancel": "Cancel",
     "editYourMessage": "Edit your message",
     "message": "Message {name}",
-    "enter": "Enter",
     "save": "Save",
     "send": "Send",
     "charactersLeft": "{number} characters left",
@@ -829,7 +829,6 @@
   },
   "exercisePicker": {
     "addExercise": "Add exercise",
-    "escape": "Escape",
     "backToTheList": "Back to the list",
     "howToDo": "How to do",
     "close": "Close",
@@ -1658,6 +1657,7 @@
     "startANewStreak": "Start a new streak",
     "trainThisWeekToKeep": "Train this week to keep your streak.",
     "today": "Today",
+    "trained": "trained",
     "comingUp": "coming up",
     "noWorkout": "no workout"
   },
@@ -1861,7 +1861,8 @@
     "remove2": "Remove",
     "discardThisWorkout": "Discard this workout?",
     "everythingLoggedInItIs": "Everything logged in it is deleted, on your other devices too.",
-    "discard": "Discard"
+    "discard": "Discard",
+    "phoneIsFull": "Your phone's storage is full, so this workout isn't being saved on it. Stay on this page until you tap Finish."
   },
   "workoutShareCard": {
     "bw": "BW + {weight} {unit}",

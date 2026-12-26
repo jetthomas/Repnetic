@@ -8,9 +8,9 @@ import Skeleton from './Skeleton';
 import { weightUnit } from './units';
 import { t } from './text';
 
-// Food next to strength, on the Progress page (insights.js). Anyone can count their weeks up to
-// enough; the patterns are Plus, and the server leaves them out for everyone else. `insights`: its
-// useLoad, shared with Your lifts (ProgressPage.jsx)
+// Food next to strength, on the Progress page (insights.js). It counts the weeks up to enough, then
+// shows the patterns. Plus: ProgressPage.jsx leaves it out for free members, and the server leaves the
+// patterns out. `insights`: its useLoad, shared with Your lifts (ProgressPage.jsx)
 export default function InsightsCard({ token, insights: { data, error, reload } }) {
   return (
     <section className="card working" aria-labelledby="working-title">

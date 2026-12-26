@@ -114,9 +114,10 @@ function Figure({ shapes, shades, sheen, dx, label, hovered, onHover }) {
 }
 
 // Front and back, each muscle filled in as strongly as `shades` says ({ chest: 0.7 }, 0 to 1).
-// Here and on the workout share card (WorkoutShareCard.jsx), which has no pointer to follow
+// Here with a pointer to follow; without one on the dashboard (RecapCard.jsx), an empty Progress page and
+// the workout share card (WorkoutShareCard.jsx)
 export function Body({ shades, hovered, onHover }) {
-  // Its own id: the Progress page and the share card can both be drawn at once
+  // Its own id, so a second body on the page couldn't take the first one's
   const sheen = useId();
   return (
     <svg viewBox="36 0 278 332">
