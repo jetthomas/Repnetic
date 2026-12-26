@@ -45,7 +45,9 @@ test('days read as people say them', () => {
   assert.match(dayLine('2026-12-20T12:00:00', now), /20/);
 });
 
-test('the PT tab says Today and the time only for a message from today, or else its day', () => {
+test('the PT tab says Today and the time only for a message from today, or else its day', (t) => {
+  // whenText asks for the time itself, so a run across midnight would fail. Put back after the test
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-22T09:21:00') });
   const now = new Date();
   assert.equal(whenText(now), `Today ${timeText(now)}`);
   const yesterday = new Date();

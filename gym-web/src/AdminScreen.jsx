@@ -211,7 +211,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
     };
   }
 
-  // Opens the Members tab on one member, or on everyone a filter picks
+  // Opens the Members tab on one member, or on everyone who needs attention
   function seeMembers(member) {
     setQuery(member ? member.email : '');
     setFilter(member ? 'all' : 'attention');
@@ -341,7 +341,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
       : [];
   const chartMax = chartTop(charts);
 
-  // The Overview's parts: side by side on a wide screen, each in its own fold on a phone
+  // The Overview's parts, one under another; on a phone each in its own fold
   const attentionBody = (
     <>
       <ErrorMsg>{error}</ErrorMsg>

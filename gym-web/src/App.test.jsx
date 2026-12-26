@@ -124,7 +124,7 @@ beforeEach(() => {
   localStorage.removeItem('profile-saved');
   // Their first-day set-up is done, so an empty account opens on the dashboard
   for (const id of ['7', '8']) localStorage.setItem(`first-day-${id}`, '1');
-  // jsdom keeps history.state between tests, and the app reopens the page it names
+  // Back to the first address too: vitest.setup.js clears history's state, not the address
   window.history.replaceState(null, '', '/');
 });
 
@@ -600,7 +600,7 @@ test('StrictMode opening the email link twice sends it once: a link works only o
   expect(confirmEmail).toHaveBeenCalledTimes(1);
 });
 
-// The Mac (or its tunnel) is down: Cloudflare answers, but with an error, not a sign-in
+// The API (or its tunnel) is down: Cloudflare answers, but with an error, not a sign-in
 const serverDown = Object.assign(new Error("Repnetic's server isn't answering."), { status: 530 });
 const signedIn = { accessToken: tokenFor('7'), isAdmin: false, twoFactor: false };
 

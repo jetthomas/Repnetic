@@ -154,10 +154,10 @@ export default defineConfig({
       },
     },
   },
-  // The preview server reuses the proxy above. Only it answers a Cloudflare tunnel's address: the dev
-  // server isn't made to face the internet, and has had bugs that let a visitor read any file on the Mac.
-  // Only the named tunnel's domains: a quick tunnel (.trycloudflare.com) would skip the zone's
-  // Cloudflare rules (rate limit, WAF, HTTPS redirect) on the way to this same Mac
+  // The preview server reuses the proxy above. Cloudflare serves the live site (wrangler.jsonc), but this
+  // still answers to its domains. The dev server doesn't: it isn't made to face the internet, and has had
+  // bugs that let a visitor read any file on the Mac. Not a quick tunnel's (.trycloudflare.com) either: it
+  // would skip the zone's Cloudflare rules (rate limit, WAF, HTTPS redirect)
   preview: {
     allowedHosts: ['.barmetric.app', '.repnetic.app'],
     headers: securityHeaders,

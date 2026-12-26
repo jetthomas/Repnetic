@@ -86,7 +86,7 @@ struct Api {
     base: String,
     http: reqwest::Client,
     state: Arc<AppState>,
-    // Every form posted to Apple's token and revoke addresses: (path, form)
+    // Every form posted to the fake Apple and Stripe: (path, form)
     apple_calls: Calls,
     // Every email the API sent, as the mail server got it: headers, a blank line, then the body
     mail: Mail,
@@ -147,7 +147,8 @@ const APPLE_WEB: &str = "com.barmetric.web";
 
 // Apple and Google, played by a server on a spare port: the key set they sign tokens with, and
 // Apple's code swap and revoke, which answer as Apple does and note what they were sent. Also
-// Stripe's customer update, the Plus price, and one active Plus subscription for any customer, under /stripe
+// Stripe, under /stripe: the customer update, checkout, discount codes, the Plus price, and one active Plus
+// subscription for any customer
 async fn fake_apple_and_google(calls: Calls) -> String {
     use axum::{
         Form, Json,
@@ -4116,9 +4117,6 @@ async fn a_crash_report_is_emailed_once() {
     );
 }
 
-// PT coaching (KAN-28) ---------------------------------------------------------------------------
-
-// The Admin screen's role menu: one role each, and only an admin may change one
 // The hourly profile check asks without the photo; the first load (no query) still has it
 #[tokio::test]
 #[ignore = "needs SQL Server"]
@@ -4185,6 +4183,7 @@ async fn admin_counts_a_members_workouts_less_the_deleted() {
     assert_eq!(count().await, 1, "a second delete takes nothing off");
 }
 
+// The Admin screen's role menu: one role each, and only an admin may change one
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn an_admin_sets_one_role_and_only_an_admin_can() {
@@ -4243,6 +4242,8 @@ async fn an_admin_sets_one_role_and_only_an_admin_can() {
         StatusCode::BAD_REQUEST
     );
 }
+
+// PT coaching (KAN-28) ---------------------------------------------------------------------------
 
 // The id of the first invite waiting for `m`, as GET /me/coach lists it
 async fn invite_id(api: &Api, m: &Member) -> i64 {

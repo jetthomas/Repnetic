@@ -47,10 +47,13 @@ try {
   Sql "BACKUP DATABASE Repnetic TO DISK = N'$inside/$file' WITH INIT, COPY_ONLY, CHECKSUM" | Out-Null
   Docker-Run cp "${Container}:$inside/$file" $made
 
-  # Only a restore proves a backup. Files of its own (MOVE), so it can't touch Repnetic's
+  # Only a restore proves a backup. Files of its own (MOVE), so it can't touch Repnetic's.
+  # Their names are asked for: a database that was renamed keeps its old ones (Gym_App, Gym_App_log)
+  $dataFile = Sql "SELECT name FROM Repnetic.sys.database_files WHERE type = 0"
+  $logFile = Sql "SELECT name FROM Repnetic.sys.database_files WHERE type = 1"
   Sql "DROP DATABASE IF EXISTS $scratch;
     RESTORE DATABASE $scratch FROM DISK = N'$inside/$file' WITH CHECKSUM,
-    MOVE N'Repnetic' TO N'$inside/$scratch.mdf', MOVE N'Repnetic_log' TO N'$inside/$scratch.ldf';
+    MOVE N'$dataFile' TO N'$inside/$scratch.mdf', MOVE N'$logFile' TO N'$inside/$scratch.ldf';
     DBCC CHECKDB ($scratch) WITH NO_INFOMSGS" | Out-Null
   $members = Sql "SELECT COUNT(*) FROM $scratch.dbo.Users"
   if ([int] $members -lt 1) { throw "$file has no members in it." }
@@ -76,8 +79,9 @@ try {
   Log "copied it to $CopyTo, encrypted"
 
   # Old ones go only after a good night, so a run of failures never deletes the last good backup
+  # Gym_App: made before the database was renamed. They sort after every Repnetic one, so they go first
   foreach ($folder in $Dir, $CopyTo) {
-    Get-ChildItem $folder -Filter 'Repnetic_*.bak*' | Sort-Object Name -Descending |
+    Get-ChildItem $folder | Where-Object Name -match '^(Repnetic|Gym_App)_.*\.bak' | Sort-Object Name -Descending |
       Select-Object -Skip $Keep | Remove-Item
   }
 } catch {

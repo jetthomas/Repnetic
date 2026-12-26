@@ -753,7 +753,7 @@ pub async fn last_sets(
     Ok(Json(previous_sets(&mut db, user_id, exercise_id).await?))
 }
 
-// last_sets' sets, which best_lift also reads for Plus. The connection must be tagged (authenticate)
+// last_sets' sets, which best_lift also reads. The connection must be tagged (authenticate)
 async fn previous_sets(db: &mut Db, user_id: i32, exercise_id: i32) -> ApiResult<Vec<LoggedSet>> {
     let rows = all_rows(
         db,

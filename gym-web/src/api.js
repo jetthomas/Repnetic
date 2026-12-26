@@ -1,7 +1,7 @@
 import { LANGUAGE, t } from './text.js';
 
 // Every call goes to .../api/..., which Vite (or the proxy in production) forwards to the Rust API.
-// The iPhone app isn't served by either, so VITE_API_URL gives it the full address. It must still end
+// The phone apps aren't served by either, so VITE_API_URL gives it the full address. It must still end
 // in /api: the "Stay logged in" cookie is only sent to /api/auth.
 // ?. because import.meta.env only exists in Vite's builds; the tests run in plain Node
 const BASE = import.meta.env?.VITE_API_URL ?? '/api';
@@ -60,7 +60,7 @@ async function request(path, options = {}, retried = false) {
       if (fresh) return request(path, { ...options, token: fresh }, true);
     }
     // The API's errors are plain text meant for the member. Anything else isn't a message: the
-    // web page Cloudflare answers with when the Mac or its tunnel is down, or the proxy's empty 500
+    // web page Cloudflare answers with when the API or its tunnel is down, or the proxy's empty 500
     const ours = text && res.headers.get('content-type')?.startsWith('text/plain');
     const error = new Error(
       ours
@@ -310,7 +310,7 @@ export const reactivateUser = (token, userId) =>
   request(`/admin/users/${userId}/reactivate`, { method: 'POST', token });
 
 // Uses the "Stay logged in" cookie; fetch sends same-origin cookies by default. 6 s, not 20: opening
-// the app waits on it with a blank screen, and offline mode is there if it gives up
+// the app waits on it with only the logo showing, and offline mode is there if it gives up
 export const refresh = () => request('/auth/refresh', { method: 'POST', timeout: 6000 });
 
 export const register = (firstName, lastName, email, password, birthDate, captcha) =>
@@ -337,7 +337,7 @@ export const verify2fa = (challenge, code, remember) =>
 
 export const verifyEmail = (token) => request('/auth/verify', { method: 'POST', body: { token } });
 
-// The Calories screen. All of it is the member's own data; the server never takes a user id here
+// The member's own food, body and membership; the server never takes a user id here
 export const addFood = (token, food) => request('/me/food', { method: 'POST', token, body: food });
 export const deleteFood = (token, id) => request(`/me/food/${id}`, { method: 'DELETE', token });
 export const deleteHealth = (token) => request('/me/health', { method: 'DELETE', token });
@@ -455,13 +455,14 @@ export const readMessages = (token, id, upTo) =>
 export const reportChat = (token, id, why) =>
   request(`/chats/${id}/report`, { method: 'POST', token, body: { why } });
 export const deleteChat = (token, id) => request(`/chats/${id}`, { method: 'DELETE', token });
-// Phone notifications (push.js). The key a browser signs up with; device: what it answers with
+// Phone notifications (push.js). The key a browser signs up with
 export const getPushKey = (token) => request('/me/push', { token });
 // Reminders: { train: { days: '135', hour } or null, weigh: { hour } or null }, days 1 (Monday) to 7.
 // Saving sends `zone` (the phone's time zone) and `lb` too
 export const getReminders = (token) => request('/me/reminders', { token });
 export const putReminders = (token, reminders) =>
   request('/me/reminders', { method: 'PUT', token, body: reminders });
+// device: what the browser answers with when it signs up
 export const savePush = (token, device) =>
   request('/me/push', { method: 'POST', token, body: device });
 export const deletePush = (token, endpoint) =>

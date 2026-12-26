@@ -303,7 +303,7 @@ export default function App() {
       refresh()
         .then(signedInWithCookie)
         .catch((err) => {
-          // No status = no signal; 500 and up = the server (or the Mac's tunnel) is down. Either
+          // No status = no signal; 500 and up = the server (or its tunnel) is down. Either
           // way the cookie may still be good, and the workout can be saved on the phone
           if ((!err.status || err.status >= 500) && userIdOf(null)) {
             offlineOwner.current = userIdOf(null);
@@ -336,7 +336,7 @@ export default function App() {
         setToken(fresh);
         return fresh;
       }
-      // logOut only calls setters, so this first render's copy is safe to keep
+      // logOut only uses refs, setters and what's saved here, so this first render's copy is safe to keep
       logOut();
       setNotice(t('app.yourSessionExpiredLogIn'));
       return null;

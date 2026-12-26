@@ -11,7 +11,9 @@ for (const e of exercises) {
   // A few records list a muscle as both; keep it as primary only
   const secondary = [...new Set(e.secondaryMuscles)].filter((m) => !primary.includes(m));
   out.push(
-    // By name too: an admin may have added it by hand
+    // One an admin added by hand gets the id, which exercise-steps.sql finds it by, and keeps the rest
+    `UPDATE dbo.Exercises SET SourceId = ${sql(e.id)} WHERE Name = ${sql(e.name)} AND OwnerUserId IS NULL AND SourceId IS NULL AND NOT EXISTS (SELECT 1 FROM dbo.Exercises WHERE SourceId = ${sql(e.id)});`,
+    // By name too: an admin may have given another one this name
     `IF NOT EXISTS (SELECT 1 FROM dbo.Exercises WHERE SourceId = ${sql(e.id)} OR (Name = ${sql(e.name)} AND OwnerUserId IS NULL))`,
     'BEGIN',
     `  INSERT INTO dbo.Exercises (Name, Category, Equipment, SourceId) VALUES (${sql(e.name)}, ${sql(e.category)}, ${sql(e.equipment)}, ${sql(e.id)});`,

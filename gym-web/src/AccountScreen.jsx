@@ -60,7 +60,7 @@ export default function AccountScreen({
   profile, // null until App has loaded it
   onProfileChanged,
   onTokenChanged,
-  onOpen, // opens another page: 'admin', 'progress', 'exercises' or 'import'
+  onOpen, // opens another page: 'admin', 'progress', 'exercises', 'import', 'privacy' or 'terms'
   weigh, // opens with the Weight pop-up: a reminder to weigh in was tapped
   tabs, // { workout, calories }: whether each tab shows
   onTabChanged, // (tab, on)
@@ -374,7 +374,7 @@ export default function AccountScreen({
             <MeasureSheet which={measuring} token={token} onClose={() => setMeasuring(null)} />
           )}
 
-          {/* Kept on this device, like the workout in progress; name, sign-in and data are the account's */}
+          {/* Mostly kept on this device. Language, reminders, name, sign-in and data are the account's */}
           <section className="settings" aria-labelledby="settings-title">
             <h2 id="settings-title" className="group-title">
               {t('accountScreen.settings')}

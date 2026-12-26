@@ -34,7 +34,7 @@ test("the API's own error text is shown as it is", async () => {
 });
 
 test("a web page or an empty 500 from in between isn't shown as the message", async () => {
-  // Cloudflare's page when the Mac or its tunnel is down, then the proxy's empty 500
+  // Cloudflare's page when the API or its tunnel is down, then the proxy's empty 500
   for (const [status, body, type] of [
     [530, '<!DOCTYPE html><html><title>Error 1033</title>…</html>', 'text/html; charset=UTF-8'],
     [500, '', 'text/plain'],

@@ -133,7 +133,7 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_Events_At')
     CREATE INDEX IX_Events_At ON dbo.Events (At) INCLUDE (Kind);
 GO
 
--- BarMetric Plus (Stripe). Added to Users rather than a new table: one membership per member
+-- Repnetic Plus (Stripe). Added to Users rather than a new table: one membership per member
 IF COL_LENGTH('dbo.Users', 'StripeCustomerId') IS NULL
     ALTER TABLE dbo.Users ADD
         StripeCustomerId NVARCHAR(255) NULL,  -- cus_..., made the first time they join
@@ -365,7 +365,7 @@ IF OBJECT_ID('dbo.WaterIntake', 'U') IS NULL
     );
 GO
 
--- Body measurements (Calories screen): one value a member, day and part, always in cm
+-- Body measurements (Account): one value a member, day and part, always in cm
 IF OBJECT_ID('dbo.BodyMeasurements', 'U') IS NULL
     CREATE TABLE dbo.BodyMeasurements (
         UserId INT NOT NULL REFERENCES dbo.Users(Id),

@@ -1,5 +1,5 @@
-// Lets the app open with no signal: it keeps every file of the current build,
-// and serves those copies when the network fails.
+// Lets the app open with no signal: it keeps the current build's files (of the languages, only the ones
+// used) and answers with those copies first. Icons and the like come from the network when it can.
 const CACHE = 'gym-app-v1';
 const MANIFEST = '/asset-manifest.json';
 
@@ -73,9 +73,9 @@ self.addEventListener('fetch', (event) => {
   }
   // Everything else (icons) can change, so try the network first
   event.respondWith(
-    fetchAndKeep(event.request)
-      // Any page address falls back to the app itself, which then draws the right screen
-      .catch(async () => (await caches.match(event.request)) ?? (await caches.match('/'))),
+    fetchAndKeep(event.request).catch(
+      async () => (await caches.match(event.request)) ?? (await caches.match('/')),
+    ),
   );
 });
 

@@ -411,7 +411,6 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/admin/upcoming/{id}", delete(delete_upcoming))
         .route("/account/announcement", put(see_announcement))
         .route("/upcoming", get(list_upcoming))
-        // Old Admin screens only (before the role menu, KAN-31); remove in the release after
         .route("/admin/users/{id}/role", put(set_role))
         .route("/admin/users/{id}/reset-link", post(send_reset_link))
         .route("/admin/users/{id}/reactivate", post(reactivate_user))
@@ -520,7 +519,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/me/push", get(push_key).post(add_push).delete(remove_push))
         .route("/me/reminders", get(get_reminders).put(put_reminders))
         .merge(limited)
-        // Outermost, so a request turned away never opens a database connection
+        // Outside every route above, so a request turned away never opens a database connection
         .layer(middleware::from_fn_with_state(
             (&IN_FLIGHT, &PER_CLIENT, TIME_LIMIT),
             busy_limit,
@@ -766,7 +765,8 @@ mod tests {
         assert_eq!(rls_rules(&mut db).await.unwrap(), RLS_RULES);
     }
 
-    // CI has no database. Run after schema.sql and security.sql: cargo test -- --ignored
+    // Needs SQL Server, as CI's api-db job has. Run after schema.sql and security.sql:
+    // cargo test -- --ignored
     #[tokio::test]
     #[ignore = "needs SQL Server"]
     async fn a_rate_limit_allows_its_burst_then_refills() {

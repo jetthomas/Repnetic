@@ -878,7 +878,7 @@ pub fn password_hash(row: &Row) -> &str {
     row.get("PasswordHash").unwrap_or("")
 }
 
-// The signed-in member's row, with every column the security changes read
+// The signed-in member's row, with the columns the security changes read
 pub async fn member_row(db: &mut Db, user_id: i32) -> ApiResult<Row> {
     one_row(
         db,
@@ -964,7 +964,8 @@ pub async fn change_password(
     )
 }
 
-// Swaps the "Stay logged in" cookie for a fresh access token; called once per page load
+// Swaps the "Stay logged in" cookie for a fresh access token: when the app opens, when the hour-long
+// token runs out, and before a log out that waited for signal
 pub async fn refresh(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -1052,9 +1053,9 @@ mod tests {
         }
     }
 
-    // CI has no database. Run after schema.sql and security.sql: cargo test -- --ignored.
-    // It all happens in one transaction that's rolled back (or dropped with the connection if the
-    // test fails), so the database is left as it was, its real admins included
+    // Needs SQL Server, as CI's api-db job has. Run after schema.sql and security.sql:
+    // cargo test -- --ignored. It all happens in one transaction that's rolled back (or dropped with the
+    // connection if the test fails), so the database is left as it was, its real admins included
     #[tokio::test]
     #[ignore = "needs SQL Server"]
     async fn the_only_admin_cant_leave() {
@@ -1178,7 +1179,7 @@ mod tests {
     }
 
     // A table that points at a member and isn't in DeleteMember makes deleting an account fail
-    // with a foreign-key error. CI has no database, so this reads schema.sql as text: every
+    // with a foreign-key error. A plain `cargo test` has no database, so this reads schema.sql as text: every
     // CREATE TABLE, and every ALTER TABLE that adds a column pointing at a member
     #[test]
     fn delete_member_clears_every_table_that_points_at_a_member() {
@@ -1205,8 +1206,7 @@ mod tests {
                 }
             }
         }
-        // Workouts, Events, RecoveryCodes, Profiles, BodyWeights, FoodEntries and Exercises:
-        // proves the parsing found them
-        assert!(checked >= 7, "found only {checked} tables");
+        // As many as there are today: proves the parsing found them
+        assert!(checked >= 16, "found only {checked} tables");
     }
 }

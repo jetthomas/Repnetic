@@ -1,8 +1,8 @@
--- Parts 10 and 11: run once, connected as your ADMIN user (not gym_app), after schema.sql.
+-- Run once, connected as your ADMIN user (not gym_app), after schema.sql.
 -- Replace the password with the output of: openssl rand -base64 24
 -- Change Repnetic if your DB_NAME differs.
 
--- Part 10: a login that can only read/write the app's tables
+-- A login that can only read/write the app's tables
 CREATE LOGIN gym_app WITH PASSWORD = '<a long random password>';
 GO
 USE Repnetic;
@@ -15,7 +15,7 @@ GRANT SELECT, INSERT ON dbo.Events TO gym_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.RecoveryCodes TO gym_app;
 GO
 
--- Part 11: row-level security on dbo.Workouts
+-- Row-level security on dbo.Workouts
 CREATE SCHEMA Security;
 GO
 -- Returns a row (= allowed) only when the workout belongs to the connection's user
@@ -62,7 +62,7 @@ ALTER SECURITY POLICY Security.WorkoutPolicy
     ADD BLOCK PREDICATE Security.fn_workout_owner(UserId) ON dbo.FoodEntries AFTER INSERT;
 GO
 
--- BarMetric Plus: the shared barcode cache (Users already has SELECT, INSERT, UPDATE above)
+-- Repnetic Plus: the shared barcode cache (Users already has SELECT, INSERT, UPDATE above)
 GRANT SELECT, INSERT ON dbo.BarcodeFoods TO gym_app;
 GO
 
@@ -144,7 +144,7 @@ IF EXISTS (SELECT 1 FROM sys.security_predicates
     GRANT UPDATE ON dbo.SavedMeals TO gym_app;
 GO
 
--- Body measurements (Calories screen). Already set up? Run just this part, after schema.sql has made
+-- Body measurements (Account). Already set up? Run just this part, after schema.sql has made
 -- the table
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.BodyMeasurements TO gym_app;
 GO

@@ -57,13 +57,13 @@ import {
 import WorkoutDetail from './WorkoutDetail';
 import { num, PLUS, t, TIMES } from './text';
 
+// The earliest a workout can be: the API refuses any before 1970 (check_workout in workouts.rs)
+const OLDEST = Date.UTC(1970, 0, 1);
+
 // The workout in progress: the exercise being done is open, one row per set; the others a row each.
 // With no draft it waits for Start, or starts one from a routine. `start` begins at once: true for
 // an empty workout (the dashboard's Start), or a draft already laid out ("Do this again").
 // `saved` opens a finished workout for editing instead; saving replaces it on the server
-// The earliest a workout can be: the API refuses any before 1970 (check_workout in workouts.rs)
-const OLDEST = Date.UTC(1970, 0, 1);
-
 export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   const userId = userIdOf(token);
   const [draft, setDraft] = useState(() =>
@@ -144,7 +144,7 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
     return () => clearInterval(timer);
   }, []);
 
-  // The phone locked in a pocket: the iPhone app's notification says when the rest is over
+  // The phone locked in a pocket: the phone app's notification says when the rest is over
   useEffect(() => {
     if (restEnds > Date.now()) scheduleRestEnd(restEnds);
     else cancelRestEnd();

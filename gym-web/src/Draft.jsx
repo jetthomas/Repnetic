@@ -149,8 +149,6 @@ export const routinePlan = (routine) =>
     withNext: e.supersetWithNext,
   }));
 
-// Fields are strings while typing; '' = not filled in yet. `weight` is in the draft's unit
-
 // A time as a datetime-local box shows it, "2026-11-28T18:30", in the phone's own time zone
 export function toLocalInput(ms) {
   const d = new Date(ms);

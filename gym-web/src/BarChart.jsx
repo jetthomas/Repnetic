@@ -27,7 +27,7 @@ export default function BarChart({
             <span>{max * v}</span>
           </div>
         ))}
-        {/* Keyed by position: labels can repeat (a one-day range, or the same MM-DD a year apart) */}
+        {/* Keyed by position: labels can repeat (the same day a year apart) */}
         {data.map((d, i) => (
           <div key={i} className="bar-col" title={`${d.label}: ${d.value}`}>
             {d.value > 0 && <span className="bar-value">{d.value}</span>}

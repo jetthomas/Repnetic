@@ -211,8 +211,9 @@ pub async fn busy_limit(
         .unwrap_or_else(|_| (StatusCode::SERVICE_UNAVAILABLE, t("shared.slow")).into_response())
 }
 
-// The API only listens on 127.0.0.1 behind a proxy (Vite or Caddy), so the client IP is the last
-// X-Forwarded-For entry that isn't this machine. Earlier entries come from the client and can be faked.
+// The API only listens on 127.0.0.1 behind a proxy (Vite, or the live site's tunnel), so the client IP
+// is the last X-Forwarded-For entry that isn't this machine. Earlier entries come from the client and
+// can be faked.
 // Loopback entries are skipped: behind a local tunnel (cloudflared -> Vite) Vite adds 127.0.0.1,
 // and the real visitor is the entry Cloudflare added just before it.
 // The client's IP as the rate limits see it
@@ -245,7 +246,7 @@ pub fn client_ip(peer: IpAddr, headers: &HeaderMap) -> IpAddr {
 
 pub type Db = Client<Compat<TcpStream>>;
 
-// The gym's time zone, as SQL Server names it: the admin and progress charts count the gym's days, not UTC's
+// The gym's time zone, as SQL Server names it: the admin charts count the gym's days, not UTC's
 pub const GYM_TZ: &str = "AUS Eastern Standard Time";
 
 pub type ApiResult<T> = Result<T, (StatusCode, String)>;

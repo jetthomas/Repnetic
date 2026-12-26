@@ -344,7 +344,8 @@ pub struct PageQuery {
     pub offset: Option<i32>,
 }
 
-// POST /workouts?import=true: a past workout from a CSV (ImportCard), which has its own allowance
+// POST /workouts?import=true: a past workout from a CSV, which has its own allowance. Older apps only;
+// ImportCard posts to /workouts/import now
 #[derive(Deserialize)]
 pub struct ImportQuery {
     pub import: Option<bool>,
@@ -480,7 +481,7 @@ pub struct DaysQuery {
     pub days: Option<i32>,
 }
 
-// GET /admin/health: the database's side of the Admin Health tab
+// GET /admin/health: the database's side of Admin's Status card
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DbHealth {
@@ -511,7 +512,7 @@ pub struct RoleChange {
     pub role: String,
 }
 
-// Who is logged in, for the Account screen
+// Who is logged in: the whole app reads it (App.jsx)
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Profile {

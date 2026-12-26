@@ -10,7 +10,7 @@ export const keepExercises = (userId, list) =>
   localStorage.setItem(key(userId), JSON.stringify(list));
 export const forgetExercises = (userId) => localStorage.removeItem(key(userId));
 
-// The whole library (about 900 exercises, the member's own included), kept for next time. With no
+// The whole library (over 1,000 exercises, the member's own included), kept for next time. With no
 // signal, the copy kept last time; with none kept either, the download's error. With a copy kept,
 // the download gets 4 s, like last time's sets: weak gym signal mustn't hold up adding an exercise
 export function loadLibrary(token) {

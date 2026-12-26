@@ -61,7 +61,7 @@ let again = false;
 // apart, so a throttled workout mustn't hold up the foods behind it
 let heldUntil = {};
 
-// Sends this member's waiting workouts, oldest first. Safe to call as often as you like:
+// Sends this member's waiting workouts and foods, oldest first. Safe to call as often as you like:
 // the server stores each clientId once, however many times it arrives
 export async function flush(token, send = createWorkout, sendFood = addFood) {
   // Offline mode has no token; the next real login sends them
@@ -160,7 +160,7 @@ export function forget(token) {
   write(read().filter((i) => i.userId !== me));
 }
 
-// Calls onChange each time the outbox changes: a workout queued, sent, refused or dropped.
+// Calls onChange each time the outbox changes: a workout or food queued, sent, refused or dropped.
 // Returns the function that stops it
 export const onOutboxChange = (onChange) => {
   window.addEventListener('outbox', onChange);

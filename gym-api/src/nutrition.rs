@@ -23,8 +23,10 @@ use crate::text::t;
 use crate::workouts::is_client_id;
 use tiberius::Row;
 
-// Everything here is health information: every query is tied to the member's own id from the token,
-// row-level security repeats that check in the database, and no admin route reads these tables.
+// Everything here is health information: every query is tied to one member's id. That's the one in the
+// token, or a client's once coaching.rs (as_client) has checked they're this PT's. Row-level security
+// repeats the check in the database, and no admin route reads these tables. BarcodeFoods, shared by
+// everyone, is the exception: it holds only products.
 
 const GOALS: [&str; 4] = ["lose", "maintain", "lean_bulk", "bulk"];
 const MEALS: [&str; 4] = ["breakfast", "lunch", "dinner", "snacks"];
@@ -192,7 +194,7 @@ pub fn check_recipe(r: &NewRecipe) -> Result<(&str, &str, Vec<&str>), &'static s
     Ok((name, method, check_food_list(&r.foods)?))
 }
 
-// A food's name, calories and macros, from a FoodEntries (or SavedMealFoods) row
+// A food's name, calories and macros, from a FoodEntries, SavedMealFoods or BarcodeFoods row
 pub fn to_food(r: &Row) -> ApiResult<Food> {
     Ok(Food {
         name: col::<&str>(r, "Name")?.to_string(),
@@ -326,7 +328,7 @@ async fn log_weight(db: &mut Db, user_id: i32, day: NaiveDate, kg: f64) -> ApiRe
     Ok(())
 }
 
-// The member's last 90 weigh-ins, oldest first, for the weight trend on the Calories screen
+// The member's last 90 weigh-ins, oldest first, for the weight trend (Account, and a PT's client page)
 pub async fn list_weights(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<BodyWeight>>> {
     weights_of(&mut db, user_id).await.map(Json)
 }
@@ -417,7 +419,7 @@ pub async fn put_water(
     if !WATER_ML.contains(&w.ml) {
         return Err(bad_request(t("nutrition.badWater")));
     }
-    // The same update-or-insert as log_weight (line 237), like Rails' upsert
+    // The same update-or-insert as log_weight, like Rails' upsert
     db.execute(
         "BEGIN TRANSACTION;
          UPDATE dbo.WaterIntake WITH (UPDLOCK, HOLDLOCK) SET Ml = @P3
@@ -806,7 +808,7 @@ pub async fn create_saved_meal(
     Json(m): Json<NewSavedMeal>,
 ) -> ApiResult<StatusCode> {
     let (name, names) = check_saved_meal(&m).map_err(bad_request)?;
-    // Same as add_foods: an early return closes the connection, which undoes the transaction
+    // An early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Counted inside it and locked, like create_recipe, so two at once can't both take the last place
     let count = count_rows(
@@ -855,7 +857,7 @@ pub async fn create_recipe(
     Json(r): Json<NewRecipe>,
 ) -> ApiResult<StatusCode> {
     let (name, method, names) = check_recipe(&r).map_err(bad_request)?;
-    // Same as add_foods: an early return closes the connection, which undoes the transaction
+    // An early return closes the connection, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Counted inside it and locked like put_health's row, so two at once can't both take the last place
     let count = count_rows(
