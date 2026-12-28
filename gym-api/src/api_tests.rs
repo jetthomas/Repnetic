@@ -5751,6 +5751,133 @@ async fn a_reset_drops_a_date_of_birth_waiting_from_sign_up() {
     assert_eq!(health["birthDate"], Value::Null, "{health}");
 }
 
+// Marketing emails go only to a confirmed member who said yes, and never to an address that said stop,
+// whether a member's or not
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn marketing_emails_need_a_yes_and_a_stop_is_kept() {
+    let api = api().await;
+    let (admin, m) = (api.member().await, api.member().await);
+    let on = |on: bool| Some(json!({ "on": on }));
+    let (status, _) = api.by(&m, Method::GET, "/admin/marketing", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    api.grant(&admin, "IsAdmin").await;
+    // Which lists an address is on: (to email, never to email)
+    let lists = async |email: &str| {
+        let all = api
+            .by(&admin, Method::GET, "/admin/marketing", None)
+            .await
+            .1;
+        let on = |list: &str| {
+            let list = all[list].as_array().unwrap();
+            list.iter()
+                .any(|a| a["email"] == email && a["at"].is_string())
+        };
+        (on("optedIn"), on("optedOut"))
+    };
+    let shown = async || api.by(&m, Method::GET, "/account", None).await.1["marketing"].clone();
+    let stop = async |email: &str| {
+        let body = Some(json!({ "email": email }));
+        api.call(Method::POST, "/unsubscribe", None, &new_ip(), body)
+            .await
+            .0
+    };
+    assert_eq!(shown().await, json!(false), "off until they say yes");
+    assert_eq!(lists(&m.email).await, (false, false));
+
+    let (status, _) = api
+        .by(&m, Method::PUT, "/account/marketing", on(true))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(shown().await, json!(true));
+    assert_eq!(lists(&m.email).await, (true, false));
+
+    // The page in the email, with no account; capitals and spaces are the same address
+    let typed = format!(" {} ", m.email.to_uppercase());
+    assert_eq!(stop(&typed).await, StatusCode::NO_CONTENT);
+    assert_eq!(shown().await, json!(false));
+    assert_eq!(lists(&m.email).await, (false, true));
+    // Yes again, then off with the switch
+    api.by(&m, Method::PUT, "/account/marketing", on(true))
+        .await;
+    assert_eq!(lists(&m.email).await, (true, false));
+    api.by(&m, Method::PUT, "/account/marketing", on(false))
+        .await;
+    assert_eq!(lists(&m.email).await, (false, true));
+
+    // Someone who never had an account, twice
+    let gym = format!("gym-{}@test.invalid", unique());
+    for _ in 0..2 {
+        assert_eq!(stop(&gym).await, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(lists(&gym).await, (false, true));
+    assert_eq!(stop("not an email").await, StatusCode::BAD_REQUEST);
+}
+
+// The box at sign-up counts once the address is confirmed by its link. A reset or a Google sign-in may
+// be the address's real owner, so there the yes goes
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_yes_at_sign_up_counts_only_from_the_addresss_owner() {
+    let api = api().await;
+    let mut db = connect(&api.state).await.unwrap();
+    let sign_up = async |marketing: Value| {
+        let (email, ip) = (format!("news-{}@test.invalid", unique()), new_ip());
+        let mut body = json!({ "firstName": "Ana", "lastName": "Lima", "email": email,
+            "password": PASSWORD, "birthDate": "1990-05-17" });
+        if !marketing.is_null() {
+            body["marketing"] = marketing;
+        }
+        let (status, text) = api
+            .call(Method::POST, "/auth/register", None, &ip, Some(body))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        (api.user_id(&email).await.unwrap(), email, ip)
+    };
+    let said_yes = "SELECT COUNT(*) FROM dbo.Users WHERE Id = @P1 AND MarketingOptInAt IS NOT NULL";
+    for (box_, yes) in [(Value::Null, 0), (json!(false), 0), (json!(true), 1)] {
+        let (id, _, ip) = sign_up(box_).await;
+        let link = make_verify_token(id, &api.state.jwt_secret).unwrap();
+        let body = Some(json!({ "token": link }));
+        api.call(Method::POST, "/auth/verify", None, &ip, body)
+            .await;
+        assert_eq!(count_rows(&mut db, said_yes, &[&id]).await.unwrap(), yes);
+    }
+
+    // Not confirmed yet: not on the list
+    let admin = api.member().await;
+    api.grant(&admin, "IsAdmin").await;
+    let (id, email, ip) = sign_up(json!(true)).await;
+    let (_, all) = api.by(&admin, Method::GET, "/admin/marketing", None).await;
+    assert!(!all["optedIn"].to_string().contains(&email));
+
+    let reset = async |id: i32, email: &str, ip: &str| {
+        let mut db = connect(&api.state).await.unwrap();
+        let hash: String = one_row(
+            &mut db,
+            "SELECT PasswordHash FROM dbo.Users WHERE Id = @P1",
+            &[&id],
+        )
+        .await
+        .unwrap()
+        .and_then(|r| r.get::<&str, _>(0).map(String::from))
+        .unwrap();
+        let token = make_self_reset_token(id, &api.state.jwt_secret, email, &hash).unwrap();
+        let body = Some(json!({ "token": token, "password": "fresh-Lantern-orbit-42!" }));
+        let (status, text) = api.call(Method::POST, "/auth/reset", None, ip, body).await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+    };
+    reset(id, &email, &ip).await;
+    assert_eq!(count_rows(&mut db, said_yes, &[&id]).await.unwrap(), 0);
+
+    // A confirmed member's reset leaves their choice alone
+    let m = api.member().await;
+    let on = Some(json!({ "on": true }));
+    api.by(&m, Method::PUT, "/account/marketing", on).await;
+    reset(m.id, &m.email, &m.ip).await;
+    assert_eq!(count_rows(&mut db, said_yes, &[&m.id]).await.unwrap(), 1);
+}
+
 // Sign in with Apple or Google looks up the account with its email once. If the email moves to another
 // account before the link is saved (Apple's code swap takes a moment), that account's password doesn't
 // pass for the first, and neither account gets the link

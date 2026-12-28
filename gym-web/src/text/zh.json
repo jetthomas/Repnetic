@@ -91,7 +91,7 @@
     "twoFactorIsOffLog": "两步验证已关闭，请重新登录。",
     "twoFactorIsOnLog": "两步验证已开启，请用验证码重新登录。",
     "yourData": "你的数据",
-    "exportPrivacyPolicyTerms": "导出、隐私政策、条款",
+    "exportPrivacyPolicyTerms": "营销邮件、导出、隐私政策、条款",
     "exportDataYouCanLeave": "导出数据<0>你可以离开此页面，完成后我们会通知你。</0>",
     "exportDataAllYourWorkouts": "导出数据<0>你的全部训练、饮食、体重、饮水和围度，以表格形式导出</0>",
     "export": "导出",
@@ -125,7 +125,9 @@
     "yourPt": "你的私教",
     "darkModeLanguage": "深色模式、语言",
     "language": "语言 (Language)",
-    "languageNotChecked": "机器翻译，尚未人工检查"
+    "languageNotChecked": "机器翻译，尚未人工检查",
+    "marketingEmails": "营销邮件",
+    "newFeaturesTipsAndOffers": "新功能、技巧和优惠"
   },
   "ageGate": {
     "oneMoreThing": "还有一件事",
@@ -493,7 +495,8 @@
     "orUseYourEmail": "或使用邮箱",
     "password": "密码",
     "creatingAccount": "正在创建账号…",
-    "byCreatingAnAccountYou": "创建账号即表示你同意我们的<0>条款</0>和<1>隐私政策</1>。"
+    "byCreatingAnAccountYou": "创建账号即表示你同意我们的<0>条款</0>和<1>隐私政策</1>。",
+    "emailMeNewFeatures": "通过邮件接收新功能、技巧和优惠（可选）"
   },
   "deleteHealthData": {
     "deleteMyHealthData": "删除我的健康数据",
@@ -2105,5 +2108,14 @@
   "showWord": {
     "show": "显示",
     "hide": "隐藏"
+  },
+  "unsubscribe": {
+    "unsubscribe": "退订",
+    "stopMarketingEmailsFrom": "停止接收 Repnetic 的营销邮件，无需账号。",
+    "unsubscribing": "正在退订…",
+    "youreUnsubscribed": "已退订",
+    "weWontSendMarketing": "我们不会再向 <0>{email}</0> 发送营销邮件。如果有邮件已在发送途中，最多可能需要 5 个工作日才会停止。",
+    "ifYouHaveAnAccount": "如果你有账号，仍会收到必要的邮件，例如重置密码邮件。",
+    "orEmail": "也可以发邮件至 <0/>，我们会帮你处理。"
   }
 }

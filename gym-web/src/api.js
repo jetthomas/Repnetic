@@ -316,6 +316,16 @@ export const logout = (token) => request('/auth/logout', { method: 'POST', token
 export const putLanguage = (token, language) =>
   request('/account/language', { method: 'PUT', token, body: { language } });
 
+// Marketing emails on or off
+export const putMarketing = (token, on) =>
+  request('/account/marketing', { method: 'PUT', token, body: { on } });
+
+// No more marketing emails to this address, a member's or not (Unsubscribe.jsx)
+export const unsubscribe = (email) => request('/unsubscribe', { method: 'POST', body: { email } });
+
+// Who said yes to marketing emails, and who said stop: { optedIn, optedOut }, each [{ email, at }]
+export const getMarketing = (token) => request('/admin/marketing', { token });
+
 export const putName = (token, firstName, lastName) =>
   request('/account/name', { method: 'PUT', token, body: { firstName, lastName } });
 
@@ -336,10 +346,10 @@ export const reactivateUser = (token, userId) =>
 // the app waits on it with only the logo showing, and offline mode is there if it gives up
 export const refresh = () => request('/auth/refresh', { method: 'POST', timeout: 6000 });
 
-export const register = (firstName, lastName, email, password, birthDate, captcha) =>
+export const register = (firstName, lastName, email, password, birthDate, marketing, captcha) =>
   request('/auth/register', {
     method: 'POST',
-    body: { firstName, lastName, email, password, birthDate, captcha },
+    body: { firstName, lastName, email, password, birthDate, marketing, captcha },
   });
 
 export const resetPassword = (resetToken, password, code) =>

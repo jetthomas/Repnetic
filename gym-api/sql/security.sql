@@ -207,3 +207,9 @@ GO
 -- clauses keep each member to their own, as for dbo.PushDevices
 GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.Reminders TO gym_app;
 GO
+
+-- Marketing emails. Already set up? Run just this part, after schema.sql has made the table. No row-level
+-- security: anyone may ask us to stop without an account, and only admins read it (AdminUser). No DELETE:
+-- a stop stays on record
+GRANT SELECT, INSERT, UPDATE ON dbo.MarketingOptOuts TO gym_app;
+GO

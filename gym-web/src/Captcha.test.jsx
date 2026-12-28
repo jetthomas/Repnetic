@@ -134,6 +134,7 @@ test('sign-up waits for the robot check, sends its token, then gets a new one', 
     'sam@example.com',
     'long enough!',
     '1990-05-17',
+    false,
     'token-1',
   );
   expect(widgets, 'a token works once').toHaveLength(2);

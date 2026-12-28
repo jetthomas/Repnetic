@@ -1069,9 +1069,12 @@ form > .hint:first-child {
 
 .login-card .check {
   font-size: 0.9375rem;
+  line-height: 1.35;
 }
 
 .login-card .check input {
+  /* A label over two lines would squeeze it */
+  flex: none;
   width: 20px;
   height: 20px;
   accent-color: var(--plate-red);
@@ -2483,6 +2486,55 @@ button.row:focus-visible {
 .notice-list,
 .notice-form {
   margin-top: 16px;
+}
+
+/* Marketing emails (AdminMarketing.jsx): who said yes, who never to email, and how to end one */
+.marketing-part {
+  margin-top: 24px;
+}
+
+/* As tall as Copy, so the titles with and without it sit the same */
+.marketing-part .section-head {
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 0;
+}
+
+.marketing-part h3 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.marketing-address {
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.marketing-own {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+  margin-top: 12px;
+}
+
+.marketing-own > :not(button) {
+  width: 100%;
+}
+
+.marketing-own textarea {
+  line-height: 1.5;
+}
+
+.marketing-own > p:empty {
+  display: none;
+}
+
+.marketing-ending {
+  margin-top: 8px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .notice-title {
@@ -8549,6 +8601,13 @@ p.superset-link {
 .policy ul {
   margin: 0 0 8px;
   padding-inline-start: 20px;
+}
+/* The unsubscribe page (Unsubscribe.jsx): its form, and the title that takes its place */
+.policy form {
+  margin: 16px 0;
+}
+.policy > h2:first-child {
+  margin-top: 0;
 }
 /* The card's own padding ends it, not a gap meant for the next paragraph */
 .policy > :last-child {

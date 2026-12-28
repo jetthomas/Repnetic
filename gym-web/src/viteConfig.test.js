@@ -38,7 +38,12 @@ test('the calculators and policies are built with a title, description and addre
     {},
     { 'index.html': { source: home } },
   );
-  assert.deepEqual(Object.keys(files), ['tools.html', 'privacy.html', 'terms.html']);
+  assert.deepEqual(Object.keys(files), [
+    'tools.html',
+    'privacy.html',
+    'unsubscribe.html',
+    'terms.html',
+  ]);
   assert.match(files['tools.html'], /<title>Free gym calculators: .* \| Repnetic<\/title>/);
   assert.match(files['tools.html'], /rel="canonical" href="https:\/\/repnetic\.app\/tools"/);
   const [, homeText] = home.match(/name="description"\s+content="([^"]*)"/);

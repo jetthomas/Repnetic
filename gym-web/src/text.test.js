@@ -11,6 +11,7 @@ const en = read('en');
 const ADMIN = [
   'adminActivity',
   'adminHealth',
+  'adminMarketing',
   'adminNotices',
   'adminScreen',
   'discountCodes',

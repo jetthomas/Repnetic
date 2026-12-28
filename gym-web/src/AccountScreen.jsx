@@ -6,6 +6,7 @@ import {
   openPortal,
   putAvatar,
   putLanguage,
+  putMarketing,
 } from './api';
 import { toAvatar } from './avatar';
 import ChangeEmailForm from './ChangeEmailForm';
@@ -99,6 +100,7 @@ export default function AccountScreen({
   const [push, setPush] = useState(() => pushState(userIdOf(token)));
   const pushing = useSubmit();
   const choosing = useSubmit(); // the language
+  const emailing = useSubmit(); // marketing emails
   const photo = useSubmit();
   const [photoSavedAt, setPhotoSavedAt] = useState(0); // a new value restarts the 3 s timer
 
@@ -736,6 +738,32 @@ export default function AccountScreen({
               sub={t('accountScreen.exportPrivacyPolicyTerms')}
             >
               <div className="group">
+                {/* Not while the profile loads, nor with an API that doesn't have it yet */}
+                {profile?.marketing !== undefined && (
+                  <SwitchRow
+                    id="marketing-emails"
+                    label={t('accountScreen.marketingEmails')}
+                    sub={t('accountScreen.newFeaturesTipsAndOffers')}
+                    checked={profile.marketing}
+                    onChange={(on) =>
+                      emailing.run(async () => {
+                        const show = (marketing) => onProfileChanged((p) => ({ ...p, marketing }));
+                        show(on);
+                        try {
+                          await putMarketing(token, on);
+                        } catch (err) {
+                          show(!on);
+                          throw err;
+                        }
+                      })
+                    }
+                  />
+                )}
+                {emailing.message && (
+                  <div className="row-panel">
+                    <ErrorMsg>{emailing.message}</ErrorMsg>
+                  </div>
+                )}
                 <div className="row static">
                   <span className="row-text">
                     {exporting?.state === 'working'

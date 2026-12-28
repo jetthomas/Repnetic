@@ -91,7 +91,7 @@
     "twoFactorIsOffLog": "टू-फ़ैक्टर बंद है। फिर से लॉग इन करें।",
     "twoFactorIsOnLog": "टू-फ़ैक्टर चालू है। अपने कोड के साथ फिर से लॉग इन करें।",
     "yourData": "आपका डेटा",
-    "exportPrivacyPolicyTerms": "एक्सपोर्ट, प्राइवेसी पॉलिसी, शर्तें",
+    "exportPrivacyPolicyTerms": "मार्केटिंग ईमेल, एक्सपोर्ट, प्राइवेसी पॉलिसी, शर्तें",
     "exportDataYouCanLeave": "डेटा एक्सपोर्ट करें<0>आप यह पेज छोड़ सकते हैं। तैयार होने पर हम बता देंगे।</0>",
     "exportDataAllYourWorkouts": "डेटा एक्सपोर्ट करें<0>आपके सारे वर्कआउट, खाना, वज़न, पानी और माप, स्प्रेडशीट में</0>",
     "export": "एक्सपोर्ट",
@@ -126,7 +126,9 @@
     "yourPt": "आपका ट्रेनर",
     "darkModeLanguage": "डार्क मोड, भाषा",
     "language": "भाषा (Language)",
-    "languageNotChecked": "मशीनी अनुवाद, अभी जांचा नहीं गया"
+    "languageNotChecked": "मशीनी अनुवाद, अभी जांचा नहीं गया",
+    "marketingEmails": "मार्केटिंग ईमेल",
+    "newFeaturesTipsAndOffers": "नए फ़ीचर, टिप्स और ऑफ़र"
   },
   "ageGate": {
     "oneMoreThing": "एक और बात",
@@ -495,7 +497,8 @@
     "orUseYourEmail": "या अपना ईमेल इस्तेमाल करें",
     "password": "पासवर्ड",
     "creatingAccount": "अकाउंट बन रहा है…",
-    "byCreatingAnAccountYou": "अकाउंट बनाकर आप हमारी <0>शर्तों</0> और <1>प्राइवेसी पॉलिसी</1> से सहमत होते हैं।"
+    "byCreatingAnAccountYou": "अकाउंट बनाकर आप हमारी <0>शर्तों</0> और <1>प्राइवेसी पॉलिसी</1> से सहमत होते हैं।",
+    "emailMeNewFeatures": "मुझे नए फ़ीचर, टिप्स और ऑफ़र ईमेल करें (वैकल्पिक)"
   },
   "deleteHealthData": {
     "deleteMyHealthData": "मेरा हेल्थ डेटा हटाएं",
@@ -2143,5 +2146,14 @@
   "showWord": {
     "show": "दिखाएं",
     "hide": "छिपाएं"
+  },
+  "unsubscribe": {
+    "unsubscribe": "अनसब्सक्राइब करें",
+    "stopMarketingEmailsFrom": "Repnetic के मार्केटिंग ईमेल बंद करें। इसके लिए अकाउंट ज़रूरी नहीं है।",
+    "unsubscribing": "अनसब्सक्राइब हो रहा है…",
+    "youreUnsubscribed": "आप अनसब्सक्राइब हो गए हैं",
+    "weWontSendMarketing": "हम <0>{email}</0> पर मार्केटिंग ईमेल नहीं भेजेंगे। अगर कोई ईमेल पहले ही भेजा जा चुका है, तो बंद होने में 5 कामकाजी दिन तक लग सकते हैं।",
+    "ifYouHaveAnAccount": "अगर आपका अकाउंट है, तो पासवर्ड रीसेट जैसे ज़रूरी ईमेल आपको मिलते रहेंगे।",
+    "orEmail": "या <0/> पर ईमेल करें, हम आपके लिए यह कर देंगे।"
   }
 }

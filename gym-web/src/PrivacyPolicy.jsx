@@ -17,8 +17,8 @@ export default function PrivacyPolicy() {
       <h2>The short version</h2>
       <ul>
         <li>
-          We keep what you put into Repnetic so the app works. We also use your name and email
-          address to send you marketing emails, which you can stop at any time.
+          We keep what you put into Repnetic so the app works. We send you marketing emails only if
+          you say yes to them, and you can stop them at any time.
         </li>
         <li>
           No ads, no selling your data, and no tracking. The website&apos;s only analytics is
@@ -59,6 +59,10 @@ export default function PrivacyPolicy() {
         <li>
           <strong>Your acceptance of this policy:</strong> which version you accepted and when, so
           we can show you agreed to it.
+        </li>
+        <li>
+          <strong>Marketing emails:</strong> whether you said yes to them, and when. If you
+          unsubscribe, the email address and when.
         </li>
         <li>
           <strong>Your IP address:</strong> used briefly to stop password guessing and floods of
@@ -118,14 +122,20 @@ export default function PrivacyPolicy() {
         </li>
         <li>To manage a Plus membership.</li>
         <li>
-          To send you marketing emails about Repnetic, such as new features, tips and offers. We use
-          only your name and email address for these, never your workouts, food or health details.
+          To send you marketing emails about Repnetic, such as new features, tips and offers, but
+          only if you say yes to them when you sign up or in Account. We use only your name and
+          email address for these, never your workouts, food or health details.
         </li>
       </ul>
       <p>
-        <strong>To stop marketing emails,</strong> use the unsubscribe option in any of them, or
-        email <SupportMail />. We&apos;ll stop within 5 working days. You&apos;ll still get the
-        emails your account needs, such as password resets.
+        <strong>To stop marketing emails,</strong> turn them off in Account, Your data, use the
+        unsubscribe link in any of them, or email <SupportMail />. We&apos;ll stop within 5 working
+        days. You&apos;ll still get the emails your account needs, such as password resets.
+      </p>
+      <p>
+        <strong>If you run a gym or work in one,</strong> we may call or email you about using
+        Repnetic, with contact details you gave us or that your business has published. We use them
+        only for that, and you can stop the emails the same way, without an account.
       </p>
       <p>
         We only look at your data in our database when you ask for help, or to fix a problem. We
@@ -230,6 +240,11 @@ export default function PrivacyPolicy() {
           <strong>Delete</strong> erases your account, workouts, food log, health details, PT links,
           messages and invites for good, and disconnects Sign in with Apple.
         </li>
+        <li>
+          If you unsubscribe from marketing emails, or turn them off, we keep that email address on
+          a list of addresses not to email, even after you delete your account, so they don&apos;t
+          start again.
+        </li>
         <li>Stripe keeps payment records for as long as tax law requires.</li>
       </ul>
 
@@ -246,7 +261,8 @@ export default function PrivacyPolicy() {
           <strong>Delete it:</strong> Account, Deactivate or delete account, Delete.
         </li>
         <li>
-          <strong>Stop marketing emails:</strong> unsubscribe in any of them, or email us.
+          <strong>Marketing emails:</strong> turn them on or off in Account, Your data, or
+          unsubscribe in any of them.
         </li>
       </ul>
       <p>We answer requests within 30 days.</p>

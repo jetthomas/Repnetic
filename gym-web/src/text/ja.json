@@ -91,7 +91,7 @@
     "twoFactorIsOffLog": "2段階認証をオフにしました。もう一度ログインしてください。",
     "twoFactorIsOnLog": "2段階認証をオンにしました。コードを使ってもう一度ログインしてください。",
     "yourData": "あなたのデータ",
-    "exportPrivacyPolicyTerms": "書き出し、プライバシーポリシー、利用規約",
+    "exportPrivacyPolicyTerms": "お知らせメール、書き出し、プライバシーポリシー、利用規約",
     "exportDataYouCanLeave": "データを書き出す<0>このページを離れても大丈夫です。準備ができたらお知らせします。</0>",
     "exportDataAllYourWorkouts": "データを書き出す<0>ワークアウト、食事、体重、水分、サイズをすべて表形式で</0>",
     "export": "書き出す",
@@ -125,7 +125,9 @@
     "yourPt": "トレーナー",
     "darkModeLanguage": "ダークモード、言語",
     "language": "言語 (Language)",
-    "languageNotChecked": "機械翻訳、未確認です"
+    "languageNotChecked": "機械翻訳、未確認です",
+    "marketingEmails": "お知らせメール",
+    "newFeaturesTipsAndOffers": "新機能、ヒント、特典"
   },
   "ageGate": {
     "oneMoreThing": "あとひとつだけ",
@@ -493,7 +495,8 @@
     "orUseYourEmail": "またはメールで",
     "password": "パスワード",
     "creatingAccount": "アカウントを作成中…",
-    "byCreatingAnAccountYou": "アカウントを作成すると、<0>利用規約</0>と<1>プライバシーポリシー</1>に同意したことになります。"
+    "byCreatingAnAccountYou": "アカウントを作成すると、<0>利用規約</0>と<1>プライバシーポリシー</1>に同意したことになります。",
+    "emailMeNewFeatures": "新機能、ヒント、特典をメールで受け取る（任意）"
   },
   "deleteHealthData": {
     "deleteMyHealthData": "健康データを削除",
@@ -2105,5 +2108,14 @@
   "showWord": {
     "show": "表示",
     "hide": "隠す"
+  },
+  "unsubscribe": {
+    "unsubscribe": "配信停止",
+    "stopMarketingEmailsFrom": "Repneticからの宣伝メールを停止します。アカウントは必要ありません。",
+    "unsubscribing": "停止しています…",
+    "youreUnsubscribed": "配信を停止しました",
+    "weWontSendMarketing": "<0>{email}</0>に宣伝メールは送りません。すでに送信中のものがある場合、停止まで最大5営業日かかることがあります。",
+    "ifYouHaveAnAccount": "アカウントをお持ちの場合、パスワードの再設定など必要なメールは引き続き届きます。",
+    "orEmail": "<0/>にメールをいただければ、こちらで手続きします。"
   }
 }

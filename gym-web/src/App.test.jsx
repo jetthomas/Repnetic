@@ -80,6 +80,7 @@ vi.mock('./api', async () => {
     serverReady: answers('ok'),
     getDbHealth: answers({ queryMs: 1, usedMb: 41, maxMb: null }),
     getDiscounts: answers([]),
+    getMarketing: answers({ optedIn: [], optedOut: [] }),
     // What's new
     getAnnouncement: answers(null),
     getUpcoming: answers([]),
@@ -853,6 +854,14 @@ test('the privacy policy opens at /privacy without logging in', async () => {
   await heading('Privacy policy');
   expect(await screen.findAllByText(/support@repnetic\.app/)).toBeTruthy();
   expect(screen.getByRole('link', { name: /Repnetic/ }).getAttribute('href')).toBe('/');
+});
+
+test('the page the marketing emails link to opens without logging in', async () => {
+  window.history.replaceState(null, '', '/unsubscribe');
+  onTestFinished(() => window.history.replaceState(null, '', '/'));
+  render(<App />);
+  await heading('Unsubscribe');
+  expect(await screen.findByLabelText('Email address')).toBeTruthy();
 });
 
 test('the free tools open at /tools without logging in', async () => {

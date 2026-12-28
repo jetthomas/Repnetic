@@ -3,6 +3,7 @@ import { getUsers, getStats, sendResetLink, reactivateUser, setRole } from './ap
 import AdminActivity from './AdminActivity';
 import AdminHealth from './AdminHealth';
 import BarChart from './BarChart';
+import AdminMarketing from './AdminMarketing';
 import AdminNotices from './AdminNotices';
 import DiscountCodes from './DiscountCodes';
 import ExerciseLibrary from './ExerciseLibrary';
@@ -534,6 +535,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
           )}
           <AdminHealth token={token} phone />
           <DiscountCodes token={token} />
+          <AdminMarketing token={token} />
           <AdminNotices token={token} />
         </>
       )}
@@ -553,6 +555,7 @@ export default function AdminScreen({ token, lastLogin, failedSince }) {
 
           <AdminHealth token={token} />
           <DiscountCodes token={token} />
+          <AdminMarketing token={token} />
           <AdminNotices token={token} />
         </>
       )}

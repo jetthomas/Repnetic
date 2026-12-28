@@ -26,6 +26,7 @@ export default function CreateAccountForm({ onBack, onLoggedIn, initialEmail = '
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [born, setBorn] = useState({ day: '', month: '', year: '' });
+  const [marketing, setMarketing] = useState(false); // never ticked for them: a yes has to be theirs
   const [sent, setSent] = useState(false); // signed up: now the link in their inbox
   const captcha = useCaptcha();
   const [down, checkServer] = useServerDown();
@@ -59,6 +60,7 @@ export default function CreateAccountForm({ onBack, onLoggedIn, initialEmail = '
         email,
         password,
         birthDateCheck(born).date,
+        marketing,
         captcha.take(),
       );
       // The API answers the same for an email that's already registered, so don't claim a new account
@@ -134,6 +136,15 @@ export default function CreateAccountForm({ onBack, onLoggedIn, initialEmail = '
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
+
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={marketing}
+            onChange={(e) => setMarketing(e.target.checked)}
+          />
+          {t('createAccountForm.emailMeNewFeatures')}
+        </label>
 
         <ErrorMsg>{message}</ErrorMsg>
 

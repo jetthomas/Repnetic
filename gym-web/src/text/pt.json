@@ -91,7 +91,7 @@
     "twoFactorIsOffLog": "Os dois fatores estão desativados. Entre novamente.",
     "twoFactorIsOnLog": "Os dois fatores estão ativados. Entre novamente com seu código.",
     "yourData": "Seus dados",
-    "exportPrivacyPolicyTerms": "Exportar, política de privacidade, termos",
+    "exportPrivacyPolicyTerms": "E-mails de marketing, exportar, política de privacidade, termos",
     "exportDataYouCanLeave": "Exportar dados<0>Você pode sair desta página. Avisaremos quando estiver pronto.</0>",
     "exportDataAllYourWorkouts": "Exportar dados<0>Todos os treinos, comidas, pesagens, água e medidas, em uma planilha</0>",
     "export": "Exportar",
@@ -126,7 +126,9 @@
     "yourPt": "seu personal",
     "darkModeLanguage": "Modo escuro, idioma",
     "language": "Idioma (Language)",
-    "languageNotChecked": "Tradução automática, ainda não revisada"
+    "languageNotChecked": "Tradução automática, ainda não revisada",
+    "marketingEmails": "E-mails de marketing",
+    "newFeaturesTipsAndOffers": "Novidades, dicas e ofertas"
   },
   "ageGate": {
     "oneMoreThing": "Só mais uma coisa",
@@ -495,7 +497,8 @@
     "orUseYourEmail": "ou use seu e-mail",
     "password": "Senha",
     "creatingAccount": "Criando conta…",
-    "byCreatingAnAccountYou": "Ao criar uma conta, você aceita nossos <0>Termos</0> e a <1>Política de privacidade</1>."
+    "byCreatingAnAccountYou": "Ao criar uma conta, você aceita nossos <0>Termos</0> e a <1>Política de privacidade</1>.",
+    "emailMeNewFeatures": "Quero receber novidades, dicas e ofertas por e-mail (opcional)"
   },
   "deleteHealthData": {
     "deleteMyHealthData": "Excluir meus dados de saúde",
@@ -2143,5 +2146,14 @@
   "showWord": {
     "show": "Mostrar",
     "hide": "Ocultar"
+  },
+  "unsubscribe": {
+    "unsubscribe": "Cancelar inscrição",
+    "stopMarketingEmailsFrom": "Pare de receber e-mails de marketing do Repnetic. Você não precisa de uma conta.",
+    "unsubscribing": "Cancelando…",
+    "youreUnsubscribed": "Inscrição cancelada",
+    "weWontSendMarketing": "Não enviaremos e-mails de marketing para <0>{email}</0>. Se um já estiver a caminho, pode levar até 5 dias úteis para parar.",
+    "ifYouHaveAnAccount": "Se você tem uma conta, ainda vai receber os e-mails necessários, como os de redefinição de senha.",
+    "orEmail": "Ou escreva para <0/> e faremos isso por você."
   }
 }

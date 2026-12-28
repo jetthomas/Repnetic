@@ -91,7 +91,7 @@
     "twoFactorIsOffLog": "Kua weto te rua-tūāhua. Takiuru anō.",
     "twoFactorIsOnLog": "Kua kā te rua-tūāhua. Takiuru anō me tō waehere.",
     "yourData": "Ō raraunga",
-    "exportPrivacyPolicyTerms": "Kaweake, kaupapahere tūmataiti, ture",
+    "exportPrivacyPolicyTerms": "Īmēra whakatairanga, kaweake, kaupapahere tūmataiti, ture",
     "exportDataYouCanLeave": "Kaweake raraunga<0>Ka taea te wehe i tēnei whārangi. Ka whakamōhio mātou ina rite.</0>",
     "exportDataAllYourWorkouts": "Kaweake raraunga<0>Ō whakapakari, kai, taumaha, wai me ngā inenga katoa, hei ripanga</0>",
     "export": "Kaweake",
@@ -126,7 +126,9 @@
     "yourPt": "tō PT",
     "darkModeLanguage": "Aratau pōuri, reo",
     "language": "Reo (Language)",
-    "languageNotChecked": "Nā te rorohiko i whakamāori, kāore anō kia tirohia"
+    "languageNotChecked": "Nā te rorohiko i whakamāori, kāore anō kia tirohia",
+    "marketingEmails": "Īmēra whakatairanga",
+    "newFeaturesTipsAndOffers": "Āhuatanga hou, kupu āwhina me ngā tuku"
   },
   "ageGate": {
     "oneMoreThing": "Kotahi anō te mea",
@@ -495,7 +497,8 @@
     "orUseYourEmail": "whakamahia rānei tō īmēra",
     "password": "Kupuhipa",
     "creatingAccount": "Kei te waihanga pūkete…",
-    "byCreatingAnAccountYou": "Mā te waihanga pūkete, ka whakaae koe ki ā mātou <0>Ture</0> me te <1>Kaupapahere tūmataiti</1>."
+    "byCreatingAnAccountYou": "Mā te waihanga pūkete, ka whakaae koe ki ā mātou <0>Ture</0> me te <1>Kaupapahere tūmataiti</1>.",
+    "emailMeNewFeatures": "Īmēratia mai ngā āhuatanga hou, ngā kupu āwhina me ngā tuku (kōwhiringa)"
   },
   "deleteHealthData": {
     "deleteMyHealthData": "Muku i aku raraunga hauora",
@@ -2143,5 +2146,14 @@
   "showWord": {
     "show": "Whakaatu",
     "hide": "Huna"
+  },
+  "unsubscribe": {
+    "unsubscribe": "Whakakore ohaurunga",
+    "stopMarketingEmailsFrom": "Whakamutua ngā īmēra whakatairanga a Repnetic. Kāore he pūkete e hiahiatia.",
+    "unsubscribing": "Kei te whakakore…",
+    "youreUnsubscribed": "Kua whakakorea tō ohaurunga",
+    "weWontSendMarketing": "E kore mātou e tuku īmēra whakatairanga ki <0>{email}</0>. Mēnā kua tukuna kētia tētahi, ka pau pea te 5 rā mahi kia mutu ai.",
+    "ifYouHaveAnAccount": "Mēnā he pūkete tāu, ka tae tonu atu ngā īmēra e hiahiatia ana, pērā i te tautuhi anō i te kupuhipa.",
+    "orEmail": "Tuku īmēra rānei ki <0/>, mā mātou e mahi."
   }
 }
