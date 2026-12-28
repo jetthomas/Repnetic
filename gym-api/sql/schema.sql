@@ -612,3 +612,14 @@ IF COL_LENGTH('dbo.WaterIntake', 'LastAdd') IS NULL
 IF COL_LENGTH('dbo.Workouts', 'SaveId') IS NULL
     ALTER TABLE dbo.Workouts ADD SaveId VARCHAR(36) NULL;
 GO
+-- Marketing emails (marketing.rs). MarketingOptInAt: when the member said yes, the record to show if anyone
+-- asks; NULL = no. MarketingOptOuts: every address that said stop, a member's or not, and when. It outlives
+-- the account, so an old list or a new sign-up can't bring the emails back
+IF COL_LENGTH('dbo.Users', 'MarketingOptInAt') IS NULL
+    ALTER TABLE dbo.Users ADD MarketingOptInAt DATETIME2 NULL;
+IF OBJECT_ID('dbo.MarketingOptOuts', 'U') IS NULL
+    CREATE TABLE dbo.MarketingOptOuts (
+        Email NVARCHAR(256) NOT NULL PRIMARY KEY,
+        OptedOutAt DATETIME2 NOT NULL
+    );
+GO

@@ -7,6 +7,7 @@ mod discounts;
 mod drafts;
 mod exercises;
 mod extractors;
+mod marketing;
 mod messages;
 mod models;
 mod notices;
@@ -64,6 +65,7 @@ use crate::exercises::{
     create_exercise, create_my_exercise, delete_exercise, delete_my_exercise, exercise_routines,
     how_to, list_exercises, update_exercise, update_my_exercise,
 };
+use crate::marketing::{list_marketing, put_marketing, unsubscribe};
 use crate::messages::{
     WAITING, WAITING_PER_CLIENT, delete_chat, delete_message, edit_message, list_messages,
     read_messages, report_chat, send_message, tell_everyone, unread, wait_for_news,
@@ -271,6 +273,13 @@ async fn init_db(state: &AppState) {
     batch(&mut db, "SELECT TOP 0 Language FROM dbo.Users")
         .await
         .expect("dbo.Users has no Language: run its part of sql/schema.sql");
+    // GET /account and every sign-up use the first, and unsubscribing the second
+    batch(
+        &mut db,
+        "SELECT TOP 0 MarketingOptInAt FROM dbo.Users; SELECT TOP 0 Email FROM dbo.MarketingOptOuts",
+    )
+    .await
+    .expect("Marketing emails aren't set up: run their parts of sql/schema.sql and sql/security.sql");
     // The hourly clean-up runs it, or unanswered invites outstay the 30 days the privacy policy promises
     let can_expire = one_row(
         &mut db,
@@ -372,6 +381,8 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/auth/verify", post(verify_email))
         .route("/auth/email", post(confirm_email))
         .route("/auth/forgot", post(forgot_password))
+        // open to anyone, as the emails also go to people with no account
+        .route("/unsubscribe", post(unsubscribe))
         // both check a password, so they share the login limit
         .route("/auth/password", post(change_password))
         // checks a password and sends mail
@@ -404,6 +415,7 @@ fn routes(state: Arc<AppState>) -> Router {
         .route("/account/privacy", put(accept_privacy))
         .route("/account/birth-date", put(put_birth_date))
         .route("/account/language", put(put_language))
+        .route("/account/marketing", put(put_marketing))
         .route("/auth/2fa/confirm", post(totp_confirm))
         .route("/admin/users", get(list_users))
         .route("/admin/stats", get(admin_stats))
@@ -419,6 +431,7 @@ fn routes(state: Arc<AppState>) -> Router {
                 .post(post_announcement)
                 .delete(end_announcement),
         )
+        .route("/admin/marketing", get(list_marketing))
         .route("/admin/upcoming", post(add_upcoming))
         .route("/admin/upcoming/{id}", delete(delete_upcoming))
         .route("/account/announcement", put(see_announcement))

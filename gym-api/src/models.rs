@@ -26,6 +26,32 @@ pub struct LanguageChoice {
     pub language: String,
 }
 
+// PUT /account/marketing: marketing emails on or off
+#[derive(Deserialize)]
+pub struct MarketingChoice {
+    pub on: bool,
+}
+
+// POST /unsubscribe: the address the marketing emails go to
+#[derive(Deserialize)]
+pub struct Unsubscribe {
+    pub email: String,
+}
+
+// GET /admin/marketing: who may be sent marketing emails, and who mustn't be, newest first
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarketingList {
+    pub opted_in: Vec<MarketingAddress>,
+    pub opted_out: Vec<MarketingAddress>,
+}
+
+#[derive(Serialize)]
+pub struct MarketingAddress {
+    pub email: String,
+    pub at: DateTime<Utc>,
+}
+
 // The privacy policy a member read to its end and accepted: its Last updated date
 #[derive(Deserialize)]
 pub struct PrivacyAcceptance {
@@ -132,6 +158,9 @@ pub struct NewUser {
     pub captcha: Option<String>,
     // For the calorie target; saved to the member's health profile
     pub birth_date: NaiveDate,
+    // The marketing emails box, ticked; absent from apps built before it
+    #[serde(default)]
+    pub marketing: bool,
 }
 
 #[derive(Serialize, Default)]
@@ -557,6 +586,8 @@ pub struct Profile {
     pub privacy_accepted: Option<NaiveDate>,
     // False until they've given a date of birth, which the app then asks for
     pub age_checked: bool,
+    // Whether they said yes to marketing emails
+    pub marketing: bool,
     // The language they picked for the app; none picked yet leaves each device in its own
     pub language: Option<String>,
     // PT coaching (KAN-28): this account is a PT; it has a PT now; invites to it waiting for an answer

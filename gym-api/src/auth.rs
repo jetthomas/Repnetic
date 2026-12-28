@@ -65,8 +65,9 @@ pub async fn register(
     let inserted = match db
         .query(
             // The date of birth waits on the account until the email is confirmed (verify_email)
-            "INSERT INTO dbo.Users (FirstName, LastName, Email, PasswordHash, PendingBirthDate) OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3, @P4, @P5)",
-            &[&first_name, &last_name, &email, &hash, &c.birth_date],
+            "INSERT INTO dbo.Users (FirstName, LastName, Email, PasswordHash, PendingBirthDate, MarketingOptInAt)
+             OUTPUT INSERTED.Id VALUES (@P1, @P2, @P3, @P4, @P5, IIF(@P6 = 1, SYSUTCDATETIME(), NULL))",
+            &[&first_name, &last_name, &email, &hash, &c.birth_date, &c.marketing],
         )
         .await
     {
@@ -301,16 +302,17 @@ pub async fn reset_password(
     let hash = hash_password(r.password).await?;
     // Bumping SessionVersion signs out every existing session (e.g. a thief's).
     // EmailVerified = 1: the link came by email, which proves the member reads that inbox. A date of
-    // birth still waiting from sign-up goes: whoever signed up may not be this inbox's owner
+    // birth still waiting from sign-up goes, and a yes to marketing emails if the address was never
+    // confirmed: whoever signed up may not be this inbox's owner
     let (sql, notice) = if by_admin {
         // Also turns 2FA off: an admin reset link is the way back in after losing the phone
         (
-            "UPDATE dbo.Users SET PasswordHash = @P1, EmailVerified = 1, PendingBirthDate = NULL, TotpEnabled = 0, TotpSecret = NULL, TotpFailures = 0, SessionVersion = SessionVersion + 1 WHERE Id = @P2",
+            "UPDATE dbo.Users SET PasswordHash = @P1, EmailVerified = 1, PendingBirthDate = NULL, MarketingOptInAt = IIF(EmailVerified = 1, MarketingOptInAt, NULL), TotpEnabled = 0, TotpSecret = NULL, TotpFailures = 0, SessionVersion = SessionVersion + 1 WHERE Id = @P2",
             t("mail.resetByAdmin"),
         )
     } else {
         (
-            "UPDATE dbo.Users SET PasswordHash = @P1, EmailVerified = 1, PendingBirthDate = NULL, SessionVersion = SessionVersion + 1 WHERE Id = @P2",
+            "UPDATE dbo.Users SET PasswordHash = @P1, EmailVerified = 1, PendingBirthDate = NULL, MarketingOptInAt = IIF(EmailVerified = 1, MarketingOptInAt, NULL), SessionVersion = SessionVersion + 1 WHERE Id = @P2",
             t("mail.passwordReset"),
         )
     };
@@ -391,6 +393,7 @@ pub async fn get_profile(
         &mut db,
         "SELECT u.FirstName, u.LastName, u.Email, u.IsAdmin, u.IsCoach, u.Language, u.MembershipStatus,
                 u.MembershipEndsAt, IIF(@P2 = 1, u.Avatar, NULL) AS Avatar, u.PrivacyAccepted, u.AgeChecked,
+                CAST(IIF(u.MarketingOptInAt IS NULL, 0, 1) AS BIT) AS Marketing,
                 CAST(IIF(u.PasswordHash IS NULL, 0, 1) AS BIT) AS HasPassword,
                 (SELECT STRING_AGG(Provider, ',') FROM dbo.UserLogins WHERE UserId = @P1) AS Logins,
                 (SELECT COUNT(*) FROM dbo.Coaching WHERE ClientId = @P1 AND Status = 'active') AS HasPt,
@@ -429,6 +432,7 @@ pub async fn get_profile(
             .map_or_else(Vec::new, |s| s.split(',').map(String::from).collect()),
         privacy_accepted: row.get("PrivacyAccepted"),
         age_checked,
+        marketing: col(&row, "Marketing")?,
         language: row.get::<&str, _>("Language").map(str::to_string),
         is_coach: col(&row, "IsCoach")?,
         has_pt: col::<i32>(&row, "HasPt")? > 0,
