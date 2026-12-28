@@ -11,6 +11,13 @@ test("the policy says what Stripe collects on its own payment page, and links St
   );
 });
 
+test('the policy says we send marketing emails, and how to stop them', () => {
+  render(<PrivacyPolicy />);
+  expect(screen.queryByText(/don't send marketing emails/)).toBeNull();
+  expect(screen.getByText(/To send you marketing emails about Repnetic/)).toBeTruthy();
+  expect(screen.getByText(/We'll stop within 5 working days/)).toBeTruthy();
+});
+
 test("the policy and the terms name the browser tab while they're open", () => {
   const { unmount } = render(<PrivacyPolicy />);
   expect(document.title).toBe('Privacy policy | Repnetic');

@@ -16,7 +16,10 @@ export default function PrivacyPolicy() {
 
       <h2>The short version</h2>
       <ul>
-        <li>We keep what you put into Repnetic so the app works, and use it for nothing else.</li>
+        <li>
+          We keep what you put into Repnetic so the app works. We also use your name and email
+          address to send you marketing emails, which you can stop at any time.
+        </li>
         <li>
           No ads, no selling your data, and no tracking. The website&apos;s only analytics is
           Cloudflare&apos;s, which counts visits and measures page speed without cookies.
@@ -114,12 +117,20 @@ export default function PrivacyPolicy() {
           address, resetting your password, and notices about changes to your account.
         </li>
         <li>To manage a Plus membership.</li>
+        <li>
+          To send you marketing emails about Repnetic, such as new features, tips and offers. We use
+          only your name and email address for these, never your workouts, food or health details.
+        </li>
       </ul>
       <p>
-        We don&apos;t send marketing emails. We only look at your data in our database when you ask
-        for help, or to fix a problem. We read messages between a PT and a client only if one of
-        them reports the chat: its last 50 messages are then emailed to us, with both names and
-        email addresses.
+        <strong>To stop marketing emails,</strong> use the unsubscribe option in any of them, or
+        email <SupportMail />. We&apos;ll stop within 5 working days. You&apos;ll still get the
+        emails your account needs, such as password resets.
+      </p>
+      <p>
+        We only look at your data in our database when you ask for help, or to fix a problem. We
+        read messages between a PT and a client only if one of them reports the chat: its last 50
+        messages are then emailed to us, with both names and email addresses.
       </p>
 
       <h2>Who else sees it</h2>
@@ -233,6 +244,9 @@ export default function PrivacyPolicy() {
         </li>
         <li>
           <strong>Delete it:</strong> Account, Deactivate or delete account, Delete.
+        </li>
+        <li>
+          <strong>Stop marketing emails:</strong> unsubscribe in any of them, or email us.
         </li>
       </ul>
       <p>We answer requests within 30 days.</p>

@@ -851,7 +851,7 @@ test('the privacy policy opens at /privacy without logging in', async () => {
   onTestFinished(() => window.history.replaceState(null, '', '/'));
   render(<App />);
   await heading('Privacy policy');
-  expect(await screen.findByText(/support@repnetic\.app/)).toBeTruthy();
+  expect(await screen.findAllByText(/support@repnetic\.app/)).toBeTruthy();
   expect(screen.getByRole('link', { name: /Repnetic/ }).getAttribute('href')).toBe('/');
 });
 
