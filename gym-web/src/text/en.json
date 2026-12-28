@@ -91,7 +91,7 @@
     "twoFactorIsOffLog": "Two-factor is off. Log in again.",
     "twoFactorIsOnLog": "Two-factor is on. Log in again with your code.",
     "yourData": "Your data",
-    "exportPrivacyPolicyTerms": "Export, privacy policy, terms",
+    "exportPrivacyPolicyTerms": "Marketing emails, export, privacy policy, terms",
     "exportDataYouCanLeave": "Export data<0>You can leave this page. We’ll tell you when it’s ready.</0>",
     "exportDataAllYourWorkouts": "Export data<0>All your workouts, food, weigh-ins, water and measurements, as a spreadsheet</0>",
     "export": "Export",
@@ -126,7 +126,9 @@
     "yourPt": "your PT",
     "darkModeLanguage": "Dark mode, language",
     "language": "Language",
-    "languageNotChecked": "Computer translation, not checked yet"
+    "languageNotChecked": "Computer translation, not checked yet",
+    "marketingEmails": "Marketing emails",
+    "newFeaturesTipsAndOffers": "New features, tips and offers"
   },
   "adminActivity": {
     "from": "From",
@@ -655,7 +657,8 @@
     "orUseYourEmail": "or use your email",
     "password": "Password",
     "creatingAccount": "Creating account…",
-    "byCreatingAnAccountYou": "By creating an account, you agree to our <0>Terms</0> and <1>Privacy policy</1>."
+    "byCreatingAnAccountYou": "By creating an account, you agree to our <0>Terms</0> and <1>Privacy policy</1>.",
+    "emailMeNewFeatures": "Email me new features, tips and offers (optional)"
   },
   "deleteHealthData": {
     "deleteMyHealthData": "Delete my health data",
@@ -2364,5 +2367,42 @@
   "showWord": {
     "show": "Show",
     "hide": "Hide"
+  },
+  "unsubscribe": {
+    "unsubscribe": "Unsubscribe",
+    "stopMarketingEmailsFrom": "Stop marketing emails from Repnetic. You don't need an account.",
+    "unsubscribing": "Unsubscribing…",
+    "youreUnsubscribed": "You're unsubscribed",
+    "weWontSendMarketing": "We won't send marketing emails to <0>{email}</0>. If one is already on its way, it can take up to 5 working days to stop.",
+    "ifYouHaveAnAccount": "If you have an account, you'll still get the emails it needs, such as password resets.",
+    "orEmail": "Or email <0/> and we'll do it for you."
+  },
+  "adminMarketing": {
+    "marketingEmails": "Marketing emails",
+    "saidYes": "{n} said yes",
+    "emailOnlyPeopleWho": "Email only people who said yes. Copy the list again each time you send, as it changes.",
+    "saidYesTitle": "Said yes",
+    "nobodyYet": "Nobody yet. Members say yes when they sign up, or in Account.",
+    "neverEmail": "Never email",
+    "nobodyHasUnsubscribed": "Nobody has unsubscribed.",
+    "leaveTheseOut": "They unsubscribed. Leave them out, even if you got the address some other way.",
+    "since": "Since {date}",
+    "yourOwnList": "Your own list",
+    "pasteAddressesYouGathered": "Paste addresses you found yourself, such as gyms, to take out anyone who unsubscribed.",
+    "check": "Check",
+    "checking": "Checking…",
+    "noAddressesFound": "No email addresses found.",
+    "tookOut": "Took out {emails}.",
+    "nobodyOnItUnsubscribed": "Nobody on it has unsubscribed.",
+    "leftToEmail": "{n} left to email.",
+    "copyOwnList": "Copy your own list",
+    "copy": "Copy",
+    "copySaidYes": "Copy the addresses that said yes",
+    "copyEnding": "Copy the ending",
+    "copiedPasteIntoBcc": "Copied. Paste them into BCC, so nobody sees the others.",
+    "copied": "Copied.",
+    "couldntCopy": "Couldn't copy. Select the text and copy it.",
+    "endEveryEmail": "End every email with",
+    "done": "Done"
   }
 }

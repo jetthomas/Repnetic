@@ -58,13 +58,14 @@ const AdminScreen = lazy(() => import('./AdminScreen'));
 const ClientsScreen = lazy(() => import('./ClientsScreen'));
 const CoachScreen = lazy(() => import('./CoachScreen'));
 const PrivacyGate = lazy(() => import('./PrivacyGate'));
+const Unsubscribe = lazy(() => import('./Unsubscribe'));
 const RecipesScreen = lazy(() => import('./RecipesScreen'));
 const Tools = lazy(() => import('./Tools'));
 // The iPhone or Android app, not the website: it opens on Log in, never the Welcome page
 const native = Capacitor.isNativePlatform();
 
-// Each page's name in the browser's tab. Any other page shows the dashboard. '/privacy', '/terms' and
-// '/tools' name themselves
+// Each page's name in the browser's tab. Any other page shows the dashboard. '/privacy', '/terms',
+// '/tools' and '/unsubscribe' name themselves
 const TITLES = {
   login: t('app.logIn'),
   create: t('app.createAccount'),
@@ -750,8 +751,8 @@ export default function App() {
     );
   }
 
-  // The addresses the app stores and Stripe link to, and the free tools: readable with no account, so they come before
-  // signing in. A link, not go(): a full page load, as the visitor may have arrived from outside the app
+  // The addresses the app stores, Stripe and marketing emails link to, and the free tools: readable with
+  // no account, so they come before signing in. A link, not go(): a full page load, as the visitor may have arrived from outside the app
   // Any other address but '/' (where the app, emails and Stripe all lead) is a mistyped or old link
   // An app-scheme address (capacitor://localhost) can have an empty path
   const path = window.location.pathname || '/';
@@ -759,6 +760,7 @@ export default function App() {
     {
       '/privacy': [t('app.privacyPolicy'), <PrivacyPolicy key="privacy" />],
       '/terms': [t('app.terms'), <Terms key="terms" />],
+      '/unsubscribe': [t('unsubscribe.unsubscribe'), <Unsubscribe key="unsubscribe" />],
       '/tools': [
         t('app.freeGymCalculators'),
         <Tools key="tools" member={!!localStorage.getItem(SAVED_PROFILE)} />,

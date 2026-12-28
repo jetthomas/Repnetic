@@ -100,6 +100,7 @@ const PUBLIC_PAGES = {
     'Work out the plates for a weight, your one-rep max, your warm-up sets and your daily calories. Free, with no account.',
   ],
   privacy: ['Privacy policy', 'What Repnetic keeps about you, who sees it, and how to delete it.'],
+  unsubscribe: ['Unsubscribe', 'Stop marketing emails from Repnetic. You don’t need an account.'],
   terms: ['Terms', 'The terms for using Repnetic: Plus, refunds, and training safely.'],
 };
 

@@ -46,6 +46,7 @@ vi.mock('./api', () => ({
   getDbHealth: vi.fn(() => Promise.resolve({ queryMs: 0.4, usedMb: 41, maxMb: 2048 })),
   // Overview's Discount codes card
   getDiscounts: vi.fn(() => Promise.resolve([])),
+  getMarketing: vi.fn(() => Promise.resolve({ optedIn: [], optedOut: [] })),
   getAnnouncement: vi.fn(() => Promise.resolve(null)),
   getUpcoming: vi.fn(() => Promise.resolve([])),
 }));

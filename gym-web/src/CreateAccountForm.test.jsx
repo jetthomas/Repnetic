@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { socialLogin, serverReady } from './api';
+import { register, socialLogin, serverReady } from './api';
 import CreateAccountForm from './CreateAccountForm';
 
 vi.mock('./api', () => ({
@@ -30,6 +30,8 @@ test('after signing up: which inbox to look in, a way to fix the address, and on
   const submit = () =>
     act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create account' })));
   await submit();
+  // The box for marketing emails starts empty: nobody gets them without ticking it
+  expect(register.mock.lastCall[5]).toBe(false);
   const title = screen.getByRole('heading', { name: 'Check your email' });
   expect(document.activeElement).toBe(title);
   expect(screen.getByText('ana@x.con')).toBeTruthy();
@@ -37,7 +39,9 @@ test('after signing up: which inbox to look in, a way to fix the address, and on
   fireEvent.click(screen.getByRole('button', { name: 'Wrong address? Change it' }));
   expect(screen.getByLabelText('First name').value).toBe('Ana');
   type('Email address', 'ana@x.com');
+  fireEvent.click(screen.getByLabelText('Email me new features, tips and offers (optional)'));
   await submit();
+  expect(register.mock.lastCall[5]).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Go to log in' }));
   expect(onBack).toHaveBeenCalledWith('ana@x.com', expect.stringMatching(/Open the link/));
 });

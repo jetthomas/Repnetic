@@ -91,7 +91,7 @@
     "twoFactorIsOffLog": "تم إيقاف التحقق بخطوتين. سجّل الدخول من جديد.",
     "twoFactorIsOnLog": "تم تفعيل التحقق بخطوتين. سجّل الدخول من جديد برمزك.",
     "yourData": "بياناتك",
-    "exportPrivacyPolicyTerms": "التصدير وسياسة الخصوصية والشروط",
+    "exportPrivacyPolicyTerms": "الرسائل التسويقية والتصدير وسياسة الخصوصية والشروط",
     "exportDataYouCanLeave": "تصدير البيانات<0>يمكنك مغادرة الصفحة. سنخبرك عندما تصبح جاهزة.</0>",
     "exportDataAllYourWorkouts": "تصدير البيانات<0>كل تمارينك وطعامك وأوزانك ومائك وقياساتك في جدول بيانات</0>",
     "export": "تصدير",
@@ -129,7 +129,9 @@
     "yourPt": "مدربك",
     "darkModeLanguage": "الوضع الداكن واللغة",
     "language": "اللغة (Language)",
-    "languageNotChecked": "ترجمة آلية، لم تُراجع بعد"
+    "languageNotChecked": "ترجمة آلية، لم تُراجع بعد",
+    "marketingEmails": "رسائل تسويقية",
+    "newFeaturesTipsAndOffers": "ميزات جديدة ونصائح وعروض"
   },
   "ageGate": {
     "oneMoreThing": "أمر أخير",
@@ -501,7 +503,8 @@
     "orUseYourEmail": "أو استخدم بريدك",
     "password": "كلمة المرور",
     "creatingAccount": "جارٍ إنشاء الحساب…",
-    "byCreatingAnAccountYou": "بإنشاء حساب، فإنك توافق على <0>الشروط</0> و<1>سياسة الخصوصية</1>."
+    "byCreatingAnAccountYou": "بإنشاء حساب، فإنك توافق على <0>الشروط</0> و<1>سياسة الخصوصية</1>.",
+    "emailMeNewFeatures": "أرسلوا إليّ الميزات الجديدة والنصائح والعروض بالبريد (اختياري)"
   },
   "deleteHealthData": {
     "deleteMyHealthData": "حذف بياناتي الصحية",
@@ -2257,5 +2260,14 @@
   "showWord": {
     "show": "عرض",
     "hide": "إخفاء"
+  },
+  "unsubscribe": {
+    "unsubscribe": "إلغاء الاشتراك",
+    "stopMarketingEmailsFrom": "أوقف الرسائل التسويقية من Repnetic. لا تحتاج إلى حساب.",
+    "unsubscribing": "جارٍ إلغاء الاشتراك…",
+    "youreUnsubscribed": "تم إلغاء اشتراكك",
+    "weWontSendMarketing": "لن نرسل رسائل تسويقية إلى <0>{email}</0>. إذا كانت هناك رسالة في الطريق، فقد يستغرق إيقافها حتى 5 أيام عمل.",
+    "ifYouHaveAnAccount": "إذا كان لديك حساب، فستظل تصلك الرسائل الضرورية، مثل إعادة تعيين كلمة المرور.",
+    "orEmail": "أو راسلنا على <0/> وسنقوم بذلك نيابةً عنك."
   }
 }

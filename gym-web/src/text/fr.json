@@ -91,7 +91,7 @@
     "twoFactorIsOffLog": "La double authentification est désactivée. Reconnectez-vous.",
     "twoFactorIsOnLog": "La double authentification est activée. Reconnectez-vous avec votre code.",
     "yourData": "Vos données",
-    "exportPrivacyPolicyTerms": "Export, confidentialité, conditions",
+    "exportPrivacyPolicyTerms": "E-mails marketing, export, confidentialité, conditions",
     "exportDataYouCanLeave": "Exporter les données<0>Vous pouvez quitter cette page. Nous vous dirons quand c’est prêt.</0>",
     "exportDataAllYourWorkouts": "Exporter les données<0>Séances, aliments, pesées, eau et mensurations, dans un tableur</0>",
     "export": "Exporter",
@@ -126,7 +126,9 @@
     "yourPt": "votre coach",
     "darkModeLanguage": "Mode sombre, langue",
     "language": "Langue (Language)",
-    "languageNotChecked": "Traduction automatique, pas encore vérifiée"
+    "languageNotChecked": "Traduction automatique, pas encore vérifiée",
+    "marketingEmails": "E-mails marketing",
+    "newFeaturesTipsAndOffers": "Nouveautés, conseils et offres"
   },
   "ageGate": {
     "oneMoreThing": "Une dernière chose",
@@ -495,7 +497,8 @@
     "orUseYourEmail": "ou utilisez votre e-mail",
     "password": "Mot de passe",
     "creatingAccount": "Création du compte…",
-    "byCreatingAnAccountYou": "En créant un compte, vous acceptez nos <0>Conditions</0> et notre <1>Politique de confidentialité</1>."
+    "byCreatingAnAccountYou": "En créant un compte, vous acceptez nos <0>Conditions</0> et notre <1>Politique de confidentialité</1>.",
+    "emailMeNewFeatures": "M’envoyer par e-mail les nouveautés, conseils et offres (facultatif)"
   },
   "deleteHealthData": {
     "deleteMyHealthData": "Supprimer mes données de santé",
@@ -2143,5 +2146,14 @@
   "showWord": {
     "show": "Afficher",
     "hide": "Masquer"
+  },
+  "unsubscribe": {
+    "unsubscribe": "Se désabonner",
+    "stopMarketingEmailsFrom": "Arrêtez les e-mails marketing de Repnetic. Aucun compte n’est nécessaire.",
+    "unsubscribing": "Désabonnement…",
+    "youreUnsubscribed": "Vous êtes désabonné(e)",
+    "weWontSendMarketing": "Nous n’enverrons plus d’e-mails marketing à <0>{email}</0>. Si un e-mail est déjà en route, l’arrêt peut prendre jusqu’à 5 jours ouvrés.",
+    "ifYouHaveAnAccount": "Si vous avez un compte, vous recevrez toujours les e-mails nécessaires, comme la réinitialisation du mot de passe.",
+    "orEmail": "Ou écrivez à <0/> et nous le ferons pour vous."
   }
 }

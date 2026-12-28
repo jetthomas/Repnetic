@@ -730,7 +730,7 @@ Every route is a line in `routes()` in [`main.rs`](gym-api/src/main.rs), beside 
 | Area              | Routes                                                                                                                                          | For                                                                                                                                          |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Signing in        | `/auth/…`                                                                                                                                       | Sign-up, log in (password, Apple, Google), two-factor, sessions, forgotten passwords, deactivating and deleting                              |
-| Account           | `/account`, `/account/…`                                                                                                                        | Name, email, photo, language, birth date, privacy policy, support messages                                                                   |
+| Account           | `/account`, `/account/…`                                                                                                                        | Name, email, photo, language, birth date, privacy policy, marketing emails, support messages                                                 |
 | Workouts          | `/workouts`, `/workouts/{id}`, `/workouts/import`, `/me/draft`, `/me/workout-days`                                                              | Finished workouts, a CSV import, the one in progress, the streak                                                                             |
 | Exercises         | `/exercises`, `/exercises/{id}/…`, `/me/exercises`                                                                                              | The shared library, a member's own, last time's sets and bests; how-to steps and the progress chart (Plus)                                   |
 | Routines          | `/routines`, `/routines/{id}`                                                                                                                   | Routines with targets for each exercise                                                                                                      |
@@ -740,8 +740,8 @@ Every route is a line in `routes()` in [`main.rs`](gym-api/src/main.rs), beside 
 | Messages          | `/chats/…`                                                                                                                                      | A PT and their client writing to each other                                                                                                  |
 | Notifications     | `/me/push`, `/me/reminders`, `/account/announcement`, `/upcoming`                                                                               | Phone notifications, reminders, What's new and what's coming up                                                                              |
 | Plus              | `/billing/…`, `/stripe/webhook`                                                                                                                 | The price, paying and managing it through Stripe, and Stripe's events                                                                        |
-| Admin             | `/admin/…`                                                                                                                                      | Members and roles, stats, the shared library, discount codes, notices                                                                        |
-| Everyone          | `/health`, `/ready`, `/client-errors`                                                                                                           | `ok` while the API runs (a small page in a browser), `ok` for uptime checks only if its database answers too, and crash reports from the app |
+| Admin             | `/admin/…`                                                                                                                                      | Members and roles, stats, the shared library, discount codes, marketing emails, notices                                                      |
+| Everyone          | `/health`, `/ready`, `/client-errors`, `/unsubscribe`                                                                                           | `ok` while the API runs (a small page in a browser), `ok` for uptime checks only if its database answers too, and crash reports from the app |
 
 A signed-in route needs an `Authorization: Bearer <accessToken>` header. Its function's first argument says who may call it: `AuthUser` or `Member` (any member), `PlusUser`, `CoachUser` (a PT) or `AdminUser`. Without the right one, the function never runs.
 
@@ -781,6 +781,7 @@ Repnetic/
 │       ├── admin.rs           Users, stats, admin actions
 │       ├── notices.rs         What's new and what's coming up
 │       ├── discounts.rs       Discount codes for Plus
+│       ├── marketing.rs       Who said yes to marketing emails, and who said stop
 │       ├── coaching.rs        A PT and their clients
 │       ├── messages.rs        Chat between a PT and a client
 │       ├── push.rs            Phone notifications
@@ -809,7 +810,7 @@ Repnetic/
         ├── ClientsScreen.jsx  A PT's clients
         ├── CoachScreen.jsx    A client's PT
         ├── AccountScreen.jsx  Profile, security, training settings
-        ├── AdminScreen.jsx    Admin: members, charts, discount codes, notices
+        ├── AdminScreen.jsx    Admin: members, charts, discount codes, marketing emails, notices
         ├── ProgressPage.jsx   Lifts, food next to strength, muscles
         ├── Welcome.jsx        The website's home page, signed out
         ├── plates.js          Plate calculator (tested)

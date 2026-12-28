@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import AccountScreen from './AccountScreen';
-import { changeEmail, changePassword, eraseAccount, putName } from './api';
+import { changeEmail, changePassword, eraseAccount, putMarketing, putName } from './api';
 import { restSeconds, rirShown } from './Draft';
 import { weightUnit } from './units';
 import { recipesShown } from './recipes';
@@ -11,6 +11,7 @@ import { weighInEvery } from './weighIn';
 vi.mock('./api', () => ({
   eraseAccount: vi.fn(() => Promise.resolve()),
   putName: vi.fn(() => Promise.resolve()),
+  putMarketing: vi.fn(() => Promise.resolve()),
   changeEmail: vi.fn(() => Promise.resolve()),
   changePassword: vi.fn(() => Promise.resolve({ accessToken: 'new token' })),
   // The Measurements section's cards
@@ -296,4 +297,25 @@ test('a no to the browser leaves the switch off, and says where to change it', a
   expect([pushSwitch().checked, pushSwitch().disabled]).toEqual([false, true]);
   // On the messages row, and once for the reminders
   expect(screen.getAllByText('Blocked in your browser’s settings for this site')).toHaveLength(2);
+});
+
+test('marketing emails turn on and off; a failed save puts the switch back and says why', async () => {
+  let now = profile({ marketing: false });
+  const onProfileChanged = vi.fn((change) => (now = change(now)));
+  renderAccount({ profile: now, onProfileChanged });
+  const box = () => screen.getByRole('switch', { name: /Marketing emails/, hidden: true });
+  expect(box().checked).toBe(false);
+  await act(async () => fireEvent.click(box()));
+  expect(putMarketing).toHaveBeenLastCalledWith(token, true);
+  expect(now.marketing).toBe(true);
+
+  putMarketing.mockRejectedValueOnce(new Error("Couldn't connect."));
+  await act(async () => fireEvent.click(box()));
+  expect(now.marketing).toBe(false);
+  expect(screen.getByText("Couldn't connect.")).toBeTruthy();
+});
+
+test("an API that doesn't have marketing emails yet: no switch", () => {
+  renderAccount();
+  expect(screen.queryByRole('switch', { name: /Marketing emails/, hidden: true })).toBeNull();
 });

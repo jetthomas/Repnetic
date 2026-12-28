@@ -91,7 +91,7 @@
     "twoFactorIsOffLog": "La verificación en dos pasos está desactivada. Vuelve a iniciar sesión.",
     "twoFactorIsOnLog": "La verificación en dos pasos está activada. Vuelve a iniciar sesión con tu código.",
     "yourData": "Tus datos",
-    "exportPrivacyPolicyTerms": "Exportar, política de privacidad, condiciones",
+    "exportPrivacyPolicyTerms": "Correos de marketing, exportar, política de privacidad, condiciones",
     "exportDataYouCanLeave": "Exportar datos<0>Puedes salir de esta página. Te avisaremos cuando esté listo.</0>",
     "exportDataAllYourWorkouts": "Exportar datos<0>Todos tus entrenos, comidas, pesajes, agua y medidas, en una hoja de cálculo</0>",
     "export": "Exportar",
@@ -126,7 +126,9 @@
     "yourPt": "tu entrenador",
     "darkModeLanguage": "Modo oscuro, idioma",
     "language": "Idioma (Language)",
-    "languageNotChecked": "Traducción automática, sin revisar todavía"
+    "languageNotChecked": "Traducción automática, sin revisar todavía",
+    "marketingEmails": "Correos de marketing",
+    "newFeaturesTipsAndOffers": "Novedades, consejos y ofertas"
   },
   "ageGate": {
     "oneMoreThing": "Una cosa más",
@@ -495,7 +497,8 @@
     "orUseYourEmail": "o usa tu correo",
     "password": "Contraseña",
     "creatingAccount": "Creando la cuenta…",
-    "byCreatingAnAccountYou": "Al crear una cuenta, aceptas nuestras <0>Condiciones</0> y la <1>Política de privacidad</1>."
+    "byCreatingAnAccountYou": "Al crear una cuenta, aceptas nuestras <0>Condiciones</0> y la <1>Política de privacidad</1>.",
+    "emailMeNewFeatures": "Quiero recibir novedades, consejos y ofertas por correo (opcional)"
   },
   "deleteHealthData": {
     "deleteMyHealthData": "Eliminar mis datos de salud",
@@ -2143,5 +2146,14 @@
   "showWord": {
     "show": "Mostrar",
     "hide": "Ocultar"
+  },
+  "unsubscribe": {
+    "unsubscribe": "Cancelar suscripción",
+    "stopMarketingEmailsFrom": "Deja de recibir correos de marketing de Repnetic. No necesitas una cuenta.",
+    "unsubscribing": "Cancelando…",
+    "youreUnsubscribed": "Suscripción cancelada",
+    "weWontSendMarketing": "No enviaremos correos de marketing a <0>{email}</0>. Si ya hay uno en camino, puede tardar hasta 5 días laborables en parar.",
+    "ifYouHaveAnAccount": "Si tienes una cuenta, seguirás recibiendo los correos necesarios, como los de restablecer la contraseña.",
+    "orEmail": "O escribe a <0/> y lo haremos por ti."
   }
 }
