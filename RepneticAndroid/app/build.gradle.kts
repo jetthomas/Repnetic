@@ -18,7 +18,7 @@ android {
         buildConfigField("String", "SITE_KEY", "\"0x4AAAAAAGjxg6Aj8Pkw0xBZ\"")
         // Each sign-in button shows once its id, the website's, is here: README, "The Swift and Kotlin apps"
         buildConfigField("String", "APPLE_WEB_ID", "\"\"")
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"954227813277-a6icr87ufnlltcskrj542nn7ovv6g613.apps.googleusercontent.com\"")
     }
 
     buildTypes {

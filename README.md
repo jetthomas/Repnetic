@@ -456,12 +456,12 @@ Each merge to main puts the Android app on GitHub, under Releases, as `Repnetic.
 
 **Sign in with Google in these apps.** Each button stays hidden until its id is filled in. The ids aren't secret. In the same Google Cloud project as [the website's](#sign-in-with-apple-and-google):
 
-1. iPhone: create a client of type **iOS** with bundle ID `com.jetthomas.Repnetic`. Put its id in `googleClientId` in `Repnetic/Repnetic/Config.swift`, and add it to `GOOGLE_CLIENT_IDS` in `gym-api/.env`.
+1. iPhone: create a client of type **iOS** with bundle ID `com.jetthomas.repnetic`. Put its id in `googleClientId` in `Repnetic/Repnetic/Config.swift`, and add it to `GOOGLE_CLIENT_IDS` in `gym-api/.env`.
 2. Android: create a client of type **Android** with package name `com.jetthomas.repnetic` and the SHA-1 of the key the APK is signed with (`apksigner verify --print-certs <the .apk>`). Its own id goes nowhere: put the **website's** id in `GOOGLE_WEB_CLIENT_ID` in `RepneticAndroid/app/build.gradle.kts`. If picking an account drops back to Log in with no error, the package name or SHA-1 doesn't match.
 
 **Sign in with Apple in these apps** needs a paid Apple Developer membership, on Android too:
 
-1. iPhone: in Xcode, under Signing & Capabilities, add **Sign in with Apple**. Set `appleSignIn` to `true` in `Config.swift`, and `APPLE_APP_ID` in `gym-api/.env` to `com.jetthomas.Repnetic`, with the other `APPLE_*` settings.
+1. iPhone: in Xcode, under Signing & Capabilities, add **Sign in with Apple**. Set `appleSignIn` to `true` in `Config.swift`, and `APPLE_APP_ID` in `gym-api/.env` to `com.jetthomas.repnetic`, with the other `APPLE_*` settings.
 2. Android: Apple has no sign-in sheet there, so the app opens Apple's web page, which posts its answer to the API. Add `https://repnetic.app/api/auth/apple/android` to the Services ID's return URLs, and put the Services ID in `APPLE_WEB_ID` in `build.gradle.kts` and in `gym-api/.env`.
 
 ## Commands

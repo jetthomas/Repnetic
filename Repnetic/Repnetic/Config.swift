@@ -15,5 +15,5 @@ enum Config {
 
     // Each sign-in button shows once it's set up: README, "The Swift and Kotlin apps"
     static let appleSignIn = false
-    static let googleClientId = "" // …apps.googleusercontent.com, the iOS one
+    static let googleClientId = "954227813277-5k9cp9psvr0ch1q04dha8mkch3idj3ge.apps.googleusercontent.com" // the iOS one
 }
