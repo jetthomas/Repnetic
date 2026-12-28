@@ -3,6 +3,7 @@
 A full-stack workout and calorie tracker. Members log workouts set by set (even with no signal), see which muscles they've trained, work out which plates to load, and log what they eat. Personal trainers follow their clients and set their routines and targets. Admins manage members, the shared exercise library and discount codes.
 
 - **gym-web/**: the website, React 19 + Vite, which Capacitor also builds into iPhone and Android apps
+- **Repnetic/** and **RepneticAndroid/**: the new iPhone app (Swift) and Android app (Kotlin), which only log in so far
 - **gym-api/**: the API, Rust + axum + Tokio
 - **Database**: Microsoft SQL Server (via tiberius)
 
@@ -17,6 +18,7 @@ A full-stack workout and calorie tracker. Members log workouts set by set (even 
 - [Configuration](#configuration)
   - [Sign in with Apple and Google](#sign-in-with-apple-and-google)
   - [Captcha](#captcha)
+- [The Swift and Kotlin apps](#the-swift-and-kotlin-apps)
 - [Commands](#commands)
 - [How it works](#how-it-works)
   - [Architecture](#architecture)
@@ -441,6 +443,27 @@ Log in, Create account, Forgot password and Reactivate account run a Cloudflare 
 
 Set both or neither: with only the secret, every log in, sign-up, reset and reactivate is refused. The same goes for an app built without the site key. A browser fixes that by reloading, but an installed iPhone app needs a new release, so set the secret only once every app build members can still run has the site key (today: before the first App Store release). With a live `STRIPE_KEY` the API won't start with Cloudflare's test secret. For development, Cloudflare's test keys always pass: site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`.
 
+## The Swift and Kotlin apps
+
+They'll replace the Capacitor ones. So far they log in and out, with two-factor codes, "Stay logged in", and Apple or Google once those are set up (below); signing up, resetting a password and reactivating an account that logs in with a password open the website.
+
+While developing, both use the API on this Mac ([step 4](#4-run-the-api)). On a real phone, the iPhone app uses the live one, and so does the APK that CI builds.
+
+- **iPhone**: open `Repnetic/Repnetic.xcodeproj` in Xcode, pick a simulator or your iPhone, and press Run.
+- **Android**: open `RepneticAndroid/` in Android Studio, run `adb reverse tcp:5080 tcp:5080` so the emulator can reach the API, and press Run. The tests are `./gradlew testDebugUnitTest`.
+
+Each merge to main puts the Android app on GitHub, under Releases, as `Repnetic.apk`.
+
+**Sign in with Google in these apps.** Each button stays hidden until its id is filled in. The ids aren't secret. In the same Google Cloud project as [the website's](#sign-in-with-apple-and-google):
+
+1. iPhone: create a client of type **iOS** with bundle ID `com.jetthomas.Repnetic`. Put its id in `googleClientId` in `Repnetic/Repnetic/Config.swift`, and add it to `GOOGLE_CLIENT_IDS` in `gym-api/.env`.
+2. Android: create a client of type **Android** with package name `com.jetthomas.repnetic` and the SHA-1 of the key the APK is signed with (`apksigner verify --print-certs <the .apk>`). Its own id goes nowhere: put the **website's** id in `GOOGLE_WEB_CLIENT_ID` in `RepneticAndroid/app/build.gradle.kts`. If picking an account drops back to Log in with no error, the package name or SHA-1 doesn't match.
+
+**Sign in with Apple in these apps** needs a paid Apple Developer membership, on Android too:
+
+1. iPhone: in Xcode, under Signing & Capabilities, add **Sign in with Apple**. Set `appleSignIn` to `true` in `Config.swift`, and `APPLE_APP_ID` in `gym-api/.env` to `com.jetthomas.Repnetic`, with the other `APPLE_*` settings.
+2. Android: Apple has no sign-in sheet there, so the app opens Apple's web page, which posts its answer to the API. Add `https://repnetic.app/api/auth/apple/android` to the Services ID's return URLs, and put the Services ID in `APPLE_WEB_ID` in `build.gradle.kts` and in `gym-api/.env`.
+
 ## Commands
 
 | Where      | Command                                               | What it does                                                                                                                                                                                        |
@@ -758,6 +781,8 @@ Repnetic/
 │   └── backup-db.ps1          Nightly database backup, on the Windows PC
 ├── wrangler.jsonc             How Cloudflare serves the live site
 ├── .github/workflows/ci.yml   Checks on pull requests and main; builds the Android app from main
+├── Repnetic/                  The iPhone app, Swift and SwiftUI
+├── RepneticAndroid/           The Android app, Kotlin and Jetpack Compose
 ├── gym-api/                   Rust API
 │   ├── text/                  Every sentence the API says, a file per language
 │   ├── sql/schema.sql         Every table, column and index
@@ -793,7 +818,7 @@ Repnetic/
 └── gym-web/                   React website
     ├── public/sw.js           Service worker (offline app shell)
     ├── vite.config.js         Dev server, /api proxy, and the live site's security headers
-    ├── ios/, android/         The phone apps' projects (Capacitor)
+    ├── ios/, android/         The older phone apps' projects (Capacitor)
     ├── IOS.md                 Running it as an iPhone app
     └── src/                   The main files
         ├── text/              Every word the app shows, a file per language

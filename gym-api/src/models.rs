@@ -247,6 +247,9 @@ pub struct SocialLogin {
     pub id_token: String,
     // Apple only: a one-time code, swapped for the token to revoke when the account is deleted
     pub code: Option<String>,
+    // Apple only: the code came through the Android app's page (social::apple_to_android)
+    #[serde(default)]
+    pub android: bool,
     // Apple gives the app the member's name on their first sign-in only, and never in the token
     pub first_name: Option<String>,
     pub last_name: Option<String>,

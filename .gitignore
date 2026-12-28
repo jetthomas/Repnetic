@@ -10,3 +10,5 @@ seed-exercises.sql
 # npm belongs in gym-web/; a lockfile up here makes Cloudflare run npm ci where there is no package.json
 /package-lock.json
 build-apk.sh
+# Xcode's own notes on each person's windows and settings
+xcuserdata/

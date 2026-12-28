@@ -1,0 +1,7 @@
+# What Gradle and Android Studio make
+.gradle/
+.kotlin/
+.idea/
+build/
+local.properties
+*.iml

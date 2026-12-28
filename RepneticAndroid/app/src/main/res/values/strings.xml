@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Repnetic</string>
+
+    <string name="log_in">Log in</string>
+    <string name="logging_in">Logging in…</string>
+    <string name="pitch">Log your workouts and calories, and see your progress.</string>
+    <string name="email">Email address</string>
+    <string name="email_example" translatable="false">name\@example.com</string>
+    <string name="email_missing">Enter your email address.</string>
+    <string name="email_wrong">Enter an email address like name\@example.com.</string>
+    <string name="password">Password</string>
+    <string name="password_missing">Enter your password.</string>
+    <string name="show_password">Show password</string>
+    <string name="hide_password">Hide password</string>
+    <string name="forgot_password">Forgot password?</string>
+    <string name="stay_logged_in">Stay logged in for 30 days</string>
+    <string name="reactivate">Reactivate account on repnetic.app</string>
+    <string name="reactivate_here">Reactivate account</string>
+    <string name="or">or</string>
+    <string name="continue_with">Continue with %1$s</string>
+    <string name="add_and_log_in">Add %1$s and log in</string>
+    <string name="social_failed">%1$s sign-in didn\'t work. Try again.</string>
+    <string name="create_account">New here? Create an account</string>
+    <string name="agree">By continuing, you agree to our <annotation link="terms">Terms</annotation> and <annotation link="privacy">Privacy policy</annotation>.</string>
+
+    <string name="enter_your_code">Enter your code</string>
+    <string name="code">6-digit code from your authenticator app</string>
+    <string name="code_wrong">Enter the 6-digit code.</string>
+    <string name="recovery_code">Recovery code</string>
+    <string name="recovery_code_wrong">Enter the 11-character recovery code, like K7MQX-3RHPA.</string>
+    <string name="use_recovery_code">Use a recovery code</string>
+    <string name="use_app_code">Use a code from your app</string>
+    <string name="enter_code">Enter code</string>
+    <string name="checking">Checking…</string>
+    <string name="back">Back</string>
+
+    <string name="robot_tick">Tick the box below to show you\'re not a robot.</string>
+    <string name="robot_checking">Checking you\'re not a robot. Try again in a moment.</string>
+
+    <string name="logged_in">You\'re logged in</string>
+    <string name="logged_in_as">Hi %1$s, you\'re logged in</string>
+    <string name="coming_soon">Workouts and calories are coming to this app. Until then, they\'re on repnetic.app.</string>
+    <string name="log_out">Log out</string>
+    <string name="logging_out">Logging out…</string>
+
+    <string name="try_again">Try again</string>
+    <string name="no_connection">Couldn\'t connect. Check your internet and try again.</string>
+    <string name="server_down">Repnetic\'s server isn\'t answering. Try again in a minute.</string>
+    <string name="went_wrong">Something went wrong. Try again.</string>
+</resources>

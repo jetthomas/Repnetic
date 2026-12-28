@@ -3860,6 +3860,24 @@ async fn apple_swaps_the_code_once_and_revokes_the_sign_in_when_the_account_is_d
         (APPLE_WEB, "http://localhost")
     );
 
+    // From the Android app, with the address Apple posts that app's sign-ins to
+    let a = unique();
+    let android = json!({
+        "provider": "apple",
+        "idToken": apple_token(APPLE_WEB, &format!("a-{a}"), &format!("a-{a}@test.invalid")),
+        "code": format!("code-{a}"),
+        "android": true,
+    });
+    assert_eq!(api.social(&new_ip(), android).await.0, StatusCode::OK);
+    let swap = calls_to("token")
+        .into_iter()
+        .find(|f| f["code"] == format!("code-{a}"))
+        .unwrap();
+    assert_eq!(
+        swap["redirect_uri"],
+        "http://localhost/api/auth/apple/android"
+    );
+
     // Deleting tells Apple, with the token from the swap
     let proof = json!({ "provider": "apple", "idToken": apple_token(APPLE_APP, &subject, &email) });
     let (status, text) = api.by(&m, Method::DELETE, "/auth/erase", Some(proof)).await;

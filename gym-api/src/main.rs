@@ -85,7 +85,7 @@ use crate::passwords::totp_key;
 use crate::push::{add_push, push_key, remove_push};
 use crate::reminders::{get_reminders, put_reminders, send_due};
 use crate::routines::{create_routine, delete_routine, list_routines, update_routine};
-use crate::social::{Apple, GOOGLE_KEYS, Provider, social_login};
+use crate::social::{Apple, GOOGLE_KEYS, Provider, apple_to_android, social_login};
 use crate::state::{
     ApiResult, AppState, Db, IN_FLIGHT, PER_CLIENT, TIME_LIMIT, batch, busy_limit, client_error,
     connect, count_rows, http_client, internal, ip_limit, one_row,
@@ -408,6 +408,12 @@ fn routes(state: Arc<AppState>) -> Router {
         // signed-in request. Limited, a gym's shared Wi-Fi ran out of tries and signed members out
         .route("/auth/refresh", post(refresh))
         .route("/auth/logout", post(logout))
+        // Apple's sign-in page posts here for the Android app. Not per-IP limited: it only passes the
+        // answer on, and /auth/social checks it
+        .route(
+            "/auth/apple/android",
+            post(apple_to_android).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
         .route("/account", get(get_profile))
         .route("/account/avatar", put(put_avatar).delete(delete_avatar))
         .route("/account/name", put(put_name))
