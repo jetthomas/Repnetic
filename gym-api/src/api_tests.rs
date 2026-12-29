@@ -7115,6 +7115,45 @@ async fn meals_and_recipes_sent_twice_are_kept_once() {
     }
 }
 
+// Saves under a cap run one at a time per member, without locking or waiting on another member's rows:
+// that deadlocked two members saving at the same moment (a 500)
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn one_members_unfinished_save_doesnt_hold_up_anothers() {
+    let api = api().await;
+    // The next member after `a`: locking the gaps between a's rows reached their first one
+    let a = api.member().await;
+    let other = api.member().await;
+    api.grant(&a, "IsAdmin").await; // has Plus
+    let press = api.own_exercise(&a, "Unblocked press").await;
+    let mut db = connect(&api.state).await.unwrap();
+    set_user(&mut db, other.id).await.unwrap();
+    batch(&mut db, "BEGIN TRANSACTION").await.unwrap();
+    let foods =
+        json!([{ "name": "Oats", "kcal": 300, "proteinG": 9.0, "carbsG": 30.0, "fatG": 5.0 }]);
+    let meal = "INSERT INTO dbo.SavedMeals (UserId, Name) VALUES (@P1, N'Unfinished')";
+    for (path, unfinished, body) in [
+        ("/me/meals", meal, json!({ "name": "Bowl", "foods": foods })),
+        (
+            "/me/recipes",
+            meal,
+            json!({ "name": "Bake", "servings": 2, "foods": foods }),
+        ),
+        (
+            "/routines",
+            "INSERT INTO dbo.Routines (UserId, Name) VALUES (@P1, N'Unfinished')",
+            json!({ "name": "Push", "exercises": [{ "exerciseId": press, "sets": 3 }] }),
+        ),
+    ] {
+        db.execute(unfinished, &[&other.id]).await.unwrap();
+        let save = api.by(&a, Method::POST, path, Some(body));
+        let (status, text) = tokio::time::timeout(std::time::Duration::from_secs(5), save)
+            .await
+            .unwrap_or_else(|_| panic!("{path} waited on another member's save"));
+        assert_eq!(status, StatusCode::CREATED, "{path}: {text}");
+    }
+}
+
 // A calorie form left open while the PT set targets: saving the member's own answers keeps the PT's
 // targets, and changing the targets there too is refused until they've seen the new ones
 #[tokio::test]

@@ -17,8 +17,8 @@ use crate::models::{
 };
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, AppState, Db, all_rows, allow, bad_request, batch, change_own, col, count_rows,
-    insert_id, internal, one_row,
+    ApiResult, AppState, Db, all_rows, allow, bad_request, batch, begin_alone, change_own, col,
+    count_rows, insert_id, internal, one_row,
 };
 use crate::text::t;
 use crate::workouts::{check_client_id, is_client_id};
@@ -912,10 +912,9 @@ pub async fn create_saved_meal(
     let (name, names) = check_saved_meal(&m).map_err(bad_request)?;
     check_client_id(m.client_id.as_deref())?;
     // An early return closes the connection, which undoes the transaction
-    batch(&mut db, "BEGIN TRANSACTION").await?;
-    // Counted inside it and locked, like create_recipe, so two at once can't both take the last place
+    begin_alone(&mut db, user_id).await?;
     let sql = "SELECT COUNT(*) AS Total, COUNT(CASE WHEN ClientId = @P2 THEN 1 END) AS Same
-               FROM dbo.SavedMeals WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @P1 AND Servings IS NULL";
+               FROM dbo.SavedMeals WITH (FORCESEEK) WHERE UserId = @P1 AND Servings IS NULL";
     let Some(count) = count_unless_kept(&mut db, sql, user_id, &m.client_id).await? else {
         return Ok(StatusCode::OK);
     };
@@ -977,10 +976,10 @@ pub async fn create_recipe(
     let (name, method, names) = check_recipe(&r).map_err(bad_request)?;
     check_client_id(r.client_id.as_deref())?;
     // An early return closes the connection, which undoes the transaction
-    batch(&mut db, "BEGIN TRANSACTION").await?;
-    // Counted inside it and locked like put_health's row, so two at once can't both take the last place
+    begin_alone(&mut db, user_id).await?;
+    // FORCESEEK: on a small table SQL Server otherwise scans it and waits on other members' saves
     let sql = "SELECT COUNT(*) AS Total, COUNT(CASE WHEN ClientId = @P2 THEN 1 END) AS Same
-               FROM dbo.SavedMeals WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @P1 AND Servings IS NOT NULL";
+               FROM dbo.SavedMeals WITH (FORCESEEK) WHERE UserId = @P1 AND Servings IS NOT NULL";
     let Some(count) = count_unless_kept(&mut db, sql, user_id, &r.client_id).await? else {
         return Ok(StatusCode::OK);
     };

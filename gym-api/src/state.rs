@@ -381,6 +381,20 @@ pub async fn batch(db: &mut Db, sql: &str) -> ApiResult<()> {
     Ok(())
 }
 
+// Opens a transaction that the member's other begin_alone calls wait for until it ends, so two at once
+// can't both take the last place under a cap. Not UPDLOCK, HOLDLOCK on the rows counted: that locks the
+// gaps between them too, up to the next member's, and saves at the same moment deadlocked
+pub async fn begin_alone(db: &mut Db, user_id: i32) -> ApiResult<()> {
+    batch(db, "BEGIN TRANSACTION").await?;
+    db.execute(
+        "EXEC sp_getapplock @Resource = @P1, @LockMode = 'Exclusive'",
+        &[&format!("member:{user_id}")],
+    )
+    .await
+    .map_err(internal)?;
+    Ok(())
+}
+
 // A column that must be there; NULL or the wrong type is a server bug, so it logs and answers 500
 pub fn col<'a, T: tiberius::FromSql<'a>>(row: &'a Row, name: &str) -> ApiResult<T> {
     // try_get, as get panics on the wrong type

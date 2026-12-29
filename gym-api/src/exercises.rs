@@ -9,8 +9,8 @@ use crate::extractors::{AdminUser, AuthUser, Member, PlusUser};
 use crate::models::{Exercise, ExerciseQuery, NewExercise};
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, Db, all_rows, bad_request, batch, change_own, col, count_rows, insert_id, internal,
-    one_row,
+    ApiResult, Db, all_rows, bad_request, batch, begin_alone, change_own, col, count_rows,
+    insert_id, internal, one_row,
 };
 use crate::text::t;
 
@@ -299,11 +299,10 @@ pub async fn create_my_exercise(
 ) -> ApiResult<StatusCode> {
     // An early return closes the connection, which undoes the transaction. save_exercise's own
     // BEGIN/COMMIT nest inside this one; the COMMIT below is the real one
-    batch(&mut db, "BEGIN TRANSACTION").await?;
-    // Counted inside it and locked, like create_recipe, so two at once can't both take the last place
+    begin_alone(&mut db, user_id).await?;
     let count = count_rows(
         &mut db,
-        "SELECT COUNT(*) FROM dbo.Exercises WITH (UPDLOCK, HOLDLOCK) WHERE OwnerUserId = @P1",
+        "SELECT COUNT(*) FROM dbo.Exercises WHERE OwnerUserId = @P1",
         &[&user_id],
     )
     .await?;
