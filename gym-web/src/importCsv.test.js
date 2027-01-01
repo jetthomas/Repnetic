@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import toCsv from './exportCsv.js';
 import {
@@ -13,6 +14,7 @@ import {
   readWorkouts,
   workoutBody,
 } from './importCsv.js';
+import { IMPORT_NAMES } from './importNames.js';
 
 const TITLE_CASE = [
   'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,Notes,Workout Notes,RPE',
@@ -141,6 +143,23 @@ test('"(Barbell)" can be the equipment of a library exercise, and a medium grip 
   };
   const found = matchExercises(Object.keys(ids), library);
   for (const [name, id] of Object.entries(ids)) assert.equal(found.get(name)?.id, id, name);
+});
+
+test("each of the other apps' names in the list finds its exercise in the whole library", () => {
+  const library = ['../../exercises.json', '../../scripts/extra-exercises.json'].flatMap((path) =>
+    JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')),
+  );
+  const found = matchExercises(Object.keys(IMPORT_NAMES), library);
+  for (const [theirs, ours] of Object.entries(IMPORT_NAMES))
+    assert.equal(found.get(theirs)?.name, ours, theirs);
+});
+
+test("a member's own exercise with the other app's name comes before the list", () => {
+  const library = [
+    { id: 1, name: 'Pec Deck Fly', equipment: 'machine' },
+    { id: 2, name: 'Chest Fly (Machine)', equipment: null },
+  ];
+  assert.equal(matchExercises(['Chest Fly (Machine)'], library).get('Chest Fly (Machine)').id, 2);
 });
 
 test('a workout body: kg from the file unit, skipped exercises out, supersets kept', () => {

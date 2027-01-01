@@ -516,6 +516,26 @@
    "id": 10,
    "name": "Preacher Hammer Dumbbell Curl",
    "equipment": "dumbbell"
+  },
+  {
+   "id": 11,
+   "name": "Barbell Curl",
+   "equipment": "barbell"
+  },
+  {
+   "id": 12,
+   "name": "Pec Deck Fly",
+   "equipment": "machine"
+  },
+  {
+   "id": 13,
+   "name": "Butterfly",
+   "equipment": "machine"
+  },
+  {
+   "id": 14,
+   "name": "Butterfly (Pec Deck)",
+   "equipment": null
   }
  ],
  "matched": [
@@ -554,6 +574,22 @@
   [
    "Hammer Curl (Dumbbell)",
    "Hammer Curls"
+  ],
+  [
+   "Bicep Curl (Barbell)",
+   "Barbell Curl"
+  ],
+  [
+   "Chest Fly (Machine)",
+   "Pec Deck Fly"
+  ],
+  [
+   "Butterfly (Pec Deck)",
+   "Butterfly (Pec Deck)"
+  ],
+  [
+   "constructor",
+   null
   ],
   [
    "Zercher",

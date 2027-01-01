@@ -9,10 +9,11 @@ import {
   readWorkouts,
   workoutBody,
 } from './importCsv';
+import { IMPORT_NAMES } from './importNames';
 
-// The Swift and Kotlin apps read and write the same CSV files (Importing.swift, Importing.kt): what this
-// site makes of some examples goes to each app's tests. After changing importCsv.js or exportCsv.js, write
-// them again: npx vitest run src/appImport.test.jsx -u
+// The Swift and Kotlin apps read and write the same CSV files (Importing.swift, Importing.kt): a copy of
+// importNames.js goes to each, and what this site makes of some examples to each app's tests. After changing
+// importNames.js, importCsv.js or exportCsv.js, write them again: npx vitest run src/appImport.test.jsx -u
 const two = (n) => String(n).padStart(2, '0');
 // A moment as the phone's own clock shows it, so the examples hold in any time zone
 const local = (ms) => {
@@ -136,6 +137,10 @@ const library = [
   ['Barbell Guillotine Bench Press', 'barbell'],
   ['Overhead Press', 'barbell'],
   ['Preacher Hammer Dumbbell Curl', 'dumbbell'],
+  ['Barbell Curl', 'barbell'],
+  ['Pec Deck Fly', 'machine'],
+  ['Butterfly', 'machine'],
+  ['Butterfly (Pec Deck)', null],
 ].map(([name, equipment], i) => ({ id: i + 1, name, equipment }));
 const names = [
   'Squat (Barbell)',
@@ -147,6 +152,10 @@ const names = [
   'Overhead Press (Barbell)',
   'Overhead Press (Dumbbell)',
   'Hammer Curl (Dumbbell)',
+  'Bicep Curl (Barbell)',
+  'Chest Fly (Machine)',
+  'Butterfly (Pec Deck)',
+  'constructor',
   'Zercher',
   '(1)',
   '!',
@@ -216,9 +225,17 @@ const log = {
 };
 
 test.each([
-  ['swift', '../../Repnetic/RepneticTests/import-cases.json'],
-  ['kotlin', '../../RepneticAndroid/app/src/test/resources/import-cases.json'],
-])('the %s app reads and writes CSV files as this site does', async (app, examples) => {
+  [
+    'swift',
+    '../../Repnetic/Repnetic/import_names.json',
+    '../../Repnetic/RepneticTests/import-cases.json',
+  ],
+  [
+    'kotlin',
+    '../../RepneticAndroid/app/src/main/res/raw/import_names.json',
+    '../../RepneticAndroid/app/src/test/resources/import-cases.json',
+  ],
+])('the %s app reads and writes CSV files as this site does', async (app, copy, examples) => {
   const mine = readWorkouts(own).workouts;
   const cases = {
     today: '2027-01-01',
@@ -242,5 +259,6 @@ test.each([
     ),
     log: { all: log, is: newLog(log, account, '2027-01-01') },
   };
+  await expect(`${JSON.stringify(IMPORT_NAMES, null, 1)}\n`).toMatchFileSnapshot(copy);
   await expect(`${JSON.stringify(cases, null, 1)}\n`).toMatchFileSnapshot(examples);
 });

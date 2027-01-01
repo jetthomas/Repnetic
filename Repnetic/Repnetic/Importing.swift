@@ -405,16 +405,21 @@ struct NewLog {
     }
 }
 
+// Other apps' exercise names that words alone get wrong, and ours: copied from the website by gym-web/src/appImport.test.jsx
+private let importNames = try! JSONDecoder().decode([String: String].self, from: Data(contentsOf: Bundle.main.url(forResource: "import_names", withExtension: "json")!))
+
 // The library exercise each name in a file most likely is: its name and equipment have all of the words ("Overhead Press
 // (Barbell)" is "Overhead Press", a barbell one), and the fewest words are in only one of the two names ("Squat (Barbell)"
-// is "Barbell Squat"). A medium grip is the usual one, which other apps leave out. Left out: no match
+// is "Barbell Squat"). A medium grip is the usual one, which other apps leave out. A name in importNames is looked up as
+// ours, unless the library has the name itself (a member's own exercise). Left out: no match
 func matchExercises(_ names: [String], _ library: [LibraryExercise]) -> [String: LibraryExercise] {
     func words(_ name: String) -> [String] {
         name.lowercased().replacing(/medium[- ]grip/, with: "").split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.map { w in String(w.count > 3 && w.hasSuffix("s") && !w.hasSuffix("ss") ? w.dropLast() : w) }
     }
     let known = library.map { (exercise: $0, words: Set(words($0.name)), equipment: words($0.equipment ?? "")) }
+    let inLibrary = Set(library.map(\.name))
     return names.reduce(into: [:]) { found, name in
-        let want = Set(words(name))
+        let want = Set(words(inLibrary.contains(name) ? name : importNames[name] ?? name))
         guard !want.isEmpty else { return }
         found[name] = known.filter { want.subtracting($0.words).isSubset(of: $0.equipment) }
             .min { want.symmetricDifference($0.words).count < want.symmetricDifference($1.words).count }?.exercise

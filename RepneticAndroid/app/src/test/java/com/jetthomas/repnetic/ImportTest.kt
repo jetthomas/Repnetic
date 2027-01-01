@@ -64,7 +64,8 @@ class ImportTest {
 
     @Test
     fun `names match the library`() {
-        val found = matchExercises(cases.matched.map { it[0]!! }, cases.library.map { LibraryExercise(it.id, it.name, it.equipment, emptyList(), emptyList()) })
+        val ours = json.decodeFromString<Map<String, String>>(java.io.File("src/main/res/raw/import_names.json").readText())
+        val found = matchExercises(cases.matched.map { it[0]!! }, cases.library.map { LibraryExercise(it.id, it.name, it.equipment, emptyList(), emptyList()) }, ours)
         for ((name, match) in cases.matched) assertEquals(name, match, found[name!!]?.name)
     }
 

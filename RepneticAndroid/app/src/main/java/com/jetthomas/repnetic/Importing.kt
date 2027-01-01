@@ -328,11 +328,14 @@ class NewLog(log: CsvFile.Log, account: WholeLog, today: LocalDate = LocalDate.n
 // The library exercise each name in a file most likely is: its name and equipment have all of the words ("Overhead Press
 // (Barbell)" is "Overhead Press", a barbell one), and the fewest words are in only one of the two names ("Squat (Barbell)"
 // is "Barbell Squat"). A medium grip is the usual one, which other apps leave out. Left out: no match
-fun matchExercises(names: Collection<String>, library: List<LibraryExercise>): Map<String, LibraryExercise> {
+// ours: R.raw.import_names, other apps' names that words alone get wrong, and ours, copied from the website by
+// gym-web/src/appImport.test.jsx. One the library has itself (a member's own exercise) isn't looked up there
+fun matchExercises(names: Collection<String>, library: List<LibraryExercise>, ours: Map<String, String>): Map<String, LibraryExercise> {
     fun words(name: String) = name.lowercase().replace(Regex("medium[- ]grip"), "").split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }.map { if (it.length > 3 && it.endsWith("s") && !it.endsWith("ss")) it.dropLast(1) else it }
     val known = library.map { Triple(it, words(it.name).toSet(), words(it.equipment.orEmpty())) }
+    val inLibrary = library.map { it.name }.toSet()
     return names.mapNotNull { name ->
-        val want = words(name).toSet()
+        val want = words(if (name in inLibrary) name else ours[name] ?: name).toSet()
         if (want.isEmpty()) null else known.filter { (_, has, equipment) -> equipment.containsAll(want - has) }
             .minByOrNull { (_, has) -> (want - has).size + (has - want).size }?.let { name to it.first }
     }.toMap()

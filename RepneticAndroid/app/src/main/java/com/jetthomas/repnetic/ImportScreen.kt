@@ -151,7 +151,10 @@ fun ImportScreen(session: Session, back: () -> Unit) {
                 val found = withContext(Dispatchers.IO) { CsvFile.read(context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }.orEmpty()) }
                 if (found.workouts.isEmpty() && found.log?.isEmpty != false) throw CsvError(R.string.csv_empty)
                 member.workouts.loadLibrary()
-                choices = withContext(Dispatchers.Default) { matchExercises(found.names.keys, member.workouts.library) }
+                choices = withContext(Dispatchers.Default) {
+                    val ours = context.resources.openRawResource(R.raw.import_names).use { json.decodeFromString<Map<String, String>>(it.readBytes().decodeToString()) }
+                    matchExercises(found.names.keys, member.workouts.library, ours)
+                }
                 unit = found.unit ?: member.settings.unit
                 file = found
             } catch (e: CsvError) {
