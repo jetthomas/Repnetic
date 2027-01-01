@@ -158,7 +158,7 @@
     "terms": "Ngā ture",
     "dashboard": "Kāinga",
     "workoutAndCalorieTracker": "Aroturuki whakapakari me te kārori",
-    "emailConfirmedLogInTo": "Kua whakaūngia te īmēra. Takiuru kia haere tonu.",
+    "emailConfirmedLogInTo": "Kua whakaūngia te īmēra. Takiuru mai i konei, i te taupānga rānei.",
     "emailChangedLogInTo": "Kua huri te īmēra. Takiuru kia haere tonu.",
     "yourSessionExpiredLogIn": "Kua pau tō wātū. Takiuru anō.",
     "backToDashboard": "Hoki ki te Kāinga",
@@ -560,6 +560,7 @@
     "eachSide": "Ia taha {list}",
     "justTheBar": "Ko te pae anake",
     "typeAWeightToSee": "Patohia he taumaha kia kite i ngā pereti",
+    "changePlates": "Huria ngā pereti",
     "bodyWeight": "<0>{weight} {unit}</0> taumaha tinana",
     "addedWeightGoesIn": "Ka uru te taumaha tāpiri ki +{unit}",
     "tryTodayYouHitEvery": "Whakamātauria te {weight} {unit} i tēnei rā: i oti i a koe ngā tāruarua katoa i tērā wā.",
@@ -891,6 +892,7 @@
     "backToLogin": "Hoki ki te takiuru"
   },
   "loginForm": {
+    "openTheApp": "Huakina te taupānga",
     "enterYourCode": "Tāuruhia tō waehere",
     "checking": "Kei te taki…",
     "enterCode": "Tāuru waehere",
@@ -961,7 +963,9 @@
     "use128CharactersOrFewer": "Kia 128 ngā pū, iti iho rānei.",
     "useAtLeast10Characters": "Kia 10 ngā pū, neke atu rānei.",
     "addASymbolLike": "Tāpiritia he tohu pērā i te ! @ # $.",
-    "atLeast10CharactersIncluding": "Kia 10 ngā pū, neke atu, me tētahi tohu pērā i te ! @ # $"
+    "n10CharactersOrMore": "Kia 10 ngā pū, neke atu rānei",
+    "aSymbolLike": "He tohu pērā i te ! @ # $",
+    "countOf10": "{count} o te 10"
   },
   "nextUp": {
     "upNext": "Ka whai ake",
@@ -999,7 +1003,11 @@
     "eachSide": "Ia taha: {list}",
     "justTheBar": "Ko te pae anake.",
     "thatMakesTheClosestThese": " Ka {total} {unit}, te mea tata rawa ka taea e ēnei pereti.",
-    "typeAWeight": "Patohia he taumaha kia kite i ngā pereti mō ia taha."
+    "typeAWeight": "Patohia he taumaha kia kite i ngā pereti mō ia taha.",
+    "addToEachSide": "Tāpiria ki ia taha",
+    "takeOff": "Tangohia te {plate} {unit}",
+    "cancel": "Whakakore",
+    "use": "Whakamahia te {weight} {unit}"
   },
   "plusLock": {
     "isPartOfRepneticPlus": "Nō Repnetic Plus: {feature}.",
@@ -1212,7 +1220,7 @@
     "timeToBeRemindedTo2": "Te wā whakamahara mō te ine taumaha"
   },
   "resetPasswordForm": {
-    "passwordUpdatedLogInWith": "Kua whakahoutia te kupuhipa. Takiuru mā te mea hou.",
+    "passwordUpdatedLogInWith": "Kua whakahoutia te kupuhipa. Takiuru mā te mea hou, i konei, i te taupānga rānei.",
     "newPassword": "Kupuhipa hou",
     "saving": "Kei te tiaki…",
     "saveNewPassword": "Tiaki kupuhipa hou",

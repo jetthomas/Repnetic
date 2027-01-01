@@ -6,12 +6,12 @@ import { t } from './text';
 
 // A required password box with a show/hide button and a Caps Lock warning; other props go to the
 // <input>. Its error shows as the member types (useFieldError): blank by default, or `error` and
-// `wait` from NewPasswordField's rule
-export default function PasswordInput({ error, wait, ...props }) {
+// `wait` from NewPasswordField's rule. `rules(shown)`: what to draw under the box in place of the error
+export default function PasswordInput({ error, wait, rules, ...props }) {
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);
   const capsId = `${props.id}-caps`;
-  const errorId = `${props.id}-error`;
+  const errorId = rules ? undefined : `${props.id}-error`;
   const message = error ?? (props.value === '' ? t('passwordInput.enterYourPassword') : '');
 
   // Keep any aria-describedby passed in (the password hint) and add the Caps Lock one
@@ -72,9 +72,13 @@ export default function PasswordInput({ error, wait, ...props }) {
           {t('passwordInput.capsLockIsOn')}
         </p>
       )}
-      <FieldError id={errorId} shown={field.shown}>
-        {message}
-      </FieldError>
+      {rules ? (
+        rules(field.shown)
+      ) : (
+        <FieldError id={errorId} shown={field.shown}>
+          {message}
+        </FieldError>
+      )}
     </>
   );
 }

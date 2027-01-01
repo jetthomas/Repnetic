@@ -1,12 +1,11 @@
-import Skeleton from './Skeleton';
-import targets from './targets';
+import targets, { STAND_IN } from './targets';
 import { MACROS, mealLabel, mealNow, total } from './meals';
 import { LOCALE, t } from './text';
 
 // Today's calories at a glance; the Calories page has the detail. HomeScreen loads profile and
 // entries. profile: undefined = loading; null = nothing saved yet. `onLog(meal)` opens the food
-// sheet here; `onOpen` goes to the Calories page
-export default function CaloriesCard({ profile, entries, error, onRetry, onOpen, onLog }) {
+// sheet here; `onOpen` goes to the Calories page. `unset`: there was no target last time (pageShape.js)
+export default function CaloriesCard({ profile, entries, unset, error, onRetry, onOpen, onLog }) {
   if (error) {
     return (
       <section className="card" aria-labelledby="calories-title">
@@ -22,10 +21,8 @@ export default function CaloriesCard({ profile, entries, error, onRetry, onOpen,
       </section>
     );
   }
-  // Its place held, so the cards below don't jump down when it arrives
-  if (profile === undefined || !entries) return <Skeleton cards={1} />;
-
-  const target = profile && targets(profile);
+  // Its place held while it loads, so the cards below don't jump down when it arrives
+  const target = profile === undefined ? !unset && STAND_IN : profile && targets(profile);
   if (!target) {
     return (
       <section className="card" aria-labelledby="calories-title">
@@ -49,7 +46,11 @@ export default function CaloriesCard({ profile, entries, error, onRetry, onOpen,
       <h2 id="calories-title" className="section-title">
         {t('caloriesCard.calories')}
       </h2>
-      <KcalRings entries={entries} target={target} />
+      <KcalRings
+        entries={entries ?? []}
+        target={target}
+        waiting={profile === undefined || !entries}
+      />
       <button className="outline-btn wide" type="button" onClick={() => onLog(meal)}>
         {t('caloriesCard.addFoodTo', { meal: mealLabel(meal) })}
       </button>
@@ -58,11 +59,12 @@ export default function CaloriesCard({ profile, entries, error, onRetry, onOpen,
 }
 
 // What's left of the day's calories and how much of each macro is eaten, beside a ring per macro. With
-// no `target` (a PT's client whose estimate is private to them) it's what they ate, and no rings
-export function KcalRings({ entries, target }) {
+// no `target` (a PT's client whose estimate is private to them) it's what they ate, and no rings.
+// `waiting`: still loading, so its numbers are on grey
+export function KcalRings({ entries, target, waiting }) {
   const eaten = total(entries, 'kcal');
   return (
-    <div className="kcal-rings">
+    <div className={waiting ? 'kcal-rings waiting' : 'kcal-rings'} aria-hidden={waiting}>
       {target && <MacroRings entries={entries} target={target} />}
       <div>
         <p className="kcal-left">

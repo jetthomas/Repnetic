@@ -90,16 +90,13 @@ struct SocialSignIn {
 
 // "Continue with Apple" and "Continue with Google", for the ones that are set up
 struct SocialButtons: View {
+    var first = false // over the boxes, not under them
     let pick: (Provider) -> Void
 
     var body: some View {
         if !Provider.ready.isEmpty {
             VStack(spacing: 8) {
-                HStack(spacing: 12) {
-                    line
-                    Text("or").archivo(14).foregroundStyle(Color.quiet)
-                    line
-                }
+                if !first { or("or") }
                 ForEach(Provider.ready, id: \.self) { provider in
                     Button { pick(provider) } label: {
                         HStack(spacing: 8) {
@@ -110,8 +107,17 @@ struct SocialButtons: View {
                     }
                     .buttonStyle(MainButton(outline: provider == .google))
                 }
+                if first { or("or use your email").padding(.top, 8) }
             }
-            .padding(.top, 16)
+            .padding(.top, first ? 0 : 16)
+        }
+    }
+
+    private func or(_ words: LocalizedStringKey) -> some View {
+        HStack(spacing: 12) {
+            line
+            Text(words).archivo(14).foregroundStyle(Color.quiet).fixedSize()
+            line
         }
     }
 

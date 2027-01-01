@@ -7,7 +7,6 @@ import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -25,6 +24,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 // Cloudflare's robot check, which the API wants with every log in. Cloudflare only makes it for web pages,
 // so this one box is a web page, and nothing else in the app is. It stays out of sight unless
@@ -50,6 +51,12 @@ class RobotCheck {
         asking = false
         web?.evaluateJavascript("turnstile.reset()", null)
         return taken
+    }
+
+    // The same, giving Cloudflare a moment to make one first
+    suspend fun next(orSay: (Int) -> Unit): String? {
+        withTimeoutOrNull(10_000) { while (token.isEmpty() && !asking && !failed) delay(200) }
+        return take(orSay)
     }
 
     private fun load() {
@@ -123,7 +130,7 @@ class RobotCheck {
 @Composable
 fun RobotCheckBox(check: RobotCheck, modifier: Modifier = Modifier) {
     DisposableEffect(check) { onDispose { check.close() } }
-    val dark = isSystemInDarkTheme()
+    val dark = colours.isDark
     // The form is drawn first, as starting a web view holds the screen up for a moment
     var formDrawn by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {

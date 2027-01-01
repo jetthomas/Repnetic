@@ -22,7 +22,6 @@ function renderCard(props = {}) {
   const handlers = {
     onChange: vi.fn((change) => (exercise = change(exercise))),
     onTick: vi.fn(),
-    onPlates: vi.fn(),
     onRemove: vi.fn(),
     onRemoveLastSet: vi.fn(),
   };
@@ -153,11 +152,69 @@ test('the note box waits behind Add a note in the menu, and opens ready to type'
 });
 
 test("Plates, in the ⋯ menu, opens with the next set's weight and closes the menu", () => {
-  const card = renderCard();
+  renderCard();
   more('Bench press');
   pick('Plates');
-  expect(card.onPlates).toHaveBeenCalledWith('80');
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  expect(screen.getByLabelText('Weight (kg)').value).toBe('80');
+});
+
+test('plates tapped off and on the bar set the weight, and the card keeps the ones chosen', () => {
+  const card = renderCard();
+  const says = () => screen.getByRole('status').textContent;
+  pick('Change plates');
+  expect(says()).toBe('Each side: 25, 5');
+  pick('Take off 25 kg');
+  expect(screen.getByLabelText('Weight (kg)').value).toBe('30');
+  // 10 and 10, not the 20 the app would pick
+  pick('10');
+  pick('10');
+  expect(says()).toBe('Each side: 10, 10, 5');
+  pick('Use 70 kg');
   expect(screen.queryByRole('dialog')).toBeNull();
+  expect(card.exercise().sets.map((s) => s.weight)).toEqual(['70', '']);
+  const after = card.exercise();
+  cleanup();
+  renderCard({ exercise: after });
+  expect(document.querySelector('.barbell-text').textContent).toBe('Each side 10 + 10 + 5');
+  cleanup();
+
+  // A weight typed since then is loaded the usual way again
+  renderCard({ exercise: { ...after, sets: [set({ weight: '60' })] } });
+  expect(document.querySelector('.barbell-text').textContent).toBe('Each side 20');
+  cleanup();
+
+  // Every set ticked: nothing to give it to
+  renderCard({ exercise: bench({ sets: [set({ weight: '80', done: true })] }) });
+  pick('Change plates');
+  expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
+});
+
+test('a lighter bar keeps the plates on it, and is remembered for the picture', () => {
+  localStorage.clear();
+  const card = renderCard();
+  pick('Change plates');
+  fireEvent.change(screen.getByLabelText('Bar'), { target: { value: '15' } });
+  pick('Use 75 kg');
+  expect(card.exercise().sets[0].weight).toBe('75');
+  cleanup();
+  renderCard({ exercise: bench({ sets: [set({ weight: '75' })] }) });
+  expect(document.querySelector('.barbell-text').textContent).toBe('Each side 25 + 5');
+  localStorage.clear();
+});
+
+test('a weight the plates cannot make, or over 1,000 kg, says so in the sheet', () => {
+  renderCard();
+  pick('Change plates');
+  const type = (value) =>
+    fireEvent.change(screen.getByLabelText('Weight (kg)'), { target: { value } });
+  type('61');
+  expect(screen.getByRole('status').textContent).toBe(
+    'Each side: 20 That makes 60 kg, the closest these plates get.',
+  );
+  type('1200');
+  expect(screen.getByRole('status').textContent).toBe('Weight must be 0 to 1,000 kg.');
+  expect(screen.getByRole('button', { name: /^Use / }).disabled).toBe(true);
 });
 
 test('Remove exercise is in the ⋯ menu; Plates only for a barbell; Done just closes', () => {
@@ -238,7 +295,6 @@ test("a set's weight over 1,000 says so at once, and reps of 0 once typing pause
         exercise={exercise}
         onChange={setExercise}
         onTick={vi.fn()}
-        onPlates={vi.fn()}
         onRemove={vi.fn()}
         onRemoveLastSet={vi.fn()}
       />

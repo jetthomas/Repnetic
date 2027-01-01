@@ -164,7 +164,7 @@ pub fn decode_secret(base32: &str) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("{e:?}"))
 }
 
-// The key 2FA secrets are sealed with, made from TOTP_KEY in .env
+// The key 2FA secrets (and Apple's refresh tokens) are sealed with, made from TOTP_KEY in .env
 pub fn totp_key(setting: &str) -> LessSafeKey {
     let key = Sha256::digest(setting.as_bytes());
     LessSafeKey::new(UnboundKey::new(&AES_256_GCM, key.as_slice()).expect("SHA-256 is 32 bytes"))
@@ -197,7 +197,7 @@ pub fn open_secret(key: &LessSafeKey, user_id: i32, stored: &str) -> Result<Vec<
     let mut sealed = sealed.to_vec();
     key.open_in_place(nonce, Aad::from(user_id.to_be_bytes()), &mut sealed)
         .map(|secret| secret.to_vec())
-        .map_err(|_| "a 2FA secret didn't open: was TOTP_KEY changed?".into())
+        .map_err(|_| "a sealed secret didn't open: was TOTP_KEY changed?".into())
 }
 
 // The TOTP checker for a member's stored (sealed) secret

@@ -4,7 +4,7 @@ import ErrorMsg from './ErrorMsg';
 import LiftChart from './LiftChart';
 import LoadFailed from './LoadFailed';
 import PlusLock from './PlusLock';
-import Skeleton from './Skeleton';
+import Skeleton, { SkeletonLifts } from './Skeleton';
 import { fromKg, weightUnit } from './units';
 import useLoad from './useLoad';
 import { dayMonth } from './week';
@@ -28,7 +28,10 @@ export default function RecordsCard({ token, plus, records: { data, error, reloa
       ) : error ? (
         <LoadFailed what={t('recordsCard.yourRecords')} onRetry={reload} />
       ) : (
-        <Skeleton lines={4} />
+        <>
+          <p className="row-sub">{t('recordsCard.bestEstimatedOneRepMax')}</p>
+          <SkeletonLifts />
+        </>
       )}
     </section>
   );

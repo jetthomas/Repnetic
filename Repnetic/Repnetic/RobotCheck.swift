@@ -30,6 +30,12 @@ final class RobotCheck: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         return token
     }
 
+    // The same, giving Cloudflare a moment to make one first
+    func next() async throws -> String {
+        for _ in 0..<50 where token.isEmpty && !asking && !failed { try await Task.sleep(for: .milliseconds(200)) }
+        return try take()
+    }
+
     func load() {
         token = ""
         asking = false

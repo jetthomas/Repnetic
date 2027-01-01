@@ -42,6 +42,7 @@ import { forgetChats } from './messages';
 import { forgetExercises } from './exerciseCache';
 import { forgetFoods } from './foodCache';
 import { endSession, flush, rememberUser, userIdOf } from './outbox';
+import { forgetShape } from './pageShape';
 import { forgetPush, resubscribe, tappedFrom } from './push';
 import { forgetLoads } from './useLoad';
 import usePageTitle from './usePageTitle';
@@ -153,6 +154,11 @@ export default function App() {
   // A new email address's link. Like a reset link it skips the cookie (below): the login form is
   // where its notice shows, and logging in after it loads the new address
   const emailToken = link.get('email');
+  // Someone who signed up in the phone app is sent back to it after an email's link, by its own link
+  const appLink =
+    !native &&
+    /iPhone|Android/.test(navigator.userAgent) &&
+    !!(resetToken || verifyToken || emailToken);
   // Stripe sends members back to /?membership=done (paid) or /?membership=cancelled
   const [membership] = useState(() =>
     new URLSearchParams(window.location.search).get('membership'),
@@ -177,13 +183,19 @@ export default function App() {
   );
   // Who is signed in: name, photo and membership, shared by the nav bar and the Account screen
   const [profile, setProfile] = useState(null);
+  const [profileFailed, setProfileFailed] = useState(false); // the app opens without it, as with no signal
   // Until it loads, the plan and name saved on this phone last visit, so a reload draws the right
   // tabs, pages and name at once. Only this member's (another's is never shown); gone on log out
   const saved = useMemo(() => token && savedProfile(token), [token]);
   const known = profile ?? saved;
+  // Something may still have to be answered before the app opens (AgeGate, PrivacyGate), and only the
+  // profile says so: the logo till then, not a page the question then replaces. Not for a member who
+  // had answered it all when this phone last saved them
+  const opening = !profile && !profileFailed && saved?.policy !== POLICY_VERSION;
   useEffect(() => {
     if (!profile || !token) return;
     const { plus, isCoach, hasPt, pastPt, firstName, lastName, email } = profile;
+    const policy = profile.ageChecked === false ? null : profile.privacyAccepted;
     try {
       localStorage.setItem(
         SAVED_PROFILE,
@@ -196,6 +208,7 @@ export default function App() {
           firstName,
           lastName,
           email,
+          policy,
         }),
       );
     } catch {
@@ -377,7 +390,7 @@ export default function App() {
           tries -= 1;
           if (!p.plus && tries > 0) timer = setTimeout(() => check(sync), 2000);
         })
-        .catch(() => {});
+        .catch(() => stale || setProfileFailed(true));
     };
     check(membership === 'done');
     // The home-screen app opens Stripe in a separate browser view, so check again when it's back on screen.
@@ -572,10 +585,12 @@ export default function App() {
     rememberUser(null);
     // The next member mustn't see this one's screens while theirs load
     forgetLoads();
+    forgetShape();
     dropExport();
     localStorage.removeItem(SAVED_PROFILE);
     setSession(null);
     setProfile(null);
+    setProfileFailed(false);
     setPage('login');
     // Back online after a finished offline workout leaves offline mode set underneath
     endSession();
@@ -785,13 +800,12 @@ export default function App() {
   }
 
   // Trying the "Stay logged in" cookie takes up to 6 s on weak gym signal: the logo, not a blank screen
-  if (checking) {
-    return (
-      <main className="splash">
-        <Brand />
-      </main>
-    );
-  }
+  const splash = (
+    <main className="splash">
+      <Brand />
+    </main>
+  );
+  if (checking) return splash;
 
   // Signed in again: read from the tab showing now, not the one when the try began. A finished
   // workout goes on to the dashboard; mid-workout it stays, and Finish then goes there. On Calories,
@@ -888,6 +902,7 @@ export default function App() {
         // On the website the logo leads back to the Welcome page; the apps have none
         onHome={native ? undefined : () => go('home')}
         notice={notice}
+        appLink={appLink}
         onLoggedIn={loggedIn}
         onCreateAccount={(e) => openPage('create', e)}
         onReactivateAccount={(e) => openPage('reactivate', e)}
@@ -912,7 +927,7 @@ export default function App() {
   if (profile && profile.privacyAccepted !== POLICY_VERSION) {
     return (
       <div className="admin-page">
-        <Suspense fallback={pageWaiting}>
+        <Suspense fallback={splash}>
           <PrivacyGate
             token={token}
             changed={profile.privacyAccepted != null}
@@ -924,7 +939,10 @@ export default function App() {
     );
   }
   return (
-    <div className="admin-page">
+    <div className={opening ? 'admin-page opening' : 'admin-page'}>
+      {/* In place of all the rest while `opening`, and while the dashboard finds out whether it's a new
+          member's set-up (HomeScreen.jsx). One element for both, or the logo would fade in twice */}
+      {splash}
       <NavBar
         token={token}
         profile={known}

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import LiftChart from './LiftChart';
 import LoadFailed from './LoadFailed';
 import PlusLock from './PlusLock';
-import Skeleton from './Skeleton';
+import { SkeletonLifts } from './Skeleton';
 import { WEEKS, change, trends } from './lifts';
 import { weightUnit } from './units';
 import { dayMonth } from './week';
@@ -29,9 +29,37 @@ export default function YourLifts({ token, plus, insights: { data, error, reload
       ) : error ? (
         <LoadFailed what={t('yourLifts.yourLifts2')} onRetry={reload} />
       ) : (
-        <Skeleton lines={8} />
+        <LiftsWaiting />
       )}
     </section>
+  );
+}
+
+// The lifts' place held while they load: the same parts, the words and numbers on grey
+function LiftsWaiting() {
+  return (
+    <>
+      <p className="row-sub">{t('yourLifts.estimatedOneRepMaxOn')}</p>
+      <div className="lifts-in">
+        <div aria-hidden="true">
+          <h3>
+            <span className="skeleton-text">{t('skeleton.aNameHere')}</span>
+          </h3>
+          <p className="lift-now">
+            <strong>
+              <span className="skeleton-text">000 00</span>
+            </strong>
+          </p>
+          <div className="lift-chart" />
+          <div className="lift-axis">
+            <span className="skeleton-text">00 000</span>
+            <span className="skeleton-text">00 000</span>
+          </div>
+          <p className="lift-key">{t('yourLifts.yourBestInThese12')}</p>
+        </div>
+        <SkeletonLifts />
+      </div>
+    </>
   );
 }
 

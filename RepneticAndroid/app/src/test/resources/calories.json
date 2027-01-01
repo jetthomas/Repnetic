@@ -1,0 +1,834 @@
+{
+ "today": "2026-12-30",
+ "recipes": [
+  {
+   "recipe": "Protein oats",
+   "eaten": 1,
+   "is": {
+    "name": "Protein oats (1 serving)",
+    "kcal": 429,
+    "proteinG": 34,
+    "carbsG": 68,
+    "fatG": 3
+   }
+  },
+  {
+   "recipe": "Egg white omelette with spinach and mushrooms",
+   "eaten": 1,
+   "is": {
+    "name": "Egg white omelette with spinach and mushrooms (1 serving)",
+    "kcal": 264,
+    "proteinG": 31,
+    "carbsG": 19,
+    "fatG": 6
+   }
+  },
+  {
+   "recipe": "Turkey and cottage cheese bagel",
+   "eaten": 1,
+   "is": {
+    "name": "Turkey and cottage cheese bagel (1 serving)",
+    "kcal": 479,
+    "proteinG": 46,
+    "carbsG": 62,
+    "fatG": 5
+   }
+  },
+  {
+   "recipe": "Berry protein yogurt",
+   "eaten": 1,
+   "is": {
+    "name": "Berry protein yogurt (1 serving)",
+    "kcal": 293,
+    "proteinG": 38,
+    "carbsG": 27,
+    "fatG": 5
+   }
+  },
+  {
+   "recipe": "Chicken and quinoa salad",
+   "eaten": 1,
+   "is": {
+    "name": "Chicken and quinoa salad (1 serving)",
+    "kcal": 522,
+    "proteinG": 58.5,
+    "carbsG": 42,
+    "fatG": 13
+   }
+  },
+  {
+   "recipe": "Tuna pasta salad",
+   "eaten": 1,
+   "is": {
+    "name": "Tuna pasta salad (1 serving)",
+    "kcal": 402,
+    "proteinG": 34.5,
+    "carbsG": 59,
+    "fatG": 3
+   }
+  },
+  {
+   "recipe": "Protein oats",
+   "eaten": 0.5,
+   "is": {
+    "name": "Protein oats (0.5 servings)",
+    "kcal": 215,
+    "proteinG": 17,
+    "carbsG": 34,
+    "fatG": 1.5
+   }
+  },
+  {
+   "recipe": "Egg white omelette with spinach and mushrooms",
+   "eaten": 0.5,
+   "is": {
+    "name": "Egg white omelette with spinach and mushrooms (0.5 servings)",
+    "kcal": 132,
+    "proteinG": 15.5,
+    "carbsG": 9.5,
+    "fatG": 3
+   }
+  },
+  {
+   "recipe": "Turkey and cottage cheese bagel",
+   "eaten": 0.5,
+   "is": {
+    "name": "Turkey and cottage cheese bagel (0.5 servings)",
+    "kcal": 240,
+    "proteinG": 23,
+    "carbsG": 31,
+    "fatG": 2.5
+   }
+  },
+  {
+   "recipe": "Berry protein yogurt",
+   "eaten": 0.5,
+   "is": {
+    "name": "Berry protein yogurt (0.5 servings)",
+    "kcal": 147,
+    "proteinG": 19,
+    "carbsG": 13.5,
+    "fatG": 2.5
+   }
+  },
+  {
+   "recipe": "Chicken and quinoa salad",
+   "eaten": 0.5,
+   "is": {
+    "name": "Chicken and quinoa salad (0.5 servings)",
+    "kcal": 261,
+    "proteinG": 29.3,
+    "carbsG": 21,
+    "fatG": 6.5
+   }
+  },
+  {
+   "recipe": "Tuna pasta salad",
+   "eaten": 0.5,
+   "is": {
+    "name": "Tuna pasta salad (0.5 servings)",
+    "kcal": 201,
+    "proteinG": 17.3,
+    "carbsG": 29.5,
+    "fatG": 1.5
+   }
+  },
+  {
+   "recipe": "Protein oats",
+   "eaten": 1.25,
+   "is": {
+    "name": "Protein oats (1.25 servings)",
+    "kcal": 536,
+    "proteinG": 42.5,
+    "carbsG": 85,
+    "fatG": 3.8
+   }
+  },
+  {
+   "recipe": "Egg white omelette with spinach and mushrooms",
+   "eaten": 1.25,
+   "is": {
+    "name": "Egg white omelette with spinach and mushrooms (1.25 servings)",
+    "kcal": 330,
+    "proteinG": 38.8,
+    "carbsG": 23.8,
+    "fatG": 7.5
+   }
+  },
+  {
+   "recipe": "Turkey and cottage cheese bagel",
+   "eaten": 1.25,
+   "is": {
+    "name": "Turkey and cottage cheese bagel (1.25 servings)",
+    "kcal": 599,
+    "proteinG": 57.5,
+    "carbsG": 77.5,
+    "fatG": 6.3
+   }
+  },
+  {
+   "recipe": "Berry protein yogurt",
+   "eaten": 1.25,
+   "is": {
+    "name": "Berry protein yogurt (1.25 servings)",
+    "kcal": 366,
+    "proteinG": 47.5,
+    "carbsG": 33.8,
+    "fatG": 6.3
+   }
+  },
+  {
+   "recipe": "Chicken and quinoa salad",
+   "eaten": 1.25,
+   "is": {
+    "name": "Chicken and quinoa salad (1.25 servings)",
+    "kcal": 652,
+    "proteinG": 73.1,
+    "carbsG": 52.5,
+    "fatG": 16.3
+   }
+  },
+  {
+   "recipe": "Tuna pasta salad",
+   "eaten": 1.25,
+   "is": {
+    "name": "Tuna pasta salad (1.25 servings)",
+    "kcal": 502,
+    "proteinG": 43.1,
+    "carbsG": 73.8,
+    "fatG": 3.8
+   }
+  },
+  {
+   "recipe": "Protein oats",
+   "eaten": 2,
+   "is": {
+    "name": "Protein oats (2 servings)",
+    "kcal": 858,
+    "proteinG": 68,
+    "carbsG": 136,
+    "fatG": 6
+   }
+  },
+  {
+   "recipe": "Egg white omelette with spinach and mushrooms",
+   "eaten": 2,
+   "is": {
+    "name": "Egg white omelette with spinach and mushrooms (2 servings)",
+    "kcal": 528,
+    "proteinG": 62,
+    "carbsG": 38,
+    "fatG": 12
+   }
+  },
+  {
+   "recipe": "Turkey and cottage cheese bagel",
+   "eaten": 2,
+   "is": {
+    "name": "Turkey and cottage cheese bagel (2 servings)",
+    "kcal": 958,
+    "proteinG": 92,
+    "carbsG": 124,
+    "fatG": 10
+   }
+  },
+  {
+   "recipe": "Berry protein yogurt",
+   "eaten": 2,
+   "is": {
+    "name": "Berry protein yogurt (2 servings)",
+    "kcal": 586,
+    "proteinG": 76,
+    "carbsG": 54,
+    "fatG": 10
+   }
+  },
+  {
+   "recipe": "Chicken and quinoa salad",
+   "eaten": 2,
+   "is": {
+    "name": "Chicken and quinoa salad (2 servings)",
+    "kcal": 1043,
+    "proteinG": 117,
+    "carbsG": 84,
+    "fatG": 26
+   }
+  },
+  {
+   "recipe": "Tuna pasta salad",
+   "eaten": 2,
+   "is": {
+    "name": "Tuna pasta salad (2 servings)",
+    "kcal": 803,
+    "proteinG": 69,
+    "carbsG": 118,
+    "fatG": 6
+   }
+  }
+ ],
+ "targets": [
+  {
+   "profile": {
+    "goal": "lose",
+    "birthDate": "1990-05-17",
+    "sex": "male",
+    "heightCm": 180,
+    "activity": 3,
+    "weightKg": 82.5
+   },
+   "target": {
+    "kcal": 2250,
+    "proteinG": 165,
+    "carbsG": 256,
+    "fatG": 63
+   }
+  },
+  {
+   "profile": {
+    "goal": "maintain",
+    "birthDate": "1990-05-17",
+    "sex": null,
+    "heightCm": 180,
+    "activity": 3,
+    "weightKg": 82.5
+   },
+   "target": {
+    "kcal": 2620,
+    "proteinG": 165,
+    "carbsG": 326,
+    "fatG": 73
+   }
+  },
+  {
+   "profile": {
+    "goal": "lean_bulk",
+    "birthDate": "1990-05-17",
+    "sex": "female",
+    "heightCm": 165.5,
+    "activity": 3,
+    "weightKg": 61.235
+   },
+   "target": {
+    "kcal": 2270,
+    "proteinG": 122,
+    "carbsG": 304,
+    "fatG": 63
+   }
+  },
+  {
+   "profile": {
+    "goal": "bulk",
+    "birthDate": "1990-12-31",
+    "sex": "male",
+    "heightCm": 180,
+    "activity": 3,
+    "weightKg": 82.5
+   },
+   "target": {
+    "kcal": 3260,
+    "proteinG": 165,
+    "carbsG": 445,
+    "fatG": 91
+   }
+  },
+  {
+   "profile": {
+    "goal": null,
+    "birthDate": "1990-12-30",
+    "sex": "male",
+    "heightCm": 180,
+    "activity": 3,
+    "weightKg": 82.5
+   },
+   "target": {
+    "kcal": 2750,
+    "proteinG": 165,
+    "carbsG": 352,
+    "fatG": 76
+   }
+  },
+  {
+   "profile": {
+    "goal": "lose",
+    "birthDate": "1990-05-17",
+    "sex": "female",
+    "heightCm": 150,
+    "activity": 1,
+    "weightKg": 45
+   },
+   "target": {
+    "kcal": 1200,
+    "proteinG": 90,
+    "carbsG": 136,
+    "fatG": 33,
+    "raised": {
+     "from": 760,
+     "min": 1200
+    }
+   }
+  },
+  {
+   "profile": {
+    "goal": "lose",
+    "birthDate": "1990-05-17",
+    "sex": null,
+    "heightCm": 150,
+    "activity": 1,
+    "weightKg": 45
+   },
+   "target": {
+    "kcal": 1500,
+    "proteinG": 90,
+    "carbsG": 191,
+    "fatG": 42,
+    "raised": {
+     "from": 860,
+     "min": 1500
+    }
+   }
+  },
+  {
+   "profile": {
+    "goal": "lose",
+    "birthDate": "2010-01-05",
+    "sex": "male",
+    "heightCm": 180,
+    "activity": 2,
+    "weightKg": 82.5
+   },
+   "target": {
+    "kcal": 2580,
+    "proteinG": 165,
+    "carbsG": 318,
+    "fatG": 72,
+    "raised": {
+     "from": 2080,
+     "under18": true
+    }
+   }
+  },
+  {
+   "profile": {
+    "goal": "lose",
+    "birthDate": "1990-05-17",
+    "sex": "male",
+    "heightCm": 180,
+    "activity": 3,
+    "weightKg": 300,
+    "kcalTarget": 1200
+   },
+   "target": {
+    "kcal": 1200,
+    "proteinG": 225,
+    "carbsG": 1,
+    "fatG": 33
+   }
+  },
+  {
+   "profile": {
+    "goal": "lose",
+    "birthDate": "1990-05-17",
+    "sex": "male",
+    "heightCm": 180,
+    "activity": 3,
+    "weightKg": null,
+    "kcalTarget": 2150
+   },
+   "target": {
+    "kcal": 2150,
+    "proteinG": 161,
+    "carbsG": 242,
+    "fatG": 60
+   }
+  },
+  {
+   "profile": {
+    "goal": "lose",
+    "birthDate": "1990-05-17",
+    "sex": "male",
+    "heightCm": 180,
+    "activity": 3,
+    "weightKg": 82.5,
+    "proteinTargetG": 180,
+    "carbsTargetG": 220,
+    "fatTargetG": 70,
+    "kcalTarget": 900
+   },
+   "target": {
+    "kcal": 2230,
+    "proteinG": 180,
+    "carbsG": 220,
+    "fatG": 70
+   }
+  },
+  {
+   "profile": {
+    "goal": "lose",
+    "birthDate": "1990-05-17",
+    "sex": "male",
+    "heightCm": 180,
+    "activity": null,
+    "weightKg": 82.5
+   },
+   "target": null
+  },
+  {
+   "profile": {
+    "goal": "lose",
+    "birthDate": "1990-05-17",
+    "sex": "male",
+    "heightCm": 180,
+    "activity": 3,
+    "weightKg": null
+   },
+   "target": null
+  }
+ ],
+ "searches": [
+  {
+   "text": "b",
+   "foods": [],
+   "total": 0
+  },
+  {
+   "text": "banana",
+   "foods": [
+    "Banana",
+    "Banana, raw",
+    "Banana split",
+    "Banana chips",
+    "Bananas, raw"
+   ],
+   "total": 38
+  },
+  {
+   "text": "Eggs",
+   "foods": [
+    "Egg",
+    "Egg noodles, cooked",
+    "Egg white",
+    "Fried egg",
+    "Eggnog"
+   ],
+   "total": 290
+  },
+  {
+   "text": "breast chick",
+   "foods": [
+    "Chicken breast, cooked",
+    "Chicken breast, raw",
+    "Chicken breast, stewed, skin eaten",
+    "Chicken breast, roll, oven-roasted",
+    "Chicken breast, sauteed, skin eaten"
+   ],
+   "total": 61
+  },
+  {
+   "text": "prawns",
+   "foods": [
+    "Prawns, cooked",
+    "Shrimp",
+    "Shrimp toast",
+    "Shrimp salad",
+    "Shrimp gumbo"
+   ],
+   "total": 62
+  },
+  {
+   "text": "porridge",
+   "foods": [
+    "Oatmeal",
+    "Pie, oatmeal",
+    "Roll, oatmeal",
+    "Bread, oatmeal",
+    "Muffin, oatmeal"
+   ],
+   "total": 80
+  },
+  {
+   "text": "milk 2%",
+   "foods": [
+    "Milk, 2% fat",
+    "Milk, reduced fat (2%)",
+    "Chocolate milk, reduced fat (2%)",
+    "Strawberry milk, reduced fat (2%)",
+    "Milk, evaporated, reduced fat (2%)"
+   ],
+   "total": 44
+  },
+  {
+   "text": "oats",
+   "foods": [
+    "Oats",
+    "Oatmeal",
+    "Oat milk",
+    "Oats, raw",
+    "Oat bran, raw"
+   ],
+   "total": 139
+  },
+  {
+   "text": "zzzz",
+   "foods": [],
+   "total": 0
+  },
+  {
+   "text": "big mac",
+   "foods": [
+    "Big Mac (McDonalds)",
+    "McDONALD'S, BIG MAC",
+    "McDONALD'S, BIG MAC (without Big Mac Sauce)"
+   ],
+   "total": 3
+  },
+  {
+   "text": "crème",
+   "foods": [],
+   "total": 0
+  },
+  {
+   "text": "peas",
+   "foods": [
+    "Peas",
+    "Pear",
+    "Peach",
+    "Peanuts, dry roasted",
+    "Peanut butter"
+   ],
+   "total": 311
+  },
+  {
+   "text": "rice cak",
+   "foods": [
+    "Rice cake",
+    "Rice cake, cracker (include hain mini rice cakes)",
+    "Cake made with glutinous rice",
+    "Snacks, rice cakes, brown rice, rye",
+    "Snacks, rice cakes, brown rice, corn"
+   ],
+   "total": 13
+  },
+  {
+   "text": "100% orange",
+   "foods": [
+    "Orange juice, 100%",
+    "Orange juice, 100%, freshly squeezed",
+    "Orange juice, 100%, frozen, reconstituted",
+    "Orange juice, 100%, frozen, not reconstituted",
+    "Orange juice, 100%, canned, bottled or in a carton"
+   ],
+   "total": 7
+  }
+ ],
+ "grams": [
+  {
+   "food": {
+    "name": "Banana",
+    "grams": 118,
+    "kcal": 89,
+    "proteinG": 1.1,
+    "carbsG": 22.8,
+    "fatG": 0.3
+   },
+   "grams": 118,
+   "is": {
+    "name": "Banana (118 g)",
+    "kcal": 105,
+    "proteinG": 1,
+    "carbsG": 27,
+    "fatG": 0
+   }
+  },
+  {
+   "food": {
+    "name": "Oats",
+    "grams": 40,
+    "kcal": 379,
+    "proteinG": 13.2,
+    "carbsG": 67.7,
+    "fatG": 6.5
+   },
+   "grams": 40,
+   "name": "My oats (100 g)",
+   "is": {
+    "name": "My oats (40 g)",
+    "kcal": 152,
+    "proteinG": 5,
+    "carbsG": 27,
+    "fatG": 3
+   }
+  },
+  {
+   "food": {
+    "name": "Egg",
+    "grams": 50,
+    "kcal": 143,
+    "proteinG": 12.6,
+    "carbsG": 0.7,
+    "fatG": 9.5
+   },
+   "grams": 999,
+   "name": "Egg (50 g)",
+   "is": {
+    "name": "Egg (999 g)",
+    "kcal": 1429,
+    "proteinG": 126,
+    "carbsG": 7,
+    "fatG": 95
+   }
+  }
+ ],
+ "servings": [
+  {
+   "food": {
+    "name": "Cheddar (30 g)",
+    "kcal": 124,
+    "proteinG": 7,
+    "carbsG": 1,
+    "fatG": 10
+   },
+   "n": 1,
+   "is": {
+    "name": "Cheddar (30 g)",
+    "kcal": 124,
+    "proteinG": 7,
+    "carbsG": 1,
+    "fatG": 10
+   }
+  },
+  {
+   "food": {
+    "name": "Banana × 2",
+    "kcal": 240,
+    "proteinG": 1.333,
+    "carbsG": 26,
+    "fatG": 14
+   },
+   "n": 2,
+   "is": {
+    "name": "Banana × 4",
+    "kcal": 480,
+    "proteinG": 2.67,
+    "carbsG": 52,
+    "fatG": 28
+   }
+  },
+  {
+   "food": {
+    "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "kcal": 240,
+    "proteinG": 3,
+    "carbsG": 26,
+    "fatG": 14
+   },
+   "n": 12,
+   "is": {
+    "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx × 12",
+    "kcal": 2880,
+    "proteinG": 36,
+    "carbsG": 312,
+    "fatG": 168
+   }
+  }
+ ],
+ "mealNames": [
+  {
+   "names": [
+    "Oats",
+    "Banana",
+    "Milk"
+   ],
+   "is": "Oats, Banana, Milk"
+  },
+  {
+   "names": [
+    "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+    "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+    "Egg"
+   ],
+   "is": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+  }
+ ],
+ "mealsNow": [
+  "breakfast",
+  "breakfast",
+  "breakfast",
+  "breakfast",
+  "breakfast",
+  "breakfast",
+  "breakfast",
+  "breakfast",
+  "breakfast",
+  "breakfast",
+  "breakfast",
+  "lunch",
+  "lunch",
+  "lunch",
+  "lunch",
+  "lunch",
+  "dinner",
+  "dinner",
+  "dinner",
+  "dinner",
+  "dinner",
+  "snacks",
+  "snacks",
+  "snacks"
+ ],
+ "swaps": {
+  "logged": [
+   {
+    "name": "Cheddar (30 g)",
+    "kcal": 124,
+    "proteinG": 7,
+    "carbsG": 1,
+    "fatG": 10
+   },
+   {
+    "name": "Milk chocolate",
+    "kcal": 240,
+    "proteinG": 3,
+    "carbsG": 26,
+    "fatG": 14
+   },
+   {
+    "name": "Salmon",
+    "kcal": 206,
+    "proteinG": 22,
+    "carbsG": 0,
+    "fatG": 12
+   },
+   {
+    "name": "Butter",
+    "kcal": 72,
+    "proteinG": 0,
+    "carbsG": 0,
+    "fatG": 8
+   },
+   {
+    "name": "Fried thing",
+    "kcal": 300,
+    "proteinG": 4,
+    "carbsG": 20,
+    "fatG": 22
+   }
+  ],
+  "low": [
+   true,
+   true,
+   false,
+   false,
+   true
+  ],
+  "to": [
+   [
+    "Cheddar (30 g)",
+    "Cottage cheese (100 g)"
+   ],
+   [
+    "Milk chocolate",
+    "Greek yogurt, fat-free (170 g)"
+   ]
+  ]
+ }
+}

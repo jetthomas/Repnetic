@@ -24,8 +24,8 @@ use crate::models::{
 };
 use crate::nutrition::sane;
 use crate::passwords::{
-    check_password, fits, hash_password, password_matches, plain, totp_for, use_totp_code,
-    valid_email,
+    check_password, fits, hash_password, open_secret, password_matches, plain, totp_for,
+    use_totp_code, valid_email,
 };
 use crate::social::{confirm_member, revoke_apple};
 use crate::state::{
@@ -866,10 +866,15 @@ pub async fn erase_account(
         .map_err(internal)?;
     // Not col(): the account is gone, so nothing past this point may answer with an error
     for login in &apple {
-        if let (Some(client_id), Some(token)) =
+        if let (Some(client_id), Some(sealed)) =
             (login.get("AppleClientId"), login.get("AppleRefreshToken"))
         {
-            revoke_apple(&state, client_id, token).await;
+            match open_secret(&state.totp_key, user_id, sealed) {
+                Ok(token) => {
+                    revoke_apple(&state, client_id, &String::from_utf8_lossy(&token)).await;
+                }
+                Err(e) => eprintln!("apple revoke skipped: {e}"),
+            }
         }
     }
     Ok(StatusCode::OK)

@@ -158,7 +158,7 @@
     "terms": "Bedingungen",
     "dashboard": "Übersicht",
     "workoutAndCalorieTracker": "Workout- und Kalorien-Tracker",
-    "emailConfirmedLogInTo": "E-Mail bestätigt. Melde dich an, um fortzufahren.",
+    "emailConfirmedLogInTo": "E-Mail bestätigt. Melde dich hier oder in der App an.",
     "emailChangedLogInTo": "E-Mail geändert. Melde dich an, um fortzufahren.",
     "yourSessionExpiredLogIn": "Deine Sitzung ist abgelaufen. Melde dich wieder an.",
     "backToDashboard": "Zurück zur Übersicht",
@@ -560,6 +560,7 @@
     "eachSide": "Je Seite {list}",
     "justTheBar": "Nur die Stange",
     "typeAWeightToSee": "Gib ein Gewicht ein, um die Scheiben zu sehen",
+    "changePlates": "Scheiben ändern",
     "bodyWeight": "<0>{weight} {unit}</0> Körpergewicht",
     "addedWeightGoesIn": "Zusatzgewicht kommt in +{unit}",
     "tryTodayYouHitEvery": "Versuch heute {weight} {unit}: Letztes Mal hast du alle Wiederholungen geschafft.",
@@ -891,6 +892,7 @@
     "backToLogin": "Zurück zur Anmeldung"
   },
   "loginForm": {
+    "openTheApp": "App öffnen",
     "enterYourCode": "Gib deinen Code ein",
     "checking": "Wird geprüft…",
     "enterCode": "Code eingeben",
@@ -961,7 +963,9 @@
     "use128CharactersOrFewer": "Höchstens 128 Zeichen.",
     "useAtLeast10Characters": "Mindestens 10 Zeichen.",
     "addASymbolLike": "Füge ein Sonderzeichen wie ! @ # $ hinzu.",
-    "atLeast10CharactersIncluding": "Mindestens 10 Zeichen, mit einem Sonderzeichen wie ! @ # $"
+    "n10CharactersOrMore": "10 Zeichen oder mehr",
+    "aSymbolLike": "Ein Sonderzeichen wie ! @ # $",
+    "countOf10": "{count} von 10"
   },
   "nextUp": {
     "upNext": "Als Nächstes",
@@ -999,7 +1003,11 @@
     "eachSide": "Je Seite: {list}",
     "justTheBar": "Nur die Stange.",
     "thatMakesTheClosestThese": " Das ergibt {total} {unit}, näher kommen diese Scheiben nicht.",
-    "typeAWeight": "Gib ein Gewicht ein, um die Scheiben pro Seite zu sehen."
+    "typeAWeight": "Gib ein Gewicht ein, um die Scheiben pro Seite zu sehen.",
+    "addToEachSide": "Je Seite hinzufügen",
+    "takeOff": "{plate} {unit} abnehmen",
+    "cancel": "Abbrechen",
+    "use": "{weight} {unit} übernehmen"
   },
   "plusLock": {
     "isPartOfRepneticPlus": "{feature} ist Teil von Repnetic Plus.",
@@ -1212,7 +1220,7 @@
     "timeToBeRemindedTo2": "Uhrzeit der Wiegeerinnerung"
   },
   "resetPasswordForm": {
-    "passwordUpdatedLogInWith": "Passwort geändert. Melde dich mit dem neuen an.",
+    "passwordUpdatedLogInWith": "Passwort geändert. Melde dich hier oder in der App mit dem neuen an.",
     "newPassword": "Neues Passwort",
     "saving": "Wird gespeichert…",
     "saveNewPassword": "Neues Passwort speichern",

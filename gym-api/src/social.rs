@@ -23,7 +23,7 @@ use tiberius::Row;
 use crate::auth::{login_or_challenge, member_row, require_password};
 use crate::extractors::{Account, verify_credentials};
 use crate::models::{Confirmation, Credentials, SocialLogin};
-use crate::passwords::{fits, plain, valid_email};
+use crate::passwords::{fits, plain, seal_secret, valid_email};
 use crate::state::{
     ApiResult, AppState, Conn, Db, bad_request, client_ip, col, insert_id, internal, one_row,
     send_security_notice,
@@ -238,6 +238,7 @@ pub(crate) async fn link_or_create(
         ),
     };
     let (client_id, refresh) = apple.unzip();
+    let refresh = refresh.map(|token| seal_secret(&state.totp_key, id, token.as_bytes()));
     // Only while that account still has this email: Apple's code swap can take a while
     let linked = db
         .execute(

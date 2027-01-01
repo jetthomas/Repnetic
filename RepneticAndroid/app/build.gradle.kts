@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application") // it compiles Kotlin itself
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -49,11 +50,14 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     // Sign in with Google
     implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
     // Apple's sign-in page, over the app
     implementation("androidx.browser:browser:1.10.0")
+    // Google's barcode scanner, which needs no camera permission
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20261213") // Android's own is only a stub in tests that run on the computer
 }

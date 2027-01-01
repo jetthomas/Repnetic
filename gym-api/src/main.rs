@@ -9,6 +9,7 @@ mod exercises;
 mod extractors;
 mod marketing;
 mod messages;
+mod missed_mail;
 mod models;
 mod notices;
 mod nutrition;
@@ -280,6 +281,10 @@ async fn init_db(state: &AppState) {
     )
     .await
     .expect("Marketing emails aren't set up: run their parts of sql/schema.sql and sql/security.sql");
+    // Written only when an email doesn't go, so nobody would notice
+    batch(&mut db, "SELECT TOP 0 Id FROM dbo.MissedMail")
+        .await
+        .expect("dbo.MissedMail is missing or gym_app can't use it: run its parts of sql/schema.sql and sql/security.sql");
     // The hourly clean-up runs it, or unanswered invites outstay the 30 days the privacy policy promises
     let can_expire = one_row(
         &mut db,
@@ -676,6 +681,7 @@ async fn main() {
                 let _ = batch(&mut db, "EXEC dbo.PruneEvents").await;
                 let _ = batch(&mut db, "EXEC dbo.ExpireSignUps").await;
             }
+            let _ = missed_mail::morning_report(&cleanup_state, chrono::Utc::now()).await;
         }
     });
     // Reminders to train and to weigh in. Every process looks each minute; send_due makes sure only one

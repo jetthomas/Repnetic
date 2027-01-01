@@ -44,8 +44,11 @@ test('Add food logs to the meal it is time for, here on the dashboard', () => {
 });
 
 test('while loading it holds its place, and a failure offers to try again', () => {
-  const { unmount } = render(<CaloriesCard profile={undefined} entries={undefined} />);
-  expect(screen.getByRole('status').textContent).toBe('Loading…');
+  const { container, rerender, unmount } = render(<CaloriesCard />);
+  expect(container.querySelector('.kcal-rings.waiting').getAttribute('aria-hidden')).toBe('true');
+  // No target last time: the card that asks for one
+  rerender(<CaloriesCard unset />);
+  expect(screen.getByRole('button', { name: 'Set up calories' })).toBeTruthy();
   unmount();
   const onRetry = vi.fn();
   render(<CaloriesCard error="No signal. Try again." onRetry={onRetry} />);

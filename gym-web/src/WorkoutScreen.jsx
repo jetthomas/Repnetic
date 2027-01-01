@@ -25,7 +25,6 @@ import { loadLibrary } from './exerciseCache';
 import ExercisePicker from './ExercisePicker';
 import HowTo from './HowTo';
 import { Play } from './icons';
-import PlateSheet from './PlateSheet';
 import Odometer from './Odometer';
 import { flush, queue, userIdOf, withSaveId } from './outbox';
 import { isPr } from './progression';
@@ -80,7 +79,6 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
   const [picking, setPicking] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [message, setMessage] = useState('');
-  const [plateWeight, setPlateWeight] = useState(null);
   const [howTo, setHowTo] = useState(null); // the exercise whose steps are open, from the library
   // { exercise, standIns }: the one being swapped for another; no standIns = pick from the whole library
   const [swapping, setSwapping] = useState(null);
@@ -589,7 +587,6 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
                         onHowTo={steps && (() => setHowTo(steps))}
                         onChange={(change) => changeExercise(i, change)}
                         onTick={(j) => tick(i, j, Date.now())}
-                        onPlates={setPlateWeight}
                         onSuperset={
                           i < draft.exercises.length - 1 &&
                           (() => changeExercise(i, (x) => ({ ...x, withNext: !x.withNext })))
@@ -726,9 +723,6 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
         ) : (
           <UpgradeDialog token={token} onClose={() => setHowTo(null)} />
         ))}
-      {plateWeight !== null && (
-        <PlateSheet weight={plateWeight} unit={unit} onClose={() => setPlateWeight(null)} />
-      )}
       {confirmingFinish && (
         <ConfirmDialog
           title={t('workoutScreen.finishWithUntickedSets')}

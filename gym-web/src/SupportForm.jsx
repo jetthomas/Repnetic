@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { sendSupport } from './api';
 import ErrorMsg from './ErrorMsg';
 import FieldError from './FieldError';
+import FieldMark from './FieldMark';
 import Notice from './Notice';
 import useFieldError from './useFieldError';
 import Segmented from './Segmented';
@@ -68,7 +69,10 @@ export default function SupportForm({ token, email }) {
         onChange={setKind}
       />
       <div className="field">
-        <label htmlFor="support-text">{about.label}</label>
+        <label htmlFor="support-text">
+          {about.label}
+          <FieldMark error={error} shown={shown} blank={!text} />
+        </label>
         <textarea
           id="support-text"
           rows={5}

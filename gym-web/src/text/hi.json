@@ -158,7 +158,7 @@
     "terms": "शर्तें",
     "dashboard": "होम",
     "workoutAndCalorieTracker": "वर्कआउट और कैलोरी ट्रैकर",
-    "emailConfirmedLogInTo": "ईमेल की पुष्टि हो गई। आगे बढ़ने के लिए लॉग इन करें।",
+    "emailConfirmedLogInTo": "ईमेल की पुष्टि हो गई। यहाँ या ऐप में लॉग इन करें।",
     "emailChangedLogInTo": "ईमेल बदल गया। आगे बढ़ने के लिए लॉग इन करें।",
     "yourSessionExpiredLogIn": "आपका सेशन खत्म हो गया। फिर से लॉग इन करें।",
     "backToDashboard": "होम पर वापस",
@@ -560,6 +560,7 @@
     "eachSide": "हर तरफ़ {list}",
     "justTheBar": "सिर्फ़ बार",
     "typeAWeightToSee": "प्लेट देखने के लिए वज़न डालें",
+    "changePlates": "प्लेटें बदलें",
     "bodyWeight": "<0>{weight} {unit}</0> शरीर का वज़न",
     "addedWeightGoesIn": "जोड़ा हुआ वज़न +{unit} में डालें",
     "tryTodayYouHitEvery": "आज {weight} {unit} आज़माएं: पिछली बार आपने हर रेप पूरा किया।",
@@ -891,6 +892,7 @@
     "backToLogin": "लॉगिन पर वापस"
   },
   "loginForm": {
+    "openTheApp": "ऐप खोलें",
     "enterYourCode": "अपना कोड डालें",
     "checking": "जांच हो रही है…",
     "enterCode": "कोड डालें",
@@ -961,7 +963,9 @@
     "use128CharactersOrFewer": "128 या उससे कम अक्षर रखें।",
     "useAtLeast10Characters": "कम से कम 10 अक्षर रखें।",
     "addASymbolLike": "! @ # $ जैसा कोई चिह्न जोड़ें।",
-    "atLeast10CharactersIncluding": "कम से कम 10 अक्षर, ! @ # $ जैसे एक चिह्न के साथ"
+    "n10CharactersOrMore": "10 या उससे ज़्यादा अक्षर",
+    "aSymbolLike": "! @ # $ जैसा एक चिह्न",
+    "countOf10": "10 में से {count}"
   },
   "nextUp": {
     "upNext": "अगला",
@@ -999,7 +1003,11 @@
     "eachSide": "हर तरफ़: {list}",
     "justTheBar": "सिर्फ़ बार।",
     "thatMakesTheClosestThese": " इससे {total} {unit} बनता है, इन प्लेटों से सबसे करीब।",
-    "typeAWeight": "हर तरफ़ की प्लेटें देखने के लिए वज़न लिखें।"
+    "typeAWeight": "हर तरफ़ की प्लेटें देखने के लिए वज़न लिखें।",
+    "addToEachSide": "हर तरफ़ जोड़ें",
+    "takeOff": "{plate} {unit} हटाएँ",
+    "cancel": "रद्द करें",
+    "use": "{weight} {unit} इस्तेमाल करें"
   },
   "plusLock": {
     "isPartOfRepneticPlus": "{feature} Repnetic Plus का हिस्सा है।",
@@ -1212,7 +1220,7 @@
     "timeToBeRemindedTo2": "वज़न लेना याद दिलाने का समय"
   },
   "resetPasswordForm": {
-    "passwordUpdatedLogInWith": "पासवर्ड अपडेट हो गया। नए पासवर्ड से लॉग इन करें।",
+    "passwordUpdatedLogInWith": "पासवर्ड अपडेट हो गया। नए पासवर्ड से यहाँ या ऐप में लॉग इन करें।",
     "newPassword": "नया पासवर्ड",
     "saving": "सेव हो रहा है…",
     "saveNewPassword": "नया पासवर्ड सेव करें",

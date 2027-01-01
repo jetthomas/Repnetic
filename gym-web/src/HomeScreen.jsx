@@ -9,12 +9,12 @@ import FirstDay from './FirstDay';
 import FoodSheet from './FoodSheet';
 import { nextRoutine } from './nextRoutine';
 import NextUp, { NextUpWaiting } from './NextUp';
+import usePageShape from './pageShape';
 import PtInviteCard from './PtInviteCard';
 import { drop, onOutboxChange, reopen, useRefused, userIdOf, useWaiting } from './outbox';
 import ReadySplits from './ReadySplits';
 import RecapCard from './RecapCard';
 import { FREE_ROUTINES } from './RoutineList';
-import Skeleton from './Skeleton';
 import targets from './targets';
 import { dayKey } from './week';
 import WorkoutRow from './WorkoutRow';
@@ -126,6 +126,18 @@ export default function HomeScreen({
     if (note) reload();
   }, [note, reload]);
   const next = routines && workouts ? nextRoutine(routines, workouts) : null;
+  const target = profile === undefined ? undefined : !!(profile && targets(profile));
+  // What holds the cards' places while they load looks like the ones they'll be
+  const shape = usePageShape(token, {
+    workouts: workouts && workouts.length > 0,
+    routines: routines?.length,
+    target,
+  });
+  // Something here already: the set-up isn't for them, so the next visit needn't wait to find out
+  const settled = workouts?.length > 0 || routines?.length > 0 || !!target;
+  useEffect(() => {
+    if (settled) localStorage.setItem(firstKey, '1');
+  }, [settled, firstKey]);
 
   // Another view, or back home; a message about the last one doesn't follow
   function show(next, options) {
@@ -232,19 +244,18 @@ export default function HomeScreen({
   }
 
   // Nothing here yet, and no PT's invite to answer first: the set-up, in the empty dashboard's place
-  if (
+  const maybeNew =
     !firstDone &&
     training &&
     calories &&
-    checked &&
     !draft &&
     !waiting &&
     !(invites ? invites.length : ptInvites) &&
-    workouts?.length === 0 &&
-    routines?.length === 0 &&
-    profile !== undefined &&
-    !(profile && targets(profile))
-  )
+    !settled;
+  const loaded = checked && workouts && routines !== undefined && target !== undefined;
+  // Not known yet which of the two: the logo stays up (index.css), not one that then turns into the other
+  if (maybeNew && !loaded && !history.error && !profileError) return <div className="undecided" />;
+  if (maybeNew && loaded && routines)
     return (
       <FirstDay
         token={token}
@@ -270,9 +281,15 @@ export default function HomeScreen({
       {(invites ? invites.length : ptInvites) > 0 && (
         <PtInviteCard token={token} invites={invites} onChanged={onCoachChanged} />
       )}
-      {training && !draft && !history.error && !(workouts && routines !== undefined && checked) && (
-        <NextUpWaiting />
-      )}
+      {training &&
+        !draft &&
+        !history.error &&
+        !(workouts && routines !== undefined && checked) &&
+        (shape.routines === 0 ? (
+          <WorkoutCard waiting any={shape.workouts} onPlans={() => {}} />
+        ) : (
+          <NextUpWaiting />
+        ))}
       {next && !draft && checked && (
         <NextUp
           token={token}
@@ -362,23 +379,13 @@ export default function HomeScreen({
         />
       )}
       <ErrorMsg>{error || older.message || history.error}</ErrorMsg>
-      {/* The cards' places held while History loads, so they come in where they'll stay */}
-      {workouts === undefined && !history.error && (
-        <div className="dash">
-          {[1, 2].map((n) => (
-            <section className="card" key={n}>
-              <Skeleton lines={6} />
-            </section>
-          ))}
-        </div>
-      )}
-
-      {workouts && (
+      {(workouts || !history.error) && (
         <div className="dash">
           {showCalories && (
             <CaloriesCard
               profile={profile}
               entries={entries}
+              unset={shape.target === false}
               error={profileError || foodError}
               onRetry={() => {
                 reloadProfile();
@@ -389,7 +396,7 @@ export default function HomeScreen({
             />
           )}
           {/* Nothing to show a new member yet, and left out with the Workout tab */}
-          {showWorkout && workouts.length > 0 && (
+          {showWorkout && shape.workouts !== false && (
             <RecapCard
               token={token}
               plus={plus}

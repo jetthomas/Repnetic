@@ -3,8 +3,9 @@ import { t } from './text';
 
 // Up next's place when there's no routine to put there: the workout in progress to go back to
 // (`draft`; `elsewhere`: started on another device), or a Start of its own. `any`: they've logged a workout before.
-// `onPlans`: given while the member has no routines, so a new one can pick a ready-made plan
-export default function WorkoutCard({ draft, elsewhere, any, onStart, onPlans }) {
+// `onPlans`: given while the member has no routines, so a new one can pick a ready-made plan.
+// `waiting`: holding its place while the dashboard loads, so its buttons don't work yet
+export default function WorkoutCard({ draft, elsewhere, any, waiting, onStart, onPlans }) {
   const sets = draft?.exercises.flatMap((e) => e.sets) ?? [];
   // A new member: a plan to follow is the way in, ahead of an empty workout
   const fresh = !draft && !any && !!onPlans;
@@ -43,13 +44,19 @@ export default function WorkoutCard({ draft, elsewhere, any, onStart, onPlans })
       </div>
       <div className="next-actions">
         {fresh && (
-          <button className="pill-btn filled red wide start" type="button" onClick={onPlans}>
+          <button
+            className="pill-btn filled red wide start"
+            type="button"
+            disabled={waiting}
+            onClick={onPlans}
+          >
             {t('workoutCard.readyMadePlans')}
           </button>
         )}
         <button
           className={fresh ? 'ghost-btn' : 'pill-btn filled red wide start'}
           type="button"
+          disabled={waiting}
           onClick={onStart}
         >
           {!fresh && <Play size={16} />}

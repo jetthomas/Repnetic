@@ -12,7 +12,7 @@ export const lowProteinHighFat = (f) =>
 
 // What the food is, from its name, and the popular food to try instead. First match wins, so
 // "cream cheese" is a cheese
-const SWAPS = [
+export const SWAPS = [
   [/cheese|cheddar|mozzarella|feta|brie|halloumi|parmesan/i, 'Cottage cheese'],
   [/mince|burger|meatball/i, 'Beef mince, 5% fat, raw'],
   [/bacon|sausage|salami|pepperoni|chorizo|hot dog|pork/i, 'Turkey breast, cooked'],

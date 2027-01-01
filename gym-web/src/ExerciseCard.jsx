@@ -8,7 +8,8 @@ import { Check } from './icons';
 import MoreMenu, { MenuSheet } from './MoreMenu';
 import { decimal, digits, inBox } from './numberInput';
 import { isOneSided } from './oneSided';
-import { KIT, sideFor } from './plates';
+import { barFor, KIT, sideFor } from './plates';
+import PlateSheet from './PlateSheet';
 import { repsCheck, setWeightCheck, validSet } from './setLimits';
 import { LETTER, SET_TYPES, setLabel, typeName } from './setTypes';
 import { bodyWeightCheck, fromKg, toKg } from './units';
@@ -55,7 +56,6 @@ export default function ExerciseCard({
   onHowTo,
   onChange,
   onTick,
-  onPlates,
   onSuperset,
   onSwap,
   onMoveUp,
@@ -68,6 +68,7 @@ export default function ExerciseCard({
   const [removed, setRemoved] = useState(null);
   // The note box shows once there's a note, or once Add a note is picked in the menu
   const [noteOpen, setNoteOpen] = useState(() => !!exercise.notes);
+  const [plating, setPlating] = useState(false); // the Plates sheet is open
   useEffect(() => {
     if (!removed) return;
     const timer = setTimeout(() => setRemoved(null), 5000);
@@ -79,18 +80,18 @@ export default function ExerciseCard({
   const bodyweight = isBodyweight(e.equipment);
   // Kept while it's on (laid out like last time), so it can still be turned off
   const sides = isOneSided(e.name) || e.unilateral;
-  // A barbell's warm-ups, from the first working set's weight on the usual bar. None once that set
+  // A barbell's warm-ups, from the first working set's weight. None once that set
   // or a warm-up before it is ticked, or when it's no heavier than the bar
   const first = e.sets.findIndex((s) => s.type !== 'warmup');
   const warmupSets =
     e.equipment === 'barbell' && first !== -1 && !e.sets.slice(0, first + 1).some((s) => s.done)
-      ? warmups(Number(filled(e, first, opts).weight), KIT[unit].bars[0], KIT[unit].plates)
+      ? warmups(Number(filled(e, first, opts).weight), barFor(unit), KIT[unit].plates)
       : [];
 
   // The set to do next. The bar is loaded for it, or for the last once all are ticked
   const next = e.sets.findIndex((s) => !s.done);
   const loaded = filled(e, next === -1 ? e.sets.length - 1 : next, opts).weight;
-  const side = sideFor(Number(loaded) || 0, unit);
+  const side = sideFor(Number(loaded) || 0, unit, e.plates);
   // The last PR ticked in this exercise
   const best = e.sets.findLast((s) => s.done && s.pr);
 
@@ -126,7 +127,7 @@ export default function ExerciseCard({
             ],
             // A typed-in workout has no rests to time
             !past && <RestPick key="rest" exercise={e} />,
-            e.equipment === 'barbell' && [t('exerciseCard.plates'), () => onPlates(loaded)],
+            e.equipment === 'barbell' && [t('exerciseCard.plates'), () => setPlating(true)],
             warmupSets.length > 0 && [
               t('exerciseCard.addWarmUpSets'),
               () => {
@@ -170,7 +171,7 @@ export default function ExerciseCard({
         )}
       </div>
       {e.equipment === 'barbell' && (
-        <>
+        <div className="barbell-load">
           <Barbell side={side} unit={unit} />
           <p className="row-sub barbell-text">
             {side.length > 0
@@ -179,7 +180,25 @@ export default function ExerciseCard({
                 ? t('exerciseCard.justTheBar')
                 : t('exerciseCard.typeAWeightToSee')}
           </p>
-        </>
+          {/* A tap anywhere on the bar is this button's too (index.css) */}
+          <button className="link-btn" type="button" onClick={() => setPlating(true)}>
+            {t('exerciseCard.changePlates')}
+          </button>
+          {plating && (
+            <PlateSheet
+              weight={loaded}
+              side={side}
+              unit={unit}
+              onUse={
+                // Every set ticked: only a look, as a ticked set's weight is locked
+                next !== -1 &&
+                ((weight, plates) =>
+                  onChange((x) => ({ ...withSet(x, next, { weight: String(weight) }), plates })))
+              }
+              onClose={() => setPlating(false)}
+            />
+          )}
+        </div>
       )}
       {bodyweight &&
         (bodyKg != null ? (

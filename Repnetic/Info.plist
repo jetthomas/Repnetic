@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Xcode adds the rest from the target's settings -->
+<plist version="1.0">
+<dict>
+	<!-- repnetic://open: the website's "Open the app" button -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.repnetic</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>repnetic</string>
+			</array>
+		</dict>
+	</array>
+	<!-- The email apps it can ask for (EmailApp in SignUp.swift) -->
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>message</string>
+		<string>googlegmail</string>
+		<string>ms-outlook</string>
+		<string>ymail</string>
+	</array>
+</dict>
+</plist>

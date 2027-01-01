@@ -25,6 +25,7 @@ export default function LoginForm({
   onForgotPassword,
   initialEmail = '',
   notice = '',
+  appLink = false,
   onHome,
 }) {
   const [email, setEmail] = useState(initialEmail);
@@ -218,7 +219,14 @@ export default function LoginForm({
             )}
           </>
         ) : (
-          <Notice>{notice}</Notice>
+          <>
+            <Notice>{notice}</Notice>
+            {notice && appLink && (
+              <a className="outline-btn" href="repnetic://open">
+                {t('loginForm.openTheApp')}
+              </a>
+            )}
+          </>
         )}
 
         <button className="login-btn" type="submit" disabled={loading || down}>

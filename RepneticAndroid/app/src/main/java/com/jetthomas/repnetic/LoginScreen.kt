@@ -1,8 +1,8 @@
 package com.jetthomas.repnetic
 
-import android.content.Context
-import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -81,29 +81,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private const val SITE = "https://repnetic.app"
-
-private fun Context.openSite() = startActivity(Intent(Intent.ACTION_VIEW, SITE.toUri()))
 
 // The API's message for the member, or the app's own
 @Composable
-fun ApiError.text() = message ?: stringResource(
-    when {
-        status == null -> R.string.no_connection
-        status >= 500 -> R.string.server_down
-        else -> R.string.went_wrong
-    },
-)
+fun ApiError.text() = message ?: stringResource(said)
+
+val ApiError.said get() = when {
+    status == null -> R.string.no_connection
+    status >= 500 -> R.string.server_down
+    else -> R.string.went_wrong
+}
 
 @Composable
-fun LoginScreen(session: Session) {
-    var email by rememberSaveable { mutableStateOf("") }
+fun LoginScreen(session: Session, door: Door) {
     var stay by rememberSaveable { mutableStateOf(true) }
-    var challenge by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<ApiError?>(null) }
 
     Column(
@@ -118,12 +112,12 @@ fun LoginScreen(session: Session) {
                 .padding(horizontal = 28.dp, vertical = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val open = challenge
+            val open = door.challenge
             if (open == null) {
-                PasswordForm(session, email, { email = it }, stay, { stay = it }, error, { error = it }) { challenge = it }
+                PasswordForm(session, door, stay, { stay = it }, error) { error = it }
             } else {
                 CodeForm(session, open, stay) {
-                    challenge = null
+                    door.challenge = null
                     error = it
                 }
             }
@@ -133,12 +127,9 @@ fun LoginScreen(session: Session) {
 
 @Composable
 private fun ColumnScope.PasswordForm(
-    session: Session,
-    email: String, onEmail: (String) -> Unit,
-    stay: Boolean, onStay: (Boolean) -> Unit,
-    error: ApiError?, onError: (ApiError?) -> Unit,
-    onChallenge: (String) -> Unit,
+    session: Session, door: Door, stay: Boolean, onStay: (Boolean) -> Unit, error: ApiError?, onError: (ApiError?) -> Unit,
 ) {
+    val email = door.email
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val resources = LocalResources.current
@@ -148,7 +139,19 @@ private fun ColumnScope.PasswordForm(
     var password by remember { mutableStateOf("") } // not saveable: Android would write it to disk
     var showPassword by remember { mutableStateOf(false) }
     var tried by remember { mutableStateOf(false) } // a box's error shows once they've tried to send it
+    // The email's also shows a second after the last key, or on leaving the box, as on the website
+    var emailTyped by remember { mutableStateOf(false) }
+    var emailSettled by remember { mutableStateOf(false) }
+    val emailError = LoginRules.emailError(email)
+    LaunchedEffect(email) {
+        if (emailTyped) {
+            delay(1000)
+            emailSettled = true
+        }
+    }
     var loading by remember { mutableStateOf(false) }
+    var reactivating by remember { mutableStateOf(false) }
+    var forgetting by rememberSaveable { mutableStateOf(false) }
     // An Apple or Google sign-in to send again: once they've said to reactivate, or typed the password of the
     // account it's being added to
     var waiting by remember { mutableStateOf<SocialProof?>(null) }
@@ -162,7 +165,7 @@ private fun ColumnScope.PasswordForm(
         // The session's scope, so turning the phone doesn't stop it halfway
         session.viewModelScope.launch {
             try {
-                work()?.let(onChallenge)
+                work()?.let { door.challenge = it }
             } catch (e: ApiError) {
                 onError(e)
             } finally {
@@ -182,7 +185,7 @@ private fun ColumnScope.PasswordForm(
     fun logIn() {
         if (loading) return
         tried = true
-        if (LoginRules.emailError(email) != null) {
+        if (emailError != null) {
             emailFocus.requestFocus()
             return
         }
@@ -193,6 +196,32 @@ private fun ColumnScope.PasswordForm(
         keyboard?.hide() // it would cover the answer
         val captcha = check.take(orSay = { onError(ApiError(null, resources.getString(it))) }) ?: return
         send { session.logIn(email, password, stay, captcha) }
+    }
+
+    // With the details just typed, which then log them in
+    fun reactivate() {
+        if (loading) return
+        keyboard?.hide()
+        loading = true
+        reactivating = true
+        session.viewModelScope.launch {
+            try {
+                val sayIt = { text: Int -> onError(ApiError(403, resources.getString(text))) } // 403 keeps the button there
+                session.reactivate(email, password, check.next(sayIt) ?: return@launch)
+                onError(null)
+                try {
+                    val captcha = check.next {} ?: throw ApiError(null, null)
+                    session.logIn(email, password, stay, captcha)?.let { door.challenge = it }
+                } catch (_: ApiError) {
+                    session.notice = R.string.reactivated
+                }
+            } catch (e: ApiError) {
+                onError(ApiError(403, e.message ?: resources.getString(e.said)))
+            } finally {
+                loading = false
+                reactivating = false
+            }
+        }
     }
 
     fun add(proof: SocialProof) {
@@ -209,6 +238,9 @@ private fun ColumnScope.PasswordForm(
 
     Brand()
     Spacer(Modifier.height(8.dp))
+    session.notice?.let {
+        Text(stringResource(it), Modifier.padding(top = 8.dp, bottom = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }, colours.right, textAlign = TextAlign.Center, style = archivo(15, 500))
+    }
     Text(stringResource(R.string.pitch), color = colours.quiet, style = archivo(15), textAlign = TextAlign.Center)
     Spacer(Modifier.height(24.dp))
     PlateDots()
@@ -216,8 +248,17 @@ private fun ColumnScope.PasswordForm(
     Title(stringResource(R.string.log_in))
 
     Field(
-        stringResource(R.string.email), email, onEmail,
-        wrong = LoginRules.emailError(email)?.takeIf { tried }?.let { stringResource(it) },
+        stringResource(R.string.email), email,
+        {
+            // Not for the cursor moving, which also calls this
+            if (it != email) {
+                emailTyped = true
+                emailSettled = false
+                door.email = it
+            }
+        },
+        wrong = emailError?.takeIf { tried || emailSettled }?.let { stringResource(it) },
+        right = emailError == null, onLeave = { emailSettled = emailTyped },
         fill = ContentType.Username, focus = emailFocus, example = stringResource(R.string.email_example),
         keyboard = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, KeyboardType.Email, ImeAction.Next),
         onSend = { passwordFocus.requestFocus() },
@@ -237,19 +278,13 @@ private fun ColumnScope.PasswordForm(
             )
         }
     }
-    QuietButton(stringResource(R.string.forgot_password), Modifier.align(Alignment.End), !loading) { context.openSite() }
-
-    Row(
-        Modifier.fillMaxWidth().toggleable(stay, role = Role.Checkbox, onValueChange = onStay).heightIn(min = 48.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            stay, null,
-            colors = CheckboxDefaults.colors(checkedColor = colours.plates[0], checkmarkColor = Color.White, uncheckedColor = colours.quiet),
-        )
-        Text(stringResource(R.string.stay_logged_in), color = colours.quiet, style = archivo(15, 500))
+    QuietButton(stringResource(R.string.forgot_password), Modifier.align(Alignment.End), !loading) {
+        keyboard?.hide()
+        forgetting = true
     }
+    if (forgetting) ForgotSheet(session, door) { forgetting = false }
+
+    TickRow(R.string.stay_logged_in, stay, onStay)
     Spacer(Modifier.height(16.dp))
 
     ErrorMessage(error)
@@ -257,10 +292,10 @@ private fun ColumnScope.PasswordForm(
         QuietButton(stringResource(R.string.add_and_log_in, adding.provider.title), enabled = password.isNotEmpty()) { add(adding) }
     } else if (error?.status == 403) { // only ever a deactivated account
         val proof = waiting
-        if (proof == null) QuietButton(stringResource(R.string.reactivate)) { context.openSite() }
-        else QuietButton(stringResource(R.string.reactivate_here)) { send { sendProof(proof, reactivate = true) } }
+        if (proof == null) QuietButton(stringResource(if (reactivating) R.string.reactivating else R.string.reactivate), enabled = !loading, onClick = ::reactivate)
+        else QuietButton(stringResource(R.string.reactivate)) { send { sendProof(proof, reactivate = true) } }
     }
-    MainButton(stringResource(if (loading) R.string.logging_in else R.string.log_in), !loading, ::logIn)
+    MainButton(stringResource(if (loading && !reactivating) R.string.logging_in else R.string.log_in), !loading, ::logIn)
     if (Provider.ready.isNotEmpty()) SocialButtons(!loading) { provider ->
         keyboard?.hide()
         tried = false
@@ -270,9 +305,9 @@ private fun ColumnScope.PasswordForm(
         }
     }
     Spacer(Modifier.height(8.dp))
-    QuietButton(stringResource(R.string.create_account), enabled = !loading) { context.openSite() }
+    QuietButton(stringResource(R.string.create_account), enabled = !loading) { door.go(DoorPage.Create) }
     Spacer(Modifier.height(8.dp))
-    LegalLine()
+    LegalLine(R.string.agree)
     val box = remember { BringIntoViewRequester() }
     LaunchedEffect(error) { if (error != null && check.asking) box.bringIntoView() }
     RobotCheckBox(check, Modifier.bringIntoViewRequester(box).padding(top = if (check.asking) 24.dp else 0.dp))
@@ -339,7 +374,22 @@ private fun ColumnScope.CodeForm(session: Session, challenge: String, stay: Bool
     QuietButton(stringResource(R.string.back), enabled = !loading) { onBack(null) }
 }
 
-// A box with its label over it, and what's wrong with it under it. end: a button inside it
+// The small mark at the end of a box's label, as the website's (FieldMark.jsx): a ring while the box still
+// needs something, a tick once it's right, a ! while its error shows. TalkBack gets the error itself instead
+@Composable
+fun FieldMark(right: Boolean, wrong: Boolean) {
+    val edge by animateColorAsState(if (right) colours.right else if (wrong) colours.wrong else colours.fieldEdge, tween(150))
+    val fill by animateColorAsState(if (right) colours.right else colours.right.copy(alpha = 0f), tween(150))
+    Box(Modifier.size(18.dp).background(fill, CircleShape).border(1.5.dp, edge, CircleShape), Alignment.Center) {
+        if (right || wrong) {
+            Icon(painterResource(if (right) R.drawable.tick else R.drawable.bang), null, Modifier.size(12.dp), if (right) colours.card else colours.wrong)
+        }
+    }
+}
+
+// A box with its label over it, and what's wrong with it under it. right: whether what's typed will do, for a
+// box checked as they type, with a mark. Not a password or a code: only the API knows if that's right.
+// end: a button inside it
 @Composable
 private fun Field(
     label: String,
@@ -350,6 +400,8 @@ private fun Field(
     focus: FocusRequester,
     keyboard: KeyboardOptions,
     onSend: () -> Unit,
+    right: Boolean? = null,
+    onLeave: () -> Unit = {},
     example: String = "",
     hidden: Boolean = false,
     style: TextStyle = archivo(16),
@@ -359,10 +411,16 @@ private fun Field(
     val edge = if (wrong != null) colours.wrong else if (focused) colours.ink else colours.fieldEdge
     val shape = RoundedCornerShape(8.dp)
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
-        Text(label, Modifier.semantics { hideFromAccessibility() }, colours.quiet, style = archivo(14, 500))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f).semantics { hideFromAccessibility() }, colours.quiet, style = archivo(14, 500))
+            if (right != null) FieldMark(right, wrong != null)
+        }
         BasicTextField(
             value, onChange,
-            Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }.semantics {
+            Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged {
+                if (focused && !it.isFocused) onLeave()
+                focused = it.isFocused
+            }.semantics {
                 contentDescription = label
                 if (fill != null) contentType = fill
                 if (wrong != null) error(wrong)
@@ -390,17 +448,19 @@ private fun Field(
     }
 }
 
-// "Continue with Apple" and "Continue with Google", for the ones that are set up
+// "Continue with Apple" and "Continue with Google", for the ones that are set up. first: over the boxes, not under them
 @Composable
-private fun SocialButtons(enabled: Boolean, onPick: (Provider) -> Unit) = Column(
-    Modifier.fillMaxWidth().padding(top = 16.dp),
+fun SocialButtons(enabled: Boolean, first: Boolean = false, onPick: (Provider) -> Unit) = Column(
+    Modifier.fillMaxWidth().padding(top = if (first) 0.dp else 16.dp, bottom = if (first) 16.dp else 0.dp),
     Arrangement.spacedBy(8.dp),
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    @Composable
+    fun or(text: Int) = Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         HorizontalDivider(Modifier.weight(1f), color = colours.fieldEdge)
-        Text(stringResource(R.string.or), color = colours.quiet, style = archivo(14))
+        Text(stringResource(text), color = colours.quiet, style = archivo(14))
         HorizontalDivider(Modifier.weight(1f), color = colours.fieldEdge)
     }
+    if (!first) or(R.string.or)
     Provider.ready.forEach { provider ->
         // Apple asks for its solid button; Google's is an outline
         val google = provider == Provider.Google
@@ -411,6 +471,18 @@ private fun SocialButtons(enabled: Boolean, onPick: (Provider) -> Unit) = Column
             )
         }
     }
+    if (first) Box(Modifier.padding(top = 8.dp)) { or(R.string.or_email) }
+}
+
+// A box to tick, and what it means
+@Composable
+fun TickRow(text: Int, on: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox, onValueChange = onChange).heightIn(min = 48.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = colours.plates[0], checkmarkColor = Color.White, uncheckedColor = colours.quiet))
+    Text(stringResource(text), color = colours.quiet, style = archivo(15, 500))
 }
 
 @Composable
@@ -438,23 +510,25 @@ fun ErrorMessage(error: ApiError?) {
 
 // The four plate colours over the form's title
 @Composable
-private fun PlateDots() = Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+fun PlateDots() = Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
     colours.plates.forEachIndexed { i, plate -> Box(Modifier.size((28 - 4 * i).dp).clip(CircleShape).background(plate)) }
 }
 
-// "By continuing, you agree to..." with its links, which strings.xml marks so a translation can move them
+// "By continuing, you agree to..." with its links, which strings.xml marks so a translation can move them. They open here
 @Composable
-private fun LegalLine() {
-    val words = LocalResources.current.getText(R.string.agree) as android.text.Spanned
+fun LegalLine(text: Int, modifier: Modifier = Modifier) {
+    var open by rememberSaveable { mutableStateOf<Int?>(null) }
+    val words = LocalResources.current.getText(text) as android.text.Spanned
     val linkStyle = TextLinkStyles(SpanStyle(colours.ink))
     val line = buildAnnotatedString {
         var at = 0
         words.getSpans(0, words.length, android.text.Annotation::class.java).sortedBy(words::getSpanStart).forEach {
             append(words.substring(at, words.getSpanStart(it)))
             at = words.getSpanEnd(it)
-            withLink(LinkAnnotation.Url("$SITE/${it.value}", linkStyle)) { append(words.substring(words.getSpanStart(it), at)) }
+            withLink(LinkAnnotation.Clickable(it.value, linkStyle) { _ -> open = if (it.value == "terms") R.raw.terms else R.raw.privacy }) { append(words.substring(words.getSpanStart(it), at)) }
         }
         append(words.substring(at))
     }
-    Text(line, color = colours.quiet, style = archivo(13), textAlign = TextAlign.Center)
+    Text(line, modifier, colours.quiet, style = archivo(13), textAlign = TextAlign.Center)
+    open?.let { PolicySheet(it) { open = null } }
 }

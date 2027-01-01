@@ -44,6 +44,14 @@ class LoginTest {
         assertEquals("cap", sent.getString("captcha"))
     }
 
+    @Test fun `a sign-up sends what the API reads, and no yes to emails by itself`() {
+        var sent = JSONObject()
+        answer("/auth/register", 200, "application/json", "") { sent = JSONObject(it.requestBody.readBytes().decodeToString()) }
+        runBlocking { api.post("/auth/register", NewMember(" Sam ", "Taylor", "Barbell-9 ", BirthDate("3", "9", "1990")).sent("s@b.co", "cap")) }
+        assertEquals(setOf("firstName", "lastName", "email", "password", "birthDate", "marketing", "captcha"), sent.keys().asSequence().toSet())
+        assertEquals(listOf("Sam", "1990-09-03", "Barbell-9 ", false), listOf("firstName", "birthDate", "password", "marketing").map(sent::get))
+    }
+
     @Test fun `two-factor asks for a code`() {
         answer("/auth/login", 200, "application/json", """{"accessToken":null,"challenge":"ch"}""")
         assertEquals("ch", (runBlocking { api.login("a@b.co", "x", true, "") } as LoginAnswer.NeedsCode).challenge)
@@ -89,7 +97,7 @@ class LoginTest {
     @Test fun `the saved login goes back as the cookie`() {
         var cookie: String? = null
         answer("/auth/refresh", 200, "application/json", """{"accessToken":"new"}""") { cookie = it.requestHeaders.getFirst("Cookie") }
-        assertEquals("new", runBlocking { api.refresh("abc.def") })
+        assertEquals("new", runBlocking { api.refresh("abc.def") }.accessToken)
         assertEquals("refresh=abc.def", cookie)
     }
 

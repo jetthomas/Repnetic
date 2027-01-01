@@ -3,6 +3,7 @@ import { deleteRoutine, getRoutines } from './api';
 import ConfirmDialog from './ConfirmDialog';
 import { plannedDraft, routinePlan } from './Draft';
 import ErrorMsg from './ErrorMsg';
+import usePageShape from './pageShape';
 import PlusLock from './PlusLock';
 import ReadySplits from './ReadySplits';
 import RoutineEditor from './RoutineEditor';
@@ -34,6 +35,8 @@ export default function RoutineList({ token, plus, onStart }) {
     setData: setRoutines,
     reload,
   } = useLoad(() => getRoutines(token), [token], 'routines');
+  // How many there are, or were last time while they load; three for a phone that doesn't know
+  const { routines: count = 3 } = usePageShape(token, { routines: routines?.length });
 
   // undefined for another member's routine left in history: the list shows instead
   const editing = editId === 'new' ? {} : routines?.find((r) => r.id === editId);
@@ -125,10 +128,19 @@ export default function RoutineList({ token, plus, onStart }) {
           <span className="visually-hidden" role="status">
             {t('routineList.loading')}
           </span>
-          <SkeletonRows end={<span className="pill-btn tint">{t('routineList.start')}</span>} />
+          <SkeletonRows
+            rows={count}
+            long
+            end={
+              <>
+                <span className="ghost-btn">{t('routineList.edit')}</span>
+                <span className="pill-btn tint">{t('routineList.start')}</span>
+              </>
+            }
+          />
         </>
       )}
-      {routines?.length === 0 && (
+      {count === 0 && !loadError && (
         <p className="hint none-yet">{t('routineList.noneYetMakeOneHere')}</p>
       )}
       {routines?.map((r) => (

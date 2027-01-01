@@ -213,3 +213,8 @@ GO
 -- a stop stays on record
 GRANT SELECT, INSERT, UPDATE ON dbo.MarketingOptOuts TO gym_app;
 GO
+
+-- Emails that didn't go. Already set up? Run just this part, after schema.sql has made the table. No row-level
+-- security: only the API itself writes and reads it, never a member
+GRANT SELECT, INSERT, DELETE ON dbo.MissedMail TO gym_app;
+GO

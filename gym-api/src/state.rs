@@ -20,6 +20,7 @@ use tokio::{net::TcpStream, sync::Semaphore};
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
 use crate::captcha::Turnstile;
+use crate::missed_mail;
 use crate::models::ClientError;
 use crate::social::{Apple, Provider};
 use crate::text::{fill, t};
@@ -28,12 +29,13 @@ use crate::tokens::make_verify_token;
 pub struct AppState {
     pub db_config: Config,
     pub jwt_secret: String,
-    // Seals 2FA secrets in the database (passwords::seal_secret)
+    // Seals 2FA secrets and Apple's refresh tokens in the database (passwords::seal_secret)
     pub totp_key: LessSafeKey,
     pub frontend_url: String,
     pub mailer: AsyncSmtpTransport<Tokio1Executor>,
     pub mail_from: Mailbox,
-    // Where crash reports from members' apps are emailed (ERROR_MAIL_TO); None = only logged
+    // Where crash reports from members' apps, and each morning the emails that didn't go (missed_mail.rs),
+    // are emailed (ERROR_MAIL_TO); None = only logged
     pub error_mail_to: Option<String>,
     // Where members' messages from Account > Help go (SUPPORT_MAIL_TO; MAIL_FROM's address if unset)
     pub support_mail_to: String,
@@ -497,15 +499,23 @@ const MAIL_RETRIES: [Duration; 3] = [
 ];
 
 // Sends an email, trying again after each of `waits`: nobody is told that a sign-up or reset link didn't
-// go, so one lost while the mail server was away for a moment would never come. Not one it refused for good
+// go, so one lost while the mail server was away for a moment would never come. Not one it refused for good.
+// The owner hears of any that never went (missed_mail.rs)
 pub async fn deliver(state: &AppState, msg: Message, waits: &[Duration]) {
     let mut waits = waits.iter();
+    let mut missed = None;
     while let Err(e) = state.mailer.send(msg.clone()).await {
         eprintln!("mail error: {e}");
+        if missed.is_none() {
+            missed = missed_mail::note(state, &msg, &e.to_string()).await;
+        }
         match waits.next() {
             Some(wait) if !e.is_permanent() => tokio::time::sleep(*wait).await,
             _ => return,
         }
+    }
+    if let Some(id) = missed {
+        missed_mail::forget(state, id).await;
     }
 }
 
@@ -550,13 +560,20 @@ pub fn letter(
 // shortcut: "mail-anon" is sized for Gmail; raise it when mail moves to a provider with a bigger cap
 pub async fn may_mail(db: &mut Db, kind: &str, email: &str, ip: IpAddr) -> ApiResult<bool> {
     // Narrowest first, so a try one bucket turns away doesn't spend the wider ones
-    Ok(
-        allow(db, &format!("{kind}:{email}:{ip}"), 20 * 60, 3).await?
-        // 20 from one IP, then 1 every 3 minutes
-        && allow(db, &format!("mail-ip:{ip}"), 3 * 60, 20).await?
-        // 100 from everyone, then 1 every 5 minutes: under 400 a day
-        && allow(db, "mail-anon", 5 * 60, 100).await?,
-    )
+    if !allow(db, &format!("{kind}:{email}:{ip}"), 20 * 60, 3).await? {
+        return Ok(false);
+    }
+    // 20 from one IP, then 1 every 3 minutes
+    if !allow(db, &format!("mail-ip:{ip}"), 3 * 60, 20).await? {
+        missed_mail::note_held(db, kind, email, "owner.heldIp").await;
+        return Ok(false);
+    }
+    // 100 from everyone, then 1 every 5 minutes: under 400 a day
+    if !allow(db, "mail-anon", 5 * 60, 100).await? {
+        missed_mail::note_held(db, kind, email, "owner.heldAll").await;
+        return Ok(false);
+    }
+    Ok(true)
 }
 
 // Refuses a member's message to support (`kind` "support") or their report of a chat ("report") past

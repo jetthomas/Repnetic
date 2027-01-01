@@ -18,6 +18,7 @@ use lettre::{AsyncSmtpTransport, Tokio1Executor};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
+use crate::missed_mail::morning_report;
 use crate::passwords::{MAX_TOTP_FAILURES, decode_secret, make_totp, open_secret, totp_key};
 use crate::push::tests::{AUTH, open, phone};
 use crate::social::{
@@ -25,7 +26,7 @@ use crate::social::{
     tests::{EC_KEY, id_token, key_set},
 };
 use crate::state::{
-    AppState, all_rows, batch, connect, count_rows, deliver, letter, one_row, set_user,
+    AppState, all_rows, batch, connect, count_rows, deliver, letter, may_mail, one_row, set_user,
 };
 use crate::tokens::{
     CLEAR_REFRESH, make_email_token, make_reset_token, make_self_reset_token, make_verify_token,
@@ -3839,6 +3840,22 @@ async fn apple_swaps_the_code_once_and_revokes_the_sign_in_when_the_account_is_d
         (json!("Ann"), json!(["apple"]))
     );
 
+    // Apple's token is sealed in the database, so a copy of it alone gives nothing away
+    let mut db = connect(&api.state).await.unwrap();
+    let row = one_row(
+        &mut db,
+        "SELECT AppleRefreshToken FROM dbo.UserLogins WHERE UserId = @P1",
+        &[&m.id],
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let sealed: &str = row.get(0).unwrap();
+    assert_eq!(
+        open_secret(&api.state.totp_key, m.id, sealed).unwrap(),
+        format!("refresh-for-code-{n}").into_bytes()
+    );
+
     // Later sign-ins carry no code and need none
     let later = json!({ "provider": "apple", "idToken": apple_token(APPLE_APP, &subject, &email) });
     assert_eq!(api.social(&ip, later).await.0, StatusCode::OK);
@@ -7266,4 +7283,94 @@ async fn an_email_the_mail_server_was_too_busy_for_is_sent_later() {
     let refused = deliver(&api.state, mail("Refuse this one."), &long);
     let gave_up = tokio::time::timeout(Duration::from_secs(5), refused).await;
     assert!(gave_up.is_ok(), "no point in waiting an hour");
+}
+
+// Each morning ERROR_MAIL_TO hears which emails failed or were held back: once a day, on a day with
+// none too, and again the next hour if that email couldn't be sent
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn the_owner_hears_each_morning_which_emails_didnt_go() {
+    let api = api().await;
+    let owner = "errors@test.invalid";
+    let mut db = connect(&api.state).await.unwrap();
+    let none: &[&dyn tiberius::ToSql] = &[];
+    // An earlier run's
+    let old = "DELETE FROM dbo.RateLimits WHERE Bucket LIKE N'mail-report:2030%'";
+    db.execute(old, none).await.unwrap();
+    let report = async |utc: &str| {
+        let ok = morning_report(&api.state, utc.parse().unwrap())
+            .await
+            .is_ok();
+        let sent = api.mail.lock().unwrap().clone();
+        let sent = sent.into_iter().filter(|m| m.contains(owner));
+        (ok, sent.collect::<Vec<_>>())
+    };
+    // As if it all happened an hour ago: a newer one may still be being tried
+    let age = "INSERT INTO dbo.MissedMail (At, Email, Subject, Why, Held)
+         SELECT DATEADD(HOUR, -1, At), Email, Subject, Why, Held FROM dbo.MissedMail WHERE Email = @P1;
+         DELETE FROM dbo.MissedMail WHERE Email = @P1 AND At > DATEADD(MINUTE, -30, SYSUTCDATETIME())";
+
+    let [refused, late, stranger] =
+        ["refused", "late", "stranger"].map(|who| format!("{who}-{}@test.invalid", unique()));
+    let mail = |to: &str, subject: &str, text: &str| {
+        letter(&api.state, to, None, subject.into(), text.into()).unwrap()
+    };
+    deliver(&api.state, mail(&refused, "Hi", "Refuse this one."), &[]).await;
+    let soon = [Duration::from_millis(10)];
+    deliver(
+        &api.state,
+        mail(&late, "Hi", "Too busy for this one."),
+        &soon,
+    )
+    .await;
+    // One Wi-Fi's share, then a member and someone with no account ask from it
+    let member = api.member().await;
+    let ip = new_ip().parse().unwrap();
+    for n in 0..20 {
+        let _ = may_mail(&mut db, "forgot", &format!("{n}{stranger}"), ip).await;
+    }
+    for email in [&member.email, &stranger] {
+        assert!(!may_mail(&mut db, "forgot", email, ip).await.unwrap());
+    }
+    for email in [&refused, &late, &member.email, &stranger] {
+        db.execute(age, &[email]).await.unwrap();
+    }
+
+    // 6:59 in Sydney, in winter
+    assert_eq!(report("2030-07-01T20:59:00Z").await, (true, vec![]));
+    let (ok, sent) = report("2030-07-01T21:00:00Z").await;
+    assert!(ok && sent.len() == 1, "{sent:?}");
+    println!("{}", sent[0]);
+    for text in [
+        refused.as_str(),
+        "554",
+        &member.email,
+        "Reset your",
+        "Held back",
+    ] {
+        assert!(sent[0].contains(text), "{text}: {}", sent[0]);
+    }
+    for text in [&late, &stranger] {
+        assert!(!sent[0].contains(text), "{text}: {}", sent[0]);
+    }
+    assert_eq!(
+        report("2030-07-02T01:00:00Z").await.1.len(),
+        1,
+        "once a day"
+    );
+    let (_, sent) = report("2030-07-02T21:00:00Z").await;
+    assert!(sent[1].contains("no missed emails"), "{}", sent[1]);
+    println!("{}", sent[1]);
+
+    // The report itself is turned away: the next hour tries again, with nothing lost
+    deliver(&api.state, mail(&refused, "Refuse this one.", "Hi"), &[]).await;
+    db.execute(age, &[&refused]).await.unwrap();
+    // 7 and 8 in summer
+    for utc in ["2030-01-10T20:00:00Z", "2030-01-10T21:00:00Z"] {
+        assert!(!report(utc).await.0, "tried and failed");
+    }
+    let kept = "SELECT Id FROM dbo.MissedMail WHERE Email = @P1";
+    assert!(one_row(&mut db, kept, &[&refused]).await.unwrap().is_some());
+    let done = "DELETE FROM dbo.MissedMail WHERE Email = @P1";
+    db.execute(done, &[&refused]).await.unwrap();
 }

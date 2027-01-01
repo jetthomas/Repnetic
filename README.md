@@ -3,7 +3,7 @@
 A full-stack workout and calorie tracker. Members log workouts set by set (even with no signal), see which muscles they've trained, work out which plates to load, and log what they eat. Personal trainers follow their clients and set their routines and targets. Admins manage members, the shared exercise library and discount codes.
 
 - **gym-web/**: the website, React 19 + Vite, which Capacitor also builds into iPhone and Android apps
-- **Repnetic/** and **RepneticAndroid/**: the new iPhone app (Swift) and Android app (Kotlin), which only log in so far
+- **Repnetic/** and **RepneticAndroid/**: the new iPhone app (Swift) and Android app (Kotlin), which do most of what the website does so far ([what's in them](#the-swift-and-kotlin-apps))
 - **gym-api/**: the API, Rust + axum + Tokio
 - **Database**: Microsoft SQL Server (via tiberius)
 
@@ -389,7 +389,7 @@ All API settings live in `gym-api/.env`.
 | `SMTP_PORT`                  | No       | `587`                 | `587` uses STARTTLS, `1025` means Mailpit (no encryption), anything else uses TLS                                                                                                                                                                                       |
 | `SMTP_USER`, `SMTP_PASSWORD` | No       |                       | For a real mail provider                                                                                                                                                                                                                                                |
 | `MAIL_FROM`                  | Yes      |                       | The From address, e.g. `"Repnetic <no-reply@yourgym.com>"`, in quotes                                                                                                                                                                                                   |
-| `ERROR_MAIL_TO`              | No       |                       | Where crash reports from members' apps are emailed, e.g. `support@repnetic.app`. Each error once a day at most; unset, they're only logged                                                                                                                              |
+| `ERROR_MAIL_TO`              | No       |                       | Where crash reports from members' apps (each error once a day at most) and, every morning after 7 Sydney time, the emails that failed or were held back are sent. Unset, they're only logged                                                                            |
 | `FRONTEND_URL`               | Yes      |                       | Used to build links in emails and Stripe redirects (`http://localhost:5173` in development)                                                                                                                                                                             |
 | `BIND_ADDR`                  | No       | `127.0.0.1:5080`      | Where the API listens. Keep it on `127.0.0.1` behind a proxy                                                                                                                                                                                                            |
 | `STRIPE_KEY`                 | Yes      |                       | Stripe secret key for Plus (`sk_test_...` in development). With a live key the API refuses to start unless it connects as `gym_app`. A restricted `rk_` key must also be allowed to read Prices (the Plus check) and write Coupons and Promotion Codes (discount codes) |
@@ -445,12 +445,28 @@ Set both or neither: with only the secret, every log in, sign-up, reset and reac
 
 ## The Swift and Kotlin apps
 
-They'll replace the Capacitor ones. So far they log in and out, with two-factor codes, "Stay logged in", and Apple or Google once those are set up (below); signing up, resetting a password and reactivating an account that logs in with a password open the website.
+They'll replace the Capacitor ones, in English only for now. So far they:
+
+- introduce themselves the first time they open, then make an account, reset a forgotten password or reactivate an account. The links in the emails still open the website, which on a phone offers "Open the app" (`repnetic://open`) to go back
+- log in and out, with two-factor codes, "Stay logged in", and Apple or Google once those are set up (below)
+- ask for a date of birth and for the privacy policy to be accepted, as the website does
+- show Home: the week and streak, the next routine, today's calories, the muscles trained in the last 7 days, and History with its calendar. A new member picks a goal and gets a ready-made plan and a calorie target, their own number or none
+- log a workout as the website does: supersets, plates, warm-ups, RIR, unilateral sets, swaps, notes and drag to reorder, with or without signal. The one in progress is kept on the phone and follows the member to their other devices; a finished one waits until it can upload
+- open, edit, repeat or delete a past workout, log one from another day, and make routines or add a ready-made plan
+- count calories: set a daily target, log foods from the same list as the website's, save meals, see better swaps, and track water. Foods logged with no signal wait on the phone. Plus members can scan a barcode
+- show Progress: your lifts, records, what's working and the muscles trained, with the year as a picture to share. Weight and body measurements open from Account
+- keep recipes (Plus): the member's own and the ready-made ones, logged a serving at a time
+- have all of Account but languages: the profile photo, name, email, password and two-factor, the member's own exercises, import and export, what's coming up, messages to support, and deactivating or deleting it
+- remind the member to train and to weigh in, and say when a rest is over, each off until turned on. The phone sets these itself, apart from the website's. An iPhone sets four weeks of reminders each time the app opens
+
+Plus can't be bought in the apps yet.
 
 While developing, both use the API on this Mac ([step 4](#4-run-the-api)). On a real phone, the iPhone app uses the live one, and so does the APK that CI builds.
 
-- **iPhone**: open `Repnetic/Repnetic.xcodeproj` in Xcode, pick a simulator or your iPhone, and press Run.
+- **iPhone**: open `Repnetic/Repnetic.xcodeproj` in Xcode, pick a simulator or your iPhone, and press Run. The tests are Product > Test.
 - **Android**: open `RepneticAndroid/` in Android Studio, run `adb reverse tcp:5080 tcp:5080` so the emulator can reach the API, and press Run. The tests are `./gradlew testDebugUnitTest`.
+
+The apps carry a copy of the privacy policy and the terms. After changing either on the website, run `npx vitest run src/appPolicy.test.jsx -u` in `gym-web/` to copy it to both (the tests fail until you do), and give members new versions of the apps. They carry a copy of the website's food list too: after changing a food, a swap or a calorie rule there, run `npx vitest run src/appFoods.test.jsx -u`. The exercise and ready-made plan rules are the same, with `src/appTraining.test.jsx`, and so are reading and writing CSV files, with `src/appImport.test.jsx`.
 
 Each merge to main puts the Android app on GitHub, under Releases, as `Repnetic.apk`.
 
@@ -585,7 +601,7 @@ sequenceDiagram
 
 **Delete and reactivate.** `DELETE /auth/delete` (the password, or a fresh Apple or Google sign-in) sets `Active = 0`; nothing is erased and every token stops working. Logging in then answers 403 and offers Reactivate (`POST /auth/reactivate`), which sets `Active = 1` without reviving old tokens. Admins can reactivate accounts too. A member with a live Plus subscription gets 409 until they cancel it in Manage membership, because deactivating doesn't stop Stripe billing. The only active admin gets 409 too, until they make someone else an admin, so there's always one. Deleting for good (`DELETE /auth/erase`) makes the same checks, and also clears the member's draft, exercise list, and waiting workouts and foods from the phone.
 
-**Apple or Google on an existing account.** The first Apple or Google sign-in with an email that already has a confirmed Repnetic password asks for that password before linking (409, then the form's "Add Google and log in"). Otherwise someone who signed up with your address, if you confirmed it by mistake, would keep their password beside your Google. An account that was never confirmed is linked straight away and its password stops working. ID tokens are only taken within 10 minutes of Apple or Google making them, so a copy left behind is soon useless; the website also deletes the copy the Google plugin keeps in `localStorage`.
+**Apple or Google on an existing account.** The first Apple or Google sign-in with an email that already has a confirmed Repnetic password asks for that password before linking (409, then the form's "Add Google and log in"). Otherwise someone who signed up with your address, if you confirmed it by mistake, would keep their password beside your Google. An account that was never confirmed is linked straight away and its password stops working. ID tokens are only taken within 10 minutes of Apple or Google making them, so a copy left behind is soon useless; the website also deletes the copy the Google plugin keeps in `localStorage`. Apple's own token, kept only to end the sign-in when the account is deleted, is sealed with `TOTP_KEY` like a 2FA secret.
 
 Every security change (password, 2FA, reset, a new Apple or Google sign-in on an existing account) emails the member.
 
@@ -741,9 +757,11 @@ The translations haven't been checked by native speakers yet.
 | `rest-seconds`       | Default rest time                                |
 | `rest-seconds-<id>`  | One exercise's own rest time, picked on its card |
 | `top-plate`          | Largest plate to use in the calculator           |
+| `bar`                | Bar weight last picked (`bar-lb` in lb)          |
 | `show-calories`      | Whether the Calories tab and card show           |
 | `show-workout`       | Whether the Workout tab and card show            |
 | `show-recipes`       | Whether Recipes shows on Calories and Add food   |
+| `page-shape`         | What a page had last time, for its loader        |
 | `language`           | The language picked, `en` when there's none      |
 
 ## API reference
@@ -809,6 +827,7 @@ Repnetic/
 │       ├── marketing.rs       Who said yes to marketing emails, and who said stop
 │       ├── coaching.rs        A PT and their clients
 │       ├── messages.rs        Chat between a PT and a client
+│       ├── missed_mail.rs     Emails that didn't go, and the owner's morning email about them
 │       ├── push.rs            Phone notifications
 │       ├── reminders.rs       Reminders to train and weigh in
 │       ├── nutrition.rs       Calories: health profile, food log, recipes, weigh-ins, barcode lookup

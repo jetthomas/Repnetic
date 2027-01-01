@@ -5,18 +5,20 @@ struct LoginScreen: View {
     private enum Box: Hashable { case email, password, shownPassword, code }
 
     @Environment(Session.self) private var session
-    @Environment(\.openURL) private var openURL
+    @Environment(Door.self) private var door
     @Environment(\.authorizationController) private var appleSheet
     @Environment(\.webAuthenticationSession) private var browser
-    @State private var email = ""
+    @State private var emailSettled = false // they've stopped typing it, so its error can show
     @State private var password = ""
     @State private var showPassword = false
     @State private var remember = true
-    @State private var challenge: String?
     @State private var code = ""
     @State private var usingRecovery = false
     @State private var message = ""
     @State private var deactivated = false
+    @State private var reactivating = false
+    @State private var forgetting = false
+    @State private var sentLink = false // to a forgotten password
     // An Apple or Google sign-in to send again: once they've said to reactivate, or typed the password of
     // the account it's being added to
     @State private var waiting: SocialProof?
@@ -25,7 +27,14 @@ struct LoginScreen: View {
     @State private var check = RobotCheck()
     @FocusState private var focus: Box?
 
+    private var email: String { door.email }
+    private var challenge: String? {
+        get { door.challenge }
+        nonmutating set { door.challenge = newValue }
+    }
+
     var body: some View {
+        @Bindable var door = door
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(spacing: 0) {
@@ -33,8 +42,7 @@ struct LoginScreen: View {
                 }
                 .padding(.vertical, 40)
                 .padding(.horizontal, 28)
-                .background(Color.card, in: .rect(cornerRadius: 16))
-                .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.cardEdge) }
+                .panel()
                 .frame(maxWidth: 432)
                 .padding(16)
                 .frame(maxWidth: .infinity)
@@ -49,19 +57,23 @@ struct LoginScreen: View {
             }
         }
         .background(Color.page)
+        .sheet(isPresented: $forgetting, onDismiss: {
+            if sentLink { session.notice = String(localized: "Chosen your new password? Log in with it here.") }
+        }) { ForgotSheet(email: $door.email) { sentLink = true } }
     }
 
     // MARK: Email and password
 
     @ViewBuilder private var passwordForm: some View {
         Brand().padding(.bottom, 8)
+        if !session.notice.isEmpty { Text(verbatim: session.notice).archivo(15, weight: 500).foregroundStyle(Color.right).multilineTextAlignment(.center).padding(.top, 8).padding(.bottom, 16) }
         Text("Log your workouts and calories, and see your progress.")
             .archivo(15).foregroundStyle(Color.quiet).multilineTextAlignment(.center).padding(.bottom, 24)
         PlateDots().padding(.bottom, 16)
         title("Log in")
 
-        field("Email address", .email, error: LoginRules.emailError(email)) {
-            TextField("", text: $email, prompt: Text(verbatim: "name@example.com").foregroundStyle(Color.quiet))
+        field("Email address", .email, error: LoginRules.emailError(email), settled: emailSettled) {
+            TextField("", text: Bindable(door).email, prompt: Text(verbatim: "name@example.com").foregroundStyle(Color.quiet))
                 .textContentType(.username)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
@@ -70,9 +82,10 @@ struct LoginScreen: View {
                 .focused($focus, equals: .email)
                 .onSubmit { focus = passwordBox }
                 .accessibilityLabel("Email address")
-                .accessibilityHint(tried ? LoginRules.emailError(email) ?? "" : "")
+                .accessibilityHint(tried || emailSettled ? LoginRules.emailError(email) ?? "" : "")
                 .accessibilityIdentifier("email")
         }
+        .settling($emailSettled, text: email, focused: focus == .email, error: LoginRules.emailError(email))
 
         passwordField
 
@@ -83,20 +96,19 @@ struct LoginScreen: View {
         errorMessage
         if deactivated, let waiting {
             Button("Reactivate account") { send { try await logIn(with: waiting, reactivate: true) } }.buttonStyle(TextButton())
-        } else if deactivated {
-            Button("Reactivate account on repnetic.app") { openURL(Config.site) }.buttonStyle(TextButton())
+        } else if deactivated || reactivating {
+            Button(reactivating ? "Reactivating…" : "Reactivate account", action: reactivate).buttonStyle(TextButton()).disabled(loading)
         } else if let waiting {
             Button("Add \(waiting.provider.name) and log in", action: sendPassword)
                 .buttonStyle(TextButton()).disabled(password.isEmpty)
         }
 
-        Button(loading ? "Logging in…" : "Log in", action: logIn).buttonStyle(MainButton()).disabled(loading)
+        Button(loading && !reactivating ? "Logging in…" : "Log in", action: logIn).buttonStyle(MainButton()).disabled(loading)
         SocialButtons(pick: signIn).disabled(loading)
 
-        Button("New here? Create an account") { openURL(Config.site) }
+        Button("New here? Create an account") { door(.create) }
             .buttonStyle(TextButton()).disabled(loading).padding(.top, 8)
-        Text("By continuing, you agree to our [Terms](https://repnetic.app/terms) and [Privacy policy](https://repnetic.app/privacy).")
-            .archivo(13).foregroundStyle(Color.quiet).tint(Color.ink).multilineTextAlignment(.center).padding(.top, 8)
+        LegalLine(text: "By continuing, you agree to our [Terms](https://repnetic.app/terms) and [Privacy policy](https://repnetic.app/privacy).").padding(.top, 8)
 
         RobotCheckBox(check: check).padding(.top, check.asking ? 24 : 0).id("check")
     }
@@ -122,7 +134,10 @@ struct LoginScreen: View {
                 .padding(.trailing, -16)
             }
         }
-        Button("Forgot password?") { openURL(Config.site) }
+        Button("Forgot password?") {
+            (focus, sentLink) = (nil, false)
+            forgetting = true
+        }
             .buttonStyle(TextButton()).disabled(loading).frame(maxWidth: .infinity, alignment: .trailing)
     }
 
@@ -198,21 +213,24 @@ struct LoginScreen: View {
         }
     }
 
-    // A box with its label over it, and what's wrong with it under it
+    // A box with its label over it, and what's wrong with it under it. settled: a box checked as they type,
+    // with a mark. Not a password or a code: only the API knows if that's right
     private func field(
-        _ label: LocalizedStringKey, _ box: Box, error: String?, @ViewBuilder input: () -> some View
+        _ label: LocalizedStringKey, _ box: Box, error: String?, settled: Bool? = nil, @ViewBuilder input: () -> some View
     ) -> some View {
-        let wrong = tried && error != nil
+        let wrong = (tried || settled == true) && error != nil
         let focused = focus == box
         return VStack(alignment: .leading, spacing: 8) {
-            Text(label).archivo(14, weight: 500).foregroundStyle(Color.quiet).accessibilityHidden(true)
+            HStack(spacing: 8) {
+                Text(label).archivo(14, weight: 500).foregroundStyle(Color.quiet).accessibilityHidden(true)
+                if settled != nil {
+                    Spacer(minLength: 0)
+                    FieldMark(error: error != nil, shown: wrong)
+                }
+            }
             input().archivo(box == .code ? 20 : 16).foregroundStyle(Color.ink)
                 .padding(.horizontal, 16).frame(minHeight: 48)
-                .background(Color.inset, in: .rect(cornerRadius: 8))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 8)
-                        .strokeBorder(wrong ? Color.wrong : focused ? Color.ink : Color.fieldEdge, lineWidth: focused ? 2 : 1)
-                }
+                .box(wrong: wrong, focused: focused)
             if wrong, let error { Text(error).archivo(13).foregroundStyle(Color.wrong).padding(.horizontal, 4) }
         }
         .padding(.bottom, 16)
@@ -259,6 +277,23 @@ struct LoginScreen: View {
         }
     }
 
+    // With the details just typed, which then log them in
+    private func reactivate() {
+        guard !loading else { return }
+        focus = nil
+        (loading, reactivating, message) = (true, true, "")
+        Task {
+            defer { (loading, reactivating) = (false, false) }
+            do {
+                try await session.reactivate(email: email, password: password, captcha: check.next())
+                deactivated = false
+            } catch { return message = error.localizedDescription }
+            do {
+                challenge = try await session.logIn(email: email, password: password, remember: remember, captcha: check.next())
+            } catch { session.notice = String(localized: "Account reactivated. Log in to continue.") }
+        }
+    }
+
     private func enterCode() {
         tried = true
         guard let challenge, LoginRules.codeError(code, recovery: usingRecovery) == nil else { return focus = .code }
@@ -293,20 +328,6 @@ struct LoginScreen: View {
                 message = error.localizedDescription
             }
         }
-    }
-}
-
-// The four plate colours over the form's title
-private struct PlateDots: View {
-    var body: some View {
-        HStack(spacing: 8) {
-            Circle().fill(Color.plateRed).frame(width: 28)
-            Circle().fill(Color.plateBlue).frame(width: 24)
-            Circle().fill(Color.plateYellow).frame(width: 20)
-            Circle().fill(Color.plateGreen).frame(width: 16)
-        }
-        .frame(height: 28)
-        .accessibilityHidden(true)
     }
 }
 

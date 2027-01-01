@@ -121,7 +121,7 @@ export const COMMON_FOODS = ROWS.map(([english, grams, kcal, proteinG, carbsG, f
 export const popularFood = (english) => COMMON_FOODS[ROWS.findIndex(([name]) => name === english)];
 
 // The US name for foods the library only has under that one
-const US_NAMES = {
+export const US_NAMES = {
   aubergine: 'eggplant',
   beetroot: 'beets',
   capsicum: 'peppers',

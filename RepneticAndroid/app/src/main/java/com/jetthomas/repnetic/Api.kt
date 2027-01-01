@@ -13,7 +13,7 @@ class ApiError(val status: Int?, message: String?) : Exception(message)
 
 sealed interface LoginAnswer {
     // cookie: the "Stay logged in" one, null when not staying
-    class LoggedIn(val accessToken: String, val cookie: String?) : LoginAnswer
+    class LoggedIn(val accessToken: String, val cookie: String?, val isAdmin: Boolean = false, val twoFactor: Boolean = false) : LoginAnswer
 
     // Two-factor is on: answer the challenge with a code
     class NeedsCode(val challenge: String) : LoginAnswer
@@ -40,21 +40,34 @@ class Api(private val base: String = BuildConfig.API) {
             .put("remember", remember).put("reactivate", reactivate).put("password", password),
     )
 
+    // Before anyone is logged in, with no answer to read
+    suspend fun post(path: String, body: JSONObject) {
+        send("POST", path, body.toString())
+    }
+
     // A fresh access token, which lasts an hour. A short wait: opening the app waits on it
-    suspend fun refresh(cookie: String): String =
-        send("POST", "/auth/refresh", cookie = cookie, timeout = 6_000).read { getString("accessToken") }
+    suspend fun refresh(cookie: String): LoginAnswer.LoggedIn = send("POST", "/auth/refresh", cookie = cookie, timeout = 6_000).read { loggedIn(null) }
+
+    // Logs every other device out. This one gets a new token, and a new cookie if it had one
+    suspend fun changePassword(current: String, new: String, token: String, cookie: String?): LoginAnswer.LoggedIn {
+        val answer = send("POST", "/auth/password", JSONObject().put("current", current).put("new", new).toString(), token, cookie)
+        return answer.read { loggedIn(refreshCookie(answer.setCookies)) }
+    }
+
+    private fun JSONObject.loggedIn(cookie: String?) = LoginAnswer.LoggedIn(getString("accessToken"), cookie, optBoolean("isAdmin"), optBoolean("twoFactor"))
 
     suspend fun logout(token: String) {
         send("POST", "/auth/logout", token = token)
     }
 
-    suspend fun firstName(token: String): String =
-        send("GET", "/account?photo=false", token = token).read { getString("firstName") }
+    // Everything else, as JSON text
+    suspend fun call(method: String, path: String, body: String?, token: String, timeout: Int): String =
+        send(method, path, body, token = token, timeout = timeout).text
 
     private suspend fun signIn(path: String, body: JSONObject): LoginAnswer {
-        val answer = send("POST", path, body)
+        val answer = send("POST", path, body.toString())
         return answer.read {
-            if (isNull("challenge")) LoginAnswer.LoggedIn(getString("accessToken"), refreshCookie(answer.setCookies))
+            if (isNull("challenge")) loggedIn(refreshCookie(answer.setCookies))
             else LoginAnswer.NeedsCode(getString("challenge"))
         }
     }
@@ -70,7 +83,7 @@ class Api(private val base: String = BuildConfig.API) {
     private suspend fun send(
         method: String,
         path: String,
-        body: JSONObject? = null,
+        body: String? = null,
         token: String? = null,
         cookie: String? = null,
         timeout: Int = 20_000,
@@ -85,7 +98,7 @@ class Api(private val base: String = BuildConfig.API) {
             if (body != null) {
                 call.setRequestProperty("Content-Type", "application/json")
                 call.doOutput = true
-                call.outputStream.use { it.write(body.toString().toByteArray()) }
+                call.outputStream.use { it.write(body.toByteArray()) }
             }
             val status = call.responseCode
             val text = (if (status < 400) call.inputStream else call.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty()

@@ -165,9 +165,13 @@ export default function ExerciseLibrary({ token, mine = false, plus = false }) {
         <>
           <ErrorMsg>{removal.message || loadError}</ErrorMsg>
           <div id={`${id}-results`} className={mine ? undefined : 'drop-in'} hidden={!open}>
-            {exercises === undefined && !loadError && <Skeleton lines={1} />}
-            {mine && exercises?.length === 0 && (
-              <p className="row-sub">{t('exerciseLibrary.youHaventAddedAnyYet')}</p>
+            {!mine && exercises === undefined && !loadError && <Skeleton lines={1} />}
+            {mine && !exercises?.length && !loadError && (
+              <p className="row-sub">
+                <span className={exercises ? undefined : 'skeleton-text'} aria-hidden={!exercises}>
+                  {t('exerciseLibrary.youHaventAddedAnyYet')}
+                </span>
+              </p>
             )}
             {exercises?.length > 0 && (
               <ExerciseRows

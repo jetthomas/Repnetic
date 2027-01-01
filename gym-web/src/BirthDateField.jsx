@@ -1,5 +1,6 @@
 import birthDateCheck from './birthDate';
 import FieldError from './FieldError';
+import FieldMark from './FieldMark';
 import { digits } from './numberInput';
 import useFieldError from './useFieldError';
 import { t } from './text';
@@ -24,7 +25,14 @@ export default function BirthDateField({
   });
   return (
     <fieldset className="field">
-      <legend>{t('birthDateField.dateOfBirth')}</legend>
+      <legend>
+        {t('birthDateField.dateOfBirth')}
+        <FieldMark
+          error={check.error}
+          shown={dob.shown}
+          blank={!value.day && !value.month && !value.year}
+        />
+      </legend>
       <div className="field-pair dob">
         <input
           aria-label={t('birthDateField.day')}

@@ -12,10 +12,33 @@ struct ApiError: LocalizedError {
 struct LoginAnswer: Decodable {
     var accessToken: String?
     var challenge: String? // two-factor is on: answer it with a code
+    var isAdmin: Bool?
+    var twoFactor: Bool?
 }
 
-struct Account: Decodable {
-    var firstName: String
+struct Account: Codable, Equatable {
+    var firstName, lastName: String?
+    var email: String
+    var plus: Bool
+    var ageChecked: Bool
+    var privacyAccepted: String? // the date of the policy they last accepted
+    var membershipStatus: String? // Stripe's word for it
+    var membershipEndsAt: Date?
+    var avatar: String? // a square JPEG, as base64
+    var hasPassword: Bool? // false: joined with Apple or Google and never set one
+    var logins: [String]? // "apple", "google"
+    var marketing: Bool?
+
+    var name: String { [firstName, lastName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ") }
+}
+
+// What the API asks for before it changes the email or closes the account: the password, or a fresh Apple or Google
+// sign-in from a member who has none
+struct Confirmation: Encodable {
+    var password: String?
+    var provider: Provider?
+    var idToken: String?
+    var email: String? // the new one, when that's what changes
 }
 
 // The calls to the Rust API. The "Stay logged in" cookie is handled by hand, not by the phone's cookie
@@ -57,6 +80,20 @@ struct Api {
         return try await signIn("/auth/social", Body(proof: proof, remember: remember, reactivate: reactivate, password: password))
     }
 
+    // Logs every other device out. This one gets a new token, and a new cookie if it had one
+    func changePassword(_ current: String, to new: String, token: String, cookie: String?) async throws -> (LoginAnswer, String?) {
+        struct Body: Encodable { let current, new: String }
+        return try await signIn("/auth/password", Body(current: current, new: new), token: token, cookie: cookie)
+    }
+
+    // Before anyone is logged in, with no answer to read
+    func post(_ path: String, _ body: some Encodable) async throws {
+        var request = request("POST", path)
+        request.httpBody = try JSONEncoder().encode(body)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        _ = try await send(request)
+    }
+
     // A fresh access token, which lasts an hour. A short wait: opening the app waits on it
     func refresh(cookie: String) async throws -> LoginAnswer {
         var request = request("POST", "/auth/refresh")
@@ -69,12 +106,24 @@ struct Api {
         _ = try await send(request("POST", "/auth/logout", token: token))
     }
 
-    func account(token: String) async throws -> Account {
-        try Self.read(await send(request("GET", "/account?photo=false", token: token)).0)
+    func get(_ path: String, token: String, timeout: TimeInterval = 20) async throws -> Data {
+        var request = request("GET", path, token: token)
+        request.timeoutInterval = timeout
+        return try await send(request).0
     }
 
-    private func signIn(_ path: String, _ body: some Encodable) async throws -> (LoginAnswer, String?) {
-        var request = request("POST", path)
+    func send(_ method: String, _ path: String, _ json: Data?, token: String) async throws -> Data {
+        var request = request(method, path, token: token)
+        if let json {
+            request.httpBody = json
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        return try await send(request).0
+    }
+
+    private func signIn(_ path: String, _ body: some Encodable, token: String? = nil, cookie: String? = nil) async throws -> (LoginAnswer, String?) {
+        var request = request("POST", path, token: token)
+        if let cookie { request.setValue("refresh=\(cookie)", forHTTPHeaderField: "Cookie") }
         request.httpBody = try JSONEncoder().encode(body)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let (data, response) = try await send(request)
@@ -114,8 +163,23 @@ struct Api {
         return value?.isEmpty == false ? value : nil // empty: the API is clearing it
     }
 
-    private static func read<T: Decodable>(_ data: Data) throws -> T {
-        guard let value = try? JSONDecoder().decode(T.self, from: data) else { throw ApiError.unreadable }
+    static func json(_ body: some Encodable) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(body)
+    }
+
+    static func read<T: Decodable>(_ data: Data) throws -> T {
+        let decoder = JSONDecoder()
+        // With or without a fraction of a second: .iso8601 refuses one on iOS 18, and another device may have sent it
+        decoder.dateDecodingStrategy = .custom { try Date.fromApi($0.singleValueContainer().decode(String.self)) }
+        guard let value = try? decoder.decode(T.self, from: data) else { throw ApiError.unreadable }
         return value
+    }
+}
+
+extension Date {
+    static func fromApi(_ text: String) throws -> Date {
+        try Date(text, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: text.contains(".")).timeZone(separator: .omitted))
     }
 }

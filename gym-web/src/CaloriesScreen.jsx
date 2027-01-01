@@ -13,10 +13,10 @@ import MoreMenu from './MoreMenu';
 import { Calendar } from './icons';
 import Odometer from './Odometer';
 import { drop, onOutboxChange, useRefused } from './outbox';
+import usePageShape from './pageShape';
 import ProfileForm from './ProfileForm';
 import { recipesShown } from './recipes';
-import Skeleton from './Skeleton';
-import targets from './targets';
+import targets, { STAND_IN } from './targets';
 import { loadDay, MACROS, MEALS, mealName, total } from './meals';
 import useSubmit from './useSubmit';
 import SwapsCard from './SwapsCard';
@@ -220,9 +220,14 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
     </>
   );
 
-  const target = profile && targets(profile);
+  const { target: hadTarget } = usePageShape(token, {
+    target: profile === undefined ? undefined : !!(profile && targets(profile)),
+  });
+  // Still loading: the day itself, its numbers on grey, or the first step for a member with no target
+  const waiting = profile === undefined;
+  const target = waiting ? hadTarget !== false && STAND_IN : profile && targets(profile);
   // Another day's entries are not shown while this day's are loading
-  const entries = day?.date === date ? day.entries : null;
+  const entries = !waiting && day?.date === date ? day.entries : null;
   const sum = (field) => total(entries ?? [], field);
   const eaten = sum('kcal');
 
@@ -302,11 +307,10 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
     </div>
   );
 
-  if (profile === undefined) {
+  if (waiting && profileError) {
     return (
       <main className="admin-content">
         <ErrorMsg>{profileError}</ErrorMsg>
-        {!profileError && <Skeleton cards={3} />}
       </main>
     );
   }
@@ -339,7 +343,10 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
           />
         ) : (
           <>
-            <CalorieSteps token={token} profile={profile} today={today} onSaved={saved} />
+            {/* Can't be answered till the profile is here: a new key starts it with what that knows */}
+            <div inert={waiting} key={waiting ? 'waiting' : 'steps'}>
+              <CalorieSteps token={token} profile={profile} today={today} onSaved={saved} />
+            </div>
             {recipes}
             {profile && <DeleteHealthData token={token} onDeleted={saved} />}
           </>
@@ -403,8 +410,9 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
                   t('caloriesScreen.editTarget'),
                   () => setEditing(true),
                   false,
-                  false,
-                  t('caloriesScreen.kcal2', { kcal: target.kcal.toLocaleString(LOCALE) }),
+                  waiting,
+                  !waiting &&
+                    t('caloriesScreen.kcal2', { kcal: target.kcal.toLocaleString(LOCALE) }),
                 ],
                 [t('caloriesScreen.exportImage'), exportImage, false, !entries],
               ]}
@@ -417,8 +425,11 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
 
       {/* waiting: the day's foods are on their way, so what they decide is on grey, not a made-up 0 */}
       <section
-        className={entries === null ? 'card hero waiting' : 'card hero'}
+        className={
+          entries ? 'card hero' : waiting ? 'card hero waiting no-target' : 'card hero waiting'
+        }
         aria-label={t('caloriesScreen.summary')}
+        aria-hidden={waiting}
       >
         <RingSummary eaten={eaten} goal={target.kcal} />
         <dl className="macros">
