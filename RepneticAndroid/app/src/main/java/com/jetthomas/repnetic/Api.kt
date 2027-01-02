@@ -60,6 +60,19 @@ class Api(private val base: String = BuildConfig.API) {
         send("POST", "/auth/logout", token = token)
     }
 
+    // Ends the session, so its token and cookie stop working. false: no answer, so there may still be one to end
+    suspend fun end(token: String, cookie: String?): Boolean = try {
+        try {
+            logout(token)
+        } catch (e: ApiError) {
+            if (e.status != 401 || cookie == null) throw e
+            logout(refresh(cookie).accessToken) // over an hour old: the cookie gives a fresh one
+        }
+        true
+    } catch (e: ApiError) {
+        e.status == 401 // there's none left
+    }
+
     // Everything else, as JSON text
     suspend fun call(method: String, path: String, body: String?, token: String, timeout: Int): String =
         send(method, path, body, token = token, timeout = timeout).text

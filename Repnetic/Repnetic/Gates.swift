@@ -47,7 +47,7 @@ struct PrivacyGate: View {
                 if !message.isEmpty { Text(message).archivo(14).foregroundStyle(Color.wrong).multilineTextAlignment(.center) }
                 Button(saving ? "Saving…" : readToEnd ? "I accept" : "Scroll to the end to accept", action: accept)
                     .buttonStyle(MainButton()).disabled(!readToEnd || saving)
-                LogOutButton { message = $0 }
+                LogOutButton()
             }
             .frame(maxWidth: 432).padding(.horizontal, 16).padding(.top, 12).frame(maxWidth: .infinity)
             .background(Color.page)
@@ -214,7 +214,7 @@ struct AgeGate: View {
                     Text(message).archivo(14).foregroundStyle(Color.wrong).multilineTextAlignment(.center).padding(.bottom, 16)
                 }
                 Button(saving ? "Saving…" : "Continue", action: save).buttonStyle(MainButton()).disabled(saving)
-                LogOutButton { message = $0 }.padding(.top, 8)
+                LogOutButton().padding(.top, 8)
             }
             .padding(.vertical, 40).padding(.horizontal, 28).panel()
             .frame(maxWidth: 432).padding(16).frame(maxWidth: .infinity)
@@ -239,19 +239,10 @@ struct AgeGate: View {
 
 struct LogOutButton: View {
     var main = false // full width, with an outline
-    let onError: (String) -> Void
     @Environment(Session.self) private var session
-    @State private var loading = false
 
     var body: some View {
-        let button = Button(loading ? "Logging out…" : "Log out") {
-            loading = true
-            Task {
-                defer { loading = false }
-                do { try await session.logOut() } catch { onError(error.localizedDescription) }
-            }
-        }
-        .disabled(loading)
+        let button = Button("Log out", action: session.logOut)
         if main { button.buttonStyle(MainButton(outline: true)) } else { button.buttonStyle(TextButton()) }
     }
 }

@@ -347,7 +347,6 @@
     <string name="delete_health_title">Muku i ō raraunga hauora?</string>
     <string name="delete_health_body">Ka mukua mō ake tonu ō whakautu, ō taumaha, ō inenga, tō rārangi wai, ō kai kua tiakina me ngā tuhinga kai katoa.</string>
     <string name="log_out">Takiputa</string>
-    <string name="logging_out">Kei te takiputa…</string>
     <string name="try_again">Ngana anō</string>
     <string name="no_connection">Kāore i taea te hono. Tirohia tō ipurangi, ka ngana anō.</string>
     <string name="server_down">Kāore te tūmau a Repnetic e whakautu ana. Ngana anō ā te meneti.</string>

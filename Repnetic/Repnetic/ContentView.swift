@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var session = Session()
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("theme") private var look = "" // "dark" or "light" once they pick one: until then, the phone's
 
     var body: some View {
@@ -23,6 +24,7 @@ struct ContentView: View {
         .preferredColorScheme(look.isEmpty ? nil : look == "dark" ? .dark : .light)
         .onChange(of: session.phase) { if session.phase == .loggedOut { Alerts.forgetAll() } }
         .task { await session.open() }
+        .onChange(of: scenePhase, initial: true) { if scenePhase == .active { session.endOwed() } }
     }
 }
 

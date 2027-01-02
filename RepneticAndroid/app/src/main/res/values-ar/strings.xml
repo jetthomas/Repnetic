@@ -357,7 +357,6 @@
     <string name="delete_health_title">حذف بياناتك الصحية؟</string>
     <string name="delete_health_body">ستُحذف نهائيًا إجاباتك وأوزانك وقياساتك وسجل الماء ووجباتك المحفوظة وكل أطعمتك المسجّلة.</string>
     <string name="log_out">تسجيل الخروج</string>
-    <string name="logging_out">جارٍ تسجيل الخروج…</string>
     <string name="try_again">إعادة المحاولة</string>
     <string name="no_connection">تعذّر الاتصال. تحقّق من الإنترنت وحاول مجددًا.</string>
     <string name="server_down">خادم Repnetic لا يستجيب. حاول مجددًا بعد دقيقة.</string>

@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -110,6 +111,30 @@ class LoginTest {
         val down = failing { api.logout("tok") }
         assertEquals(502, down.status)
         assertNull(down.message)
+    }
+
+    @Test fun `a log out from over an hour ago reaches the server with the saved login`() {
+        val asked = mutableListOf<String>()
+        server.createContext("/api/auth/logout") { call ->
+            asked += call.requestHeaders.getFirst("Authorization").orEmpty()
+            call.sendResponseHeaders(if (asked.last() == "Bearer new") 200 else 401, -1)
+            call.close()
+        }
+        answer("/auth/refresh", 200, "application/json", """{"accessToken":"new"}""") { asked += it.requestHeaders.getFirst("Cookie") }
+        assertTrue(runBlocking { api.end("old", "abc") })
+        assertEquals(listOf("Bearer old", "refresh=abc", "Bearer new"), asked)
+    }
+
+    @Test fun `a log out stays owed until the server has answered, and a session already over is done`() {
+        answer("/auth/logout", 401, "text/plain", "Not signed in")
+        assertTrue(runBlocking { api.end("old", null) })
+        answer("/auth/refresh", 502, "text/html", "<html>Bad gateway</html>")
+        assertFalse(runBlocking { api.end("old", "abc") })
+        server.removeContext("/api/auth/refresh")
+        answer("/auth/refresh", 401, "text/plain", "Not signed in")
+        assertTrue(runBlocking { api.end("old", "abc") })
+        server.stop(0)
+        assertFalse(runBlocking { api.end("old", "abc") })
     }
 
     @Test fun `no answer is not a status, so nobody is logged out by it`() {

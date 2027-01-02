@@ -8,13 +8,22 @@ import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
 const stubs = {};
 const on = {}; // what the worker listens for
-const self = { addEventListener: (event, listener) => (on[event] = listener) };
+const self = {
+  addEventListener: (event, listener) => (on[event] = listener),
+  location: { origin: 'https://app.test' },
+};
+// What the site answers: a built file it has, or the app's page for any other address, as Cloudflare does
+const js = (text) => new Response(text, { headers: { 'content-type': 'text/javascript' } });
+const html = (text) => new Response(text, { headers: { 'content-type': 'text/html' } });
 const { keepBuild, keepPage } = new Function(
   'self',
   'fetch',
   'caches',
   `${source}\nreturn { keepBuild, keepPage };`,
-)(self, (...args) => stubs.fetch(...args), { open: async () => stubs.cache });
+)(self, (...args) => stubs.fetch(...args), {
+  open: async () => stubs.cache,
+  match: async (r) => stubs.cache.match(r),
+});
 
 // Just enough of the Cache API for keepBuild: entries by path, a fresh Response on each match
 function fakeCache() {
@@ -24,7 +33,6 @@ function fakeCache() {
     kept,
     match: async (r) => kept.get(path(r))?.clone(),
     keys: async () => [...kept.keys()].map((p) => ({ url: `https://app.test${p}` })),
-    addAll: async (paths) => paths.forEach((p) => kept.set(p, new Response(p))),
     put: async (r, response) => kept.set(path(r), response),
     delete: async (r) => kept.delete(path(r)),
   };
@@ -53,6 +61,7 @@ const files = (build) => [
 // one two deploys back can't be on screen any more
 test('the service worker keeps this build and the one before it, and drops older ones', async () => {
   const cache = fakeCache();
+  stubs.fetch = async (path) => js(path);
   const assets = () => [...cache.kept.keys()].filter((p) => p.startsWith('/assets/')).sort();
   await keepBuild(cache, manifest('A'));
   assert.deepEqual(assets(), files('A').sort());
@@ -64,6 +73,7 @@ test('the service worker keeps this build and the one before it, and drops older
 
 test('of the languages, only one this phone has used is kept for no signal, and stays kept', async () => {
   const cache = fakeCache();
+  stubs.fetch = async (path) => js(path);
   const languages = (build) =>
     new Response(
       JSON.stringify({
@@ -97,11 +107,55 @@ test('any page visit keeps a fresh copy of the app itself, and only if it is a w
   stubs.fetch = async (r) =>
     r === '/asset-manifest.json'
       ? manifest('B')
-      : new Response(r === '/' ? 'new app' : r, {
-          headers: { 'content-type': 'text/html; charset=utf-8' },
-        });
+      : r === '/'
+        ? new Response('new app', { headers: { 'content-type': 'text/html; charset=utf-8' } })
+        : js(r);
   await keepPage();
   assert.equal(await (await cache.match('/')).text(), 'new app');
+});
+
+// Two deploys close together: the list is the old build's, and its files are already gone. The site
+// answers those with the app's page, which kept as a script would open the app blank
+test('a build whose files are already gone is not kept, and the one before it still opens', async () => {
+  const cache = fakeCache();
+  stubs.cache = cache;
+  const site = (build, gone) => async (r) =>
+    r === '/asset-manifest.json'
+      ? manifest(build)
+      : r === '/' || gone
+        ? html(`page ${build}`)
+        : js(r);
+  stubs.fetch = site('A');
+  await keepPage();
+  stubs.fetch = site('B', true);
+  await assert.rejects(keepPage());
+  assert.equal(await (await cache.match('/')).text(), 'page A');
+  assert.deepEqual(
+    [...cache.kept.keys()].filter((p) => p.startsWith('/assets/')).sort(),
+    files('A'),
+  );
+  // The next open has the newest build
+  stubs.fetch = site('C');
+  await keepPage();
+  assert.equal(await (await cache.match('/')).text(), 'page C');
+  assert.ok(cache.kept.has('/assets/index-C.js'));
+});
+
+test('a script asked for after a deploy removed it is never kept as the web page that came back', async () => {
+  const cache = fakeCache();
+  stubs.cache = cache;
+  const ask = async (path, answer) => {
+    stubs.fetch = async () => answer;
+    let response;
+    const request = { url: `https://app.test${path}`, method: 'GET' };
+    on.fetch({ request, respondWith: (r) => (response = r), waitUntil: () => {} });
+    await response;
+    await new Promise((done) => setTimeout(done)); // it's kept after it's answered
+  };
+  await ask('/assets/scanner-A.js', html('the app'));
+  assert.ok(!cache.kept.has('/assets/scanner-A.js'));
+  await ask('/assets/scanner-B.js', js('scanner'));
+  assert.ok(cache.kept.has('/assets/scanner-B.js'));
 });
 
 // Runs one of the worker's listeners and waits for what it asked the browser to wait for

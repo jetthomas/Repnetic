@@ -349,7 +349,6 @@
     <string name="delete_health_title">Deine Gesundheitsdaten löschen?</string>
     <string name="delete_health_body">Deine Antworten, Gewichtseinträge, Maße, Wassereinträge, gespeicherten Mahlzeiten und alle Essenseinträge werden endgültig gelöscht.</string>
     <string name="log_out">Abmelden</string>
-    <string name="logging_out">Wird abgemeldet…</string>
     <string name="try_again">Erneut versuchen</string>
     <string name="no_connection">Keine Verbindung. Prüf dein Internet und versuch es noch einmal.</string>
     <string name="server_down">Der Repnetic-Server antwortet nicht. Versuch es in einer Minute noch einmal.</string>

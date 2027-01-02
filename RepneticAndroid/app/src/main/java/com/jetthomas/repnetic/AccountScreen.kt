@@ -96,7 +96,6 @@ fun AccountScreen(session: Session, account: Account) {
     val member = LocalMember.current
     val open = member.open
     var sheet by rememberSaveable { mutableStateOf<AccountSheet?>(null) }
-    var error by remember { mutableStateOf<ApiError?>(null) }
     // A reminder to weigh in was tapped
     LaunchedEffect(session.tapped) {
         if (session.tapped == Alerts.Kind.Weigh) {
@@ -131,8 +130,7 @@ fun AccountScreen(session: Session, account: Account) {
         Column(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             val waiting = member.workouts.stillToSend
             if (waiting > 0) Text(pluralStringResource(R.plurals.waiting_log_out, waiting, waiting), Modifier.fillMaxWidth(), colours.quiet, style = archivo(14))
-            ErrorMessage(error)
-            LogOutButton(session, main = true) { error = it }
+            LogOutButton(session, main = true)
             QuietButton(stringResource(R.string.leave), quiet = true) { sheet = AccountSheet.Leave }
         }
     }

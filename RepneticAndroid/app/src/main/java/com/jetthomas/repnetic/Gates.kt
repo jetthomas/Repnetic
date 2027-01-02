@@ -103,7 +103,7 @@ fun PrivacyGate(session: Session, policy: Policy, changed: Boolean) {
                     }
                 }
             })
-            LogOutButton(session) { error = it }
+            LogOutButton(session)
         }
     }
 }
@@ -226,7 +226,7 @@ fun AgeGate(session: Session) {
                     }
                 }
             })
-            LogOutButton(session, Modifier.padding(top = 8.dp)) { failed = it }
+            LogOutButton(session, Modifier.padding(top = 8.dp))
         }
     }
 }
@@ -236,21 +236,7 @@ fun Heading(text: String, size: Int, modifier: Modifier = Modifier, align: TextA
     Text(text, modifier.semantics { heading() }, colours.ink, textAlign = align, style = archivo(size, weight, width))
 
 @Composable
-fun LogOutButton(session: Session, modifier: Modifier = Modifier, main: Boolean = false, onError: (ApiError?) -> Unit) {
-    var loading by remember { mutableStateOf(false) }
-    val text = stringResource(if (loading) R.string.logging_out else R.string.log_out)
-    fun logOut() {
-        loading = true
-        onError(null)
-        session.viewModelScope.launch {
-            try {
-                session.logOut()
-            } catch (e: ApiError) {
-                onError(e)
-            } finally {
-                loading = false
-            }
-        }
-    }
-    if (main) MainButton(text, !loading, ::logOut, outline = true) else QuietButton(text, modifier, !loading, onClick = ::logOut)
+fun LogOutButton(session: Session, modifier: Modifier = Modifier, main: Boolean = false) {
+    val text = stringResource(R.string.log_out)
+    if (main) MainButton(text, true, session::logOut, outline = true) else QuietButton(text, modifier, onClick = session::logOut)
 }

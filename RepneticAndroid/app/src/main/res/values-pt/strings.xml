@@ -351,7 +351,6 @@
     <string name="delete_health_title">Excluir seus dados de saúde?</string>
     <string name="delete_health_body">Suas respostas, pesagens, medidas, registro de água, refeições salvas e todos os registros de comida são excluídos para sempre.</string>
     <string name="log_out">Sair</string>
-    <string name="logging_out">Saindo…</string>
     <string name="try_again">Tentar de novo</string>
     <string name="no_connection">Não foi possível conectar. Verifique sua internet e tente de novo.</string>
     <string name="server_down">O servidor do Repnetic não responde. Tente de novo em um minuto.</string>

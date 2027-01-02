@@ -351,7 +351,6 @@
     <string name="delete_health_title">Supprimer vos données de santé\u00a0?</string>
     <string name="delete_health_body">Vos réponses, pesées, mensurations, votre suivi d’eau, vos repas enregistrés et tous vos aliments notés sont supprimés définitivement.</string>
     <string name="log_out">Se déconnecter</string>
-    <string name="logging_out">Déconnexion…</string>
     <string name="try_again">Réessayer</string>
     <string name="no_connection">Connexion impossible. Vérifiez votre accès à Internet et réessayez.</string>
     <string name="server_down">Le serveur de Repnetic ne répond pas. Réessayez dans une minute.</string>

@@ -16,11 +16,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // The "Stay logged in" token, encrypted with a key that can't leave the phone (Android Keystore)
-class SavedLogin(context: Context) {
+class SavedLogin(context: Context, private val name: String = "refresh") {
     private val prefs = context.getSharedPreferences("login", Context.MODE_PRIVATE)
 
     suspend fun read(): String? = withContext(Dispatchers.IO) {
-        val sealed = prefs.getString("refresh", null)?.let { Base64.decode(it, Base64.NO_WRAP) }
+        val sealed = prefs.getString(name, null)?.let { Base64.decode(it, Base64.NO_WRAP) }
         if (sealed == null) null else orNull {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, sealed, 0, IV_BYTES))
@@ -37,7 +37,7 @@ class SavedLogin(context: Context) {
                 cipher.iv + cipher.doFinal(it.toByteArray())
             }
         }
-        prefs.edit { putString("refresh", sealed?.let { Base64.encodeToString(it, Base64.NO_WRAP) }) }
+        prefs.edit { putString(name, sealed?.let { Base64.encodeToString(it, Base64.NO_WRAP) }) }
     }
 
     // null when the phone's key store fails or has lost the key: they log in again next time

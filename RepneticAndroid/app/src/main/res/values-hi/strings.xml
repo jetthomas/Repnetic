@@ -349,7 +349,6 @@
     <string name="delete_health_title">आपका हेल्थ डेटा हटाएं?</string>
     <string name="delete_health_body">आपके जवाब, वज़न, माप, पानी का रिकॉर्ड, सेव किए मील और खाने की हर एंट्री हमेशा के लिए हट जाएगी।</string>
     <string name="log_out">लॉग आउट</string>
-    <string name="logging_out">लॉग आउट हो रहा है…</string>
     <string name="try_again">फिर कोशिश करें</string>
     <string name="no_connection">कनेक्ट नहीं हो सका। अपना इंटरनेट देखें और फिर कोशिश करें।</string>
     <string name="server_down">Repnetic का सर्वर जवाब नहीं दे रहा। एक मिनट में फिर कोशिश करें।</string>

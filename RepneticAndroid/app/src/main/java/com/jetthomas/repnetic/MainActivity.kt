@@ -122,6 +122,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        session.endOwed()
+    }
+
     // From AppleReturn, or an alert
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

@@ -10,6 +10,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import java.util.Base64
 import java.util.UUID
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.json.JSONException
@@ -88,6 +89,8 @@ class Session(app: Application, private val kept: SavedStateHandle) : AndroidVie
     private val files = Kept(app.filesDir)
     private val api = Api()
     private val saved = SavedLogin(app)
+    private val owed = SavedLogin(app, "owed") // logged out of with no signal: kept only to tell the server, never to log in
+    private var ending: Job? = null // telling it
 
     init {
         open()
@@ -144,10 +147,25 @@ class Session(app: Application, private val kept: SavedStateHandle) : AndroidVie
         finish(api.verify(challenge, code, remember))
     }
 
-    // The API logs the member out on every device, as the website does
-    suspend fun logOut() {
-        authorized { api.logout(it) }
-        forget()
+    // The API logs the member out on every device, as the website does. This phone is logged out at once, and the
+    // server hears it now or, with no signal, later
+    fun logOut() {
+        val last = token
+        viewModelScope.launch {
+            saved.read()?.let { owed.save(it) }
+            forget()
+            endOwed(last)
+        }
+    }
+
+    // On each return to the app too
+    fun endOwed(token: String = "") {
+        ending?.cancel()
+        ending = viewModelScope.launch {
+            val cookie = owed.read()
+            if (cookie == null && token.isEmpty()) return@launch
+            if (api.end(token, cookie)) owed.save(null)
+        }
     }
 
     // On opening, and on each return to the app
@@ -344,6 +362,9 @@ class Session(app: Application, private val kept: SavedStateHandle) : AndroidVie
     private suspend fun finish(answer: LoginAnswer): String? = when (answer) {
         is LoginAnswer.NeedsCode -> answer.challenge
         is LoginAnswer.LoggedIn -> {
+            // A log out still owed would end this new session too
+            ending?.cancel()
+            owed.save(null)
             saved.save(answer.cookie)
             logIn(answer)
             phase = Phase.LoggedIn

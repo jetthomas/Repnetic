@@ -15,7 +15,10 @@ final class Session {
     var notice = "" // what just happened to the account, said on the log in screen
     private var token = ""
     private var photoIsNew = false // loaded since the app opened, so it isn't downloaded again each time
-    private let api = Api()
+    private let api: Api
+    private(set) var ending: Task<Void, Never>? // telling the server about a log out
+
+    init(api: Api = Api()) { self.api = api }
 
     // Opens the app as whoever stayed logged in
     func open() async {
@@ -65,10 +68,23 @@ final class Session {
         try await api.post("/auth/reactivate", ["email": email, "password": password, "captcha": captcha])
     }
 
-    // The API logs the member out on every device, as the website does
-    func logOut() async throws {
-        try await authorized { try await api.logout(token: $0) }
+    // The API logs the member out on every device, as the website does. This phone is logged out
+    // at once, and the server hears it now or, with no signal, later
+    func logOut() {
+        let last = token
+        if let cookie = SavedLogin.read() { SavedLogin.save(cookie, as: .owed) }
         forget()
+        endOwed(last)
+    }
+
+    // On each return to the app too
+    func endOwed(_ token: String = "") {
+        let cookie = SavedLogin.read(.owed)
+        guard cookie != nil || !token.isEmpty else { return }
+        ending?.cancel()
+        ending = Task {
+            if await api.end(token: token, cookie: cookie), !Task.isCancelled { SavedLogin.save(nil, as: .owed) }
+        }
     }
 
     func loadAccount() async throws {
@@ -217,6 +233,9 @@ final class Session {
     private func signedIn(_ login: (LoginAnswer, String?)) throws -> String? {
         let (answer, cookie) = login
         if let challenge = answer.challenge { return challenge }
+        // A log out still owed would end this new session too
+        ending?.cancel()
+        SavedLogin.save(nil, as: .owed)
         try finish(answer)
         SavedLogin.save(cookie)
         return nil
@@ -261,11 +280,12 @@ final class Session {
 
 // The "Stay logged in" token, in the Keychain: encrypted, and never copied to another phone or a backup
 enum SavedLogin {
-    private static let item: [CFString: Any] = [
-        kSecClass: kSecClassGenericPassword,
-        kSecAttrService: "app.repnetic.login",
-        kSecAttrAccount: "refresh",
-    ]
+    // owed: one they logged out of with no signal, kept only to tell the server. It never logs anyone in
+    enum Kind: String { case refresh, owed }
+
+    private static func item(_ kind: Kind) -> [CFString: Any] {
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "app.repnetic.login", kSecAttrAccount: kind.rawValue]
+    }
 
     // The Keychain outlives the app: deleted and installed again, it must not open as whoever had it before
     static func forgetAfterReinstall() {
@@ -274,17 +294,17 @@ enum SavedLogin {
         UserDefaults.standard.set(true, forKey: "opened")
     }
 
-    static func read() -> String? {
+    static func read(_ kind: Kind = .refresh) -> String? {
         var found: CFTypeRef?
-        let query = item.merging([kSecReturnData: true]) { $1 }
+        let query = item(kind).merging([kSecReturnData: true]) { $1 }
         guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
         return String(decoding: data, as: UTF8.self)
     }
 
-    static func save(_ value: String?) {
-        SecItemDelete(item as CFDictionary)
+    static func save(_ value: String?, as kind: Kind = .refresh) {
+        SecItemDelete(item(kind) as CFDictionary)
         guard let value else { return }
-        let new = item.merging([
+        let new = item(kind).merging([
             kSecValueData: Data(value.utf8),
             kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
         ]) { $1 }

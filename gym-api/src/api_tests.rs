@@ -6872,6 +6872,43 @@ async fn reminders_due(api: &Api, m: &Member, ago_minutes: i32) {
         .unwrap();
 }
 
+// New members turning both reminders on at the same moment: with no rows yet they share one gap in
+// dbo.Reminders, and locking it deadlocked one save against another (500s)
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs SQL Server"]
+async fn reminders_saved_by_new_members_at_the_same_moment_all_go_in() {
+    let api = api().await;
+    let mut members = Vec::new();
+    for _ in 0..20 {
+        members.push(api.member().await);
+    }
+    let mut db = connect(&api.state).await.unwrap();
+    let both =
+        json!({ "zone": "UTC", "train": { "days": "135", "hour": 18 }, "weigh": { "hour": 7 } });
+    for _ in 0..5 {
+        let mut sent = tokio::task::JoinSet::new();
+        // Each sent twice, as by two devices: one member's two can't both INSERT either
+        for m in members.iter().chain(&members) {
+            let req = api
+                .http
+                .put(format!("{}/me/reminders", api.base))
+                .bearer_auth(&m.token)
+                .header("x-forwarded-for", &m.ip)
+                .json(&both);
+            sent.spawn(async move { req.send().await.unwrap().status() });
+        }
+        while let Some(status) = sent.join_next().await {
+            assert_eq!(status.unwrap(), StatusCode::NO_CONTENT);
+        }
+        // Gone again, so the next round's are first saves too
+        for m in &members {
+            let gone = "DELETE FROM dbo.Reminders WHERE UserId = @P1";
+            let rows = db.execute(gone, &[&m.id]).await.unwrap().total();
+            assert_eq!(rows, 2, "both kept");
+        }
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn a_reminder_goes_once_and_not_to_someone_who_has_done_it() {
@@ -7576,103 +7613,4 @@ async fn the_owner_hears_each_morning_which_emails_didnt_go() {
     assert!(one_row(&mut db, kept, &[&refused]).await.unwrap().is_some());
     let done = "DELETE FROM dbo.MissedMail WHERE Email = @P1";
     db.execute(done, &[&refused]).await.unwrap();
-}
-
-async fn zz_explore(table: &str, cases: &[&str]) {
-    const SECS: u64 = 8;
-    let api = Arc::new(api().await);
-    let pt = api.member().await;
-    api.grant(&pt, "IsCoach").await;
-    let mut db = connect(&api.state).await.unwrap();
-    let mut making = tokio::task::JoinSet::new();
-    for _ in 0..30 {
-        let api = api.clone();
-        making.spawn(async move { api.member().await });
-    }
-    let mut members = Vec::new();
-    while let Some(m) = making.join_next().await {
-        let m = m.unwrap();
-        db.execute(
-            "INSERT INTO dbo.Coaching (CoachId, Email, ClientId, Status) VALUES (@P1, @P2, @P3, 'active')",
-            &[&pt.id, &m.email, &m.id],
-        )
-        .await
-        .unwrap();
-        let link = count_rows(&mut db, "SELECT Id FROM dbo.Coaching WHERE ClientId = @P1", &[&m.id])
-            .await
-            .unwrap();
-        members.push((m, link));
-    }
-    let today = Day(Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date());
-    let t = json!(today);
-    let goal = json!({ "goal": "maintain", "kcalTarget": 2200 });
-    let mut was = goal.clone();
-    was["was"] = json!({});
-    for name in cases {
-        let (method, path, body) = match *name {
-            "reminders both" => (Method::PUT, "/me/reminders", json!({ "zone": "UTC", "train": { "days": "135", "hour": 18 }, "weigh": { "hour": 7 } })),
-            "reminders one" => (Method::PUT, "/me/reminders", json!({ "zone": "UTC", "weigh": { "hour": 7 } })),
-            "health" => (Method::PUT, "/me/health", goal.clone()),
-            "health was" => (Method::PUT, "/me/health", was.clone()),
-            "goal weight" => (Method::PUT, "/me/goal-weight", json!({ "kg": 75.0 })),
-            "weights" => (Method::PUT, "/me/weights", json!({ "date": t, "kg": 80.0 })),
-            "water put" => (Method::PUT, "/me/water", json!({ "date": t, "ml": 500 })),
-            "water post" => (Method::POST, "/me/water", json!({ "date": t, "ml": 500 })),
-            "measure" => (Method::PUT, "/me/measurements", json!({ "date": t, "part": "waist", "cm": 80.0 })),
-            "birth date" => (Method::PUT, "/account/birth-date", json!({ "birthDate": "1990-05-17" })),
-            "pt targets" => (Method::PUT, "", goal.clone()),
-            _ => (Method::POST, "/auth/verify", json!({})),
-        };
-        let mut answers: std::collections::BTreeMap<String, u32> = Default::default();
-        let mut rounds = 0;
-        let start = std::time::Instant::now();
-        while start.elapsed().as_secs() < SECS {
-            rounds += 1;
-            for (m, _) in &members {
-                let mut db = connect(&api.state).await.unwrap();
-                set_user(&mut db, m.id).await.unwrap();
-                db.execute(format!("DELETE FROM dbo.{table} WHERE UserId = @P1"), &[&m.id]).await.unwrap();
-                if *name == "verify" {
-                    db.execute("UPDATE dbo.Users SET EmailVerified = 0, PendingBirthDate = '19900517' WHERE Id = @P1", &[&m.id]).await.unwrap();
-                }
-            }
-            let mut sent = tokio::task::JoinSet::new();
-            for (m, link) in &members {
-                let (who, at, body) = match *name {
-                    "pt targets" => (&pt, format!("/coach/clients/{link}/targets"), body.clone()),
-                    "verify" => (m, path.into(), json!({ "token": make_verify_token(m.id, &api.state.jwt_secret).unwrap() })),
-                    _ => (m, path.to_string(), body.clone()),
-                };
-                let req = api
-                    .http
-                    .request(method.clone(), format!("{}{at}", api.base))
-                    .bearer_auth(&who.token)
-                    .header("x-forwarded-for", if *name == "verify" { new_ip() } else { m.ip.clone() })
-                    .json(&body);
-                sent.spawn(async move {
-                    let r = req.send().await.unwrap();
-                    let s = r.status();
-                    (s, r.text().await.unwrap())
-                });
-            }
-            while let Some(r) = sent.join_next().await {
-                let (s, text) = r.unwrap();
-                let key = if s.is_success() { s.as_u16().to_string() } else { format!("{s} {text}") };
-                *answers.entry(key).or_default() += 1;
-            }
-        }
-        println!("RESULT {name}: {rounds} rounds {answers:?}");
-    }
-}
-macro_rules! zz { ($($f:ident $t:literal $c:expr;)*) => { $(
-    #[tokio::test(flavor = "multi_thread")]
-    #[ignore = "needs SQL Server"]
-    async fn $f() { zz_explore($t, &$c).await; }
-)* } }
-zz! {
-    zz_reminders "Reminders" ["reminders both", "reminders one"];
-    zz_profiles "Profiles" ["health", "health was", "goal weight", "birth date", "pt targets", "verify"];
-    zz_weights "BodyWeights" ["weights"];
-    zz_water "WaterIntake" ["water put", "water post"];
-    zz_measure "BodyMeasurements" ["measure"];
 }

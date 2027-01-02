@@ -368,7 +368,6 @@
     <string name="delete_health_body">Your answers, your weight log, your measurements, your water log, your saved meals and every food entry are deleted for good.</string>
 
     <string name="log_out">Log out</string>
-    <string name="logging_out">Logging out…</string>
 
     <string name="try_again">Try again</string>
     <string name="no_connection">Couldn\'t connect. Check your internet and try again.</string>

@@ -46,7 +46,7 @@ struct Confirmation: Encodable {
 // The calls to the Rust API. The "Stay logged in" cookie is handled by hand, not by the phone's cookie
 // store, so it can live in the Keychain (Session.swift)
 struct Api {
-    private let urlSession: URLSession = {
+    var urlSession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
@@ -106,6 +106,20 @@ struct Api {
 
     func logout(token: String) async throws {
         _ = try await send(request("POST", "/auth/logout", token: token))
+    }
+
+    // Ends the session, so its token and cookie stop working. false: no answer, so there may still be one to end
+    func end(token: String, cookie: String?) async -> Bool {
+        do {
+            do { try await logout(token: token) } catch let error as ApiError where error.status == 401 {
+                // Over an hour old: the cookie gives a fresh one
+                guard let cookie, let fresh = try await refresh(cookie: cookie).accessToken else { throw error }
+                try await logout(token: fresh)
+            }
+            return true
+        } catch {
+            return (error as? ApiError)?.status == 401 // there's none left
+        }
     }
 
     func get(_ path: String, token: String, timeout: TimeInterval = 20) async throws -> Data {

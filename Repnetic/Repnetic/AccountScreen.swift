@@ -10,7 +10,6 @@ struct AccountScreen: View {
     @Environment(Workouts.self) private var workouts
     @Environment(Coaching.self) private var coaching
     @State private var open: Open?
-    @State private var message = ""
 
     var body: some View {
         ScrollView {
@@ -42,8 +41,7 @@ struct AccountScreen: View {
                             : "\(workouts.stillToSend) workouts are still waiting to upload. Logging out keeps them on this phone until you log in here again.")
                             .archivo(14).foregroundStyle(Color.quiet).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if !message.isEmpty { Text(message).archivo(14).foregroundStyle(Color.wrong) }
-                    LogOutButton(main: true) { message = $0 }
+                    LogOutButton(main: true)
                     Button("Deactivate or delete account") { open = .leave }.buttonStyle(TextButton(quiet: true))
                 }
                 .frame(maxWidth: .infinity).padding(.top, 8)

@@ -11,8 +11,8 @@ use crate::extractors::AuthUser;
 use crate::models::{Reminders, TrainReminder, WeighReminder};
 use crate::push::{REMINDER_KEPT, SENDING, devices_of, send};
 use crate::state::{
-    ApiResult, AppState, Db, all_rows, bad_request, col, connect, count_rows, internal, one_row,
-    set_user,
+    ApiResult, AppState, Db, all_rows, bad_request, batch, begin_alone, col, connect, count_rows,
+    internal, one_row, set_user,
 };
 use crate::text::{Language, fill, speaking_during, t};
 
@@ -100,21 +100,20 @@ pub async fn put_reminders(
         let (days, hour) = reminder.unwrap_or_default();
         rows.push((kind, days, hour, next));
     }
+    // An early return gives the connection back, which undoes the transaction
+    begin_alone(&mut db, user_id).await?;
     for (kind, days, hour, next) in rows {
-        // Locked like put_health's row, so two saves at once can't both INSERT
         db.execute(
-            "SET XACT_ABORT ON;
-             BEGIN TRANSACTION;
-             DELETE FROM dbo.Reminders WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @P1 AND Kind = @P2;
+            "DELETE FROM dbo.Reminders WHERE UserId = @P1 AND Kind = @P2;
              IF @P7 IS NOT NULL
                 INSERT INTO dbo.Reminders (UserId, Kind, Days, AtHour, Zone, Lb, NextAt)
-                VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7);
-             COMMIT;",
+                VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7);",
             &[&user_id, &kind, &days, &hour, &r.zone, &r.lb, &OrNull(next)],
         )
         .await
         .map_err(internal)?;
     }
+    batch(&mut db, "COMMIT").await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

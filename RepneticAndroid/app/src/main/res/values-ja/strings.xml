@@ -347,7 +347,6 @@
     <string name="delete_health_title">健康データを削除しますか？</string>
     <string name="delete_health_body">回答、体重、サイズ、水分、保存した食事、すべての食事の記録が完全に削除されます。</string>
     <string name="log_out">ログアウト</string>
-    <string name="logging_out">ログアウト中…</string>
     <string name="try_again">もう一度試す</string>
     <string name="no_connection">接続できませんでした。インターネットを確認して、もう一度お試しください。</string>
     <string name="server_down">Repneticのサーバーが応答していません。1分後にもう一度お試しください。</string>
