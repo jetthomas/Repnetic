@@ -23,6 +23,7 @@
     "badResetLink": "This reset link is invalid or has expired.",
     "badVerifyLink": "This link is invalid or has expired. Log in with your email and password, and we'll send a new one.",
     "badLink": "This link is invalid or has expired.",
+    "otherMembersLink": "This link is for a different account. Log in with that account, then open the link again.",
     "codeToFinish": "Enter your two-factor code to finish.",
     "emailTaken": "Another account already uses that email.",
     "sameEmail": "That's already your email.",

@@ -1,0 +1,619 @@
+/* ---------- Pop-ups (useModal.js) and what's in them ---------- */
+
+/* A menu takes the focus itself (MoreMenu.jsx); its rows show their own */
+.sheet:focus {
+  outline: none;
+}
+
+.sheet {
+  width: min(100% - 32px, 360px);
+  padding: 24px;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+  /* Not the right alignment of the table cell a ⋯ menu opens from (Admin's Members) */
+  text-align: start;
+  /* Scrolling to the end of a sheet doesn't carry on scrolling the page behind */
+  overscroll-behavior: contain;
+}
+
+/* Weight and Body measurements on Account (AccountScreen.jsx): the card itself is the pop-up, with
+   the sheets' shadow; the dialog adds no box of its own */
+.card-sheet {
+  width: min(100% - 32px, 480px);
+  max-height: calc(100svh - 32px);
+  padding: 0;
+  color: var(--foreground);
+  background: none;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+  overscroll-behavior: contain;
+}
+
+/* While any pop-up is open (every one opens with showModal, useModal.js), the page behind it stays
+   put. overscroll-behavior stops a scroll carrying on from the pop-up, but iPhones still scroll the
+   page when the dimmed backdrop is dragged. The pop-up itself still scrolls: it's in the top layer */
+html:has(dialog:modal) {
+  overflow: hidden;
+}
+
+/* While a pop-up is open the page behind it steps back a little, so the pop-up is the one thing in
+   focus, and comes forward again when it closes. useModal.js centres the shrink on the middle of the
+   screen. The tab bar, the rest timer and the PR message sit outside .admin-content, so stay put */
+@media (prefers-reduced-motion: no-preference) {
+  .admin-content {
+    transform-origin: 50% var(--recede-y, 50%);
+    transition: scale 150ms var(--ease-out);
+  }
+
+  html:has(dialog:modal) .admin-content {
+    scale: calc(0.96 + 0.04 * var(--sheet-pull, 0));
+    transition-duration: 200ms;
+  }
+
+  /* While a sheet is pulled (sheetSwipe.js sets --sheet-pull on <html>) the page follows the finger */
+  html[style*='--sheet-pull'] .admin-content {
+    transition: none;
+  }
+}
+
+/* Dims the page behind, so the dialog reads as the only task */
+.sheet::backdrop,
+.card-sheet::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+  /* Lifts as a sheet is pulled away (sheetSwipe.js) */
+  opacity: calc(1 - var(--sheet-pull, 0));
+  /* overflow makes it a scroll container, so overscroll-behavior applies (not Safari yet) */
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.sheet h2 {
+  margin: 0 0 8px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Not a box's error (Field.jsx), which keeps its own red and its place under the box. :where adds
+   nothing to the weight, so .msg.error still wins as before */
+.sheet p:where(:not(.field-error)) {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+/* Plus's price under the upgrade pop-up's title, and the renewal and terms line under its list
+   (UpgradeDialog.jsx). With .sheet, or .sheet p's muted colour and size win */
+.sheet .upgrade-price {
+  /* One line high before the price arrives, so the list doesn't move */
+  min-height: 1.3em;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet .upgrade-terms {
+  font-size: 0.8125rem;
+}
+
+/* "Have a discount code?" over the renewal line */
+.sheet .upgrade-terms + .upgrade-terms {
+  margin-top: 8px;
+}
+
+.sheet .picks + .upgrade-terms {
+  margin-top: 16px;
+}
+
+/* The payment error keeps .msg's gap, which .sheet p takes away */
+.sheet .upgrade-terms + .msg {
+  margin-top: 16px;
+}
+
+.upgrade-terms a {
+  font-weight: 600;
+  color: var(--foreground);
+  text-underline-offset: 3px;
+}
+
+/* The two workouts to pick from (DraftAsk.jsx). Only their buttons are tapped, so the rows don't
+   reach past the text as History's do */
+.draft-pick {
+  margin-top: 16px;
+}
+
+.draft-pick > .row {
+  width: 100%;
+  margin-inline: 0;
+  padding-inline: 0;
+  border-radius: 0; /* it would clip the line between them */
+}
+
+.draft-pick > .row + .row::before {
+  inset-inline: 0;
+}
+
+.sheet-actions {
+  display: flex;
+  /* Buttons too wide for one line wrap, rather than run off the pop-up's left edge */
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+/* Food with the scan button beside it (FoodSheet.jsx): the button on the box's row, the label, the
+   box's error and the popular foods across the whole width */
+.field.with-scan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+}
+
+.field.with-scan > * {
+  grid-column: 1 / -1;
+}
+
+.field.with-scan > :is(label, input) {
+  grid-column: 1;
+}
+
+.field.with-scan > .scan-btn {
+  grid-row: 2;
+  grid-column: 2;
+}
+
+/* Under the foods found on Add food: how many more there are, or that there are none */
+.found-note {
+  margin: 0;
+  padding: 12px 16px;
+}
+
+.found-note .row-sub {
+  display: block;
+  margin-top: 4px;
+}
+
+/* Servings on Add food (FoodSheet.jsx): its word where a box's label goes, the − 2 + on the right */
+.servings {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.servings > span {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stepper output {
+  min-width: 40px;
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Round, with the outline of the pill buttons */
+.step-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--foreground);
+  background: transparent;
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.step-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .step-btn:hover:not(:disabled) {
+    background: var(--accent);
+  }
+}
+
+/* "The numbers below are for 2 servings": .sheet p's grey, a size down */
+.sheet.picker p.servings-note {
+  margin-top: 8px;
+  font-size: 0.8125rem;
+}
+
+/* As tall as the box beside it, with the same border and corners */
+.scan-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--foreground);
+  background: transparent;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.scan-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .scan-btn:hover {
+    background: var(--accent);
+  }
+}
+
+.scan-lock {
+  position: absolute;
+  inset-inline-end: -4px;
+  bottom: -4px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--card); /* a ring, not padding, so the 12px lock keeps the 4px grid */
+  color: var(--muted-foreground);
+  background: var(--card);
+  border-radius: 999px;
+}
+
+/* Free members: the scan button is greyed out with a lock; hovering says how to get it, tapping opens the upgrade pop-up */
+.scan-btn.locked {
+  color: var(--muted-foreground);
+}
+.scan-btn.locked .tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  inset-inline-end: 0;
+  width: max-content;
+  max-width: 240px;
+  padding: 8px 12px;
+  font-weight: 400;
+  color: var(--foreground);
+  background: var(--accent);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  visibility: hidden;
+  pointer-events: none;
+}
+.scan-btn.locked:focus-visible .tip {
+  visibility: visible;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .scan-btn.locked:hover .tip {
+    visibility: visible;
+  }
+}
+
+/* A ⋯ menu's actions (MoreMenu.jsx): filled full-width rows, each a 48px target, so they read as
+   buttons and not as lines of text */
+.menu-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.menu-list + .sheet-actions .pill-btn,
+.exercise-list + .sheet-actions .pill-btn {
+  flex: 1;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 1rem;
+  font-weight: 500;
+  text-align: start;
+  color: var(--foreground);
+  background: var(--muted);
+  border: 1px solid var(--input);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.menu-hint {
+  color: var(--muted-foreground);
+}
+
+.menu-item.danger {
+  color: var(--destructive);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .menu-item:hover:not(:disabled) {
+    border-color: var(--muted-foreground);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sheet[open],
+  .card-sheet[open] {
+    animation: pop-in 200ms var(--ease-out);
+  }
+
+  .sheet[open]::backdrop,
+  .card-sheet[open]::backdrop {
+    animation: fade-in 200ms var(--ease-out);
+  }
+}
+
+.sheet.picker {
+  width: min(100% - 32px, 560px);
+  max-height: min(100svh - 32px, 720px);
+}
+
+.sheet.picker .section-head + .section-head {
+  margin-top: 12px;
+}
+
+/* A long exercise's name wraps beside Close, rather than push it under (SwapSheet, HowTo, the picker) */
+.sheet .split-head {
+  flex-wrap: nowrap;
+}
+
+/* The title level with Close: the gap .sheet h2 leaves under it would lift it */
+.sheet.picker .section-head h2 {
+  margin: 0;
+}
+
+/* Terms or Privacy policy over the sign-up form (PolicyLink.jsx): the pop-up is the box, so the
+   page's card loses its own, and its paragraphs keep the page's spacing, not the picker's */
+.policy-sheet .policy {
+  margin-top: 8px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.sheet.policy-sheet .policy p {
+  margin: 0 0 8px;
+}
+
+/* A form's own title (Add food, Add ingredient, a recipe): clear of the box or text under it */
+.sheet.picker form > h2 {
+  margin-bottom: 16px;
+}
+
+/* "No matches", "Loading exercises…" and "Showing 50 of …" keep a gap from what's above them,
+   which .sheet p takes away */
+.sheet.picker p:where(:not(.field-error)) {
+  margin-top: 16px;
+}
+
+.sheet.picker .admin-search {
+  max-width: none;
+  margin-inline-start: 0;
+}
+
+/* Members has no title for the search to sit right of */
+.admin-members .admin-search {
+  margin-inline-start: 0;
+}
+
+/* Ready-made plans (ReadySplits.jsx): each exercise on one light line, its name (which opens its
+   substitutes) then sets × reps, so a whole plan doesn't read as a wall of boxes */
+.plan-sheet .section-head + p {
+  margin: 4px 0 16px;
+}
+
+/* A recipe (RecipesScreen.jsx): what goes in and the method as plain lists, then the log form */
+.recipe-sheet ul,
+.recipe-sheet ol {
+  margin: 0 0 20px;
+  padding-inline-start: 20px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.recipe-sheet li + li {
+  margin-top: 4px;
+}
+
+/* The recipe editor (RecipeEditor.jsx): the method clear of the ingredients and their total above */
+.recipe-method {
+  margin-top: 20px;
+}
+
+/* How to do an exercise (HowTo.jsx): in its own pop-up, or in the exercise picker's */
+.how-to-sheet {
+  width: min(100% - 32px, 480px);
+  max-height: min(100svh - 32px, 720px);
+}
+
+.sheet .how-to p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.how-to strong {
+  color: var(--foreground);
+}
+
+.how-to ol {
+  display: grid;
+  gap: 20px;
+  margin: 20px 0 0;
+  padding: 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  list-style: none;
+  counter-reset: step;
+}
+
+.how-to li {
+  position: relative;
+  padding-inline-start: 32px;
+}
+
+.how-to li::before {
+  position: absolute;
+  inset-inline-start: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  font-stretch: 75%;
+  line-height: 1.37;
+  counter-increment: step;
+  content: counter(step);
+}
+
+.sheet .how-to li p,
+.sheet .how-to ol + p,
+.sheet .how-to p + p {
+  margin-top: 8px;
+}
+
+.sheet .how-to li p {
+  font-size: 0.8125rem;
+}
+
+/* The picker's: Back over the name, and the button that adds it always in view under the steps */
+.back-to-list {
+  margin-block: 0 8px;
+  margin-inline: -12px 0;
+}
+
+/* Down over the sheet's own padding, or the steps would show below it */
+.how-to-add {
+  --edge: calc(24px + env(safe-area-inset-bottom));
+
+  position: sticky;
+  bottom: calc(-1 * var(--edge));
+  margin: 24px -24px calc(-1 * var(--edge));
+  padding: 16px 24px var(--edge);
+  background: var(--card);
+  border-top: 1px solid var(--border);
+}
+
+.how-to-add > .pill-btn {
+  width: 100%;
+}
+
+.plan-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.plan-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  border-top: 1px solid var(--border);
+}
+
+/* The name as text with a chevron; the select under it opens the substitutes */
+.plan-swap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  color: var(--muted-foreground);
+}
+
+.plan-swap select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding-block: 0;
+  padding-inline: 0 24px;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  color: var(--foreground);
+  background: none;
+  border: 0;
+  appearance: none;
+  cursor: pointer;
+}
+
+.plan-swap select:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
+
+.plan-swap svg {
+  position: absolute;
+  inset-inline-end: 0;
+  pointer-events: none;
+}
+
+.plan-numbers {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted-foreground);
+}
+
+.plan-num {
+  width: 48px;
+  min-height: 40px;
+  padding: 4px;
+  font: inherit;
+  /* 16px or more, or iPhone zooms in when it's tapped */
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--foreground);
+  background: var(--surface);
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  outline: none;
+}
+
+.plan-num:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 1px var(--ring);
+  outline: 2px solid transparent;
+}
+
+.plan-errors .field-error {
+  margin: 0 0 8px;
+}
+
+/* Phones: the name gets the line to itself, the numbers and × under it */
+@media (max-width: 480px) {
+  .plan-row {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-bottom: 8px;
+  }
+
+  .plan-swap {
+    flex-basis: 100%;
+  }
+
+  .plan-row .remove-set {
+    margin-inline-start: auto;
+  }
+}

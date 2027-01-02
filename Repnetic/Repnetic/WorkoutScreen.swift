@@ -98,9 +98,7 @@ private struct StartScreen: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: routine.name).archivo(16).foregroundStyle(Color.ink)
-                Text(verbatim: routine.exercises.isEmpty
-                    ? String(localized: "Its exercises were deleted.") : routine.exercises.map(\.name).joined(separator: ", "))
-                    .archivo(13).foregroundStyle(Color.quiet)
+                Text(verbatim: routine.summary).archivo(13).foregroundStyle(Color.quiet)
                 if routine.fromPt { Text("From your PT").archivo(13).foregroundStyle(Color.quiet) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

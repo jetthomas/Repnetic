@@ -156,9 +156,7 @@ private struct CaloriesDay: View {
     // MARK: The top
 
     private var dayName: String {
-        guard let day = Day.date(date) else { return date }
-        let style = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated)
-        return day.formatted(date.prefix(4) == today.prefix(4) ? style : style.year())
+        Day.date(date).map(weekday) ?? date
     }
 
     private var head: some View {

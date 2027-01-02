@@ -23,6 +23,7 @@
     "badResetLink": "Ce lien de réinitialisation n’est pas valide ou a expiré.",
     "badVerifyLink": "Ce lien n’est pas valide ou a expiré. Connectez-vous avec votre e-mail et votre mot de passe et nous en enverrons un nouveau.",
     "badLink": "Ce lien n’est pas valide ou a expiré.",
+    "otherMembersLink": "Ce lien est pour un autre compte. Connectez-vous avec ce compte, puis ouvrez à nouveau le lien.",
     "codeToFinish": "Saisissez votre code de double authentification pour terminer.",
     "emailTaken": "Un autre compte utilise déjà cet e-mail.",
     "sameEmail": "C’est déjà votre e-mail.",

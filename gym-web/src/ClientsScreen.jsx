@@ -7,6 +7,7 @@ import EmailField from './EmailField';
 import Count from './Count';
 import ErrorMsg from './ErrorMsg';
 import { Speech } from './icons';
+import MoreMenu from './MoreMenu';
 import Notice from './Notice';
 import PushCard from './PushCard';
 import Skeleton from './Skeleton';
@@ -27,7 +28,7 @@ export default function ClientsScreen({ token, unread = [], onRead, tapped, onTa
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState('');
   const [chatting, setChatting] = useState(null); // the client whose messages are open
-  const [ending, setEnding] = useState(null); // the row whose End or Cancel was pressed
+  const [ending, setEnding] = useState(null); // the row whose End coaching or Cancel was pressed
   const inviting = useSubmit();
   const removing = useSubmit();
 
@@ -137,22 +138,36 @@ export default function ClientsScreen({ token, unread = [], onRead, tapped, onTa
                 {/* name is null for a waiting invite, so the list never says who has an account */}
                 <span className="row-text">
                   {c.name ?? c.email}
-                  <span className="row-sub">
-                    {c.status === 'active'
-                      ? c.email
-                      : t('clientsScreen.inviteSent', { date: shortDate(c.since) })}
-                  </span>
+                  {c.status !== 'active' && (
+                    <span className="row-sub">
+                      {t('clientsScreen.inviteSent', { date: shortDate(c.since) })}
+                    </span>
+                  )}
                 </span>
-                <button
-                  className="ghost-btn danger"
-                  type="button"
-                  onClick={() => setEnding(c)}
-                  disabled={removing.loading}
-                >
-                  {c.status === 'active' ? t('clientsScreen.end') : t('clientsScreen.cancel')}
-                </button>
-                {c.status === 'active' && (
+                {c.status !== 'active' ? (
+                  <button
+                    className="ghost-btn danger"
+                    type="button"
+                    onClick={() => setEnding(c)}
+                    disabled={removing.loading}
+                  >
+                    {t('clientsScreen.cancel')}
+                  </button>
+                ) : (
                   <>
+                    <MoreMenu
+                      name={c.name}
+                      actions={[
+                        [
+                          t('clientsScreen.endCoaching'),
+                          () => setEnding(c),
+                          true,
+                          removing.loading,
+                        ],
+                      ]}
+                    >
+                      <p className="row-sub">{c.email}</p>
+                    </MoreMenu>
                     <button
                       className="outline-btn icon chat-btn"
                       type="button"

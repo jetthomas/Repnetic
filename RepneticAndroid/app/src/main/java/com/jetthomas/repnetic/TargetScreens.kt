@@ -274,6 +274,23 @@ fun TargetNote(raised: Targets.Raised) = Column(verticalArrangement = Arrangemen
     Text(body, color = colours.quiet, style = archivo(14))
 }
 
+// Their own protein, carbs and fat: in a row, or under each other in the largest text sizes
+@Composable
+fun MacroBoxes(answers: TargetAnswers, onChange: (TargetAnswers) -> Unit) {
+    @Composable
+    fun box(label: Int, text: String, modifier: Modifier, set: (String) -> TargetAnswers) =
+        FormBox(stringResource(label), text, BoxKind.Digits(4), TargetAnswers.gramsCheck(text), modifier) { onChange(set(it)) }
+
+    @Composable
+    fun boxes(each: Modifier) {
+        box(R.string.protein_g, answers.protein, each) { answers.copy(protein = it) }
+        box(R.string.carbs_g, answers.carbs, each) { answers.copy(carbs = it) }
+        box(R.string.fat_g, answers.fat, each) { answers.copy(fat = it) }
+    }
+    if (LocalDensity.current.fontScale > 1.4f) Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { boxes(Modifier) }
+    else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { boxes(Modifier.weight(1f).alignBoxes(this)) }
+}
+
 // Every answer behind the target, to change it. Any can be left blank
 @Composable
 fun TargetForm(calories: Calories, profile: Profile, settings: Settings, onClose: () -> Unit) {
@@ -347,19 +364,7 @@ fun TargetForm(calories: Calories, profile: Profile, settings: Settings, onClose
             }
         }
         FormBox(stringResource(R.string.own_calories), answers.kcal, BoxKind.Digits(5), answers.kcalCheck) { answers = answers.copy(kcal = it) }
-        Labelled(R.string.own_macros) {
-            @Composable
-            fun box(label: Int, text: String, modifier: Modifier, set: (String) -> TargetAnswers) =
-                FormBox(stringResource(label), text, BoxKind.Digits(4), TargetAnswers.gramsCheck(text), modifier) { answers = set(it) }
-
-            @Composable
-            fun boxes(modifier: Modifier) {
-                box(R.string.protein_g, answers.protein, modifier) { answers.copy(protein = it) }
-                box(R.string.carbs_g, answers.carbs, modifier) { answers.copy(carbs = it) }
-                box(R.string.fat_g, answers.fat, modifier) { answers.copy(fat = it) }
-            }
-            if (LocalDensity.current.fontScale > 1.4f) boxes(Modifier) else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { boxes(Modifier.weight(1f).alignBoxes(this)) }
-        }
+        Labelled(R.string.own_macros) { MacroBoxes(answers) { answers = it } }
         DeleteHealthData(calories) { close {} }
     }
 }

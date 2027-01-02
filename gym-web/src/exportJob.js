@@ -51,7 +51,7 @@ export async function startExport(token) {
     return;
   }
   if (document.visibilityState === 'hidden') ping();
-  // The share sheet of the phone apps may want a fresh tap: it then waits for one, as if they'd left
+  // If that fails, the button in ExportNote has another go, as if they'd left
   else if (watched) await saveExport().catch(() => {});
 }
 

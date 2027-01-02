@@ -160,6 +160,7 @@
     "workoutAndCalorieTracker": "Aroturuki whakapakari me te kārori",
     "emailConfirmedLogInTo": "Kua whakaūngia te īmēra. Takiuru mai i konei, i te taupānga rānei.",
     "emailChangedLogInTo": "Kua huri te īmēra. Takiuru kia haere tonu.",
+    "logInToChangeEmail": "Takiuru mā tō īmēra tawhito kia oti ai te panoni.",
     "yourSessionExpiredLogIn": "Kua pau tō wātū. Takiuru anō.",
     "backToDashboard": "Hoki ki te Kāinga",
     "backToAccount": "Hoki ki te Pūkete",
@@ -212,7 +213,6 @@
     "goal": "Whāinga",
     "weight": "Taumaha ({unit})",
     "heightCm": "Teitei (cm)",
-    "dateOfBirth": "Rā whānau",
     "sex": "Ira",
     "preferNotToSay": "Kāore au e pīrangi ki te kī",
     "female": "Wahine",
@@ -290,7 +290,6 @@
   },
   "changeEmailForm": {
     "newEmailAddress": "Wāhitau īmēra hou",
-    "password": "Kupuhipa",
     "wellEmailALinkTo": "Ka īmērahia he hono ki reira. Kāore he mea e huri kia huakina rā anō e koe. Ka tono a {provider} kia whakaū ko koe tonu.",
     "wellEmailALinkTo2": "Ka īmērahia he hono ki reira. Kāore he mea e huri kia huakina rā anō e koe.",
     "sending": "Kei te tuku…",
@@ -428,6 +427,7 @@
     "noClientsYetInviteOne": "Kāore anō he kiritaki. Tonoa tētahi i runga ake.",
     "inviteSent": "I tonoa i te {date}",
     "end": "Whakamutu",
+    "endCoaching": "Whakamutu i te whakangungu",
     "cancel": "Whakakore",
     "messagesWith": "Karere me {name}",
     "open": "Huaki",
@@ -609,11 +609,9 @@
     "none": "Kore",
     "mainMuscles": "Uaua matua",
     "secondaryMuscles": "Uaua tuarua",
-    "saving": "Kei te tiaki…",
     "saveChanges": "Tiaki huringa",
     "addExercise": "Tāpiri korikori",
-    "deleteExercise": "Muku korikori",
-    "cancel": "Whakakore"
+    "deleteExercise": "Muku korikori"
   },
   "exerciseLibrary": {
     "andFromAnyRoutineIts": ", me ngā hōtaka kei reira ia",
@@ -744,6 +742,10 @@
     "forgotPassword": "Kua wareware te kupuhipa",
     "sending": "Kei te tuku…",
     "sendResetLink": "Tuku hono tautuhi anō"
+  },
+  "formFoot": {
+    "saving": "Kei te tiaki…",
+    "cancel": "Whakakore"
   },
   "goalWeight": {
     "goalWeight": "Taumaha whāinga ({unit})",
@@ -899,7 +901,6 @@
     "back": "Hoki",
     "logYourWorkoutsAndCalories": "Tuhia ō whakapakari me ō kārori, ka kite i tō ahunga whakamua.",
     "logIn": "Takiuru",
-    "password": "Kupuhipa",
     "forgotPassword": "Kua wareware te kupuhipa?",
     "stayLoggedInFor30": "Noho takiuru mō ngā rā 30",
     "reactivateAccount": "Whakahohe anō i te pūkete",
@@ -992,7 +993,8 @@
     "enterYourPassword": "Tāuruhia tō kupuhipa.",
     "hidePassword": "Huna kupuhipa",
     "showPassword": "Whakaatu kupuhipa",
-    "capsLockIsOn": "Kei te kā te Caps Lock"
+    "capsLockIsOn": "Kei te kā te Caps Lock",
+    "password": "Kupuhipa"
   },
   "plateSheet": {
     "plates": "Pereti",
@@ -1093,7 +1095,6 @@
   "reactivateAccountForm": {
     "accountReactivatedLogInTo": "Kua whakahohea anō te pūkete. Takiuru kia haere tonu.",
     "reactivateAccount": "Whakahohe anō i te pūkete",
-    "password": "Kupuhipa",
     "reactivating": "Kei te whakahohe anō…"
   },
   "readySplits": {
@@ -1141,11 +1142,9 @@
     "aServing": "He wāhanga:",
     "method": "Tikanga tunu",
     "aStepALine": "Kia kotahi te hipanga i ia rārangi",
-    "saving": "Kei te tiaki…",
     "saveChanges": "Tiaki huringa",
     "saveRecipe": "Tiaki tohutao",
-    "deleteRecipe": "Muku tohutao",
-    "cancel": "Whakakore"
+    "deleteRecipe": "Muku tohutao"
   },
   "recipesScreen": {
     "deleted": "Kua mukua {name}.",
@@ -1253,11 +1252,9 @@
     "suggestedNext": "Te marohi i muri",
     "addFor": "Tāpiri i {name}, mō te {why}",
     "add": "+ Tāpiri",
-    "saving": "Kei te tiaki…",
     "saveChanges": "Tiaki huringa",
     "saveRoutine": "Tiaki hōtaka",
     "deleteRoutine": "Muku hōtaka",
-    "cancel": "Whakakore",
     "addToRoutine": "Tāpiri ki te hōtaka",
     "rirMustBe0To": "Me noho te RIR ki waenga i te 0 me te 10.",
     "sets": "Huinga",
@@ -1289,7 +1286,8 @@
     "readyMadePlans": "+ Mahere kua rite"
   },
   "routineText": {
-    "itsExercisesWereDeleted": "Kua mukua ōna korikori."
+    "itsExercisesWereDeleted": "Kua mukua ōna korikori.",
+    "andMore": "{name} me\u00a0ētahi\u00a0atu\u00a0e\u00a0{n}"
   },
   "serverDown": {
     "ourServerIsDownRight": "Kei te hinga tā mātou tūmau ināianei",
@@ -1413,7 +1411,6 @@
     "useARecoveryCode": "Whakamahi waehere whakaora"
   },
   "twoFactorDisable": {
-    "password": "Kupuhipa",
     "checking": "Kei te taki…",
     "turnOffTwoFactor": "Whakaweto i te rua-tūāhua"
   },
@@ -1422,7 +1419,6 @@
     "download": "Tikiake",
     "iveSavedThem": "Kua tiakina e au",
     "enterYourPasswordThenScan": "Tāuruhia tō kupuhipa, ka matawai i te waehere ki tō taupānga motuhēhē.",
-    "password": "Kupuhipa",
     "starting": "Kei te tīmata…",
     "continue": "Haere tonu",
     "scanThisWithYourAuthenticator": "Matawaitia tēnei ki tō taupānga motuhēhē, ka tāuru i te waehere mati-6 ka puta.",
@@ -1866,7 +1862,6 @@
     "triceps": "uatoru"
   },
   "plusPrice": {
-    "everyS": "{each} ia {intervalCount} wā ({interval})",
     "months": {
       "one": "{each} i te marama",
       "other": "{each} ia {n} marama"
@@ -1879,10 +1874,6 @@
   "push": {
     "notificationsArentReadyYetReload": "Kāore anō ngā whakamōhiotanga kia rite. Utaina anō te whārangi, ka ngana anō.",
     "notificationsDidntTurnOnCheck": "Kāore i kā ngā whakamōhiotanga. Tirohia tō hononga, ka ngana anō."
-  },
-  "restAlert": {
-    "restOver": "Kua mutu te whakatā",
-    "timeForYourNextSet": "Kua tae ki te huinga e whai ake."
   },
   "routineBody": {
     "setsMustBe1To": "Me noho ngā huinga ki waenga i te 1 me te 20."

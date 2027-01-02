@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { disable2fa } from './api';
 import ErrorMsg from './ErrorMsg';
-import PasswordInput from './PasswordInput';
+import PasswordField from './PasswordField';
 import TotpField from './TotpField';
 import useSubmit from './useSubmit';
 import { t } from './text';
@@ -23,15 +23,7 @@ export default function TwoFactorDisable({ token, onDisabled }) {
 
   return (
     <form onSubmit={handleSubmit}>
-      <div className="field">
-        <label htmlFor="disable-password">{t('twoFactorDisable.password')}</label>
-        <PasswordInput
-          id="disable-password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </div>
+      <PasswordField id="disable-password" value={password} onChange={setPassword} />
       <TotpField id="disable-code" value={code} onChange={setCode} />
       <ErrorMsg>{message}</ErrorMsg>
       <button className="login-btn" type="submit" disabled={loading}>

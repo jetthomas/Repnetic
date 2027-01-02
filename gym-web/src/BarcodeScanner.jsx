@@ -1,8 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 // zxing-wasm comes with barcode-detector (it's the reader); ?url makes Vite copy the file into the build
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
-import { Capacitor } from '@capacitor/core';
-import { Haptics, NotificationType } from '@capacitor/haptics';
 import { lensButtons, scannerCameras } from './cameras';
 import ErrorMsg from './ErrorMsg';
 import useModal from './useModal';
@@ -93,10 +91,6 @@ export default function BarcodeScanner({ onCode, onClose }) {
         if (!barcode?.rawValue || stopped) return;
         stopped = true;
         clearInterval(timer);
-        // A buzz in the iPhone app, so the member knows it read without looking at the screen
-        if (Capacitor.isNativePlatform()) {
-          Haptics.notification({ type: NotificationType.Success }).catch(() => {});
-        }
         setRead(true);
         const code = barcode.rawValue;
         if ((await found(code)) === false) setMissing(code);

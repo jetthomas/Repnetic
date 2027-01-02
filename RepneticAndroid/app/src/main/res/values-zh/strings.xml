@@ -99,6 +99,7 @@
     <string name="routines_about">你自己的训练计划，一键开始。</string>
     <string name="routines_none">还没有。在此新建，或打开以往训练并保存为训练计划。</string>
     <string name="routine_empty">其中的动作已被删除。</string>
+    <string name="routine_more">%1$s，另有 %2$d 个动作</string>
     <string name="from_pt">来自你的私教</string>
     <string name="start">开始</string>
     <string name="start_named">开始%1$s</string>

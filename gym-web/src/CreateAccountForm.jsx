@@ -42,7 +42,7 @@ export default function CreateAccountForm({ onBack, onLoggedIn, initialEmail = '
       try {
         const result = await socialLogin({ ...proof, remember, reactivate: false });
         if (result.challenge) onBack('', t('createAccountForm.youAlreadyHaveAnAccount'));
-        else onLoggedIn({ ...result, remember });
+        else await onLoggedIn({ ...result, remember });
       } catch (err) {
         if (err.status === 403) onBack('', t('createAccountForm.yourAccountIsDeactivatedLog'));
         else if (err.status === 409) onBack('', t('createAccountForm.youAlreadyHaveAnAccount2'));

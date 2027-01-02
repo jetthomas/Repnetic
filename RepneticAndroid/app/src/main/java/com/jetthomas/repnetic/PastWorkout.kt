@@ -86,7 +86,7 @@ fun PastRow(workout: PastWorkout, open: () -> Unit) {
     ) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             Text(workout.name, color = colours.ink, style = archivo(16, 600))
-            Text(dayOf(workout.date).text("EEEdMMM"), color = colours.quiet, style = archivo(13))
+            Text(dayOf(workout.date).withWeekday, color = colours.quiet, style = archivo(13))
         }
         val sets = pluralStringResource(R.plurals.sets, workout.sets, workout.sets)
         val seconds = workout.durationSec ?: 0

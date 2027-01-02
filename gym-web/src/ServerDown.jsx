@@ -1,4 +1,3 @@
-import { Capacitor } from '@capacitor/core';
 import RetryIn from './RetryIn';
 import useSubmit from './useSubmit';
 import { t } from './text';
@@ -11,11 +10,8 @@ export default function ServerDown({ onCheck }) {
     <div className="server-down" role="status">
       <strong>{t('serverDown.ourServerIsDownRight')}</strong>
       <p className="row-sub">
-        {t('serverDown.youCantSignUpOr')}
-        {/* The phone apps have no page for them */}
-        {!Capacitor.isNativePlatform() && (
-          <> {rich('serverDown.theFreeCalculatorsStillWork', [<a href="/tools" />])}</>
-        )}
+        {t('serverDown.youCantSignUpOr')}{' '}
+        {rich('serverDown.theFreeCalculatorsStillWork', [<a href="/tools" />])}
       </p>
       <div className="retry-row">
         <button

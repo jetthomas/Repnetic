@@ -112,6 +112,7 @@
     <string name="routines_about">Your own workout plans, started in one tap.</string>
     <string name="routines_none">None yet. Make one here, or open a past workout and save it as one.</string>
     <string name="routine_empty">Its exercises were deleted.</string>
+    <string name="routine_more">%1$s and %2$d more</string>
     <string name="from_pt">From your PT</string>
     <string name="start">Start</string>
     <string name="start_named">Start %1$s</string>

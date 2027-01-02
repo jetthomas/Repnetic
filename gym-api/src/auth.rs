@@ -32,9 +32,9 @@ use crate::passwords::{
 use crate::social::{confirm_member, revoke_apple};
 use crate::state::{
     ApiResult, AppState, Conn, Db, all_rows, allow, bad_request, batch, client_ip, col, connect,
-    count_rows, internal, last_visit, may_mail, may_try_password, may_write_in, no_database,
-    one_row, record, send_mail, send_mail_reply_to, send_security_notice, send_verify_mail,
-    set_user,
+    count_rows, duplicate, internal, last_visit, may_mail, may_try_password, may_write_in,
+    no_database, one_row, reactivate, record, send_mail, send_mail_reply_to, send_security_notice,
+    send_verify_mail, set_user, upsert,
 };
 use crate::text::{Language, fill, now, speaking, t};
 use crate::tokens::{
@@ -85,9 +85,9 @@ pub async fn register(
             send_verify_mail(&state, &mut db, email.clone(), id, ip).await?;
             Ok(StatusCode::OK)
         }
-        // 2627 / 2601 = unique constraint violated, so the email already exists.
+        // The email already exists.
         // Answer exactly as for a new account, so sign-up can't reveal who's a member
-        Err(tiberius::error::Error::Server(e)) if e.code() == 2627 || e.code() == 2601 => {
+        Err(e) if duplicate(&e) => {
             if may_mail(&mut db, "mail", &email, ip).await? {
                 send_mail(
                     state.clone(),
@@ -373,14 +373,7 @@ pub async fn reactivate_account(
     // Like login: it checks the password too, so a bot stopped at login would guess here instead
     check_captcha(&state, c.captcha.as_deref(), ip).await?;
     let account = verify_credentials(&mut db, &c, ip).await?;
-    // Bump SessionVersion so tokens from before the deactivation don't come back to life.
-    // Active = 0 means an already-active account isn't touched, so this can't sign anyone out.
-    db.execute(
-        "UPDATE dbo.Users SET Active = 1, SessionVersion = SessionVersion + 1 WHERE Id = @P1 AND Active = 0",
-        &[&account.id],
-    )
-    .await
-    .map_err(internal)?;
+    reactivate(&mut db, account.id).await?;
     Ok(StatusCode::OK)
 }
 
@@ -483,11 +476,18 @@ pub async fn put_birth_date(
     check_age(b.birth_date).map_err(bad_request)?;
     // An early return gives the connection back, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
-    db.execute(
-        "UPDATE dbo.Profiles WITH (UPDLOCK, HOLDLOCK) SET BirthDate = @P2 WHERE UserId = @P1;
-         IF @@ROWCOUNT = 0 INSERT INTO dbo.Profiles (UserId, BirthDate) VALUES (@P1, @P2);
-         UPDATE dbo.Users SET AgeChecked = 1 WHERE Id = @P1",
+    upsert(
+        &mut db,
+        "Profiles",
+        "UserId = @P1",
+        "BirthDate = @P2",
+        "(UserId, BirthDate) VALUES (@P1, @P2)",
         &[&user_id, &b.birth_date],
+    )
+    .await?;
+    db.execute(
+        "UPDATE dbo.Users SET AgeChecked = 1 WHERE Id = @P1",
+        &[&user_id],
     )
     .await
     .map_err(internal)?;
@@ -592,16 +592,21 @@ pub async fn change_email(
     Ok(StatusCode::OK)
 }
 
-// The link change_email mailed. It bumps SessionVersion, which the link must match: so it works once
-// (even if the email later changes back), not after a log out or password change, and the member
-// logs in again with the new address. Active = 1: not for a deactivated account
+// The link change_email mailed, opened while logged in as the member who asked: one sent to a mistyped
+// address is no use to whoever gets it, who could otherwise reset the password next. It bumps
+// SessionVersion, which the link must match: so it works once (even if the email later changes back),
+// not after a log out or password change, and the member logs in again with the new address.
+// Active = 1: not for a deactivated account
 pub async fn confirm_email(
     State(state): State<Arc<AppState>>,
-    Conn(mut db): Conn,
+    AuthUser(user_id, mut db): AuthUser,
     Json(r): Json<TokenRequest>,
 ) -> ApiResult<StatusCode> {
     let invalid = || bad_request(t("account.badLink"));
     let change = read_email_token(&r.token, &state.jwt_secret).ok_or_else(invalid)?;
+    if change.sub != user_id {
+        return Err(bad_request(t("account.otherMembersLink")));
+    }
     let changed = match db
         .execute(
             "UPDATE dbo.Users SET Email = @P1, EmailVerified = 1, SessionVersion = SessionVersion + 1
@@ -611,10 +616,8 @@ pub async fn confirm_email(
         .await
     {
         Ok(done) => done.total(),
-        // 2627 / 2601: someone signed up with it after the link was sent
-        Err(tiberius::error::Error::Server(e)) if e.code() == 2627 || e.code() == 2601 => {
-            return Err((StatusCode::CONFLICT, t(EMAIL_TAKEN).into()));
-        }
+        // Someone signed up with it after the link was sent
+        Err(e) if duplicate(&e) => return Err((StatusCode::CONFLICT, t(EMAIL_TAKEN).into())),
         Err(e) => return Err(internal(e)),
     };
     if changed == 0 {
@@ -803,6 +806,20 @@ async fn check_can_leave(
     Ok(())
 }
 
+// Before deactivating or deleting: it's really the member, and nothing keeps them (check_can_leave)
+async fn confirm_leaving(
+    state: &AppState,
+    db: &mut Db,
+    user_id: i32,
+    ip: IpAddr,
+    c: Confirmation,
+    verb: &str,
+) -> ApiResult<()> {
+    let row = confirm_member(state, db, user_id, ip, c).await?;
+    let status = current_status(state, db, user_id).await?;
+    check_can_leave(db, user_id, &row, status.as_deref(), verb).await
+}
+
 pub async fn delete_account(
     State(state): State<Arc<AppState>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -811,16 +828,7 @@ pub async fn delete_account(
     Json(r): Json<Confirmation>,
 ) -> ApiResult<StatusCode> {
     let ip = client_ip(peer.ip(), &headers);
-    let row = confirm_member(&state, &mut db, user_id, ip, r).await?;
-    let status = current_status(&state, &mut db, user_id).await?;
-    check_can_leave(
-        &mut db,
-        user_id,
-        &row,
-        status.as_deref(),
-        t("account.deactivate"),
-    )
-    .await?;
+    confirm_leaving(&state, &mut db, user_id, ip, r, t("account.deactivate")).await?;
     db.execute(
         "UPDATE dbo.Users SET Active = 0 WHERE Id = @P1",
         &[&user_id],
@@ -842,16 +850,7 @@ pub async fn erase_account(
     Json(r): Json<Confirmation>,
 ) -> ApiResult<StatusCode> {
     let ip = client_ip(peer.ip(), &headers);
-    let row = confirm_member(&state, &mut db, user_id, ip, r).await?;
-    let status = current_status(&state, &mut db, user_id).await?;
-    check_can_leave(
-        &mut db,
-        user_id,
-        &row,
-        status.as_deref(),
-        t("account.delete"),
-    )
-    .await?;
+    confirm_leaving(&state, &mut db, user_id, ip, r, t("account.delete")).await?;
     // Read before the delete takes them; Apple is told after, so a failed delete changes nothing there
     let apple = all_rows(
         &mut db,

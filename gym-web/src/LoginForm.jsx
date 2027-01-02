@@ -5,7 +5,7 @@ import Captcha from './Captcha';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
 import Notice from './Notice';
-import PasswordInput from './PasswordInput';
+import PasswordField from './PasswordField';
 import ServerDown from './ServerDown';
 import SocialButtons from './SocialButtons';
 import { providerName, signInWith, socialProviders } from './socialSignIn';
@@ -44,11 +44,11 @@ export default function LoginForm({
   const [linkProof, setLinkProof] = useState(null);
 
   // A challenge means 2FA is on: the code form takes over, as after a password
-  function signedIn(result) {
+  async function signedIn(result) {
     if (result.challenge) {
       setChallenge(result.challenge);
     } else {
-      onLoggedIn({ ...result, remember });
+      await onLoggedIn({ ...result, remember });
     }
   }
 
@@ -60,7 +60,7 @@ export default function LoginForm({
       setLinkProof(null);
       const token = captcha.take();
       try {
-        signedIn(await login(email, password, remember, token));
+        await signedIn(await login(email, password, remember, token));
       } catch (err) {
         setDeactivated(err.status === 403); // the API answers 403 only for a deactivated account
         throw err;
@@ -77,7 +77,7 @@ export default function LoginForm({
       if (!proof) return; // they closed the sheet
       setLinkProof(null);
       try {
-        signedIn(
+        await signedIn(
           await socialLogin({ ...proof, remember, reactivate, ...(linking && { password }) }),
         );
       } catch (err) {
@@ -97,7 +97,7 @@ export default function LoginForm({
     run(async () => {
       try {
         const result = await verify2fa(challenge, code, remember);
-        onLoggedIn({ ...result, remember });
+        await onLoggedIn({ ...result, remember });
       } catch (err) {
         // 401 = the 5-minute challenge ran out, so start over from the password
         if (err.status === 401) {
@@ -162,15 +162,7 @@ export default function LoginForm({
         {down && <ServerDown onCheck={checkServer} />}
         <EmailField value={email} onChange={(e) => setEmail(e.target.value)} />
 
-        <div className="field">
-          <label htmlFor="password">{t('loginForm.password')}</label>
-          <PasswordInput
-            id="password"
-            name="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+        <PasswordField id="password" name="password" value={password} onChange={setPassword}>
           <button
             className="link-btn"
             type="button"
@@ -179,7 +171,7 @@ export default function LoginForm({
           >
             {t('loginForm.forgotPassword')}
           </button>
-        </div>
+        </PasswordField>
 
         <label className="check">
           <input

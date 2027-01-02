@@ -23,6 +23,7 @@
     "badResetLink": "此重置链接无效或已过期。",
     "badVerifyLink": "此链接无效或已过期。请用邮箱和密码登录，我们会发送新的链接。",
     "badLink": "此链接无效或已过期。",
+    "otherMembersLink": "此链接属于另一个账号。请登录该账号，然后重新打开链接。",
     "codeToFinish": "请输入两步验证码以完成操作。",
     "emailTaken": "该邮箱已被其他账号使用。",
     "sameEmail": "这已经是你的邮箱了。",

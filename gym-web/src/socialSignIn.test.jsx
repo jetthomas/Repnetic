@@ -26,7 +26,7 @@ test('a Google sign-in hands over its token and leaves no copy in the browser', 
   expect(localStorage.getItem(GOOGLE_KEPT)).toBeNull();
 });
 
-// Without a nonce the iPhone plugin reuses the last sign-in's token, too old for the API
+// A token made for one sign-in can't be used again for another
 test('every Google sign-in asks for a fresh token with a nonce of its own', async () => {
   await signInWith('google');
   await signInWith('google');

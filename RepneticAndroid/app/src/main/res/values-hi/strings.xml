@@ -99,6 +99,7 @@
     <string name="routines_about">आपके अपने वर्कआउट प्लान, एक टैप में शुरू।</string>
     <string name="routines_none">अभी कोई नहीं। यहां बनाएं, या पुराना वर्कआउट खोलकर उसे रूटीन के रूप में सेव करें।</string>
     <string name="routine_empty">इसकी एक्सरसाइज़ हटा दी गई हैं।</string>
+    <string name="routine_more">%1$s और %2$d अन्य</string>
     <string name="from_pt">आपके ट्रेनर से</string>
     <string name="start">शुरू करें</string>
     <string name="start_named">%1$s शुरू करें</string>

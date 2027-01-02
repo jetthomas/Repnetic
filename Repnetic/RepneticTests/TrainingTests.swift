@@ -193,3 +193,12 @@ private func same(_ sent: SentWorkout, _ site: Cases.Sent) {
     past.happened(at: day("2027-12-24"), now: day("2026-12-30"))
     #expect(past.name == "Legs" && past.startedAt == day("2026-12-30"))
 }
+
+@Test func aRoutineInAList() {
+    let routine = { (names: [String]) in
+        Routine(id: 1, name: "Leg day", exercises: names.map { Routine.Item(exerciseId: 1, name: $0, sets: 3, supersetWithNext: false) }, fromPt: false).summary
+    }
+    #expect(routine([]) == "Its exercises were deleted.")
+    #expect(routine(["Squat"]) == "Squat")
+    #expect(routine(["Squat", "Lunge", "Leg Press"]) == "Squat and\u{A0}2\u{A0}more")
+}

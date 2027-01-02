@@ -1,0 +1,504 @@
+/* ---------- Form parts any page uses ---------- */
+
+/* Deleting health data sits apart below a line, like the Account screen's danger zone */
+.form-danger {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* Two or three fields side by side */
+.field-pair {
+  display: flex;
+  gap: 12px;
+}
+
+.field-pair .field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Three to a row (the macros): a label and its mark may take two lines in some languages, so the
+   labels share one row and the boxes stay level */
+.field-pair:has(> .field:nth-child(3)) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, auto);
+  row-gap: 0;
+}
+
+.field-pair:has(> .field:nth-child(3)) > .field {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+}
+
+.field-pair > .field > label:has(> .field-mark) {
+  gap: 4px;
+}
+
+/* DD MM YYYY: the year box a little wider */
+.field-pair.dob input {
+  flex: 2;
+  min-width: 0;
+}
+
+.field-pair.dob input:last-child {
+  flex: 3;
+}
+
+.field select {
+  width: 100%;
+}
+
+/* "Recent" above the list of foods logged before */
+.group-title {
+  margin: 20px 0 8px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+/* ---------- Dashboard (HomeScreen.jsx) ---------- */
+
+/* The date, level with the bottom of "Today" */
+.page-head > .row-sub {
+  margin: 0 0 8px;
+}
+
+/* Its parts the same step apart; the page's sections elsewhere are further from each other */
+.admin-content.dashboard > section {
+  margin: 0 0 16px;
+}
+
+/* The date, and the weeks in a row with a workout, over this week's days (WeekCard.jsx) */
+.week-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.week-head > .row-sub {
+  margin: 0;
+}
+
+.week-head > .streak.on {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+/* "Train this week to keep your streak", under the streak it's about */
+.week-hint {
+  margin: 0;
+  text-align: end;
+}
+
+/* A disc a day: red with a tick when trained, solid Chalk today, grey before today, an outline after.
+   Straight on the page, spread across it */
+.week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 16px 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.week-days li {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.week-days li.today {
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.week-date {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  background: var(--muted);
+  border-radius: 50%;
+}
+
+.week-days li.today .week-date {
+  font-weight: 800;
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.week-days li.done .week-date {
+  color: #ffffff;
+  background: var(--plate-red);
+}
+
+.week-days li.done svg {
+  stroke-width: 2.5;
+}
+
+/* Days still to come: an outline, so a day missed (solid grey) doesn't look like one ahead */
+.week-days li.ahead .week-date {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* Two panels to a row, one on a phone; a panel's main button sits at its bottom */
+.dash {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .dash {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  /* Calories with no 7 days beside it (a new member), or the other way round */
+  .dash > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.dash > .card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dash .wide {
+  margin-top: auto;
+}
+
+.dash .hint {
+  margin: 4px 0 20px;
+}
+
+/* The last 7 days (RecapCard.jsx): the body, then the figures under a line at the card's bottom */
+.recap-figure {
+  height: 244px;
+  margin: 16px 0;
+  overflow: hidden;
+}
+
+.recap-figure svg {
+  display: block;
+  width: 100%;
+  height: 264px;
+}
+
+/* Too small to read at this size, so the room for them is cut off too (the height above) */
+.recap-figure .muscle-figure-label {
+  display: none;
+}
+
+.recap > .outline-btn {
+  align-self: start;
+  margin-bottom: 20px;
+}
+
+.recap > .outline-btn.wide {
+  align-self: stretch;
+  margin: 20px 0 0;
+}
+
+.recap > .stat-row {
+  justify-content: space-between;
+  margin: auto 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.recap .stat dd {
+  margin-top: 0;
+  font-size: 1.75rem;
+}
+
+/* History: straight on the page, a line above each workout */
+.admin-content.dashboard > .home-history {
+  margin: 28px 0 0;
+}
+
+.home-history > .section-head {
+  margin-bottom: 8px;
+}
+
+.home-history > .list {
+  border-top: 1px solid var(--border);
+}
+
+.home-history > .card-actions {
+  margin-top: 4px;
+}
+
+/* The workout's name leads, its sets and time beside it quieter */
+.history .row-text {
+  font-weight: 600;
+}
+
+.history .row-text .row-sub {
+  font-weight: 400;
+}
+
+.history .row-end {
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+/* A PT's invite above the dashboard: as far from its buttons as the cards below it */
+.pt-invite .row-sub {
+  max-width: 65ch;
+  margin-bottom: 20px;
+}
+
+/* The card's buttons side by side along its bottom */
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.card-actions > * {
+  flex: 1;
+  min-height: 52px;
+}
+
+/* The offer of phone notifications: no more than its words, so its buttons need the gap */
+.push-card > .card-actions {
+  padding-top: 24px;
+}
+
+.push-card > ol {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding-inline-start: 20px;
+  font-size: 0.875rem;
+}
+
+/* Protein, carbs and fat on the day's share image, each in its colour */
+.macro-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0 0 20px;
+}
+
+.macro-tiles > div {
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.macro-tiles dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.macro-tiles dt::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  background: var(--macro);
+  border-radius: 50%;
+}
+
+.macro-tiles dd {
+  margin: 8px 0;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.macro-tiles strong {
+  font-size: 1.25rem;
+  color: var(--macro);
+}
+
+/* "/ 160 g" on its own line, so a narrow tile never leaves the "g" alone */
+.macro-tiles dd span {
+  display: block;
+}
+
+.macro-tiles .meter {
+  height: 5px;
+}
+
+/* ---------- A PT's client (ClientOverview.jsx) ---------- */
+
+/* A client's page, for their PT (ClientOverview.jsx): its cards as far apart as the dashboard's */
+.client-over {
+  display: grid;
+  gap: 16px;
+}
+
+.client-over > * {
+  min-width: 0;
+}
+
+.client-over .stat-row {
+  margin: 16px 0 8px;
+}
+
+/* "Nothing logged on this day.", clear of the title and buttons over it */
+.client-empty {
+  margin-top: 12px;
+}
+
+.client-meals {
+  margin-top: 16px;
+}
+
+/* The card's edge is right under the last meal, so no line there */
+.client-meals .meal:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+/* A food to look at: Calories' own row is a button */
+.client-meals .meal-foods li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+/* A routine a PT added, in the client's list and in the PT's */
+.row-sub.from-pt {
+  margin-top: 4px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+/* ---------- The dashboard's calories (CaloriesCard.jsx) ---------- */
+
+/* The dashboard's calories (CaloriesCard.jsx): a ring per macro, with what's left and each macro
+   eaten out of its goal beside them */
+.kcal-rings {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin: 16px 0 20px;
+}
+
+.kcal-rings > div {
+  display: grid;
+  flex: 1;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Filled clockwise from the top */
+.macro-rings {
+  flex: none;
+  width: 124px;
+  height: 124px;
+  rotate: -90deg;
+}
+
+.macro-rings circle {
+  fill: none;
+  stroke-width: 9;
+}
+
+.macro-ring-track {
+  stroke: var(--muted);
+}
+
+.macro-ring-fill {
+  stroke: var(--protein);
+  stroke-linecap: round;
+}
+
+.macro-rings g:nth-child(2) .macro-ring-fill {
+  stroke: var(--carbs);
+}
+
+.macro-rings g:nth-child(3) .macro-ring-fill {
+  stroke: var(--fat);
+}
+
+.kcal-left {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+.kcal-left strong {
+  font-size: 2.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
+.macro-legend {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.macro-legend div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.macro-legend dt {
+  font-weight: 700;
+  color: var(--protein);
+}
+
+.macro-legend div:nth-child(2) dt {
+  color: var(--carbs);
+}
+
+.macro-legend div:nth-child(3) dt {
+  color: var(--fat);
+}
+
+.macro-legend dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.macro-legend dd span {
+  color: var(--muted-foreground);
+}
+
+/* A wide screen: bigger, to fill a card as tall as the body map beside it */
+@media (min-width: 1000px) {
+  .dash .kcal-rings {
+    gap: 32px;
+    max-width: 560px;
+    margin-block: auto;
+    padding-block: 16px 20px;
+  }
+
+  .dash .macro-rings {
+    width: 200px;
+    height: 200px;
+  }
+
+  .dash .kcal-left strong {
+    font-size: 3.25rem;
+  }
+
+  .dash .macro-legend {
+    gap: 8px;
+    font-size: 1rem;
+  }
+}

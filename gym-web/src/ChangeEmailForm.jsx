@@ -3,7 +3,7 @@ import { changeEmail } from './api';
 import confirmation from './confirmation';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
-import PasswordInput from './PasswordInput';
+import PasswordField from './PasswordField';
 import { providerName } from './socialSignIn';
 import useSubmit from './useSubmit';
 import { t } from './text';
@@ -39,15 +39,7 @@ export default function ChangeEmailForm({ token, hasPassword, confirmWith, onSen
           onChange={(e) => setEmail(e.target.value)}
         />
         {hasPassword && (
-          <div className="field">
-            <label htmlFor="email-password">{t('changeEmailForm.password')}</label>
-            <PasswordInput
-              id="email-password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
+          <PasswordField id="email-password" value={password} onChange={setPassword} />
         )}
       </div>
       <ErrorMsg>{message}</ErrorMsg>

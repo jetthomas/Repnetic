@@ -1,5 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import LoginForm from './LoginForm';
 import CreateAccountForm from './CreateAccountForm';
 import ReactivateAccountForm from './ReactivateAccountForm';
@@ -16,54 +15,39 @@ import ExportNote from './ExportNote';
 import HomeScreen from './HomeScreen';
 import ImportCard from './ImportCard';
 import NavBar from './NavBar';
-import OfflineCalories from './OfflineCalories';
-import NotFound from './NotFound';
+import OfflineApp from './OfflineApp';
 import { PrivacyPolicy, Terms } from './policies';
 import { POLICY_VERSION } from './policyVersion';
 import ProgressPage from './ProgressPage';
+import PublicPage from './PublicPage';
 import Reconnect from './Reconnect';
 import ResetPasswordForm from './ResetPasswordForm';
-import RetryIn from './RetryIn';
-import SegmentedNav from './SegmentedNav';
 import Skeleton from './Skeleton';
 import ThemeButton from './ThemeButton';
-import {
-  confirmEmail,
-  getMyCoach,
-  getProfile,
-  logout,
-  refresh,
-  seeAnnouncement,
-  setOnSessionExpired,
-  syncBilling,
-  verifyEmail,
-} from './api';
+import { confirmEmail, refresh, seeAnnouncement, setOnSessionExpired, verifyEmail } from './api';
 import { forgetChats } from './messages';
 import { forgetExercises } from './exerciseCache';
 import { forgetFoods } from './foodCache';
 import { endSession, flush, rememberUser, userIdOf } from './outbox';
 import { forgetShape } from './pageShape';
 import { forgetPush, resubscribe, tappedFrom } from './push';
+import { confirmEmailHere, endOnServer, LOG_OUT_OWED } from './session';
 import { forgetLoads } from './useLoad';
 import usePageTitle from './usePageTitle';
+import useProfile from './useProfile';
 import useUnread from './useUnread';
 import WhatsNew from './WhatsNew';
 import Welcome from './Welcome';
 import WorkoutScreen from './WorkoutScreen';
-import { Dumbbell, Utensils } from './icons';
-import { switchTo, t } from './text';
+import { t } from './text';
 
 // Downloaded when first opened, so the first visit is quicker. With no signal they still open: the
-// service worker keeps every file of the build (sw.js), and the phone apps have them inside
+// service worker keeps every file of the build (sw.js)
 const AdminScreen = lazy(() => import('./AdminScreen'));
 const ClientsScreen = lazy(() => import('./ClientsScreen'));
 const CoachScreen = lazy(() => import('./CoachScreen'));
 const PrivacyGate = lazy(() => import('./PrivacyGate'));
-const Unsubscribe = lazy(() => import('./Unsubscribe'));
 const RecipesScreen = lazy(() => import('./RecipesScreen'));
-const Tools = lazy(() => import('./Tools'));
-// The iPhone or Android app, not the website: it opens on Log in, never the Welcome page
-const native = Capacitor.isNativePlatform();
 
 // Each page's name in the browser's tab. Any other page shows the dashboard. '/privacy', '/terms',
 // '/tools' and '/unsubscribe' name themselves
@@ -88,52 +72,6 @@ const TITLES = {
 };
 const SIGNED_OUT = ['login', 'create', 'forgot', 'reset', 'reactivate'];
 
-// A new email's link works once, and StrictMode runs effects twice in development: both runs share
-// the one answer, or the second would show "invalid" over the first one's "Email changed"
-const emailConfirms = new Map();
-function confirmEmailOnce(token) {
-  if (!emailConfirms.has(token)) emailConfirms.set(token, confirmEmail(token));
-  return emailConfirms.get(token);
-}
-
-// The plan and name kept on this phone between visits (App's `saved`), with whose they are
-const SAVED_PROFILE = 'profile-saved';
-function savedProfile(token) {
-  try {
-    const kept = JSON.parse(localStorage.getItem(SAVED_PROFILE));
-    return kept?.user === userIdOf(token) ? kept : null;
-  } catch {
-    return null; // not JSON: as if nothing was saved
-  }
-}
-
-// On this phone while the server hasn't heard about a log out (no signal). Its "Stay logged in"
-// cookie still works, and only the server can clear it, so until then it mustn't sign anyone in
-const LOG_OUT_OWED = 'log-out-owed';
-
-// Tells the server to end the session, so its token and cookie stop working. With no signal it stays
-// owed: tried again once online, or when the app is next opened
-async function endOnServer(token) {
-  // A token over an hour old, or none left: the cookie gives a fresh one
-  const withCookie = async () => {
-    const { accessToken } = await refresh();
-    // Someone logged in while that was on its way: the session is theirs now
-    if (localStorage.getItem(LOG_OUT_OWED)) await logout(accessToken);
-  };
-  try {
-    if (!token) await withCookie();
-    else
-      await logout(token).catch((err) => {
-        if (err.status !== 401) throw err;
-        return withCookie();
-      });
-  } catch (err) {
-    // Only a 401 means there's no session left to end
-    if (err.status !== 401) return;
-  }
-  localStorage.removeItem(LOG_OUT_OWED);
-}
-
 export default function App() {
   // Who is signed in, as the API's login answer has it: { accessToken, isAdmin, twoFactor,
   // lastLogin, failedSince }. null = signed out
@@ -151,14 +89,14 @@ export default function App() {
     link.get('reset') ??
     (window.history.state?.page === 'reset' ? sessionStorage.getItem('reset') : null);
   const verifyToken = link.get('verify');
-  // A new email address's link. Like a reset link it skips the cookie (below): the login form is
-  // where its notice shows, and logging in after it loads the new address
+  // A new email address's link. Only the member who asked for it can use it, so it waits for a log in
+  // unless they stayed logged in here. Like a reset link it never opens the app: the login form is where
+  // its notice shows, and logging in after it loads the new address
   const emailToken = link.get('email');
+  const [emailWaits, setEmailWaits] = useState(!!emailToken);
   // Someone who signed up in the phone app is sent back to it after an email's link, by its own link
   const appLink =
-    !native &&
-    /iPhone|Android/.test(navigator.userAgent) &&
-    !!(resetToken || verifyToken || emailToken);
+    /iPhone|Android/.test(navigator.userAgent) && !!(resetToken || verifyToken || emailToken);
   // Stripe sends members back to /?membership=done (paid) or /?membership=cancelled
   const [membership] = useState(() =>
     new URLSearchParams(window.location.search).get('membership'),
@@ -170,8 +108,8 @@ export default function App() {
   );
   const [tapped, setTapped] = useState(openedBy);
   // A refresh keeps history.state (set by go() below), so it reopens the page the member was on.
-  // Otherwise 'home': on the website a signed-out visitor gets the Welcome page there. The phone apps,
-  // and the email links whose notice shows on the login form, open on Log in
+  // Otherwise 'home': on the website a signed-out visitor gets the Welcome page there. The
+  // email links whose notice shows on the login form open on Log in
   const [page, setPage] = useState(
     resetToken
       ? 'reset'
@@ -179,42 +117,19 @@ export default function App() {
         ? 'account'
         : (tapped?.page ??
           window.history.state?.page ??
-          (native || verifyToken || emailToken ? 'login' : 'home')),
+          (verifyToken || emailToken ? 'login' : 'home')),
   );
-  // Who is signed in: name, photo and membership, shared by the nav bar and the Account screen
-  const [profile, setProfile] = useState(null);
-  const [profileFailed, setProfileFailed] = useState(false); // the app opens without it, as with no signal
-  // Until it loads, the plan and name saved on this phone last visit, so a reload draws the right
-  // tabs, pages and name at once. Only this member's (another's is never shown); gone on log out
-  const saved = useMemo(() => token && savedProfile(token), [token]);
-  const known = profile ?? saved;
-  // Something may still have to be answered before the app opens (AgeGate, PrivacyGate), and only the
-  // profile says so: the logo till then, not a page the question then replaces. Not for a member who
-  // had answered it all when this phone last saved them
-  const opening = !profile && !profileFailed && saved?.policy !== POLICY_VERSION;
-  useEffect(() => {
-    if (!profile || !token) return;
-    const { plus, isCoach, hasPt, pastPt, firstName, lastName, email } = profile;
-    const policy = profile.ageChecked === false ? null : profile.privacyAccepted;
-    try {
-      localStorage.setItem(
-        SAVED_PROFILE,
-        JSON.stringify({
-          user: userIdOf(token),
-          plus,
-          isCoach,
-          hasPt,
-          pastPt,
-          firstName,
-          lastName,
-          email,
-          policy,
-        }),
-      );
-    } catch {
-      // Phone storage full: only next visit's quick start is lost, the live profile still shows
-    }
-  }, [profile, token]);
+  const {
+    profile,
+    setProfile,
+    known,
+    opening,
+    coach,
+    loadCoach,
+    ptChanged,
+    coachChanged,
+    forget: forgetProfile,
+  } = useProfile(token, membership);
   // Repnetic Plus: paid, or an admin. The server checks it again on every Plus request
   // undefined on a first visit until the profile loads: neither Plus nor not, so a page holds its
   // place instead of flashing the Upgrade to Plus card at a member who has it
@@ -224,8 +139,8 @@ export default function App() {
   const [email, setEmail] = useState('');
   const [notice, setNotice] = useState('');
   // True until the "Stay logged in" cookie has been tried, so the login form doesn't flash.
-  // A reset or email link skips the cookie (see below), so there's nothing to wait for
-  const [checking, setChecking] = useState(!resetToken && !emailToken);
+  // A reset link skips the cookie (see below), so there's nothing to wait for
+  const [checking, setChecking] = useState(!resetToken);
   const [visit, setVisit] = useState(0);
   const [unread, markRead] = useUnread(token, !!(known?.isCoach || ptTab));
   // Opened with no signal by a member who stayed logged in: only the workout and calories screens,
@@ -236,26 +151,17 @@ export default function App() {
   const [offlineTab, setOfflineTab] = useState('workout'); // or 'calories', its other tab
   // Whose workout offline mode holds: the cookie that signs in again may be someone else's
   const offlineOwner = useRef(null);
-  // Goes up on each log out, so a profile still loading for the last member can't land on the next
-  const login = useRef(0);
   // Who is signed in, for logOut: a ref, as the session-expired handler keeps the first render's logOut
   const member = useRef(null);
   useEffect(() => {
     if (token) member.current = userIdOf(token);
   }, [token]);
-  // Whose photo the profile shows: a token renewed (each hour) checks the rest without downloading it
-  const photoOf = useRef(null);
-  // The last /me/coach answer (loadCoach): null until a dashboard visit asks
-  const [coach, setCoach] = useState(null);
-  // A profile checked without its photo keeps the one shown
-  const withPhotoKept = (p) => (old) => ({ ...p, avatar: old?.avatar ?? null });
-
   usePageTitle(
     window.location.pathname.length > 1
       ? null
       : token
         ? (!SIGNED_OUT.includes(page) && TITLES[page]) || t('app.dashboard')
-        : page === 'home' && !native
+        : page === 'home'
           ? t('app.workoutAndCalorieTracker')
           : TITLES[SIGNED_OUT.includes(page) ? page : 'login'],
   );
@@ -306,15 +212,27 @@ export default function App() {
       verifyEmail(verifyToken)
         .then(() => setNotice(t('app.emailConfirmedLogInTo')))
         .catch((err) => setNotice(err.message));
-    if (emailToken)
-      confirmEmailOnce(emailToken)
-        .then(() => setNotice(t('app.emailChangedLogInTo')))
-        .catch((err) => setNotice(err.message));
     // A reset link is for whoever it was emailed to, who may not be the member who stayed logged in
     // on this phone: it opens the reset form, not their dashboard. Saving the new password signs
     // out every session of that account anyway
-    if (localStorage.getItem(LOG_OUT_OWED)) endOnServer().finally(() => setChecking(false));
-    else if (!resetToken && !emailToken)
+    if (localStorage.getItem(LOG_OUT_OWED))
+      endOnServer().finally(() => {
+        if (emailToken) setNotice(t('app.logInToChangeEmail'));
+        setChecking(false);
+      });
+    else if (emailToken)
+      confirmEmailHere(emailToken)
+        .then(() => {
+          setEmailWaits(false);
+          setNotice(t('app.emailChangedLogInTo'));
+        })
+        .catch((err) => {
+          // 401: nobody stayed logged in here. Anything the API says about the link itself ends it
+          if (err.status === 400 || err.status === 409) setEmailWaits(false);
+          setNotice(err.status === 401 ? t('app.logInToChangeEmail') : err.message);
+        })
+        .finally(() => setChecking(false));
+    else if (!resetToken)
       refresh()
         .then(signedInWithCookie)
         .catch((err) => {
@@ -357,6 +275,7 @@ export default function App() {
       setNotice(t('app.yourSessionExpiredLogIn'));
       return null;
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- logOut, as said above
   }, [resetToken, verifyToken, emailToken, membership, openedBy]);
   // A log out made with no signal reaches the server as soon as there is some
   useEffect(() => {
@@ -364,51 +283,6 @@ export default function App() {
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
   }, []);
-  // Right after paying, the webhook may still be on its way, so ask again every 2 s for up to 10 s
-  useEffect(() => {
-    if (!token) return;
-    let tries = membership === 'done' ? 5 : 1;
-    let timer;
-    let plusNow = false;
-    // The token changed (a new hour, or logged out): this load is no longer the one to show
-    let stale = false;
-    // sync: back from Stripe, so the API reads Stripe itself first in case the webhook failed.
-    // If that fails too, the profile still shows whatever the webhook saved
-    const check = (sync) => {
-      clearTimeout(timer);
-      const me = userIdOf(token);
-      const photo = photoOf.current !== me;
-      (sync ? syncBilling(token).catch(() => {}) : Promise.resolve())
-        .then(() => getProfile(token, photo))
-        .then((p) => {
-          if (stale) return;
-          if (photo) photoOf.current = me;
-          setProfile(photo ? p : withPhotoKept(p));
-          // Picked on another of their devices
-          if (p.language) switchTo(p.language);
-          plusNow = p.plus;
-          tries -= 1;
-          if (!p.plus && tries > 0) timer = setTimeout(() => check(sync), 2000);
-        })
-        .catch(() => stale || setProfileFailed(true));
-    };
-    check(membership === 'done');
-    // The home-screen app opens Stripe in a separate browser view, so check again when it's back on screen.
-    // Only after Continue to payment (UpgradeDialog), and only until they have Plus: otherwise every
-    // app switch between sets would ask Stripe and download the profile again
-    const onShow = () =>
-      document.visibilityState === 'visible' &&
-      !plusNow &&
-      sessionStorage.getItem('checkout') &&
-      check(true);
-    document.addEventListener('visibilitychange', onShow);
-    return () => {
-      stale = true;
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onShow);
-    };
-  }, [token, membership]);
-
   // Offline mode: sign in properly as soon as there's signal again (RetryIn, below)
   const signInAgain = () =>
     refresh()
@@ -442,58 +316,17 @@ export default function App() {
     return () => window.removeEventListener('popstate', onBack);
   }, [page]);
 
-  // After a PT link changes: the tabs and the dashboard's invite card read hasPt and ptInvites from it.
-  // Not if they logged out meanwhile: it's the last member's
-  const reloadProfile = () => {
-    const mine = login.current;
-    getProfile(token, false)
-      .then((p) => mine === login.current && setProfile(withPhotoKept(p)))
-      .catch(() => {});
-  };
-  // The member ended their PT, or deleted messages from one. now: { hasPt, pastPt }; with neither the PT tab goes
-  // at once, even if the profile then fails to load
-  const ptChanged = (now) => {
-    setProfile((p) => p && { ...p, ...now });
-    reloadProfile();
-  };
   // What's new closed: seen. If saving that fails it shows again next time, which is all that's lost
   const closeAnnouncement = () => {
     seeAnnouncement(token, profile.announcement.id).catch(() => {});
     setProfile((p) => ({ ...p, announcement: null }));
   };
 
-  // Back on the dashboard (its tab, or the back gesture): a PT's invite sent meanwhile shows, and a
-  // link the PT ended goes. /me/coach, not the whole profile with its photo. The dashboard's invite
-  // card shows this answer rather than asking again
-  const loadCoach = () => {
-    const mine = login.current;
-    getMyCoach(token)
-      .then((c) => {
-        if (mine !== login.current) return;
-        setCoach(c);
-        setProfile(
-          (p) =>
-            p && {
-              ...p,
-              ptInvites: c.invites.length,
-              hasPt: !!c.active,
-              pastPt: c.past?.length > 0,
-            },
-        );
-      })
-      .catch(() => {});
-  };
   useEffect(() => {
     if (!visit || page !== 'home' || !token) return;
     loadCoach();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once a visit, not again when the token renews
   }, [visit]);
-  // An invite answered on the dashboard: the card goes, and Accept brings the PT tab
-  const coachChanged = () => {
-    reloadProfile();
-    loadCoach();
-  };
-
   // `from`: the page it was opened from, so a Back button can step back to it (Recipes, Account)
   function go(next) {
     const here = window.history.state;
@@ -569,14 +402,11 @@ export default function App() {
   }
 
   function logOut() {
-    login.current += 1;
     // Their foods and exercise list, kept for offline mode, which needs "Stay logged in": logged
     // out, nothing reads them. Workouts and foods waiting to upload stay, for their next login.
     // Offline mode has no token: its member is the remembered one
     const me = member.current ?? userIdOf(null);
     member.current = null;
-    photoOf.current = null;
-    setCoach(null);
     setTapped(null);
     forgetPush();
     forgetChats();
@@ -587,10 +417,8 @@ export default function App() {
     forgetLoads();
     forgetShape();
     dropExport();
-    localStorage.removeItem(SAVED_PROFILE);
+    forgetProfile();
     setSession(null);
-    setProfile(null);
-    setProfileFailed(false);
     setPage('login');
     // Back online after a finished offline workout leaves offline mode set underneath
     endSession();
@@ -766,38 +594,8 @@ export default function App() {
     );
   }
 
-  // The addresses the app stores, Stripe and marketing emails link to, and the free tools: readable with
-  // no account, so they come before signing in. A link, not go(): a full page load, as the visitor may have arrived from outside the app
-  // Any other address but '/' (where the app, emails and Stripe all lead) is a mistyped or old link
-  // An app-scheme address (capacitor://localhost) can have an empty path
-  const path = window.location.pathname || '/';
-  const policy =
-    {
-      '/privacy': [t('app.privacyPolicy'), <PrivacyPolicy key="privacy" />],
-      '/terms': [t('app.terms'), <Terms key="terms" />],
-      '/unsubscribe': [t('unsubscribe.unsubscribe'), <Unsubscribe key="unsubscribe" />],
-      '/tools': [
-        t('app.freeGymCalculators'),
-        <Tools key="tools" member={!!localStorage.getItem(SAVED_PROFILE)} />,
-      ],
-    }[path] ??
-    (path !== '/' && [t('app.pageNotFound'), <NotFound key="404" />]);
-  if (policy) {
-    return (
-      <div className="admin-page">
-        <main className="admin-content">
-          <a className="ghost-btn back-btn" href="/">
-            {t('app.backToRepnetic')}
-          </a>
-          <div className="page-head">
-            <h1 className="page-title">{policy[0]}</h1>
-          </div>
-          <Suspense fallback={<Skeleton cards={1} />}>{policy[1]}</Suspense>
-        </main>
-        <ThemeButton />
-      </div>
-    );
-  }
+  // Any address but '/' needs no account (PublicPage.jsx)
+  if (window.location.pathname !== '/') return <PublicPage path={window.location.pathname} />;
 
   // Trying the "Stay logged in" cookie takes up to 6 s on weak gym signal: the logo, not a blank screen
   const splash = (
@@ -812,51 +610,17 @@ export default function App() {
   // OfflineCalories calls openCalories once no food is half typed
   if (offline && !(token && offlineDone && offlineTab === 'workout')) {
     return (
-      <div className="admin-page">
-        {tabs.calories && (
-          <header className="nav">
-            <Brand />
-            <SegmentedNav
-              className="nav-links"
-              label={t('app.main')}
-              items={[
-                { value: 'workout', label: t('app.workout'), icon: <Dumbbell /> },
-                { value: 'calories', label: t('app.calories'), icon: <Utensils /> },
-              ]}
-              value={offlineTab}
-              onChange={setOfflineTab}
-            />
-          </header>
-        )}
-        {/* Its height held once signed in, so the page under it stays put */}
-        <p className="offline-note">
-          {token ? (
-            t('app.backOnline')
-          ) : (
-            <>
-              {serverDown ? t('app.ourServerIsDown') : t('app.noSignal')}{' '}
-              <RetryIn onTry={signInAgain} />
-            </>
-          )}
-        </p>
-        {offlineTab === 'calories' && <OfflineCalories online={!!token} onOnline={openCalories} />}
-        {/* Kept mounted behind Calories, so a rest keeps counting down and its alert stays set */}
-        <div hidden={offlineTab === 'calories'}>
-          {offlineDone ? (
-            <main className="admin-content">
-              <p className="hint" role="status">
-                {t('app.yourWorkoutIsSavedOn')}
-              </p>
-            </main>
-          ) : (
-            <WorkoutScreen
-              token={token}
-              onDone={() => (token ? setOffline(false) : setOfflineDone(true))}
-            />
-          )}
-        </div>
-        <DraftAsk />
-      </div>
+      <OfflineApp
+        token={token}
+        serverDown={serverDown}
+        calories={tabs.calories}
+        tab={offlineTab}
+        onTab={setOfflineTab}
+        done={offlineDone}
+        onDone={() => (token ? setOffline(false) : setOfflineDone(true))}
+        onRetry={signInAgain}
+        onOpenCalories={openCalories}
+      />
     );
   }
 
@@ -867,7 +631,23 @@ export default function App() {
       <ThemeButton />
     </>
   );
-  const loggedIn = ({ remember, ...login }) => {
+  const loggedIn = async ({ remember, ...login }) => {
+    // The new email's link was waiting for this. Changing it signs them out again, so what shows is still
+    // the login form
+    if (emailWaits) {
+      let said = t('app.emailChangedLogInTo');
+      try {
+        await confirmEmail(login.accessToken, emailToken);
+      } catch (err) {
+        // No signal, or the server is down: the next log in tries again
+        if (!err.status || err.status >= 500) throw err;
+        said = err.message;
+      }
+      localStorage.removeItem(LOG_OUT_OWED);
+      setEmailWaits(false);
+      backToLogin('', said);
+      return;
+    }
     // Not staying logged in also forgets whoever did before on this phone, as the API drops
     // their cookie: offline mode would otherwise open as them
     rememberUser(remember ? login.accessToken : null);
@@ -892,15 +672,16 @@ export default function App() {
   }
   // go(), so the browser's Back button returns here from Sign up or Log in. Its light or dark button
   // is in its own footer
-  if (!token && page === 'home' && !native) {
+  if (!token && page === 'home') {
     return <Welcome onCreateAccount={() => go('create')} onLogIn={() => go('login')} />;
   }
   if (!token) {
     return signedOut(
       <LoginForm
+        // A fresh form after the new email's link used the last one
+        key={emailWaits ? 'email' : 'login'}
         initialEmail={email}
-        // On the website the logo leads back to the Welcome page; the apps have none
-        onHome={native ? undefined : () => go('home')}
+        onHome={() => go('home')}
         notice={notice}
         appLink={appLink}
         onLoggedIn={loggedIn}

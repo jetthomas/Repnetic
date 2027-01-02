@@ -20,12 +20,12 @@ use ring::{
 use serde_json::json;
 use tokio::sync::Semaphore;
 
-use crate::coaching::duplicate;
 use crate::extractors::AuthUser;
 use crate::messages::unread_of;
 use crate::models::{PushDevice, PushGone, PushKey};
 use crate::state::{
-    ApiResult, AppState, Db, all_rows, bad_request, col, connect, count_rows, internal, one_row,
+    ApiResult, AppState, Db, all_rows, bad_request, col, connect, count_rows, duplicate, internal,
+    one_row,
 };
 use crate::text::{Language, fill, speaking, t};
 

@@ -52,8 +52,7 @@ struct WeightSheet: View {
     @State private var all = false
     @State private var asking = false
     @State private var removing: WeighIn?
-    @State private var saving = false
-    @State private var message = ""
+    @State private var saving = Saving()
     @State private var logged = 0 // each one buzzes
 
     private let unit = Settings.unit
@@ -72,14 +71,14 @@ struct WeightSheet: View {
             }
             LogBox(
                 label: String(localized: "Today's weight (\(unit.rawValue))"), typed: $typed, logged: today.map { plain(unit.from(kg: $0.kg)) },
-                check: check, tried: tried, ready: stats.weights != nil && !saving) { log(closing: false) }
-            if !message.isEmpty { Text(verbatim: message).archivo(14).foregroundStyle(Color.wrong) }
+                check: check, tried: tried, ready: stats.weights != nil && !saving.busy) { log(closing: false) }
+            if !saving.message.isEmpty { Text(verbatim: saving.message).archivo(14).foregroundStyle(Color.wrong) }
             if let goal = stats.goalKg { GoalBox(kg: goal, latest: weights.last?.kg, unit: unit) }
             if weights.count > 1 {
                 WeightTrend(weights: weights, goalKg: stats.goalKg ?? nil, unit: unit)
             } else if stats.weights != nil {
                 Text("Log your weight on two different days to see your trend.").archivo(14).foregroundStyle(Color.quiet)
-            } else if message.isEmpty {
+            } else if saving.message.isEmpty {
                 Grey(height: 140, radius: 12).accessibilityLabel("Loading")
             }
             if !weights.isEmpty {
@@ -95,7 +94,7 @@ struct WeightSheet: View {
                 .padding(.top, 4)
             }
         } foot: {
-            Button(saving ? "Saving…" : "Done") { log(closing: true) }.buttonStyle(MainButton()).disabled(saving || !typed.isEmpty && stats.weights == nil)
+            Button(saving.busy ? "Saving…" : "Done") { log(closing: true) }.buttonStyle(MainButton()).disabled(saving.busy || !typed.isEmpty && stats.weights == nil)
         }
         .sensoryFeedback(.success, trigger: logged)
         .task { await load() }
@@ -113,9 +112,9 @@ struct WeightSheet: View {
         async let goal: Void? = try? stats.loadGoal() // the sheet works without it
         do {
             try await stats.loadWeights()
-            message = ""
+            saving.message = ""
         } catch {
-            if !Task.isCancelled { message = error.localizedDescription }
+            if !Task.isCancelled { saving.message = error.localizedDescription }
         }
         _ = await goal
     }
@@ -138,15 +137,9 @@ struct WeightSheet: View {
     }
 
     private func run(_ save: @escaping () async throws -> Void) {
-        (saving, message) = (true, "")
-        Task {
-            defer { saving = false }
-            do {
-                try await save()
-                try? await stats.loadWeights()
-            } catch {
-                message = error.localizedDescription
-            }
+        saving.run {
+            try await save()
+            try? await stats.loadWeights()
         }
     }
 }
@@ -158,21 +151,20 @@ private struct GoalBox: View {
     let unit: WeightUnit
     @Environment(Stats.self) private var stats
     @State private var typed: String? // nil: not being changed
-    @State private var saving = false
-    @State private var message = ""
+    @State private var saving = Saving()
 
     var body: some View {
         if let typed {
             let check = typed.isEmpty ? Check(error: String(localized: "Enter a weight.")) : bodyWeightCheck(typed, unit)
             VStack(alignment: .leading, spacing: 12) {
                 FormBox(label: String(localized: "Goal weight (\(unit.rawValue))"), value: typed, kind: .decimal, check: check) { self.typed = $0 }
-                if !message.isEmpty { Text(verbatim: message).archivo(14).foregroundStyle(Color.wrong) }
+                if !saving.message.isEmpty { Text(verbatim: saving.message).archivo(14).foregroundStyle(Color.wrong) }
                 HStack(spacing: 8) {
                     Button("Cancel") { self.typed = nil }.buttonStyle(MainButton(outline: true))
-                    Button(saving ? "Saving…" : "Save") { save(Double(typed).map(unit.toKg)) }.buttonStyle(MainButton()).disabled(saving || check.error != nil)
+                    Button(saving.busy ? "Saving…" : "Save") { save(Double(typed).map(unit.toKg)) }.buttonStyle(MainButton()).disabled(saving.busy || check.error != nil)
                 }
                 if kg != nil {
-                    Button { save(nil) } label: { Text("Remove goal").foregroundStyle(Color.wrong) }.buttonStyle(TextButton()).disabled(saving).padding(.vertical, -6)
+                    Button { save(nil) } label: { Text("Remove goal").foregroundStyle(Color.wrong) }.buttonStyle(TextButton()).disabled(saving.busy).padding(.vertical, -6)
                 }
             }
             .padding(16).group()
@@ -194,18 +186,12 @@ private struct GoalBox: View {
         }
     }
 
-    private func open() { (typed, message) = (kg.map { plain(unit.from(kg: $0)) } ?? "", "") }
+    private func open() { (typed, saving.message) = (kg.map { plain(unit.from(kg: $0)) } ?? "", "") }
 
     private func save(_ kg: Double?) {
-        (saving, message) = (true, "")
-        Task {
-            defer { saving = false }
-            do {
-                try await stats.saveGoal(kg)
-                typed = nil
-            } catch {
-                message = error.localizedDescription
-            }
+        saving.run {
+            try await stats.saveGoal(kg)
+            typed = nil
         }
     }
 }
@@ -217,8 +203,7 @@ struct MeasurementsSheet: View {
     @State private var part = Tape.Part.waist
     @State private var typed = ""
     @State private var tried = false
-    @State private var saving = false
-    @State private var message = ""
+    @State private var saving = Saving()
     @State private var logged = 0
 
     private let unit = Tape.Unit(Settings.unit)
@@ -233,9 +218,9 @@ struct MeasurementsSheet: View {
             }
             LogBox(
                 label: String(localized: "\(part.name) today (\(unit.rawValue))"), typed: $typed, logged: today.map { plain(unit.from(cm: $0.cm)) },
-                check: check, tried: tried, ready: stats.tapes != nil && !saving) { log(closing: false) }
+                check: check, tried: tried, ready: stats.tapes != nil && !saving.busy) { log(closing: false) }
                 .id(part) // a new box, as one being typed in keeps its own text
-            if !message.isEmpty { Text(verbatim: message).archivo(14).foregroundStyle(Color.wrong) }
+            if !saving.message.isEmpty { Text(verbatim: saving.message).archivo(14).foregroundStyle(Color.wrong) }
             if !tapes.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Tape.byPart(tapes), id: \.part) { part, first, last in
@@ -245,17 +230,17 @@ struct MeasurementsSheet: View {
                             label: String(localized: "Remove \(part.name), \(value) on \(on)")) { run { try await stats.remove(last) } }
                     }
                 }
-                .disabled(saving)
+                .disabled(saving.busy)
             } else if stats.tapes != nil {
                 Text("Log a measurement to see how it changes over time.").archivo(14).foregroundStyle(Color.quiet)
-            } else if message.isEmpty {
+            } else if saving.message.isEmpty {
                 Grey(height: 60, radius: 12).accessibilityLabel("Loading")
             }
         } foot: {
-            Button(saving ? "Saving…" : "Done") { log(closing: true) }.buttonStyle(MainButton()).disabled(saving || !typed.isEmpty && stats.tapes == nil)
+            Button(saving.busy ? "Saving…" : "Done") { log(closing: true) }.buttonStyle(MainButton()).disabled(saving.busy || !typed.isEmpty && stats.tapes == nil)
         }
         .sensoryFeedback(.success, trigger: logged)
-        .task { do { try await stats.loadTapes() } catch { if !Task.isCancelled { message = error.localizedDescription } } }
+        .task { do { try await stats.loadTapes() } catch { if !Task.isCancelled { saving.message = error.localizedDescription } } }
     }
 
     private func log(closing: Bool) {
@@ -275,15 +260,9 @@ struct MeasurementsSheet: View {
     }
 
     private func run(_ save: @escaping () async throws -> Void) {
-        (saving, message) = (true, "")
-        Task {
-            defer { saving = false }
-            do {
-                try await save()
-                try? await stats.loadTapes()
-            } catch {
-                message = error.localizedDescription
-            }
+        saving.run {
+            try await save()
+            try? await stats.loadTapes()
         }
     }
 }

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -200,8 +201,8 @@ fun WeightTrend(weights: List<WeighIn>, goalKg: Double?, unit: WeightUnit) {
                 if (goal != null) {
                     val y = y(goal) * size.height
                     level(y, quiet, PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
-                    // Under the line when there's no room over it
-                    text(word, quiet) { Offset(left + w - it.width, if (y < it.height + 2.dp.toPx()) y + 2.dp.toPx() else y - it.height - 2.dp.toPx()) }
+                    // At the left, clear of the latest weight, and under the line when there's no room over it
+                    text(word, quiet) { Offset(left, if (y < it.height + 2.dp.toPx()) y + 2.dp.toPx() else y - it.height - 2.dp.toPx()) }
                 }
                 if (at != null) drawLine(quiet, Offset(spot(now).x, 0f), Offset(spot(now).x, size.height), 1.dp.toPx())
                 drawPath(through(values.indices.map(::spot)), ink, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
@@ -213,9 +214,10 @@ fun WeightTrend(weights: List<WeighIn>, goalKg: Double?, unit: WeightUnit) {
     }
 }
 
-// "24 Dec" and "Thu 24 Dec", with the year only when it isn't this one
-val LocalDate.short get() = text(if (year == LocalDate.now().year) "dMMM" else "dMMMy")
-val LocalDate.withWeekday get() = text(if (year == LocalDate.now().year) "EEEdMMM" else "EEEdMMMy")
+// "24 Dec" and "Thu 24 Dec", with the year only when it's far enough away to be unclear, as on the website
+val LocalDate.isFar get() = abs(ChronoUnit.DAYS.between(this, LocalDate.now())) >= 300
+val LocalDate.short get() = text(if (isFar) "dMMMy" else "dMMM")
+val LocalDate.withWeekday get() = text(if (isFar) "EEEdMMMy" else "EEEdMMM")
 
 // The app's texts, for the working-out that writes them
 @Composable

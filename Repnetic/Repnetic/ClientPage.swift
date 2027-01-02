@@ -297,7 +297,7 @@ private struct ClientRoutines: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: routine.name).archivo(16, weight: 600).foregroundStyle(Color.ink)
-                            Text(verbatim: routine.exercises.map(\.name).joined(separator: ", ")).archivo(13).foregroundStyle(Color.quiet)
+                            Text(verbatim: routine.summary).archivo(13).foregroundStyle(Color.quiet)
                             if routine.fromPt { Text("From you").archivo(13).foregroundStyle(Color.quiet) }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
@@ -348,7 +348,6 @@ private struct TargetBoxes: View {
     @State private var saving = false
     @State private var saved = false
     @State private var message = ""
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var targets: Profile {
         Profile(goal: answers.goal ?? .maintain, kcalTarget: Int(answers.kcal), proteinTargetG: Int(answers.protein), carbsTargetG: Int(answers.carbs), fatTargetG: Int(answers.fat))
@@ -363,11 +362,7 @@ private struct TargetBoxes: View {
             labelled("Goal") { Segmented(options: Profile.Goal.allCases.map { ($0, $0.words.name) }, picked: answers.goal ?? .maintain) { answers.goal = $0 } }
             FormBox(label: String(localized: "Daily calories"), value: answers.kcal, kind: .digits(5), check: answers.kcalCheck) { answers.kcal = $0 }
             labelled("Or set macros") {
-                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .fieldBox, spacing: 12))) {
-                    grams("Protein (g)", \.protein)
-                    grams("Carbs (g)", \.carbs)
-                    grams("Fat (g)", \.fat)
-                }
+                MacroBoxes(answers: $answers)
             }
             VStack(alignment: .leading, spacing: 4) {
                 if some {
@@ -392,11 +387,6 @@ private struct TargetBoxes: View {
             Button(saving ? "Saving…" : "Save", action: save).buttonStyle(MainButton()).disabled(saving || some || bad || badBoxes)
         }
         .onChange(of: targets) { saved = false }
-    }
-
-    private func grams(_ label: String.LocalizationValue, _ part: WritableKeyPath<TargetAnswers, String>) -> some View {
-        let text = answers[keyPath: part]
-        return FormBox(label: String(localized: label), value: text, kind: .digits(4), check: TargetAnswers.gramsCheck(text)) { answers[keyPath: part] = $0 }
     }
 
     private func latest(_ last: WeighIn?) -> some View {

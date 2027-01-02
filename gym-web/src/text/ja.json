@@ -159,6 +159,7 @@
     "workoutAndCalorieTracker": "ワークアウトとカロリーの記録",
     "emailConfirmedLogInTo": "メールを確認しました。ここまたはアプリでログインしてください。",
     "emailChangedLogInTo": "メールを変更しました。ログインして続けてください。",
+    "logInToChangeEmail": "変更を完了するには、以前のメールアドレスでログインしてください。",
     "yourSessionExpiredLogIn": "セッションが切れました。もう一度ログインしてください。",
     "backToDashboard": "ホームに戻る",
     "backToAccount": "アカウントに戻る",
@@ -211,7 +212,6 @@
     "goal": "目標",
     "weight": "体重 ({unit})",
     "heightCm": "身長 (cm)",
-    "dateOfBirth": "生年月日",
     "sex": "性別",
     "preferNotToSay": "回答しない",
     "female": "女性",
@@ -289,7 +289,6 @@
   },
   "changeEmailForm": {
     "newEmailAddress": "新しいメールアドレス",
-    "password": "パスワード",
     "wellEmailALinkTo": "そのアドレスにリンクを送ります。開くまで何も変わりません。{provider}で本人確認があります。",
     "wellEmailALinkTo2": "そのアドレスにリンクを送ります。開くまで何も変わりません。",
     "sending": "送信中…",
@@ -427,6 +426,7 @@
     "noClientsYetInviteOne": "まだクライアントはいません。上から招待しましょう。",
     "inviteSent": "{date}に招待",
     "end": "終了",
+    "endCoaching": "指導を終了",
     "cancel": "キャンセル",
     "messagesWith": "{name}さんとのメッセージ",
     "open": "開く",
@@ -601,11 +601,9 @@
     "none": "なし",
     "mainMuscles": "主に鍛える筋肉",
     "secondaryMuscles": "補助的に鍛える筋肉",
-    "saving": "保存中…",
     "saveChanges": "変更を保存",
     "addExercise": "種目を追加",
-    "deleteExercise": "種目を削除",
-    "cancel": "キャンセル"
+    "deleteExercise": "種目を削除"
   },
   "exerciseLibrary": {
     "andFromAnyRoutineIts": "、含まれるすべてのルーティンからも",
@@ -734,6 +732,10 @@
     "forgotPassword": "パスワードを忘れた",
     "sending": "送信中…",
     "sendResetLink": "再設定リンクを送る"
+  },
+  "formFoot": {
+    "saving": "保存中…",
+    "cancel": "キャンセル"
   },
   "goalWeight": {
     "goalWeight": "目標体重 ({unit})",
@@ -880,7 +882,6 @@
     "back": "戻る",
     "logYourWorkoutsAndCalories": "ワークアウトとカロリーを記録して、進歩を確認しましょう。",
     "logIn": "ログイン",
-    "password": "パスワード",
     "forgotPassword": "パスワードを忘れた場合",
     "stayLoggedInFor30": "30日間ログインしたままにする",
     "reactivateAccount": "アカウントを再開",
@@ -973,7 +974,8 @@
     "enterYourPassword": "パスワードを入力してください。",
     "hidePassword": "パスワードを隠す",
     "showPassword": "パスワードを表示",
-    "capsLockIsOn": "Caps Lockがオンです"
+    "capsLockIsOn": "Caps Lockがオンです",
+    "password": "パスワード"
   },
   "plateSheet": {
     "plates": "プレート",
@@ -1074,7 +1076,6 @@
   "reactivateAccountForm": {
     "accountReactivatedLogInTo": "アカウントを再開しました。続けるにはログインしてください。",
     "reactivateAccount": "アカウントを再開",
-    "password": "パスワード",
     "reactivating": "再開中…"
   },
   "readySplits": {
@@ -1122,11 +1123,9 @@
     "aServing": "1食分：",
     "method": "作り方",
     "aStepALine": "1行に1ステップ",
-    "saving": "保存中…",
     "saveChanges": "変更を保存",
     "saveRecipe": "レシピを保存",
-    "deleteRecipe": "レシピを削除",
-    "cancel": "キャンセル"
+    "deleteRecipe": "レシピを削除"
   },
   "recipesScreen": {
     "deleted": "{name}を削除しました。",
@@ -1232,11 +1231,9 @@
     "suggestedNext": "次のおすすめ",
     "addFor": "{name}を追加（{why}）",
     "add": "+ 追加",
-    "saving": "保存中…",
     "saveChanges": "変更を保存",
     "saveRoutine": "ルーティンを保存",
     "deleteRoutine": "ルーティンを削除",
-    "cancel": "キャンセル",
     "addToRoutine": "ルーティンに追加",
     "rirMustBe0To": "RIRは0〜10にしてください。",
     "sets": "セット",
@@ -1268,7 +1265,8 @@
     "readyMadePlans": "+ 用意されたプラン"
   },
   "routineText": {
-    "itsExercisesWereDeleted": "含まれていた種目は削除されました。"
+    "itsExercisesWereDeleted": "含まれていた種目は削除されました。",
+    "andMore": "{name}、ほか{n}種目"
   },
   "serverDown": {
     "ourServerIsDownRight": "現在サーバーが停止しています",
@@ -1392,7 +1390,6 @@
     "useARecoveryCode": "リカバリーコードを使う"
   },
   "twoFactorDisable": {
-    "password": "パスワード",
     "checking": "確認中…",
     "turnOffTwoFactor": "2段階認証をオフにする"
   },
@@ -1401,7 +1398,6 @@
     "download": "ダウンロード",
     "iveSavedThem": "保存しました",
     "enterYourPasswordThenScan": "パスワードを入力し、表示されたコードを認証アプリで読み取ってください。",
-    "password": "パスワード",
     "starting": "開始中…",
     "continue": "続ける",
     "scanThisWithYourAuthenticator": "認証アプリで読み取り、表示された6桁のコードを入力してください。",
@@ -1831,7 +1827,6 @@
     "triceps": "上腕三頭筋"
   },
   "plusPrice": {
-    "everyS": "{intervalCount}期間（{interval}）ごとに{each}",
     "months": {
       "other": "{n}か月ごとに{each}"
     },
@@ -1842,10 +1837,6 @@
   "push": {
     "notificationsArentReadyYetReload": "通知の準備ができていません。ページを再読み込みして、もう一度お試しください。",
     "notificationsDidntTurnOnCheck": "通知をオンにできませんでした。接続を確認して、もう一度お試しください。"
-  },
-  "restAlert": {
-    "restOver": "休憩終了",
-    "timeForYourNextSet": "次のセットの時間です。"
   },
   "routineBody": {
     "setsMustBe1To": "セット数は1〜20にしてください。"

@@ -88,7 +88,10 @@ test('every text the code asks for is in the English file', () => {
 });
 
 test('no words in the CSS, where they would stay English', () => {
-  const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8');
+  const folder = new URL('./styles/', import.meta.url);
+  const css = readdirSync(folder)
+    .map((file) => readFileSync(new URL(file, folder), 'utf8'))
+    .join('\n');
   const drawn = [...css.matchAll(/content: '((?:\\.|[^'])*)'/g)].map(([, text]) => text);
   assert.ok(drawn.length);
   // \A is a line break

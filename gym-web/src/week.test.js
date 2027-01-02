@@ -66,10 +66,12 @@ test('days move across months and daylight saving', () => {
   assert.equal(addDays('2026-10-03', 2), '2026-10-05');
 });
 
-test('a date from another year shows its year; this year it goes without', () => {
-  const year = String(new Date().getFullYear());
+test('a date shows its year once it is far off, not because a new year has begun', () => {
+  const away = (days) => new Date(Date.now() + days * 24 * 60 * 60_000);
+  for (const days of [0, -200, 200]) assert.doesNotMatch(shortDate(away(days)), /\d{4}/);
+  for (const days of [-310, 310])
+    assert.match(shortDate(away(days)), new RegExp(away(days).getFullYear()));
   assert.match(shortDate('2020-03-01T12:00:00'), /2020/);
-  assert.doesNotMatch(shortDate(new Date().toISOString()), new RegExp(year));
 });
 
 test('the longest run of weeks with a workout, wherever it was', () => {

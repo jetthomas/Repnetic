@@ -1,16 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
-// Every rule in index.css: its selector, its declarations, and the @-rules it sits inside.
-// shortcut: counts braces, which is enough while index.css has no nesting and no braces in strings
+// Every rule in styles/: its selector, its declarations, and the @-rules it sits inside.
+// shortcut: counts braces, which is enough while they have no nesting and no braces in strings
 const rules = [];
 const open = [];
 let text = '';
-for (const ch of readFileSync(new URL('./index.css', import.meta.url), 'utf8').replace(
-  /\/\*[\s\S]*?\*\//g,
-  '',
-)) {
+const folder = new URL('./styles/', import.meta.url);
+const files = readdirSync(folder);
+const css = files.map((file) => readFileSync(new URL(file, folder), 'utf8')).join('\n');
+for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
   if (ch === '{') {
     open.push(text.trim());
     text = '';
@@ -24,7 +24,12 @@ for (const ch of readFileSync(new URL('./index.css', import.meta.url), 'utf8').r
 }
 const sets = (rule, property) => new RegExp(`(^|;)\\s*${property}\\s*:`).test(rule.body);
 
-test('index.css parses into rules', () => {
+test('index.css loads every file in styles/', () => {
+  const index = readFileSync(new URL('./index.css', import.meta.url), 'utf8');
+  for (const file of files) assert.ok(index.includes(`@import './styles/${file}';`), file);
+});
+
+test('the styles parse into rules', () => {
   assert.equal(open.length, 0);
   assert.ok(rules.length > 300);
 });

@@ -27,7 +27,7 @@ use crate::models::{Confirmation, Credentials, SocialLogin};
 use crate::passwords::{fits, plain, seal_secret, valid_email};
 use crate::state::{
     ApiResult, AppState, Conn, Db, bad_request, client_ip, col, insert_id, internal, one_row,
-    send_security_notice,
+    reactivate, send_security_notice,
 };
 use crate::text::t;
 
@@ -470,13 +470,7 @@ pub async fn social_login(
         if !r.reactivate {
             return Err((StatusCode::FORBIDDEN, t("account.deactivated").into()));
         }
-        // As reactivate_account: the version bump keeps tokens from before the deactivation dead
-        db.execute(
-            "UPDATE dbo.Users SET Active = 1, SessionVersion = SessionVersion + 1 WHERE Id = @P1 AND Active = 0",
-            &[&id],
-        )
-        .await
-        .map_err(internal)?;
+        reactivate(&mut db, id).await?;
         member = account(&mut db, id).await?;
     }
     // Apple or Google stands in for the password, not for the 2FA code

@@ -49,6 +49,12 @@ struct Routine: Codable, Equatable, Identifiable {
     var name: String
     var exercises: [Item]
     var fromPt: Bool
+
+    // Its exercises in a list: the first, and how many more, as its buttons leave a narrow column
+    var summary: String {
+        guard let first = exercises.first?.name else { return String(localized: "Its exercises were deleted.") }
+        return exercises.count == 1 ? first : String(localized: "\(first) and \(exercises.count - 1) more")
+    }
 }
 
 // POST and PUT /routines

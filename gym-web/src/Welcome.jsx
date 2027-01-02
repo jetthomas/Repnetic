@@ -56,8 +56,7 @@ const FEATURES = [
   [Users, t('welcome.trainWithAPt'), t('welcome.yourPersonalTrainerCanSee')],
 ];
 
-// What a signed-out visitor to the website sees at '/': what the app is, before being asked to log in.
-// The phone apps open on Log in (App.jsx)
+// What a signed-out visitor to the website sees at '/': what the app is, before being asked to log in
 export default function Welcome({ onCreateAccount, onLogIn }) {
   // From Stripe, so it's what they'd pay
   const { data: price, error } = useLoad(() => getPlusPrice(), [], 'plus-price');

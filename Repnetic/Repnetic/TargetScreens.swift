@@ -361,11 +361,29 @@ struct TargetNote: View {
     }
 }
 
+// Their own protein, carbs and fat: in a row, or under each other in the largest text sizes
+struct MacroBoxes: View {
+    @Binding var answers: TargetAnswers
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .fieldBox, spacing: 12))) {
+            grams("Protein (g)", \.protein)
+            grams("Carbs (g)", \.carbs)
+            grams("Fat (g)", \.fat)
+        }
+    }
+
+    private func grams(_ label: String.LocalizationValue, _ part: WritableKeyPath<TargetAnswers, String>) -> some View {
+        let text = answers[keyPath: part]
+        return FormBox(label: String(localized: label), value: text, kind: .digits(4), check: TargetAnswers.gramsCheck(text)) { answers[keyPath: part] = $0 }
+    }
+}
+
 // Every answer behind the target, to change it. Any can be left blank
 struct TargetForm: View {
     @Environment(Calories.self) private var calories
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var answers: TargetAnswers
     @State private var was: Profile // what's in the boxes was set by, to tell if their PT or another device has set others since
     @State private var saving = false
@@ -396,11 +414,7 @@ struct TargetForm: View {
                 }
                 FormBox(label: String(localized: "Or set your own daily calories"), value: answers.kcal, kind: .digits(5), check: answers.kcalCheck) { answers.kcal = $0 }
                 labelled("Or set your own macros") {
-                    (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .fieldBox, spacing: 12))) {
-                        grams("Protein (g)", \.protein)
-                        grams("Carbs (g)", \.carbs)
-                        grams("Fat (g)", \.fat)
-                    }
+                    MacroBoxes(answers: $answers)
                 }
                 DeleteHealthData { dismiss() }
             }
@@ -419,11 +433,6 @@ struct TargetForm: View {
             .background(Color.card).overlay(alignment: .top) { Color.cardEdge.frame(height: 1) }
         }
         .presentationDragIndicator(.visible).presentationBackground(Color.card)
-    }
-
-    private func grams(_ label: String.LocalizationValue, _ part: WritableKeyPath<TargetAnswers, String>) -> some View {
-        let text = answers[keyPath: part]
-        return FormBox(label: String(localized: label), value: text, kind: .digits(4), check: TargetAnswers.gramsCheck(text)) { answers[keyPath: part] = $0 }
     }
 
     // MARK: What it comes to

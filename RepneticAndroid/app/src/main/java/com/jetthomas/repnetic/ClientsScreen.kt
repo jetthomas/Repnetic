@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -38,6 +41,7 @@ fun ClientsScreen() {
     val scope = rememberCoroutineScope()
     val ending = remember { Saving(coaching::launch) }
     var chatting by remember { mutableStateOf<Client?>(null) }
+    var more by remember { mutableStateOf<Client?>(null) }
     var stopping by remember { mutableStateOf<Client?>(null) }
     var failed by remember { mutableStateOf<ApiError?>(null) }
     suspend fun load() {
@@ -62,13 +66,18 @@ fun ClientsScreen() {
                 val loading = stringResource(R.string.loading)
                 if (failed == null) Box(Modifier.padding(bottom = 12.dp).clearAndSetSemantics { contentDescription = loading }) { Grey(60.dp, radius = 12.dp) }
             } else if (clients.isEmpty()) About(stringResource(R.string.no_clients), Modifier.padding(bottom = 12.dp))
-            else Column { clients.forEach { client -> key(client.id) { ClientRow(client, !ending.busy, { chatting = client }) { stopping = client } } } }
+            else Column { clients.forEach { client -> key(client.id) { ClientRow(client, !ending.busy, { chatting = client }, { more = client }) { stopping = client } } } }
         }
     }
     chatting?.let { client ->
         ChatSheet(client.id, client.name.orEmpty()) {
             chatting = null
             scope.launch { load() } // they may have ended it while it was open
+        }
+    }
+    more?.let { client ->
+        MenuSheet(client.name ?: client.email, listOf(MenuAction(stringResource(R.string.end_coaching), danger = true) { stopping = client }), { more = null }) {
+            About(client.email)
         }
     }
     stopping?.let { client ->
@@ -119,7 +128,7 @@ private fun InviteForm() = Column(Modifier.hero().padding(20.dp), Arrangement.sp
 }
 
 @Composable
-private fun ClientRow(client: Client, enabled: Boolean, chat: () -> Unit, stop: () -> Unit) {
+private fun ClientRow(client: Client, enabled: Boolean, chat: () -> Unit, more: () -> Unit, stop: () -> Unit) {
     val member = LocalMember.current
     val new = member.coaching.unreadIn(client.id)
     val name = client.name ?: client.email
@@ -127,15 +136,14 @@ private fun ClientRow(client: Client, enabled: Boolean, chat: () -> Unit, stop: 
     @Composable
     fun words(modifier: Modifier) = Column(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp)) {
         Text(name, color = colours.ink, style = archivo(16))
-        Text(
-            if (client.isActive) client.email else stringResource(R.string.invite_sent_on, dayOf(client.since).short), color = colours.quiet, maxLines = 1, overflow = TextOverflow.Ellipsis, style = archivo(13),
-        )
+        if (!client.isActive) Text(stringResource(R.string.invite_sent_on, dayOf(client.since).short), color = colours.quiet, maxLines = 1, overflow = TextOverflow.Ellipsis, style = archivo(13))
     }
 
     @Composable
     fun buttons() = Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        SmallButton(stringResource(if (client.isActive) R.string.end else R.string.cancel), colours.wrong, enabled = enabled, onClick = stop)
         if (client.isActive) {
+            val label = stringResource(R.string.more_for, name)
+            IconButton(more, Modifier.semantics { contentDescription = label }, enabled) { Icon(painterResource(R.drawable.more), null, tint = colours.quiet) }
             val messages = stringResource(R.string.messages_with, name)
             val said = if (new > 0) "$messages, ${stringResource(R.string.count_new, countText(new))}" else messages
             Box {
@@ -144,7 +152,7 @@ private fun ClientRow(client: Client, enabled: Boolean, chat: () -> Unit, stop: 
             }
             val open = stringResource(R.string.open_named, name)
             PillButton(stringResource(R.string.open), { member.openClient(client.id, null) }, Modifier.semantics { contentDescription = open })
-        }
+        } else SmallButton(stringResource(R.string.cancel), colours.wrong, enabled = enabled, onClick = stop)
     }
     HorizontalDivider(color = colours.cardEdge)
     // Side by side, or under each other in the largest text sizes

@@ -8,10 +8,9 @@ use axum::{
     http::StatusCode,
 };
 
-use crate::coaching::duplicate;
 use crate::extractors::AuthUser;
 use crate::models::{Draft, DraftQuery, DraftSaved, DraftState};
-use crate::state::{ApiResult, bad_request, col, internal, one_row};
+use crate::state::{ApiResult, bad_request, col, duplicate, internal, one_row};
 use crate::text::t;
 use crate::workouts::is_client_id;
 

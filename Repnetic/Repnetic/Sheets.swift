@@ -338,6 +338,21 @@ struct DragHandle<Item: Linkable>: View where Item.ID == UUID {
     }
 }
 
+// Saves in the background: that it's busy, and what went wrong
+@MainActor @Observable
+final class Saving {
+    private(set) var busy = false
+    var message = ""
+
+    func run(_ work: @escaping () async throws -> Void) {
+        (busy, message) = (true, "")
+        Task {
+            defer { busy = false }
+            do { try await work() } catch { message = error.localizedDescription }
+        }
+    }
+}
+
 // A line in a menu. `hint`: at its end. `picked`: the one of a list that's in use
 struct MenuAction {
     var label: String

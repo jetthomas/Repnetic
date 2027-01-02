@@ -26,11 +26,12 @@ export function weekDays(today = new Date()) {
 // The days (YYYY-MM-DD) with at least one workout, from when each one started
 export const workoutDays = (dates) => new Set(dates.map((d) => dayKey(new Date(d))));
 
-// A date as text, with the year only when it isn't this one: "Tue, 24 Nov", "Sun, 2 Jan 2028"
+// A date as text, with the year only once it's about 10 months off, when the day and month alone could
+// be taken for another year's: "Tue, 24 Nov", "Sun, 2 Jan 2028"
+const FAR_MS = 300 * 24 * 60 * 60_000;
 export function dateText(date, options) {
   const d = new Date(date);
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return dateOf(d, sameYear ? options : { ...options, year: 'numeric' });
+  return dateOf(d, Math.abs(d - Date.now()) < FAR_MS ? options : { ...options, year: 'numeric' });
 }
 
 // "Tue, 24 Nov": a day in History, and in lists of food, weigh-ins, clients and messages

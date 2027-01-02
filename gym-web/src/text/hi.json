@@ -160,6 +160,7 @@
     "workoutAndCalorieTracker": "वर्कआउट और कैलोरी ट्रैकर",
     "emailConfirmedLogInTo": "ईमेल की पुष्टि हो गई। यहाँ या ऐप में लॉग इन करें।",
     "emailChangedLogInTo": "ईमेल बदल गया। आगे बढ़ने के लिए लॉग इन करें।",
+    "logInToChangeEmail": "बदलाव पूरा करने के लिए अपने पुराने ईमेल से लॉग इन करें।",
     "yourSessionExpiredLogIn": "आपका सेशन खत्म हो गया। फिर से लॉग इन करें।",
     "backToDashboard": "होम पर वापस",
     "backToAccount": "अकाउंट पर वापस",
@@ -212,7 +213,6 @@
     "goal": "लक्ष्य",
     "weight": "वज़न ({unit})",
     "heightCm": "लंबाई (cm)",
-    "dateOfBirth": "जन्मतिथि",
     "sex": "लिंग",
     "preferNotToSay": "नहीं बताना चाहते",
     "female": "महिला",
@@ -290,7 +290,6 @@
   },
   "changeEmailForm": {
     "newEmailAddress": "नया ईमेल पता",
-    "password": "पासवर्ड",
     "wellEmailALinkTo": "हम उस पर एक लिंक भेजेंगे। उसे खोलने तक कुछ नहीं बदलेगा। {provider} आपसे पुष्टि करवाएगा कि यह आप ही हैं।",
     "wellEmailALinkTo2": "हम उस पर एक लिंक भेजेंगे। उसे खोलने तक कुछ नहीं बदलेगा।",
     "sending": "भेजा जा रहा है…",
@@ -428,6 +427,7 @@
     "noClientsYetInviteOne": "अभी कोई क्लाइंट नहीं। ऊपर से इनवाइट करें।",
     "inviteSent": "{date} को इनवाइट भेजा",
     "end": "खत्म करें",
+    "endCoaching": "कोचिंग खत्म करें",
     "cancel": "रद्द करें",
     "messagesWith": "{name} के साथ मैसेज",
     "open": "खोलें",
@@ -609,11 +609,9 @@
     "none": "कोई नहीं",
     "mainMuscles": "मुख्य मांसपेशियां",
     "secondaryMuscles": "सहायक मांसपेशियां",
-    "saving": "सेव हो रहा है…",
     "saveChanges": "बदलाव सेव करें",
     "addExercise": "एक्सरसाइज़ जोड़ें",
-    "deleteExercise": "एक्सरसाइज़ हटाएं",
-    "cancel": "रद्द करें"
+    "deleteExercise": "एक्सरसाइज़ हटाएं"
   },
   "exerciseLibrary": {
     "andFromAnyRoutineIts": " और उसके हर रूटीन से",
@@ -744,6 +742,10 @@
     "forgotPassword": "पासवर्ड भूल गए",
     "sending": "भेजा जा रहा है…",
     "sendResetLink": "रीसेट लिंक भेजें"
+  },
+  "formFoot": {
+    "saving": "सेव हो रहा है…",
+    "cancel": "रद्द करें"
   },
   "goalWeight": {
     "goalWeight": "लक्ष्य वज़न ({unit})",
@@ -899,7 +901,6 @@
     "back": "वापस",
     "logYourWorkoutsAndCalories": "अपने वर्कआउट और कैलोरी दर्ज करें, और अपनी प्रोग्रेस देखें।",
     "logIn": "लॉग इन करें",
-    "password": "पासवर्ड",
     "forgotPassword": "पासवर्ड भूल गए?",
     "stayLoggedInFor30": "30 दिन तक लॉग इन रहें",
     "reactivateAccount": "अकाउंट फिर चालू करें",
@@ -992,7 +993,8 @@
     "enterYourPassword": "अपना पासवर्ड डालें।",
     "hidePassword": "पासवर्ड छिपाएं",
     "showPassword": "पासवर्ड दिखाएं",
-    "capsLockIsOn": "Caps Lock चालू है"
+    "capsLockIsOn": "Caps Lock चालू है",
+    "password": "पासवर्ड"
   },
   "plateSheet": {
     "plates": "प्लेट",
@@ -1093,7 +1095,6 @@
   "reactivateAccountForm": {
     "accountReactivatedLogInTo": "अकाउंट फिर चालू हो गया। जारी रखने के लिए लॉग इन करें।",
     "reactivateAccount": "अकाउंट फिर चालू करें",
-    "password": "पासवर्ड",
     "reactivating": "फिर चालू हो रहा है…"
   },
   "readySplits": {
@@ -1141,11 +1142,9 @@
     "aServing": "एक सर्विंग:",
     "method": "विधि",
     "aStepALine": "हर लाइन में एक स्टेप",
-    "saving": "सेव हो रहा है…",
     "saveChanges": "बदलाव सेव करें",
     "saveRecipe": "रेसिपी सेव करें",
-    "deleteRecipe": "रेसिपी हटाएं",
-    "cancel": "रद्द करें"
+    "deleteRecipe": "रेसिपी हटाएं"
   },
   "recipesScreen": {
     "deleted": "{name} हटा दी गई।",
@@ -1253,11 +1252,9 @@
     "suggestedNext": "अगला सुझाव",
     "addFor": "{name} जोड़ें, {why} के लिए",
     "add": "+ जोड़ें",
-    "saving": "सेव हो रहा है…",
     "saveChanges": "बदलाव सेव करें",
     "saveRoutine": "रूटीन सेव करें",
     "deleteRoutine": "रूटीन हटाएं",
-    "cancel": "रद्द करें",
     "addToRoutine": "रूटीन में जोड़ें",
     "rirMustBe0To": "RIR 0 से 10 के बीच होना चाहिए।",
     "sets": "सेट",
@@ -1289,7 +1286,8 @@
     "readyMadePlans": "+ तैयार प्लान"
   },
   "routineText": {
-    "itsExercisesWereDeleted": "इसकी एक्सरसाइज़ हटा दी गई हैं।"
+    "itsExercisesWereDeleted": "इसकी एक्सरसाइज़ हटा दी गई हैं।",
+    "andMore": "{name} और\u00a0{n}\u00a0अन्य"
   },
   "serverDown": {
     "ourServerIsDownRight": "हमारा सर्वर अभी बंद है",
@@ -1413,7 +1411,6 @@
     "useARecoveryCode": "रिकवरी कोड इस्तेमाल करें"
   },
   "twoFactorDisable": {
-    "password": "पासवर्ड",
     "checking": "जांच हो रही है…",
     "turnOffTwoFactor": "टू-फ़ैक्टर बंद करें"
   },
@@ -1422,7 +1419,6 @@
     "download": "डाउनलोड करें",
     "iveSavedThem": "मैंने सेव कर लिए",
     "enterYourPasswordThenScan": "अपना पासवर्ड डालें, फिर दिखने वाले कोड को ऑथेंटिकेटर ऐप से स्कैन करें।",
-    "password": "पासवर्ड",
     "starting": "शुरू हो रहा है…",
     "continue": "आगे बढ़ें",
     "scanThisWithYourAuthenticator": "इसे ऑथेंटिकेटर ऐप से स्कैन करें, फिर उसमें दिखा 6 अंकों का कोड डालें।",
@@ -1866,7 +1862,6 @@
     "triceps": "ट्राइसेप्स"
   },
   "plusPrice": {
-    "everyS": "हर {intervalCount} अवधि ({interval}) पर {each}",
     "months": {
       "one": "{each} हर महीने",
       "other": "{each} हर {n} महीने"
@@ -1879,10 +1874,6 @@
   "push": {
     "notificationsArentReadyYetReload": "नोटिफ़िकेशन अभी तैयार नहीं हैं। पेज रीलोड करें, फिर कोशिश करें।",
     "notificationsDidntTurnOnCheck": "नोटिफ़िकेशन चालू नहीं हुए। कनेक्शन देखें, फिर कोशिश करें।"
-  },
-  "restAlert": {
-    "restOver": "आराम खत्म",
-    "timeForYourNextSet": "अगले सेट का समय।"
   },
   "routineBody": {
     "setsMustBe1To": "सेट 1 से 20 के बीच होने चाहिए।"

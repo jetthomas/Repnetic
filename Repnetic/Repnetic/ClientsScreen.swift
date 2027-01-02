@@ -3,9 +3,10 @@ import SwiftUI
 // A PT's clients and the invites still waiting, with a box to invite someone by email
 struct ClientsScreen: View {
     private enum Open: Identifiable {
-        case chat(ChatWith), stop(Client)
+        case more(Client), chat(ChatWith), stop(Client)
         var id: String {
             switch self {
+            case .more(let c): "more-\(c.id)"
             case .chat(let c): "chat-\(c.id)"
             case .stop(let c): "stop-\(c.id)"
             }
@@ -21,8 +22,7 @@ struct ClientsScreen: View {
     @State private var sent: String?
     @State private var invited = 0 // a fresh box after each one
     @State private var inviteFailed = ""
-    @State private var busy = false
-    @State private var message = ""
+    @State private var ending = Saving()
     @State private var failed = ""
     @FocusState private var typing: Bool
 
@@ -40,11 +40,15 @@ struct ClientsScreen: View {
         .task { await load() }
         .sheet(item: $open, onDismiss: { Task { await load() } }) { sheet in // they may have ended it while it was open
             switch sheet {
+            case .more(let c):
+                MenuSheet(title: c.name ?? c.email, actions: [MenuAction(label: String(localized: "End coaching"), danger: true) { open = .stop(c) }]) {
+                    Text(verbatim: c.email).archivo(15).foregroundStyle(Color.quiet)
+                }
             case .chat(let with): ChatSheet(with: with)
             case .stop(let c) where c.isActive:
-                ConfirmSheet(title: "Stop coaching \(c.name ?? "")?", message: "You’ll stop seeing their workouts, food and messages. Their routines stay theirs.", yes: "End") { end(c) }
+                ConfirmSheet(title: "Stop coaching \(c.name ?? "")?", message: "You’ll stop seeing their workouts, food and messages. Their routines stay theirs.", yes: "End") { ending.run { try await coaching.end(c) } }
             case .stop(let c):
-                ConfirmSheet(title: "Cancel this invite?", message: "\(c.email) won’t see the invite any more.", yes: "Cancel invite") { end(c) }
+                ConfirmSheet(title: "Cancel this invite?", message: "\(c.email) won’t see the invite any more.", yes: "Cancel invite") { ending.run { try await coaching.end(c) } }
             }
         }
     }
@@ -104,7 +108,7 @@ struct ClientsScreen: View {
         VStack(alignment: .leading, spacing: 12) {
             title("Your clients")
             if !failed.isEmpty { LoadFailed(what: LocalizedStringKey(failed), retry: load) }
-            if !message.isEmpty { Text(verbatim: message).archivo(14).foregroundStyle(Color.wrong) }
+            if !ending.message.isEmpty { Text(verbatim: ending.message).archivo(14).foregroundStyle(Color.wrong) }
             if let clients = coaching.clients {
                 if clients.isEmpty { Text("No clients yet. Invite one above.").archivo(14).foregroundStyle(Color.quiet).padding(.bottom, 12) }
                 VStack(spacing: 0) { ForEach(clients) { row($0) } }
@@ -121,14 +125,15 @@ struct ClientsScreen: View {
         return (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: name).archivo(16).foregroundStyle(Color.ink)
-                Group { if client.isActive { Text(verbatim: client.email) } else { Text("Invite sent \(shortDay(client.since))") } }
-                    .archivo(13).foregroundStyle(Color.quiet).lineLimit(1)
+                if !client.isActive { Text("Invite sent \(shortDay(client.since))").archivo(13).foregroundStyle(Color.quiet).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
             HStack(spacing: 8) {
-                Button { open = .stop(client) } label: { Text(client.isActive ? "End" : "Cancel").foregroundStyle(Color.wrong) }
-                    .buttonStyle(SmallButton()).disabled(busy).padding(.horizontal, 8)
                 if client.isActive {
+                    Button { open = .more(client) } label: {
+                        Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold)).foregroundStyle(Color.quiet).frame(width: 44, height: 44).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).disabled(ending.busy).accessibilityLabel("More for \(name)")
                     Button { open = .chat(ChatWith(id: client.id, name: name)) } label: {
                         Image(systemName: "bubble").font(.system(size: 18)).foregroundStyle(Color.ink).frame(width: 44, height: 44)
                             .overlay { Circle().strokeBorder(Color.fieldEdge) }.contentShape(.circle)
@@ -136,18 +141,12 @@ struct ClientsScreen: View {
                     }
                     .buttonStyle(.plain).accessibilityLabel("Messages with \(name)").accessibilityValue(new > 0 ? "\(CountBadge.text(new)) new" : "")
                     NavigationLink("Open", value: AppPage.client(client.id)).buttonStyle(PillButton()).accessibilityLabel("Open \(name)")
+                } else {
+                    Button { open = .stop(client) } label: { Text("Cancel").foregroundStyle(Color.wrong) }.buttonStyle(SmallButton()).disabled(ending.busy).padding(.horizontal, 8)
                 }
             }
             .fixedSize()
         }
         .padding(.vertical, 8).frame(minHeight: 72).overlay(alignment: .top) { Color.cardEdge.frame(height: 1) }
-    }
-
-    private func end(_ client: Client) {
-        (busy, message) = (true, "")
-        Task {
-            do { try await coaching.end(client) } catch { message = error.localizedDescription }
-            busy = false
-        }
     }
 }

@@ -55,8 +55,7 @@ private struct ExerciseForm: View {
     @State private var picking: Picking?
     @State private var tried = false
     @State private var asking = false
-    @State private var saving = false
-    @State private var message = ""
+    @State private var saving = Saving()
 
     init(exercise: LibraryExercise?) {
         self.exercise = exercise
@@ -76,22 +75,22 @@ private struct ExerciseForm: View {
             }
             muscles("Main muscles", main, .main)
             muscles("Secondary muscles", also, .also)
-            if !message.isEmpty { Text(verbatim: message).archivo(14).foregroundStyle(Color.wrong) }
+            if !saving.message.isEmpty { Text(verbatim: saving.message).archivo(14).foregroundStyle(Color.wrong) }
             if exercise != nil {
-                Button { asking = true } label: { Text("Delete exercise").foregroundStyle(Color.wrong) }.buttonStyle(TextButton()).disabled(saving).padding(.vertical, -8)
+                Button { asking = true } label: { Text("Delete exercise").foregroundStyle(Color.wrong) }.buttonStyle(TextButton()).disabled(saving.busy).padding(.vertical, -8)
             }
         } foot: {
             HStack(spacing: 8) {
                 Button("Cancel") { dismiss() }.buttonStyle(MainButton(outline: true))
-                Button(saving ? "Saving…" : exercise == nil ? "Add exercise" : "Save changes") {
+                Button(saving.busy ? "Saving…" : exercise == nil ? "Add exercise" : "Save changes") {
                     tried = true
                     if !blank { save() }
                 }
                 .buttonStyle(MainButton())
             }
-            .disabled(saving)
+            .disabled(saving.busy)
         }
-        .interactiveDismissDisabled(saving)
+        .interactiveDismissDisabled(saving.busy)
         .sheet(item: $picking) { which in
             let isMain = which == .main
             MuscleSheet(title: isMain ? String(localized: "Main muscles") : String(localized: "Secondary muscles"), taken: isMain ? also : main, takenBy: isMain ? "Secondary" : "Main", picked: isMain ? $main : $also)
@@ -121,15 +120,9 @@ private struct ExerciseForm: View {
     private func save() { run { try await workouts.saveMine(NewExercise(name: name, equipment: equipment.isEmpty ? nil : equipment, primaryMuscles: main, secondaryMuscles: also), id: exercise?.id) } }
 
     private func run(_ work: @escaping () async throws -> Void) {
-        (saving, message) = (true, "")
-        Task {
-            defer { saving = false }
-            do {
-                try await work()
-                dismiss()
-            } catch {
-                message = error.localizedDescription
-            }
+        saving.run {
+            try await work()
+            dismiss()
         }
     }
 }

@@ -23,6 +23,7 @@
     "badResetLink": "Dieser Link zum Zurücksetzen ist ungültig oder abgelaufen.",
     "badVerifyLink": "Dieser Link ist ungültig oder abgelaufen. Melde dich mit E-Mail und Passwort an, dann schicken wir dir einen neuen.",
     "badLink": "Dieser Link ist ungültig oder abgelaufen.",
+    "otherMembersLink": "Dieser Link gehört zu einem anderen Konto. Melde dich mit diesem Konto an und öffne den Link dann noch einmal.",
     "codeToFinish": "Gib zum Abschließen deinen Zwei-Faktor-Code ein.",
     "emailTaken": "Ein anderes Konto verwendet diese E-Mail bereits.",
     "sameEmail": "Das ist bereits deine E-Mail.",

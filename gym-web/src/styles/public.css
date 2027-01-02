@@ -1,0 +1,383 @@
+/* ---------- Free tools page (/tools, Tools.jsx) ---------- */
+
+.tools-intro {
+  margin: -8px 0 24px;
+}
+
+/* The kg/lb switch: two short buttons, not the width of the card */
+.tools-unit {
+  max-width: 160px;
+  margin: 0;
+}
+
+/* Under a result: a figure per row, its name on the left */
+.tools-list {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+}
+
+.tools-list div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.tools-list dt {
+  color: var(--muted-foreground);
+}
+
+.tools-list dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tools-card .plate-inputs,
+.tools-card .estimate {
+  margin-top: 20px;
+}
+
+.tools-cta {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.tools-cta .card-title,
+.tools-cta p {
+  margin: 0;
+}
+
+/* ---------- Welcome page (Welcome.jsx) ---------- */
+
+/* The Welcome page (Welcome.jsx): what a signed-out visitor to the website sees first */
+.welcome-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: calc(1152px + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: 16px var(--gutter) 0;
+}
+
+/* A phone: Log in and Sign up stay beside the logo in the languages with longer words for them */
+@media (max-width: 480px) {
+  .welcome-head {
+    gap: 8px;
+  }
+
+  .welcome-head .pill-btn {
+    padding-inline: 16px;
+  }
+}
+
+.welcome {
+  display: grid;
+  gap: 64px;
+}
+
+/* The grid's gap spaces its sections, not the margin other pages put between them */
+.welcome > section + section {
+  margin-top: 0;
+}
+
+.welcome-hero {
+  display: grid;
+  gap: 40px;
+  align-items: center;
+}
+
+.welcome-title {
+  margin: 0;
+  font-size: clamp(2.25rem, 6vw, 3.5rem);
+  font-weight: 700;
+  font-stretch: 75%;
+  line-height: 1.05;
+}
+
+.welcome-lead {
+  margin: 20px 0 0;
+  font-size: 1.125rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.welcome-actions > * {
+  min-height: 52px;
+  padding: 0 28px;
+}
+
+/* A picture of the app: its cards as they look, nothing in them to press */
+.welcome-preview {
+  display: grid;
+  gap: 16px;
+}
+
+.welcome-preview .finding h3 {
+  font-size: 1.125rem;
+}
+
+.welcome-preview .outline-btn {
+  display: none;
+}
+
+/* The features in brief, as the last card to swipe to on a phone; wider screens have the grid below */
+.welcome-more {
+  display: none;
+}
+
+.welcome-more ul {
+  display: grid;
+  gap: 16px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.welcome-more li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+
+.welcome-heading {
+  margin: 0 0 20px;
+  font-size: 2rem;
+  font-weight: 700;
+  font-stretch: 75%;
+  line-height: 1.15;
+}
+
+.welcome-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.welcome-grid h3 {
+  margin: 12px 0 4px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.welcome-grid.two h3 {
+  margin-top: 0;
+}
+
+.welcome-grid ol {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding-inline-start: 20px;
+}
+
+.welcome-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* Free next to Plus: the price, what's in it, then its button or line level at the bottom */
+.plans {
+  display: grid;
+  gap: 16px;
+}
+
+.plans .card {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.plans h3 {
+  margin: 0;
+}
+
+/* Its height is kept while the price loads, so nothing under it moves */
+.plan-price {
+  min-height: 2.5rem;
+  margin: 4px 0 0;
+  color: var(--muted-foreground);
+}
+
+.plan-price strong {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 2.5rem;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.plans ul {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.plans li {
+  display: flex;
+  gap: 12px;
+  line-height: 1.35;
+}
+
+.plans li svg {
+  flex: none;
+  margin-top: 4px;
+  color: var(--muted-foreground);
+}
+
+.plans ul + * {
+  margin: auto 0 0;
+}
+
+.plans .pill-btn {
+  min-height: 48px;
+}
+
+.welcome-end {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.welcome-end .welcome-heading,
+.welcome-end .row-sub {
+  margin: 0;
+}
+
+.welcome-end .pill-btn {
+  min-height: 52px;
+  margin-top: 4px;
+  padding: 0 28px;
+}
+
+.welcome-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+  font-size: 0.875rem;
+}
+
+.welcome-foot a {
+  color: var(--muted-foreground);
+}
+
+.theme-foot {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-inline-start: auto;
+  padding: 0;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+@media (min-width: 768px) {
+  .plans {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  /* Two cards beside the pitch are enough */
+  .welcome-cals {
+    display: none;
+  }
+
+  /* Half the page wide, so the bar goes under the routine's name, not beside it */
+  .welcome-preview .next-up:has(.barbell) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .welcome-preview .next-up .barbell {
+    grid-row: auto;
+    grid-column: 1;
+    margin: 12px -24px;
+  }
+
+  .welcome-hero,
+  .welcome-grid.two {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .welcome-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* A phone, folded or open: the pitch, the sign-up button and the app fit the first screen. The app's
+   cards and the features are one row to swipe, the next card peeking in at the edge; the features
+   grid and the closing sign-up (the button is still on screen above) are left out */
+@media (max-width: 767px) {
+  .welcome {
+    gap: 32px;
+  }
+
+  .welcome-hero {
+    gap: 24px;
+  }
+
+  .welcome-title {
+    font-size: 2.25rem;
+  }
+
+  .welcome-lead {
+    margin-top: 16px;
+    font-size: 1rem;
+  }
+
+  .welcome-actions > * {
+    flex: 1 1 100%;
+  }
+
+  .welcome-actions .outline-btn,
+  .welcome-features,
+  .welcome-end {
+    display: none;
+  }
+
+  .welcome-preview {
+    display: flex;
+    gap: 12px;
+    margin-inline: calc(-1 * var(--gutter));
+    padding-inline: var(--gutter);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--gutter);
+    scrollbar-width: none;
+  }
+
+  .welcome-preview > * {
+    flex: 0 0 min(85%, 360px);
+    scroll-snap-align: start;
+  }
+
+  .welcome-preview > div > .card {
+    height: 100%;
+  }
+
+  .welcome-more {
+    display: block;
+  }
+}

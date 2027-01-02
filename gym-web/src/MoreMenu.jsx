@@ -5,8 +5,8 @@ import { t } from './text';
 
 // A ⋯ button that lists the less-used actions for one thing in a pop-up, so they don't crowd its
 // name. actions: [label, onClick, danger?, disabled?, hint?], the hint at the row's end; an element is
-// shown as it is, and a false entry left out
-export default function MoreMenu({ name, actions }) {
+// shown as it is, and a false entry left out. `children` go between its title and the actions
+export default function MoreMenu({ name, actions, children }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -19,12 +19,16 @@ export default function MoreMenu({ name, actions }) {
       >
         <More />
       </button>
-      {open && <MenuSheet name={name} actions={actions} onClose={() => setOpen(false)} />}
+      {open && (
+        <MenuSheet name={name} actions={actions} onClose={() => setOpen(false)}>
+          {children}
+        </MenuSheet>
+      )}
     </>
   );
 }
 
-// The pop-up itself; `children` go between its title and the actions
+// The pop-up itself
 export function MenuSheet({ name, actions, onClose, children }) {
   const ref = useModal();
   const id = useId();

@@ -1,11 +1,9 @@
-import { Capacitor } from '@capacitor/core';
 import { deletePush, getPushKey, savePush } from './api';
 import { userIdOf } from './outbox';
 import { t } from './text.js';
 
 // Phone notifications for new messages and reminders (web push), on the website and its home-screen
-// app. The API sends them (push.rs, reminders.rs) and public/sw.js shows them. Not in the App Store and Google Play apps, whose
-// web views can't get them
+// app. The API sends them (push.rs, reminders.rs) and public/sw.js shows them
 
 // What this member chose on this device: 'on', 'no' (Not now, or turned off), or nothing yet
 const choiceKey = (me) => `push-${me}`;
@@ -29,7 +27,6 @@ export const inPhoneApp = () =>
 // 'on', 'off', 'blocked' (they told the browser no), 'install' (an iPhone allows it only from the home
 // screen), or null where there's no way to have them. On and off are for messages
 export function pushState(me) {
-  if (Capacitor.isNativePlatform()) return null;
   if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
     // "Safari/": a real browser, which can add to the home screen, and not another app's web view
     const browser = isIPhone() && /Safari\//.test(navigator.userAgent);

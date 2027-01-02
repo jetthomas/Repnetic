@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { createRoutine, updateRoutine } from './api';
 import DragHandle from './DragHandle';
 import ErrorMsg from './ErrorMsg';
+import FormFoot from './FormFoot';
 import Field from './Field';
 import { loadLibrary } from './exerciseCache';
 import ExercisePicker from './ExercisePicker';
@@ -206,21 +207,13 @@ export default function RoutineEditor({
           </>
         )}
         <ErrorMsg>{message}</ErrorMsg>
-        <button className="login-btn" type="submit" disabled={loading}>
-          {loading
-            ? t('routineEditor.saving')
-            : routine
-              ? t('routineEditor.saveChanges')
-              : t('routineEditor.saveRoutine')}
-        </button>
-        {routine && (
-          <button className="link-btn danger" type="button" onClick={onDelete} disabled={loading}>
-            {t('routineEditor.deleteRoutine')}
-          </button>
-        )}
-        <button className="link-btn" type="button" onClick={onCancel} disabled={loading}>
-          {t('routineEditor.cancel')}
-        </button>
+        <FormFoot
+          loading={loading}
+          save={routine ? t('routineEditor.saveChanges') : t('routineEditor.saveRoutine')}
+          remove={t('routineEditor.deleteRoutine')}
+          onDelete={routine && onDelete}
+          onCancel={onCancel}
+        />
       </form>
       {picking && (
         <ExercisePicker

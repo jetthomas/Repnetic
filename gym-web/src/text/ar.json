@@ -163,6 +163,7 @@
     "workoutAndCalorieTracker": "متتبع التمارين والسعرات",
     "emailConfirmedLogInTo": "تم تأكيد البريد. سجّل الدخول هنا أو في التطبيق.",
     "emailChangedLogInTo": "تم تغيير البريد. سجّل الدخول للمتابعة.",
+    "logInToChangeEmail": "سجّل الدخول ببريدك القديم لإكمال التغيير.",
     "yourSessionExpiredLogIn": "انتهت جلستك. سجّل الدخول من جديد.",
     "backToDashboard": "العودة إلى الرئيسية",
     "backToAccount": "العودة إلى الحساب",
@@ -215,7 +216,6 @@
     "goal": "الهدف",
     "weight": "الوزن ({unit})",
     "heightCm": "الطول (cm)",
-    "dateOfBirth": "تاريخ الميلاد",
     "sex": "الجنس",
     "preferNotToSay": "أفضّل عدم الإجابة",
     "female": "أنثى",
@@ -293,7 +293,6 @@
   },
   "changeEmailForm": {
     "newEmailAddress": "البريد الإلكتروني الجديد",
-    "password": "كلمة المرور",
     "wellEmailALinkTo": "سنرسل رابطًا إليه. لن يتغير شيء حتى تفتحه. سيطلب منك {provider} تأكيد هويتك.",
     "wellEmailALinkTo2": "سنرسل رابطًا إليه. لن يتغير شيء حتى تفتحه.",
     "sending": "جارٍ الإرسال…",
@@ -431,6 +430,7 @@
     "noClientsYetInviteOne": "لا عملاء بعد. ادعُ أحدهم أعلاه.",
     "inviteSent": "أُرسلت الدعوة {date}",
     "end": "إنهاء",
+    "endCoaching": "إنهاء التدريب",
     "cancel": "إلغاء",
     "messagesWith": "الرسائل مع {name}",
     "open": "فتح",
@@ -633,11 +633,9 @@
     "none": "بدون",
     "mainMuscles": "العضلات الأساسية",
     "secondaryMuscles": "العضلات الثانوية",
-    "saving": "جارٍ الحفظ…",
     "saveChanges": "حفظ التغييرات",
     "addExercise": "إضافة تمرين",
-    "deleteExercise": "حذف التمرين",
-    "cancel": "إلغاء"
+    "deleteExercise": "حذف التمرين"
   },
   "exerciseLibrary": {
     "andFromAnyRoutineIts": " ومن أي برنامج يضمّه",
@@ -774,6 +772,10 @@
     "forgotPassword": "نسيت كلمة المرور",
     "sending": "جارٍ الإرسال…",
     "sendResetLink": "إرسال رابط إعادة التعيين"
+  },
+  "formFoot": {
+    "saving": "جارٍ الحفظ…",
+    "cancel": "إلغاء"
   },
   "goalWeight": {
     "goalWeight": "الوزن المستهدف ({unit})",
@@ -956,7 +958,6 @@
     "back": "رجوع",
     "logYourWorkoutsAndCalories": "سجّل تمارينك وسعراتك، وشاهد تقدمك.",
     "logIn": "تسجيل الدخول",
-    "password": "كلمة المرور",
     "forgotPassword": "نسيت كلمة المرور؟",
     "stayLoggedInFor30": "البقاء مسجّلًا 30 يومًا",
     "reactivateAccount": "إعادة تفعيل الحساب",
@@ -1049,7 +1050,8 @@
     "enterYourPassword": "أدخل كلمة المرور.",
     "hidePassword": "إخفاء كلمة المرور",
     "showPassword": "إظهار كلمة المرور",
-    "capsLockIsOn": "مفتاح Caps Lock مفعّل"
+    "capsLockIsOn": "مفتاح Caps Lock مفعّل",
+    "password": "كلمة المرور"
   },
   "plateSheet": {
     "plates": "الأقراص",
@@ -1150,7 +1152,6 @@
   "reactivateAccountForm": {
     "accountReactivatedLogInTo": "أُعيد تفعيل الحساب. سجّل الدخول للمتابعة.",
     "reactivateAccount": "إعادة تفعيل الحساب",
-    "password": "كلمة المرور",
     "reactivating": "جارٍ إعادة التفعيل…"
   },
   "readySplits": {
@@ -1198,11 +1199,9 @@
     "aServing": "الحصة:",
     "method": "الطريقة",
     "aStepALine": "خطوة في كل سطر",
-    "saving": "جارٍ الحفظ…",
     "saveChanges": "حفظ التغييرات",
     "saveRecipe": "حفظ الوصفة",
-    "deleteRecipe": "حذف الوصفة",
-    "cancel": "إلغاء"
+    "deleteRecipe": "حذف الوصفة"
   },
   "recipesScreen": {
     "deleted": "حُذفت {name}.",
@@ -1316,11 +1315,9 @@
     "suggestedNext": "المقترح تاليًا",
     "addFor": "إضافة {name}، لـ {why}",
     "add": "+ إضافة",
-    "saving": "جارٍ الحفظ…",
     "saveChanges": "حفظ التغييرات",
     "saveRoutine": "حفظ البرنامج",
     "deleteRoutine": "حذف البرنامج",
-    "cancel": "إلغاء",
     "addToRoutine": "إضافة إلى البرنامج",
     "rirMustBe0To": "يجب أن يكون RIR من 0 إلى 10.",
     "sets": "المجموعات",
@@ -1352,7 +1349,8 @@
     "readyMadePlans": "+ خطط جاهزة"
   },
   "routineText": {
-    "itsExercisesWereDeleted": "حُذفت تمارينه."
+    "itsExercisesWereDeleted": "حُذفت تمارينه.",
+    "andMore": "{name} و\u00a0{n}\u00a0غيره"
   },
   "serverDown": {
     "ourServerIsDownRight": "خادمنا متوقف حاليًا",
@@ -1476,7 +1474,6 @@
     "useARecoveryCode": "استخدام رمز استرداد"
   },
   "twoFactorDisable": {
-    "password": "كلمة المرور",
     "checking": "جارٍ التحقق…",
     "turnOffTwoFactor": "إيقاف التحقق بخطوتين"
   },
@@ -1485,7 +1482,6 @@
     "download": "تنزيل",
     "iveSavedThem": "لقد حفظتها",
     "enterYourPasswordThenScan": "أدخل كلمة المرور، ثم امسح الرمز الظاهر بتطبيق المصادقة.",
-    "password": "كلمة المرور",
     "starting": "جارٍ البدء…",
     "continue": "متابعة",
     "scanThisWithYourAuthenticator": "امسح هذا بتطبيق المصادقة، ثم أدخل الرمز المكوّن من 6 أرقام.",
@@ -1971,7 +1967,6 @@
     "triceps": "الترايسبس"
   },
   "plusPrice": {
-    "everyS": "{each} كل {intervalCount} فترات ({interval})",
     "months": {
       "one": "{each} شهريًا",
       "two": "{each} كل شهرين",
@@ -1990,10 +1985,6 @@
   "push": {
     "notificationsArentReadyYetReload": "الإشعارات غير جاهزة بعد. أعد تحميل الصفحة ثم حاول مجددًا.",
     "notificationsDidntTurnOnCheck": "لم تُفعَّل الإشعارات. تحقّق من الاتصال ثم حاول مجددًا."
-  },
-  "restAlert": {
-    "restOver": "انتهت الراحة",
-    "timeForYourNextSet": "حان وقت مجموعتك التالية."
   },
   "routineBody": {
     "setsMustBe1To": "يجب أن تكون المجموعات من 1 إلى 20."

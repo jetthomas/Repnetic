@@ -159,6 +159,7 @@
     "workoutAndCalorieTracker": "训练与卡路里记录",
     "emailConfirmedLogInTo": "邮箱已确认，请在此处或应用中登录。",
     "emailChangedLogInTo": "邮箱已修改，请登录以继续。",
+    "logInToChangeEmail": "请使用旧邮箱登录以完成修改。",
     "yourSessionExpiredLogIn": "登录已过期，请重新登录。",
     "backToDashboard": "返回首页",
     "backToAccount": "返回账号",
@@ -211,7 +212,6 @@
     "goal": "目标",
     "weight": "体重 ({unit})",
     "heightCm": "身高 (cm)",
-    "dateOfBirth": "出生日期",
     "sex": "性别",
     "preferNotToSay": "不愿透露",
     "female": "女",
@@ -289,7 +289,6 @@
   },
   "changeEmailForm": {
     "newEmailAddress": "新邮箱地址",
-    "password": "密码",
     "wellEmailALinkTo": "我们会向该邮箱发送链接，打开之前不会有任何更改。{provider} 会要求你确认身份。",
     "wellEmailALinkTo2": "我们会向该邮箱发送链接，打开之前不会有任何更改。",
     "sending": "正在发送…",
@@ -427,6 +426,7 @@
     "noClientsYetInviteOne": "还没有客户，请在上方邀请。",
     "inviteSent": "{date} 已邀请",
     "end": "结束",
+    "endCoaching": "结束指导",
     "cancel": "取消",
     "messagesWith": "与 {name} 的消息",
     "open": "打开",
@@ -601,11 +601,9 @@
     "none": "无",
     "mainMuscles": "主要肌肉",
     "secondaryMuscles": "次要肌肉",
-    "saving": "正在保存…",
     "saveChanges": "保存更改",
     "addExercise": "添加动作",
-    "deleteExercise": "删除动作",
-    "cancel": "取消"
+    "deleteExercise": "删除动作"
   },
   "exerciseLibrary": {
     "andFromAnyRoutineIts": "，以及包含它的所有训练计划",
@@ -734,6 +732,10 @@
     "forgotPassword": "忘记密码",
     "sending": "正在发送…",
     "sendResetLink": "发送重置链接"
+  },
+  "formFoot": {
+    "saving": "正在保存…",
+    "cancel": "取消"
   },
   "goalWeight": {
     "goalWeight": "目标体重 ({unit})",
@@ -880,7 +882,6 @@
     "back": "返回",
     "logYourWorkoutsAndCalories": "记录训练和卡路里，查看你的进步。",
     "logIn": "登录",
-    "password": "密码",
     "forgotPassword": "忘记密码？",
     "stayLoggedInFor30": "30 天内保持登录",
     "reactivateAccount": "重新启用账号",
@@ -973,7 +974,8 @@
     "enterYourPassword": "请输入密码。",
     "hidePassword": "隐藏密码",
     "showPassword": "显示密码",
-    "capsLockIsOn": "大写锁定已开启"
+    "capsLockIsOn": "大写锁定已开启",
+    "password": "密码"
   },
   "plateSheet": {
     "plates": "杠铃片",
@@ -1074,7 +1076,6 @@
   "reactivateAccountForm": {
     "accountReactivatedLogInTo": "账号已重新启用，请登录以继续。",
     "reactivateAccount": "重新启用账号",
-    "password": "密码",
     "reactivating": "正在重新启用…"
   },
   "readySplits": {
@@ -1122,11 +1123,9 @@
     "aServing": "一份：",
     "method": "做法",
     "aStepALine": "每行一个步骤",
-    "saving": "正在保存…",
     "saveChanges": "保存更改",
     "saveRecipe": "保存食谱",
-    "deleteRecipe": "删除食谱",
-    "cancel": "取消"
+    "deleteRecipe": "删除食谱"
   },
   "recipesScreen": {
     "deleted": "已删除 {name}。",
@@ -1232,11 +1231,9 @@
     "suggestedNext": "推荐下一个",
     "addFor": "添加 {name}，{why}",
     "add": "+ 添加",
-    "saving": "正在保存…",
     "saveChanges": "保存更改",
     "saveRoutine": "保存训练计划",
     "deleteRoutine": "删除训练计划",
-    "cancel": "取消",
     "addToRoutine": "添加到训练计划",
     "rirMustBe0To": "RIR 须为 0 至 10。",
     "sets": "组数",
@@ -1268,7 +1265,8 @@
     "readyMadePlans": "+ 现成计划"
   },
   "routineText": {
-    "itsExercisesWereDeleted": "其中的动作已被删除。"
+    "itsExercisesWereDeleted": "其中的动作已被删除。",
+    "andMore": "{name}，另有 {n} 个动作"
   },
   "serverDown": {
     "ourServerIsDownRight": "服务器暂时无法访问",
@@ -1392,7 +1390,6 @@
     "useARecoveryCode": "使用恢复代码"
   },
   "twoFactorDisable": {
-    "password": "密码",
     "checking": "正在检查…",
     "turnOffTwoFactor": "关闭两步验证"
   },
@@ -1401,7 +1398,6 @@
     "download": "下载",
     "iveSavedThem": "我已保存",
     "enterYourPasswordThenScan": "输入密码，然后用身份验证器应用扫描显示的二维码。",
-    "password": "密码",
     "starting": "正在开始…",
     "continue": "继续",
     "scanThisWithYourAuthenticator": "用身份验证器应用扫描，然后输入显示的 6 位验证码。",
@@ -1831,7 +1827,6 @@
     "triceps": "肱三头肌"
   },
   "plusPrice": {
-    "everyS": "{each}，每 {intervalCount} 个周期（{interval}）",
     "months": {
       "other": "{each}，每 {n} 个月"
     },
@@ -1842,10 +1837,6 @@
   "push": {
     "notificationsArentReadyYetReload": "通知尚未就绪，请重新加载页面后重试。",
     "notificationsDidntTurnOnCheck": "通知未能开启，请检查网络后重试。"
-  },
-  "restAlert": {
-    "restOver": "休息结束",
-    "timeForYourNextSet": "开始下一组。"
   },
   "routineBody": {
     "setsMustBe1To": "组数须为 1 至 20。"

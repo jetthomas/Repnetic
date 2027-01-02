@@ -1,0 +1,1371 @@
+/* ---------- Font ---------- */
+
+/* Archivo (variable: weights 100 to 900, widths 62% to 125%), served with the app rather than from
+   Google: no member's IP goes to a third party, and the service worker keeps it, so the app looks the
+   same with no signal. Latin and Latin Extended cover English and European names; other scripts use
+   the system font */
+@font-face {
+  font-family: Archivo;
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url('../assets/archivo-latin.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: Archivo;
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url('../assets/archivo-latin-ext.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+/* ---------- Tokens ---------- */
+
+:root {
+  /* The gym's own colours. Rubber (#000) is the dark page, Steel (#18191b) its cards, Chalk
+     (#f4f4f1) its text and highlight; light mode below turns them round. The one accent is plate red,
+     the 25 kg plate's colour; the macros take the 20, 15 and 10 kg plates' blue, yellow and green */
+  color-scheme: dark;
+  /* Motion: custom curves, never ease-in. Entering or leaving eases out; moving on screen eases in-out */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.645, 0.045, 0.355, 1);
+  --background: #000000; /* page: Rubber */
+  --surface: #0e0f10; /* inputs, inset boxes */
+  --card: #18191b; /* panels: Steel */
+  --hero: #202124; /* a page's main card, a step up from Steel */
+  --hero-shadow: none;
+  --foreground: #f4f4f1; /* text: Chalk */
+  --muted: #2a2c2f; /* tracks, badges */
+  --muted-foreground: #a3a29c; /* secondary text: 6.8:1 on a card */
+  --accent: #2c2e31; /* hover background */
+  --primary: #f4f4f1; /* the Chalk highlight */
+  --primary-foreground: #18191b;
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%); /* outline-button and chip borders */
+  /* Text boxes and dropdowns: an empty one is only its border, so it's brighter (3:1 on a card) */
+  --field: oklch(1 0 0 / 35%);
+  --ring: oklch(0.85 0 0); /* focus ring */
+  --destructive: oklch(0.72 0.17 27);
+  --positive: oklch(0.78 0.17 150); /* the green + of a gain */
+  /* The macros in plate colours, light enough to read as text on a card (4.5:1 or more) */
+  --protein: #5b8fea;
+  --carbs: #f0c419;
+  --fat: #2e9d57;
+  /* Plate red, the one accent: the rest ring, a ticked set, a PR. The same in both themes: it shows on
+     Chalk, Steel and Rubber alike (3.7:1 or more), and white text on it reads (4.8:1) */
+  --plate-red: #d9302b;
+  /* Plate red as text on a red-tinted chip (4.5:1 or more) */
+  --plate-red-text: #ff8a84;
+  /* Photo-less avatars: light grey with dark initials */
+  --avatar: linear-gradient(145deg, oklch(0.93 0 0), oklch(0.74 0 0));
+  --font-body: Archivo, Roboto, 'Open Sans', Lato, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  /* Space at the sides of the nav and every page */
+  --gutter: 16px;
+  /* The tab bar's dark track, also behind the camera's lens buttons */
+  --track: #18191b;
+  --track-border: #2a2c2f;
+  /* The open tab's pill */
+  --pill: #f4f4f1;
+  --tab: rgb(244 244 241 / 15%); /* the same, in the app's own tabs */
+}
+
+@media (min-width: 640px) {
+  :root {
+    --gutter: 32px;
+  }
+}
+
+/* Light: the same colours the other way round, Chalk page and Steel text. theme.js sets data-theme
+   from the member's choice, or from the phone's setting until they make one */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --background: #f4f4f1;
+  --surface: #fafaf8;
+  --card: #ffffff;
+  --hero: #ffffff;
+  --hero-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 12px 32px -16px rgb(0 0 0 / 16%);
+  --foreground: #18191b;
+  --muted: #e8e8e4;
+  --muted-foreground: #64635e; /* 4.9:1 on --muted, 6:1 on a card */
+  --accent: #ecece8;
+  --primary: #18191b;
+  --primary-foreground: #f4f4f1;
+  --border: oklch(0 0 0 / 10%);
+  --input: oklch(0 0 0 / 16%);
+  --field: oklch(0 0 0 / 45%); /* 3.3:1 on a card */
+  --ring: oklch(0.35 0 0);
+  --destructive: oklch(0.53 0.2 27); /* 4.7:1 on --muted, a menu's rows */
+  --positive: oklch(0.52 0.15 150);
+  /* Darker, so the macro numbers read on white (4.5:1) */
+  --protein: #2560c8;
+  --carbs: #8a6a00;
+  --fat: #23824a;
+  --plate-red-text: #b0241f;
+  /* Dark with light initials */
+  --avatar: linear-gradient(145deg, oklch(0.42 0 0), oklch(0.24 0 0));
+  --track: #e8e8e4;
+  --track-border: #d9d9d4;
+  --pill: #18191b;
+  --tab: rgb(24 25 27 / 9%);
+}
+
+/* Before theme.js runs: a phone set to light doesn't flash the dark page first */
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) body {
+    background: #f4f4f1;
+  }
+}
+
+/* Switching theme (theme.js): the new page is wiped open over the old, so no cross-fade between them */
+.theme-wipe::view-transition-old(root),
+.theme-wipe::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* A link to a page of its own (/tools, /privacy, /terms): one page fades into the next */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+/* ---------- Base ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* The top bar's height, so a scrolled-to field isn't hidden under it */
+html {
+  scroll-padding-top: calc(80px + env(safe-area-inset-top));
+}
+
+body {
+  margin: 0;
+  color: var(--foreground);
+  /* Plain, so the top of the page meets the phone's status bar in the same colour; it also fills past
+     the edge when the page bounces */
+  background: var(--background);
+  font-family: var(--font-body);
+}
+
+/* Archivo's narrow cut for titles and big figures, like the numbers stamped on a plate. Already
+   narrow, so no tighter letter-spacing (this outweighs most titles' own). Inputs are named too: form
+   controls don't take the page's font width */
+:is(
+  .page-title,
+  .section-title,
+  .headline,
+  .card-title,
+  .meal-title,
+  .macro-facts dd,
+  .login-card h1,
+  .sheet h2,
+  .stat dd,
+  .ring-value,
+  .kcal-left strong,
+  .next-title,
+  .week-date,
+  .cal-day,
+  .macro-tiles strong,
+  .body-weight strong,
+  .estimate-value,
+  .upgrade-price,
+  .trend-readout,
+  .set-table,
+  .set-table input,
+  .exercise-row-text,
+  .rest-time,
+  .workout-clock,
+  .share-title,
+  .share-stats dd,
+  .pr-toast
+) {
+  font-stretch: 75%;
+  letter-spacing: 0;
+}
+
+/* Buttons and inputs don't take the page font unless told to */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+button {
+  touch-action: manipulation;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* One visible ring for everything the keyboard can reach; text fields draw theirs on the border */
+:where(button, a, summary, [tabindex], input[type='checkbox'], input[type='radio']):focus-visible,
+label:has(> input[type='file']:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The small grey line above a title: "Dashboard", "Your week" */
+.eyebrow {
+  margin: 0 0 8px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+/* ---------- Buttons ---------- */
+
+/* Pills. Secondary is an outline; login-btn and .filled are the solid primary; .danger is a red outline.
+   login-btn, pill-btn and outline-btn share the shape, so code written for any of them keeps working */
+.login-btn,
+.pill-btn,
+.outline-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  color: var(--foreground);
+  background: transparent;
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.login-btn,
+.pill-btn.filled {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+/* A page's go button in plate red: Start on Up next and the Workout tab. White on it reads 4.8:1 */
+.pill-btn.filled.red {
+  color: #ffffff;
+  background: var(--plate-red);
+  border-color: var(--plate-red);
+}
+
+/* A quieter red one, for a list of them: each routine's Start */
+.pill-btn.tint {
+  color: var(--plate-red-text);
+  background: color-mix(in oklab, var(--plate-red) 16%, transparent);
+  border-color: transparent;
+}
+
+/* Main actions: every form's submit button, and .wide */
+.login-btn,
+.wide {
+  width: 100%;
+  min-height: 52px;
+}
+
+.login-btn {
+  margin-top: 8px;
+}
+
+.login-btn.danger,
+.pill-btn.danger,
+.outline-btn.danger {
+  color: var(--destructive);
+  background: transparent;
+  border-color: color-mix(in oklab, var(--destructive) 50%, transparent);
+  box-shadow: none;
+}
+
+/* A square button holding one icon */
+.outline-btn.icon {
+  width: 44px;
+  padding: 0;
+}
+
+/* Prev and Next, beside a day or month: narrow enough for both on a phone's title row */
+.outline-btn.step {
+  min-width: 56px;
+  padding: 0 12px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pill-btn:hover:not(:disabled),
+  .outline-btn:hover:not(:disabled) {
+    background: var(--accent);
+  }
+
+  .login-btn:hover:not(:disabled),
+  .pill-btn.filled:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--primary) 88%, var(--background));
+  }
+
+  .pill-btn.filled.red:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--plate-red) 88%, var(--background));
+  }
+
+  .pill-btn.tint:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--plate-red) 24%, transparent);
+  }
+
+  .login-btn.danger:hover:not(:disabled),
+  .pill-btn.danger:hover:not(:disabled),
+  .outline-btn.danger:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--destructive) 12%, transparent);
+  }
+}
+
+/* Every button gives a little on press, a link drawn as one too. Not list rows: a full-width row
+   shrinking reads as a glitch. `scale`, not `transform`, so it adds to a button's own transform */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button:not(.row), a.pill-btn, a.outline-btn, a.ghost-btn) {
+    transition: scale 100ms var(--ease-out);
+  }
+
+  :where(button:not(.row), a.pill-btn, a.outline-btn, a.ghost-btn):active:not(:disabled) {
+    scale: 0.97;
+  }
+}
+
+/* No border or fill until hovered: Edit, remove and back */
+.ghost-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  background: none;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.ghost-btn.icon {
+  padding: 0;
+}
+
+/* Grey at rest like the other ghost buttons, so a list isn't a column of red; red once touched */
+.ghost-btn.danger:focus-visible,
+.ghost-btn.danger:active:not(:disabled) {
+  color: var(--destructive);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ghost-btn:hover:not(:disabled) {
+    color: var(--foreground);
+    background: var(--accent);
+  }
+
+  .ghost-btn.danger:hover:not(:disabled) {
+    color: var(--destructive);
+    background: color-mix(in oklab, var(--destructive) 12%, transparent);
+  }
+}
+
+.back-btn {
+  /* Its own size at the left, even inside a grid page like Calories that stretches its children */
+  justify-self: start;
+  margin-block: 0 16px;
+  margin-inline: -12px 0;
+}
+
+/* Text links */
+.link-btn {
+  display: block;
+  width: fit-content;
+  margin: 16px auto 0;
+  padding: 4px 8px;
+  font-size: 0.875rem;
+  color: var(--foreground);
+  text-decoration: none;
+  text-underline-offset: 3px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.link-btn.danger {
+  color: var(--destructive);
+}
+
+/* Under a field ("Forgot password?"): at its right edge, the text lined up with the box */
+.field > .link-btn {
+  margin-block: 8px 0;
+  margin-inline: auto -8px;
+}
+
+/* Dashed: adds a row to the card above it (+ Add set, + Add food) */
+.add-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  background: none;
+  border: 1px dashed var(--input);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.eye-btn {
+  position: absolute;
+  color: var(--muted-foreground);
+  top: 50%;
+  inset-inline-end: 4px;
+  transform: translateY(-50%);
+  display: flex;
+  padding: 12px;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+/* hover only on real pointers, so a tap on iPhone doesn't leave a stuck hover state */
+@media (hover: hover) and (pointer: fine) {
+  .link-btn:hover:not(:disabled) {
+    text-decoration: underline;
+  }
+
+  .add-btn:hover {
+    color: var(--foreground);
+    background: var(--accent);
+    border-color: var(--muted-foreground);
+  }
+
+  .eye-btn:hover {
+    opacity: 0.7;
+  }
+}
+
+.link-btn:active:not(:disabled) {
+  opacity: 0.6;
+}
+
+.eye-btn:active {
+  opacity: 0.5;
+}
+
+.login-btn:disabled,
+.link-btn:disabled,
+.pill-btn:disabled,
+.outline-btn:disabled,
+.ghost-btn:disabled,
+.menu-item:disabled,
+.role-select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---------- Forms ---------- */
+
+.field {
+  margin-bottom: 16px;
+}
+
+/* A fieldset (the goal picker) laid out like any other field */
+fieldset.field {
+  min-width: 0;
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Boxes side by side in one (your own macros): the fieldset's margin spaces what comes after */
+fieldset.field .field {
+  margin-bottom: 0;
+}
+
+.field label,
+.field legend {
+  display: block;
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+/* Every text box and dropdown: 44px tall on the inset colour */
+.field input,
+.field textarea,
+.exercise-notes,
+.field select,
+.role-select,
+.range-picker input,
+.admin-search,
+.set-table input {
+  min-height: 44px;
+  color: var(--foreground);
+  background-color: var(--surface);
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  outline: none;
+  transition:
+    border-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out);
+}
+
+.field input,
+.field textarea,
+.exercise-notes {
+  width: 100%;
+  padding: 8px 16px;
+  /* 16px or more, or iPhone zooms in when it's tapped */
+  font-size: 1rem;
+}
+
+/* Taller by hand only, so dragging it can't widen the page */
+.field textarea,
+.exercise-notes {
+  display: block;
+  resize: vertical;
+}
+
+.field input:focus-visible,
+.field textarea:focus-visible,
+.exercise-notes:focus-visible,
+.field select:focus-visible,
+.role-select:focus-visible,
+.range-picker input:focus-visible,
+.admin-search:focus-visible,
+.set-table input:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 1px var(--ring);
+  /* Unseen here; Windows High Contrast drops the shadow and draws this instead */
+  outline: 2px solid transparent;
+}
+
+/* A box whose error shows (useFieldError.js): red, focused or not, with the error under it */
+:is(.field, .set-table, .routine-num, .plan-row) input[aria-invalid='true'] {
+  border-color: var(--destructive);
+}
+
+:is(.field, .set-table, .routine-num, .plan-row) input[aria-invalid='true']:focus-visible {
+  border-color: var(--destructive);
+  box-shadow: 0 0 0 1px var(--destructive);
+  outline: 2px solid transparent;
+}
+
+.field-error {
+  margin: 8px 4px 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--destructive);
+}
+
+/* A box's mark (FieldMark.jsx) sits at the end of its label, over the box's far edge */
+.field :is(label, legend):has(> .field-mark) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.field-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  /* Taller than the label's text: without this the label would grow */
+  margin-block: -4px;
+  color: var(--destructive);
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  transition:
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
+}
+
+.field-mark[data-state='todo'] {
+  border-color: var(--field);
+}
+
+.field-mark[data-state='none'] {
+  border-color: transparent;
+}
+
+.field-mark[data-state='ok'] {
+  color: var(--card);
+  background: var(--positive);
+  border-color: var(--positive);
+}
+
+.field-mark path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The two halves of the password rule, under a new password's box (NewPasswordField.jsx) */
+.password-rules {
+  display: grid;
+  gap: 8px;
+  margin: 12px 4px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+.password-rules li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.password-rules li[data-state='ok'] {
+  color: var(--foreground);
+}
+
+.password-rules li[data-state='bad'] {
+  color: var(--destructive);
+}
+
+.rule-count {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  margin: 8px 4px 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+/* A sentence that explains: read, not glanced at, so at the size of the page's text, and short enough
+   a line to read on a wide screen. Dates and a row's details keep the small one */
+.row-sub.explain {
+  max-width: 65ch;
+  font-size: 1rem;
+  line-height: 1.5;
+  text-wrap: pretty; /* no word alone on the last line */
+}
+
+/* Every box's hint. Unset, each browser picks its own grey: 2.3:1 on an iPhone in light mode */
+::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+/* No routines yet: as far from New routine as from + Ready-made plans */
+.none-yet {
+  margin: 16px 0;
+}
+
+/* A hint that opens a form (deactivate or delete): flush with the labels, with room before them */
+form > .hint:first-child {
+  margin: 0 0 16px;
+}
+
+.caps-lock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 0.8125rem;
+  color: var(--destructive);
+}
+
+.msg {
+  margin: 16px 0 0;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.msg.error {
+  color: var(--destructive);
+}
+
+/* Grey shapes where content is on its way (Skeleton.jsx): a title bar, then lines of mixed length */
+.skeleton {
+  margin-top: 16px;
+}
+
+.skeleton > .card + .card {
+  margin-top: 16px;
+}
+
+.skeleton-bar {
+  display: block;
+  height: 12px;
+  background: var(--muted);
+  border-radius: 8px;
+}
+
+.skeleton-bar + .skeleton-bar {
+  margin-top: 12px;
+}
+
+/* A line of text that's on its way: the words it will roughly have, hidden on grey, so it wraps and
+   takes the room the real one will (NextUp.jsx). Each wrapped line gets its own rounded bar */
+.skeleton-text {
+  color: transparent;
+  background: var(--muted);
+  border-radius: 8px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  user-select: none;
+}
+
+.skeleton-bar:first-of-type {
+  width: 40%;
+  height: 20px;
+}
+
+.skeleton-bar:nth-of-type(3n) {
+  width: 70%;
+}
+
+.skeleton-bar:nth-of-type(3n + 2) {
+  width: 85%;
+}
+
+/* Numbers on their way, on grey: Calories' summary while the day's foods load (what's left, what's
+   eaten, each macro), and Admin's charts and their fold while the stats do */
+.waiting :is(.ring-value, .ring-eaten strong:first-child, .macros dd, .chart-total, .chart-summary),
+.fold-note.waiting {
+  color: transparent;
+  background: var(--muted);
+  border-radius: 8px;
+}
+
+/* As wide as their words, not the whole card; the number inside a chart's total hidden too */
+.waiting :is(.macros dd, .chart-total, .chart-summary) {
+  width: fit-content;
+}
+
+.waiting .chart-total > span {
+  color: transparent;
+}
+
+/* The dashboard's cards while they load: the Calories numbers, and the last 7 days' */
+.waiting :is(.kcal-left strong, .macro-legend dd, .macro-legend dd span),
+.waiting.stat-row dd,
+.waiting.no-target .ring-eaten strong {
+  color: transparent;
+  background: var(--muted);
+  border-radius: 8px;
+}
+
+/* "Eaten" holds a single 0 while it waits: as wide as a few digits instead */
+.waiting .ring-eaten strong:first-child {
+  display: inline-block;
+  min-width: 5ch;
+}
+
+/* A slow shine across them, so the wait reads as working. It loops rather than answering a tap, so
+   it may run past 300ms, as the few others that loop do (css.test.js) */
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton-bar,
+  .skeleton-text {
+    background: linear-gradient(
+        90deg,
+        var(--muted) 30%,
+        color-mix(in oklab, var(--muted), white 10%) 50%,
+        var(--muted) 70%
+      )
+      0 0 / 300% 100%;
+    animation: shimmer 1.5s var(--ease-in-out) infinite;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}
+
+.msg.success {
+  color: var(--foreground);
+}
+
+.password-wrap {
+  position: relative;
+}
+
+.password-wrap input {
+  padding-inline-end: 52px;
+}
+
+/* A tick box with its label: "Stay logged in", "Unilateral", the muscle boxes */
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  /* The main colour when ticked; the browser picks a tick that shows on it */
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+/* A switch with its word beside it: "Show" on High-protein recipes */
+.switch-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+/* A tick box drawn as an on/off switch: the main colour when on. Pressed, the knob
+   stretches toward the other side (.switch:active), then slides there and settles round */
+.switch {
+  flex-shrink: 0;
+  width: 46px;
+  height: 28px;
+  margin: 0;
+  appearance: none;
+  background: radial-gradient(ellipse closest-side, var(--muted-foreground) 78%, transparent 84%) 0
+    50% / 26px 26px no-repeat;
+  background-color: var(--muted);
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background-color 200ms var(--ease-in-out),
+    background-position 200ms var(--ease-in-out),
+    background-size 200ms var(--ease-out),
+    border-color 200ms var(--ease-in-out);
+}
+
+.switch:checked {
+  background-image: radial-gradient(
+    ellipse closest-side,
+    var(--primary-foreground) 78%,
+    transparent 84%
+  );
+  background-position: 100% 50%;
+  background-color: var(--primary);
+  border-color: var(--primary);
+}
+
+.switch:active {
+  background-size: 34px 26px;
+}
+
+.switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Windows High Contrast drops the knob (a gradient) and the fill, so on and off would look the
+   same: there it's a plain tick box */
+@media (forced-colors: active) {
+  .switch {
+    appearance: auto;
+  }
+}
+
+/* Radio buttons as one bar; the chosen one is solid */
+.segmented {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--input);
+  border-radius: 12px;
+}
+
+.field .segmented label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  margin: 0;
+  padding: 4px 8px;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--muted-foreground);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.segmented input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+
+.field .segmented label:has(:checked) {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.segmented label:has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .field .segmented label:not(:has(:checked)):hover {
+    color: var(--foreground);
+  }
+}
+
+/* The target form: two fields to a row, wide ones across both */
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 16px;
+  margin-top: 20px;
+}
+
+.form-grid .field {
+  min-width: 0;
+}
+
+/* iPhone Safari gives a date box a width of its own, wider than half the form on a phone, so Date
+   of birth ran under Sex beside it. Without the native look it takes its column's width, and its
+   date sits at the start like the other boxes' text, not centred */
+.field input[type='date'] {
+  min-width: 0;
+  appearance: none;
+}
+
+.field input[type='date']::-webkit-date-and-time-value {
+  text-align: start;
+}
+
+.span-2 {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 380px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Account's Name and Email forms: a gap under the row's grey line, so the first label doesn't read
+   as more of it, and a normal-size button under the row's Cancel, not a page's full-width one */
+.row-panel .form-grid {
+  margin-top: 8px;
+}
+
+.panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.panel-actions .hint {
+  flex: 1 1 14rem;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.field input.code-input {
+  text-align: center;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3em;
+  /* balances the trailing letter-spacing so the digits sit truly centered */
+  text-indent: 0.3em;
+}
+
+/* ---------- Card pages ---------- */
+
+.login-page {
+  /* The theme button's row (46px and its margins) fits under it */
+  min-height: calc(100svh - 78px - env(safe-area-inset-bottom));
+  padding: 16px 16px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Cloudflare's captcha box, at the bottom of the form, once it wants a click (Captcha.jsx) */
+.captcha.asking {
+  margin-top: 24px;
+  /* Cloudflare's box is never under 300px wide, more than the form's width on a 375px phone: there
+     it spreads into the card's side padding, centred */
+  margin-inline: min(0px, (100% - 300px) / 2);
+}
+
+/* Light or dark, under the signed-out pages: in a corner it covered the cards on a phone */
+.theme-btn {
+  display: flex;
+  margin: 16px auto calc(16px + env(safe-area-inset-bottom));
+  padding: 12px;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .theme-btn:hover,
+  .theme-foot:hover {
+    background: var(--accent);
+  }
+}
+
+.login-card {
+  width: 100%;
+  max-width: 432px;
+  /* 40px at the sides, less on a narrow phone so the fields keep their width */
+  padding: 40px min(40px, 8vw);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+/* A faint sheen: the button's colour at the top, a touch toward grey at the bottom */
+.login-card .login-btn {
+  background: linear-gradient(
+    var(--primary),
+    color-mix(in oklab, var(--primary) 90%, var(--muted-foreground))
+  );
+  border-color: transparent;
+}
+
+.login-card :is(.login-btn, .outline-btn) {
+  font-size: 1rem;
+}
+
+/* "Open the app", after an email's link: as wide as Log in under it */
+.login-card a.outline-btn {
+  display: flex;
+  min-height: 52px;
+  margin: 16px 0 8px;
+}
+
+.login-card .link-btn {
+  font-size: 0.9375rem;
+}
+
+/* "By continuing, you agree to..." under the main button: Terms and Privacy policy as links */
+.legal-line {
+  margin-top: 16px;
+  text-align: center;
+}
+
+.legal-line a {
+  color: var(--foreground);
+  text-underline-offset: 3px;
+}
+
+/* Check your email (CreateAccountForm.jsx) and the date of birth asked for once (AgeGate.jsx) */
+.inbox {
+  text-align: center;
+}
+
+.inbox h1 {
+  outline: none;
+}
+
+.inbox p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.inbox .hint {
+  margin-top: 8px;
+  font-size: 0.9375rem;
+}
+
+.inbox-icon {
+  display: grid;
+  place-content: center;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 24px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.inbox .login-btn {
+  margin-top: 24px;
+}
+
+.inbox-help {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+
+.inbox-help h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.age-lead {
+  margin: -8px 0 24px;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+.login-card .check {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.login-card .check input {
+  /* A label over two lines would squeeze it */
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--plate-red);
+}
+
+/* Four plates, biggest first, over the form's title: the app's colours in one glance */
+.plate-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.plate-dots i {
+  width: 28px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--plate-red);
+}
+
+.plate-dots i:nth-child(2) {
+  width: 24px;
+  background: var(--protein);
+}
+
+.plate-dots i:nth-child(3) {
+  width: 20px;
+  background: var(--carbs);
+}
+
+.plate-dots i:nth-child(4) {
+  width: 16px;
+  background: var(--fat);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .login-card,
+  .msg {
+    animation: pop-in 150ms var(--ease-out);
+  }
+}
+
+/* How things enter: from 0.95 and transparent, never from nothing */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A pill at the bottom rises from that edge. `translate`, as their `transform` centres them */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 100%;
+  }
+}
+
+/* A panel that opens inside the page (Change password, Import help, a chart...) drops 8px into place */
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .row-panel,
+  .import-help[open] .import-help-body,
+  .drop-in {
+    animation: drop-in 250ms var(--ease-out);
+  }
+}
+
+.login-card h1 {
+  margin: 0 0 24px;
+  text-align: center;
+  font-size: 2.375rem;
+  text-wrap: balance;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+/* The logo and name over Log in: the first thing a new member sees */
+.login-card .nav-brand {
+  width: fit-content;
+  margin: 0 auto 8px;
+}
+
+/* On the website the logo over Log in leads back to the Welcome page */
+.home-link {
+  display: block;
+  width: fit-content;
+  margin: 0 auto 8px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.home-link .nav-brand {
+  margin: 0;
+}
+
+/* What Repnetic is, under the logo */
+.login-pitch {
+  margin: 0 0 24px;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+/* Sign in with Apple or Google, under the login form's Log in button */
+.social-login {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.social-login .or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+/* On Create account it's above the fields */
+.social-login.first {
+  margin: 24px 0;
+}
+
+.social-login.first .or {
+  margin-top: 12px;
+}
+
+/* A line either side of "or" */
+.social-login .or::before,
+.social-login .or::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--input);
+}
+
+.social-login .login-btn {
+  margin-top: 0;
+}
+
+/* The server is down, over the fields of Log in and Create account (ServerDown.jsx) */
+.server-down {
+  margin: 20px 0;
+  padding: 16px;
+  background: var(--accent);
+  border-radius: 12px;
+}
+
+.server-down .row-sub {
+  margin: 4px 0 16px;
+}
+
+.server-down a {
+  color: var(--foreground);
+}
+
+/* ---------- Two-factor ---------- */
+
+/* Scanners need dark-on-light, so the QR keeps a white plate */
+.qr {
+  display: block;
+  margin: 16px auto;
+  padding: 8px;
+  background: #fff;
+  border-radius: 12px;
+}
+
+.secret-key {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* Every code is the same width, so centring each line keeps them in one tidy column */
+.recovery-codes {
+  text-align: center;
+}

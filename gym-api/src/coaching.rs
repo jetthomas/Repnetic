@@ -17,16 +17,11 @@ use crate::nutrition::{food_of, health_of, save_targets, weights_of};
 use crate::passwords::{fits, valid_email};
 use crate::routines::{add_routine, edit_routine, remove_routine, routines_of};
 use crate::state::{
-    ApiResult, Db, all_rows, allow, bad_request, change_own, col, count_rows, internal, one_row,
-    set_user,
+    ApiResult, Db, all_rows, allow, bad_request, change_own, col, count_rows, duplicate, internal,
+    one_row, set_user,
 };
 use crate::text::t;
 use crate::workouts::{workout_detail, workouts_of};
-
-// A duplicate key: one of the filtered unique indexes (schema.sql) caught a race or a second PT
-pub fn duplicate(e: &tiberius::error::Error) -> bool {
-    matches!(e, tiberius::error::Error::Server(s) if s.code() == 2627 || s.code() == 2601)
-}
 
 // "First Last", or the email when they gave no name
 pub fn name_of(r: &tiberius::Row, email: &str) -> String {

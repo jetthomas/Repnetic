@@ -18,8 +18,7 @@ struct CoachScreen: View {
     @Environment(Coaching.self) private var coaching
     @Environment(\.dismiss) private var dismiss
     @State private var open: Open?
-    @State private var busy = false
-    @State private var message = ""
+    @State private var saving = Saving()
     @State private var failed = ""
 
     var body: some View {
@@ -38,7 +37,7 @@ struct CoachScreen: View {
                     }
                 }
                 if !failed.isEmpty { LoadFailed(what: LocalizedStringKey(failed), retry: load) }
-                if !message.isEmpty { Text(verbatim: message).archivo(14).foregroundStyle(Color.wrong) }
+                if !saving.message.isEmpty { Text(verbatim: saving.message).archivo(14).foregroundStyle(Color.wrong) }
                 if mine == nil, failed.isEmpty { Grey(height: 180, radius: 16).accessibilityElement().accessibilityLabel("Loading") }
                 if let pt {
                     messages(pt)
@@ -58,13 +57,13 @@ struct CoachScreen: View {
                 ConfirmSheet(
                     title: "Stop being coached by \(pt.name)?",
                     message: "They’ll stop seeing your workouts, food and messages, and won’t be able to invite you again. Routines they made stay yours, and you can still read the messages.",
-                    yes: "End") { run { try await coaching.endMine(pt) } }
+                    yes: "End") { saving.run { try await coaching.endMine(pt) } }
             case .clear(let gone):
                 ConfirmSheet(
                     title: "Delete your messages with \(gone.name)?",
                     message: pt != nil || past.count > 1 || inAccount ? "They go for good." : "They go for good, and the PT tab goes with them.",
                     yes: "Delete") {
-                        run {
+                        saving.run {
                             try await coaching.deleteChat(gone)
                             if inAccount, coaching.mine?.active == nil, coaching.mine?.past.isEmpty == true { dismiss() }
                         }
@@ -80,14 +79,6 @@ struct CoachScreen: View {
         } catch {
             // Without signal, what's shown from last time says enough
             if !Task.isCancelled, coaching.mine == nil { failed = error.localizedDescription }
-        }
-    }
-
-    private func run(_ work: @escaping () async throws -> Void) {
-        (busy, message) = (true, "")
-        Task {
-            do { try await work() } catch { message = error.localizedDescription }
-            busy = false
         }
     }
 
@@ -131,7 +122,7 @@ struct CoachScreen: View {
                 .archivo(14).foregroundStyle(Color.quiet)
             Text("Your messages are between you and \(firstName(pt.name)). The Repnetic team only reads them if one of you reports them.")
                 .archivo(14).foregroundStyle(Color.quiet)
-            Button { open = .end(pt) } label: { Text("End coaching").foregroundStyle(Color.wrong) }.buttonStyle(SmallButton()).disabled(busy).padding(.bottom, -8)
+            Button { open = .end(pt) } label: { Text("End coaching").foregroundStyle(Color.wrong) }.buttonStyle(SmallButton()).disabled(saving.busy).padding(.bottom, -8)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(20).panel()
     }
@@ -144,7 +135,7 @@ struct CoachScreen: View {
                 : "Coaching ended \(shortDay(pt.endedAt ?? .now)). \(first) can’t see these or write to you any more. They’re yours to keep or delete.")
                 .archivo(14).foregroundStyle(Color.quiet)
             HStack(spacing: 8) {
-                Button { open = .clear(pt) } label: { Text("Delete").foregroundStyle(Color.wrong) }.buttonStyle(MainButton(outline: true)).disabled(busy)
+                Button { open = .clear(pt) } label: { Text("Delete").foregroundStyle(Color.wrong) }.buttonStyle(MainButton(outline: true)).disabled(saving.busy)
                 Button("Read messages") { open = .chat(ChatWith(id: pt.id, name: pt.name, past: true)) }.buttonStyle(MainButton(outline: true))
             }
             .padding(.top, 4)

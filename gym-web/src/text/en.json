@@ -320,6 +320,7 @@
     "workoutAndCalorieTracker": "Workout and calorie tracker",
     "emailConfirmedLogInTo": "Email confirmed. Log in here or in the app.",
     "emailChangedLogInTo": "Email changed. Log in to continue.",
+    "logInToChangeEmail": "Log in with your old email to finish changing it.",
     "yourSessionExpiredLogIn": "Your session expired. Log in again.",
     "backToDashboard": "Back to Dashboard",
     "backToAccount": "Back to Account",
@@ -372,7 +373,6 @@
     "goal": "Goal",
     "weight": "Weight ({unit})",
     "heightCm": "Height (cm)",
-    "dateOfBirth": "Date of birth",
     "sex": "Sex",
     "preferNotToSay": "Prefer not to say",
     "female": "Female",
@@ -450,7 +450,6 @@
   },
   "changeEmailForm": {
     "newEmailAddress": "New email address",
-    "password": "Password",
     "wellEmailALinkTo": "We’ll email a link to it. Nothing changes until you open it. {provider} asks you to confirm it’s you.",
     "wellEmailALinkTo2": "We’ll email a link to it. Nothing changes until you open it.",
     "sending": "Sending…",
@@ -588,6 +587,7 @@
     "noClientsYetInviteOne": "No clients yet. Invite one above.",
     "inviteSent": "Invite sent {date}",
     "end": "End",
+    "endCoaching": "End coaching",
     "cancel": "Cancel",
     "messagesWith": "Messages with {name}",
     "open": "Open",
@@ -806,11 +806,9 @@
     "none": "None",
     "mainMuscles": "Main muscles",
     "secondaryMuscles": "Secondary muscles",
-    "saving": "Saving…",
     "saveChanges": "Save changes",
     "addExercise": "Add exercise",
-    "deleteExercise": "Delete exercise",
-    "cancel": "Cancel"
+    "deleteExercise": "Delete exercise"
   },
   "exerciseLibrary": {
     "andFromAnyRoutineIts": ", and from any routine it's in",
@@ -941,6 +939,10 @@
     "forgotPassword": "Forgot password",
     "sending": "Sending…",
     "sendResetLink": "Send reset link"
+  },
+  "formFoot": {
+    "saving": "Saving…",
+    "cancel": "Cancel"
   },
   "goalWeight": {
     "goalWeight": "Goal weight ({unit})",
@@ -1096,7 +1098,6 @@
     "back": "Back",
     "logYourWorkoutsAndCalories": "Log your workouts and calories, and see your progress.",
     "logIn": "Log in",
-    "password": "Password",
     "forgotPassword": "Forgot password?",
     "stayLoggedInFor30": "Stay logged in for 30 days",
     "reactivateAccount": "Reactivate account",
@@ -1189,7 +1190,8 @@
     "enterYourPassword": "Enter your password.",
     "hidePassword": "Hide password",
     "showPassword": "Show password",
-    "capsLockIsOn": "Caps Lock is on"
+    "capsLockIsOn": "Caps Lock is on",
+    "password": "Password"
   },
   "plateSheet": {
     "plates": "Plates",
@@ -1290,7 +1292,6 @@
   "reactivateAccountForm": {
     "accountReactivatedLogInTo": "Account reactivated. Log in to continue.",
     "reactivateAccount": "Reactivate account",
-    "password": "Password",
     "reactivating": "Reactivating…"
   },
   "readySplits": {
@@ -1338,11 +1339,9 @@
     "aServing": "A serving:",
     "method": "Method",
     "aStepALine": "A step a line",
-    "saving": "Saving…",
     "saveChanges": "Save changes",
     "saveRecipe": "Save recipe",
-    "deleteRecipe": "Delete recipe",
-    "cancel": "Cancel"
+    "deleteRecipe": "Delete recipe"
   },
   "recipesScreen": {
     "deleted": "{name} deleted.",
@@ -1450,11 +1449,9 @@
     "suggestedNext": "Suggested next",
     "addFor": "Add {name}, for {why}",
     "add": "+ Add",
-    "saving": "Saving…",
     "saveChanges": "Save changes",
     "saveRoutine": "Save routine",
     "deleteRoutine": "Delete routine",
-    "cancel": "Cancel",
     "addToRoutine": "Add to routine",
     "rirMustBe0To": "RIR must be 0 to 10.",
     "sets": "Sets",
@@ -1486,7 +1483,8 @@
     "readyMadePlans": "+ Ready-made plans"
   },
   "routineText": {
-    "itsExercisesWereDeleted": "Its exercises were deleted."
+    "itsExercisesWereDeleted": "Its exercises were deleted.",
+    "andMore": "{name} and {n} more"
   },
   "serverDown": {
     "ourServerIsDownRight": "Our server is down right now",
@@ -1610,7 +1608,6 @@
     "useARecoveryCode": "Use a recovery code"
   },
   "twoFactorDisable": {
-    "password": "Password",
     "checking": "Checking…",
     "turnOffTwoFactor": "Turn off two-factor"
   },
@@ -1619,7 +1616,6 @@
     "download": "Download",
     "iveSavedThem": "I've saved them",
     "enterYourPasswordThenScan": "Enter your password, then scan the code it shows with your authenticator app.",
-    "password": "Password",
     "starting": "Starting…",
     "continue": "Continue",
     "scanThisWithYourAuthenticator": "Scan this with your authenticator app, then enter the 6-digit code it shows.",
@@ -2087,7 +2083,6 @@
     "noneInTheseDays": "None in these days."
   },
   "plusPrice": {
-    "everyS": "{each} every {intervalCount} {interval}s",
     "months": {
       "one": "{each} a month",
       "other": "{each} every {n} months"
@@ -2100,10 +2095,6 @@
   "push": {
     "notificationsArentReadyYetReload": "Notifications aren’t ready yet. Reload the page, then try again.",
     "notificationsDidntTurnOnCheck": "Notifications didn’t turn on. Check your connection, then try again."
-  },
-  "restAlert": {
-    "restOver": "Rest over",
-    "timeForYourNextSet": "Time for your next set."
   },
   "routineBody": {
     "setsMustBe1To": "Sets must be 1 to 20."
