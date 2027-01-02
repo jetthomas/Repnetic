@@ -23,6 +23,7 @@
     "badResetLink": "Este link de redefinição é inválido ou expirou.",
     "badVerifyLink": "Este link é inválido ou expirou. Entre com seu e-mail e senha e enviaremos um novo.",
     "badLink": "Este link é inválido ou expirou.",
+    "otherMembersLink": "Este link é de outra conta. Entre com essa conta e abra o link de novo.",
     "codeToFinish": "Digite seu código de dois fatores para concluir.",
     "emailTaken": "Outra conta já usa esse e-mail.",
     "sameEmail": "Esse já é o seu e-mail.",

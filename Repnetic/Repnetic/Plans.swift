@@ -140,8 +140,7 @@ struct RoutineEditor: View {
     @State private var picking = false
     @State private var deleting = false
     @State private var tried = false
-    @State private var saving = false
-    @State private var message = ""
+    @State private var saving = Saving()
     private let unit = Settings.unit
     private let opened: [RoutineRow]
 
@@ -186,13 +185,13 @@ struct RoutineEditor: View {
             suggestions
             if routine != nil { Button("Delete routine") { deleting = true }.buttonStyle(TextButton()).frame(maxWidth: .infinity) }
         } foot: {
-            if !message.isEmpty { Text(verbatim: message).archivo(14).foregroundStyle(Color.wrong) }
+            if !saving.message.isEmpty { Text(verbatim: saving.message).archivo(14).foregroundStyle(Color.wrong) }
             HStack(spacing: 8) {
                 Button("Cancel") { dismiss() }.buttonStyle(MainButton(outline: true))
-                Button(saving ? "Saving…" : routine == nil ? "Save routine" : "Save changes", action: save).buttonStyle(MainButton()).disabled(saving)
+                Button(saving.busy ? "Saving…" : routine == nil ? "Save routine" : "Save changes", action: save).buttonStyle(MainButton()).disabled(saving.busy)
             }
         }
-        .interactiveDismissDisabled(saving || name != routine?.name ?? "" || rows.map(\.exerciseId) != opened.map(\.exerciseId))
+        .interactiveDismissDisabled(saving.busy || name != routine?.name ?? "" || rows.map(\.exerciseId) != opened.map(\.exerciseId))
         .task { try? await workouts.loadLibrary() } // for the suggestions, which it works without
         .sheet(isPresented: $picking) {
             ExercisePicker(title: String(localized: "Add exercise"), add: "Add to routine", sharedOnly: client != nil) { exercise in
@@ -209,7 +208,7 @@ struct RoutineEditor: View {
     }
 
     private func add(_ exercise: LibraryExercise) {
-        message = ""
+        saving.message = ""
         withAnimation(.move) { rows.append(RoutineRow(exerciseId: exercise.id, name: exercise.name)) }
     }
 
@@ -303,24 +302,17 @@ struct RoutineEditor: View {
 
     private func save() {
         tried = true
-        message = ""
+        saving.message = ""
         guard nameCheck.error == nil, rows.allSatisfy({ $0.isValid(unit) }) else { return }
-        guard !rows.isEmpty else { return message = String(localized: "Add at least one exercise.") }
+        guard !rows.isEmpty else { return saving.message = String(localized: "Add at least one exercise.") }
         let new = NewRoutine(name: name, rows: rows, unit: unit, clientId: routine == nil ? clientId : nil)
         run { if let client { try await client.save(new, routine?.id) } else { try await workouts.saveRoutine(new, id: routine?.id) } }
     }
 
     private func run(_ work: @escaping () async throws -> Void) {
-        saving = true
-        message = ""
-        Task {
-            defer { saving = false }
-            do {
-                try await work()
-                dismiss()
-            } catch {
-                message = error.localizedDescription
-            }
+        saving.run {
+            try await work()
+            dismiss()
         }
     }
 }

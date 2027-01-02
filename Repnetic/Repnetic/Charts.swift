@@ -127,7 +127,9 @@ struct WeightTrend: View {
                             path.addLine(to: CGPoint(x: w, y: y(goal) * h))
                         }
                         .stroke(Color.quiet, style: .init(lineWidth: 1, dash: [3, 3]))
-                        Text("Goal").archivo(12).foregroundStyle(Color.quiet).fixedSize().alignmentGuide(.top) { $0.height + 2 - y(goal) * h }.frame(maxWidth: .infinity, alignment: .trailing)
+                        // At the left, clear of the latest weight, and under the line when there's no room over it
+                        Text("Goal").archivo(12).foregroundStyle(Color.quiet).fixedSize()
+                            .alignmentGuide(.top) { y(goal) * h < $0.height + 2 ? -2 - y(goal) * h : $0.height + 2 - y(goal) * h }
                     }
                     if at != nil { Color.quiet.frame(width: 1, height: h).position(x: xs[now] * w, y: h / 2) }
                     Path { $0.addLines(values.indices.map { CGPoint(x: xs[$0] * w, y: y(values[$0]) * h) }) }
@@ -178,9 +180,9 @@ private struct SidewaysDrag: UIGestureRecognizerRepresentable {
     }
 }
 
-// "24 Dec" and "Thu 24 Dec", with the year only when it isn't this one
+// "24 Dec" and "Thu 24 Dec", with the year only when it's far enough away to be unclear, as on the website
 func shortDay(_ date: Date) -> String { dayText(date, .dateTime.day().month(.abbreviated)) }
 func weekday(_ date: Date) -> String { dayText(date, .dateTime.weekday(.abbreviated).day().month(.abbreviated)) }
 private func dayText(_ date: Date, _ style: Date.FormatStyle) -> String {
-    date.formatted(Calendar.current.isDate(date, equalTo: .now, toGranularity: .year) ? style : style.year())
+    date.formatted(abs(date.timeIntervalSinceNow) < 300 * 24 * 60 * 60 ? style : style.year())
 }

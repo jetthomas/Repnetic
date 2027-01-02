@@ -1,0 +1,776 @@
+/* ---------- Admin ---------- */
+
+/* From, To and the quick picks on the activity page */
+.range-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin-bottom: 16px;
+}
+
+.range-picker label {
+  display: grid;
+  gap: 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.range-picker input {
+  padding: 8px 12px;
+  font: inherit;
+  /* 16px, not the label's size, or iPhone zooms in when it's tapped */
+  font-size: 1rem;
+}
+
+/* Under the title it belongs to, not a page-head's gap away */
+.page-head:has(+ .last-login) {
+  margin-bottom: 8px;
+}
+
+.last-login {
+  margin: 0 0 24px;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 16px;
+  margin: 0 0 40px;
+}
+
+.stat,
+.table-wrap,
+.chart {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.stat {
+  padding: 20px 24px;
+}
+
+/* Two to a row on a phone: less padding, so a label like "Workouts, last 30 days" keeps its width */
+@media (max-width: 480px) {
+  .stat {
+    padding: 16px;
+  }
+}
+
+.stat dt {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.stat dd {
+  margin: 8px 0 0;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A finished workout's three totals (WorkoutDetail.jsx): plain figures on one line, not boxes */
+.stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 32px;
+  row-gap: 16px;
+}
+
+.stat-row .stat {
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.stat-row .stat dd {
+  white-space: nowrap;
+}
+
+/* Beside an account count: how it changed since the admin last opened the page (green +, red −) */
+.stat-change {
+  margin-inline-start: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.stat-change.up {
+  color: var(--positive);
+}
+
+.stat-change.down {
+  color: var(--destructive);
+}
+
+/* A section's title with what sits beside it: the search box, or "Last 30 days" */
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* The text on the left and its one button at the right edge, like the .card.split cards */
+.section-head.split-head {
+  justify-content: space-between;
+}
+
+.section-head .link-btn {
+  margin-block: 0;
+  margin-inline: auto 0;
+}
+
+.admin-search {
+  /* Shrinks toward 140px before the controls beside it wrap to a new line */
+  flex: 1 1 140px;
+  max-width: 320px;
+  /* Pushes the search and what follows it to the right of the title */
+  margin-inline-start: auto;
+  min-width: 0;
+  padding-block: 8px;
+  padding-inline: 40px 16px;
+  font-size: max(1rem, 1em);
+  background: var(--surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a3' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M21 21l-4.5-4.5'/%3E%3C/svg%3E")
+    no-repeat 16px center;
+  appearance: none;
+}
+
+@media (max-width: 600px) {
+  .admin-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
+.table-wrap {
+  margin-top: 16px;
+  overflow-x: auto;
+}
+
+.user-table {
+  width: 100%;
+  /* Below this it would squash; phones get the stacked layout further down instead */
+  min-width: 780px;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.user-table th,
+.user-table td {
+  padding: 16px 12px;
+  font-weight: 400;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.user-table th:first-child,
+.user-table td:first-child {
+  padding-inline-start: 20px;
+}
+
+.user-table th:last-child,
+.user-table td:last-child {
+  padding-inline-end: 20px;
+}
+
+.user-table thead {
+  background: var(--surface);
+}
+
+.user-table thead th {
+  padding-block: 12px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.user-table tbody tr {
+  border-top: 1px solid var(--border);
+}
+
+.user-table .actions,
+.user-table .num {
+  text-align: end;
+}
+
+/* "logins", "Last login": only on a phone, where the rows stack with no column titles */
+.user-table .cell-unit {
+  display: none;
+}
+
+/* Admin (AdminScreen.jsx): the tabs, then Overview's Needs attention list, its figures and charts */
+.admin-tabs {
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 32px;
+}
+
+/* Smaller than the top bar's tabs, so all four fit across a phone */
+.admin-tabs .seg-nav-btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 8px 20px;
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 480px) {
+  .admin-tabs {
+    width: auto;
+  }
+
+  .admin-tabs .seg-nav-btn {
+    padding-inline: 4px;
+    font-size: 0.875rem;
+  }
+}
+
+.admin-figures {
+  margin: 40px 0;
+}
+
+/* Overview's Status card (AdminHealth.jsx): as far from the charts as they are from the figures */
+.admin-status {
+  margin-top: 40px;
+}
+
+/* Overview's Discount codes card (DiscountCodes.jsx): a closed fold's look, but it opens a pop-up.
+   Its sides are the card's own padding, so its title lines up with Status above */
+.card-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding-block: 0;
+  font: inherit;
+  color: var(--foreground);
+  text-align: start;
+  cursor: pointer;
+}
+
+.fold + .card-link {
+  margin-top: 16px;
+}
+
+.admin-status + .card-link {
+  margin-top: 16px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card-link:hover {
+    border-color: var(--muted-foreground);
+  }
+}
+
+/* The codes in its pop-up: each code in mono, so 0 and O differ, with its badge beside it */
+.discount-list,
+.discount-empty {
+  margin-top: 16px;
+}
+
+.code-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.code-name .badge {
+  font-family: var(--font-body);
+  letter-spacing: 0.02em;
+}
+
+.discount-list .off .code-name {
+  color: var(--muted-foreground);
+}
+
+/* What's new and What's coming up (WhatsNew.jsx, AdminNotices.jsx) */
+/* Their Overview cards, under Discount codes */
+.card-link + .card-link {
+  margin-top: 12px;
+}
+
+.notice-list,
+.notice-form {
+  margin-top: 16px;
+}
+
+/* Marketing emails (AdminMarketing.jsx): who said yes, who never to email, and how to end one */
+.marketing-part {
+  margin-top: 24px;
+}
+
+/* As tall as Copy, so the titles with and without it sit the same */
+.marketing-part .section-head {
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 0;
+}
+
+.marketing-part h3 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.marketing-address {
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.marketing-own {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+  margin-top: 12px;
+}
+
+.marketing-own > :not(button) {
+  width: 100%;
+}
+
+.marketing-own textarea {
+  line-height: 1.5;
+}
+
+.marketing-own > p:empty {
+  display: none;
+}
+
+.marketing-ending {
+  margin-top: 8px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.notice-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+/* The admin's line breaks, kept */
+.notice-body {
+  white-space: pre-line;
+}
+
+/* The small "What's new" over the pop-up's title; .sheet p would make it body-sized */
+.sheet .eyebrow {
+  margin-bottom: 8px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+/* Most uses and Last day sit right under Months, and what members would pay under them */
+.discount-form .form-grid,
+.discount-form .discount-saving {
+  margin-top: 0;
+}
+
+.stat dd.stat-note {
+  margin-top: 4px;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  /* Body width, not the figure's narrow cut: small narrow text is hard to read */
+  font-stretch: 100%;
+  color: var(--muted-foreground);
+}
+
+/* The Members tab's filters, each with its count. They wrap onto a second line on a phone rather
+   than scroll, so every one shows */
+.chips.admin-filters {
+  margin: 12px 0;
+}
+
+.chip-count {
+  margin-inline-start: 8px;
+  font-weight: 400;
+}
+
+/* The reset link or an error, tucked under the row it belongs to */
+.user-table tbody tr.detail-row {
+  border-top: none;
+}
+
+.detail-row td {
+  padding-top: 0;
+  white-space: normal;
+}
+
+.detail-row .hint {
+  margin: 8px 0 0;
+}
+
+.msg.row-error {
+  margin: 0;
+  text-align: start;
+}
+
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--primary-foreground);
+  background: var(--avatar);
+  border-radius: 50%;
+}
+
+.avatar.inactive {
+  color: var(--muted-foreground);
+  background: var(--muted);
+}
+
+.profile-avatar img,
+.avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.user-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.inactive .user-name {
+  color: var(--muted-foreground);
+}
+
+.you {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.user-email {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.badge {
+  padding: 4px 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--destructive);
+  background: color-mix(in oklab, var(--destructive) 14%, transparent);
+  border-radius: 999px;
+}
+
+.badge.success {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.badge.muted {
+  color: var(--muted-foreground);
+  background: var(--muted);
+}
+
+.badge.danger {
+  color: var(--destructive);
+  background: color-mix(in oklab, var(--destructive) 14%, transparent);
+}
+
+.role-select {
+  padding-block: 8px;
+  padding-inline: 16px 32px;
+  font-size: max(1rem, 1em);
+  font-weight: 600;
+  background: var(--surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a3' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 12px center / 12px;
+  appearance: none;
+  cursor: pointer;
+}
+
+.access-cell {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.tfa {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.tfa.on,
+.tfa.on svg {
+  color: var(--foreground);
+}
+
+.tfa.warn,
+.tfa.warn svg {
+  color: var(--destructive);
+}
+
+/* Phones: each user is a block of its own, its cells one under another, so nothing scrolls
+   sideways. No column titles: the cells say what they are, and the controls have their own labels.
+   860px: below it the page's gutters leave less than the wide table's 780px */
+@media (max-width: 860px) {
+  .user-table {
+    min-width: 0;
+  }
+
+  .user-table thead {
+    display: none;
+  }
+
+  .user-table,
+  .user-table tbody,
+  .user-table tr,
+  .user-table th,
+  .user-table td {
+    display: block;
+  }
+
+  /* Blocks now, so the browser can skip drawing the users off screen (table rows can't) */
+  .user-table tbody tr {
+    padding: 16px 20px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 160px;
+  }
+
+  .user-table tbody tr:first-child {
+    border-top: none;
+  }
+
+  .user-table tbody tr.detail-row {
+    padding-top: 0;
+  }
+
+  /* The wide table's own selectors, so these win over its padding */
+  .user-table th,
+  .user-table td,
+  .user-table th:first-child,
+  .user-table td:first-child,
+  .user-table th:last-child,
+  .user-table td:last-child {
+    padding: 0;
+    white-space: normal;
+  }
+
+  .user-table tr > * + * {
+    margin-top: 12px;
+  }
+
+  .user-table .user-email {
+    overflow-wrap: anywhere;
+  }
+
+  /* A badge that doesn't fit beside the name goes under it, whole */
+  .user-table .user-name {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .user-table .badge {
+    white-space: nowrap;
+  }
+
+  .user-table .num {
+    text-align: start;
+  }
+
+  .user-table .cell-unit {
+    display: inline;
+  }
+
+  /* Last login, logins and workouts: one small line, not three body-size ones */
+  .user-table tbody tr:not(.detail-row) > td:is(:nth-child(3), :nth-child(4), :nth-child(5)) {
+    display: inline-block;
+    margin-inline-end: 16px;
+    font-size: 0.8125rem;
+    color: var(--muted-foreground);
+  }
+
+  /* The ⋯ menu in the block's top corner, beside the name it acts on */
+  .user-table tbody tr {
+    position: relative;
+  }
+
+  .user-table tbody tr:not(.detail-row) > :first-child {
+    padding-inline-end: 48px;
+  }
+
+  .user-table tr > td.actions {
+    position: absolute;
+    top: 12px;
+    inset-inline-end: 12px;
+    margin: 0;
+  }
+}
+
+/* Admin activity charts (BarChart.jsx) */
+.chart-grid {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+@media (min-width: 640px) {
+  .chart-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.chart {
+  min-width: 0;
+  margin: 0;
+  padding: 24px;
+}
+.chart-title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.chart-total {
+  margin: 16px 0 0;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+.chart-total span {
+  margin-inline-end: 8px;
+  font-size: 2.5rem;
+  color: var(--foreground);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.chart-total .warn {
+  color: var(--destructive);
+}
+.chart-summary {
+  margin: 12px 0 0;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.bars {
+  position: relative;
+  display: flex;
+  height: 150px;
+  margin-top: 28px;
+  /* Room for the gridline numbers */
+  padding-inline-start: 28px;
+}
+/* Same scale as .bar, so a line at --v: 1 sits level with the tallest possible bar */
+.grid-line {
+  position: absolute;
+  inset-inline-start: 28px;
+  inset-inline-end: 0;
+  bottom: calc((100% - 16px) * var(--v));
+  border-top: 1px solid var(--border);
+}
+.grid-line span {
+  position: absolute;
+  inset-inline-end: calc(100% + 8px);
+  transform: translateY(-50%);
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.bar-col {
+  /* Positioned, so the bars paint over the gridlines */
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.bar-value {
+  font-size: 0.75rem;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.bar {
+  width: 84%;
+  /* --v is the day's share of the tallest bar; 16px stays free for the number above */
+  height: calc((100% - 16px) * var(--v));
+  background: var(--primary);
+  border-radius: 4px 4px 0 0;
+}
+/* A warning is grey, an alert is red */
+.bar.warn {
+  background: var(--muted-foreground);
+}
+.bar.alert {
+  background: var(--destructive);
+}
+.bar-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding-inline-start: 28px;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+/* Admin exercises: the list and form sit under the search row */
+.exercise-list,
+.exercise-form,
+.discount-form {
+  margin-top: 16px;
+}
+
+.exercise-form {
+  max-width: 560px;
+}
+
+/* An exercise to pick, with How to beside it for the ones with steps (ExerciseSearch.jsx) */
+.exercise-pick {
+  display: flex;
+  align-items: center;
+}
+
+.exercise-pick + .exercise-pick {
+  border-top: 1px solid var(--border);
+}
+
+.exercise-pick > .ghost-btn {
+  margin-inline: 0 8px;
+}
+
+/* The two groups of muscle checkboxes on the create-exercise form */
+.muscle-boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.muscle-boxes legend {
+  padding: 0 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}

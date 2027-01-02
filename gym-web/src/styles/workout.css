@@ -1,0 +1,1954 @@
+/* ---------- Workout (WorkoutScreen.jsx, ExercisePicker.jsx, WorkoutDetail.jsx) ---------- */
+
+/* One centred column; the bottom padding keeps the last button clear of the rest timer */
+.workout {
+  display: grid;
+  /* Never wider than the page, whatever is loaded on the bar */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  max-width: calc(672px + 2 * var(--gutter));
+  padding-bottom: 120px;
+}
+
+/* A past workout (WorkoutDetail.jsx, ClientWorkout.jsx): as wide as a live one */
+.admin-content.narrow {
+  max-width: calc(672px + 2 * var(--gutter));
+}
+
+/* The grid's gap spaces the cards here, not the admin page's section margin */
+.workout > section + section {
+  margin-top: 0;
+}
+
+/* The notes box: the grid's gap spaces it too */
+.workout > .field {
+  margin: 0;
+}
+
+.workout > .page-head {
+  margin-bottom: 16px;
+}
+
+/* Recent workouts, My recipes and a PT's clients: room between the title and the first row, as
+   Routines has */
+.workout .section-head + .list,
+.my-recipes,
+.client-list {
+  margin-top: 16px;
+}
+
+/* The number of new messages (Count.jsx): on a tab, a button, and "2 new" on the PT tab's card */
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: #fff;
+  background: var(--plate-red);
+  border-radius: 999px;
+}
+
+.split-head > .count {
+  height: 24px;
+  padding: 0 12px;
+}
+
+/* On the corner of the tab, and of a client's speech bubble; a ring of the page parts it from both */
+.nav-links .count,
+.chat-btn .count {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  box-shadow: 0 0 0 2px var(--background);
+}
+
+/* On the bottom bar, the corner of the icon */
+@media (max-width: 999px) {
+  .nav-links .count {
+    top: 4px;
+    inset-inline-end: auto;
+    inset-inline-start: calc(50% + 4px);
+  }
+}
+
+.chat-btn {
+  position: relative;
+}
+
+.chat-btn .count {
+  top: -4px;
+  inset-inline-end: -4px;
+  box-shadow: 0 0 0 2px var(--card);
+}
+
+/* ⋯, the speech bubble and Open after a client's name; just Cancel after an invite's */
+.food-row.client-row {
+  display: flex;
+}
+
+.client-row .row-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* What a PT can see, and who reads the messages: two paragraphs, not one */
+.pt-sees .row-sub + .row-sub {
+  margin-top: 8px;
+}
+
+/* The newest message, on the PT tab's Messages card (CoachScreen.jsx) */
+.chat-last {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 0 0;
+}
+
+.chat-last > .row-sub {
+  margin: 0;
+}
+
+.chat-peek {
+  display: -webkit-box;
+  margin: 4px 0 16px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* ---------- Messages (Chat.jsx) ---------- */
+
+.report-chat .field {
+  margin-top: 16px;
+}
+
+/* Its title and its box stay put; only the messages between them scroll */
+.sheet.chat[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(100% - 32px, 560px);
+  height: min(100svh - 32px, 640px);
+  overflow: hidden;
+}
+
+.chat > .section-head {
+  flex: none;
+  flex-wrap: nowrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sheet.chat h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat .head-actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+/* Runs up from the bottom, so it opens on the newest and stays there as the keyboard comes up */
+.chat-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  min-height: 0;
+  padding: 8px 0 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.chat-scroll:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.chat-list {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.chat-older {
+  align-self: center;
+}
+
+.sheet.chat .chat-empty {
+  max-width: 28ch;
+  margin: auto;
+  text-align: center;
+}
+
+.sheet.chat .chat-day {
+  margin: 16px 0 8px;
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+/* A message, and to the left of the member's own its ⋯. The button is taller than a one-line
+   message: it reaches into the gaps rather than push the lines apart */
+.bubble-row {
+  display: flex;
+  align-items: center;
+}
+
+.bubble-row.mine {
+  justify-content: flex-end;
+}
+
+.bubble-row .ghost-btn {
+  margin: -4px 0;
+}
+
+.sheet.chat .bubble {
+  max-width: 80%;
+  padding: 8px 16px;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+  line-height: 1.4;
+  white-space: pre-line;
+  color: var(--foreground);
+  background: var(--muted);
+  /* Forced colours drop the background */
+  outline: 1px solid transparent;
+  border-radius: 20px;
+}
+
+.sheet.chat .bubble.end {
+  border-end-start-radius: 4px;
+}
+
+.sheet.chat .bubble.mine {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.sheet.chat .bubble.mine.end {
+  border-end-end-radius: 4px;
+  border-end-start-radius: 20px;
+}
+
+/* After .mine: a deleted one looks the same from either side */
+.sheet.chat .bubble.deleted {
+  color: var(--muted-foreground);
+  background: none;
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+}
+
+/* When it was sent, then "Sent", "Read 9:21 am", or what went wrong and its two buttons */
+.sheet.chat .bubble-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0 4px 8px;
+  font-size: 0.75rem;
+}
+
+.sheet.chat .bubble-time.mine {
+  align-self: flex-end;
+  justify-content: flex-end;
+}
+
+.sheet.chat .bubble-time strong {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.sheet.chat .bubble-time.bad {
+  gap: 0;
+  margin-inline-end: -8px;
+  font-size: 0.8125rem;
+  color: var(--destructive);
+}
+
+/* Over the box while a message is being changed: that they may have seen it, and Cancel */
+.chat-editing {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.chat-editing strong {
+  color: var(--foreground);
+}
+
+.chat-editing + .chat-box {
+  padding-top: 8px;
+  border-top: 0;
+}
+
+.chat-box {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* One line, growing with what's typed; a browser that can't grow it shows two */
+.chat-box textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 136px;
+  padding: 8px 16px;
+  field-sizing: content;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--foreground);
+  resize: none;
+  background: var(--surface);
+  border: 1px solid var(--field);
+  border-radius: 22px;
+}
+
+.chat-box textarea:focus-visible {
+  border-color: var(--ring);
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 1px var(--ring);
+}
+
+.chat .msg {
+  flex: none;
+  margin: 0 0 12px;
+  text-align: center;
+}
+
+.chat > .row-sub {
+  flex: none;
+  margin-top: 8px;
+}
+
+.sheet.chat .chat-over {
+  flex: none;
+  padding-top: 16px;
+  text-align: center;
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- Crash screen (CrashScreen.jsx) ---------- */
+
+/* The crash screen (CrashScreen.jsx): one centred panel with the big Reload button */
+.empty-state {
+  display: grid;
+  justify-items: center;
+  padding: 64px 24px;
+  text-align: center;
+}
+
+.empty-state .headline {
+  margin: 0 0 32px;
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.empty-state .login-btn {
+  max-width: 320px;
+  min-height: 56px;
+  margin: 0;
+  font-size: 1rem;
+}
+
+/* ---------- The workout in progress (WorkoutScreen.jsx, ExerciseCard.jsx) ---------- */
+
+/* In progress: the name on the left and the clock on the right, both at title size */
+.workout > .workout-head {
+  flex-wrap: nowrap;
+  margin-bottom: 0;
+}
+
+.workout-head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.workout-name {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  color: var(--foreground);
+  text-overflow: ellipsis;
+  background: none;
+  border: none;
+  outline: none;
+}
+
+.workout-name:focus-visible {
+  box-shadow: 0 3px 0 var(--ring);
+  /* Like the text boxes: only Windows High Contrast shows it */
+  outline: 2px solid transparent;
+}
+
+/* "Wednesday workout" and the clock fit on one line of a phone */
+.workout-head .page-title {
+  font-size: 1.5rem;
+}
+
+.workout-clock {
+  flex-shrink: 0;
+}
+
+/* How far through the workout: a bar filling in plate red, and the count */
+.workout-progress {
+  margin-top: -4px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.workout-bar {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  background: var(--muted);
+  border-radius: 999px;
+}
+
+.workout-bar span {
+  display: block;
+  height: 100%;
+  background: var(--plate-red);
+  border-radius: 999px;
+}
+
+/* The open exercise: its name and the ⋯; Unilateral, when it has one, under the name */
+.exercise {
+  margin-block: 8px;
+  /* Clear of the header and the tabs when it's scrolled to */
+  scroll-margin: 16px;
+  overflow: hidden;
+}
+
+.workout-item:first-child .exercise {
+  margin-top: 0;
+}
+
+/* Focused by the app when it opens, not by Tab, so only its name is said */
+.exercise:focus {
+  outline: none;
+}
+
+.exercise-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+}
+
+/* The handle ends the row, after the ⋯ */
+.exercise-head:has(.grip) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.exercise-head .grip {
+  margin-inline: -12px;
+}
+
+.exercise-head .check {
+  grid-column: 1;
+  justify-self: start;
+  margin: 4px 0 0;
+}
+
+/* The others: a row each, no card. The heading holds the button */
+.exercise-row {
+  margin: 0;
+  font: inherit;
+}
+
+.exercise-row button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 68px;
+  padding: 0 16px;
+  text-align: start;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 16px;
+  cursor: pointer;
+}
+
+.exercise-row-text {
+  min-width: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.exercise-row .row-sub {
+  display: block;
+  margin: 0;
+  font-weight: 400;
+  font-stretch: 100%;
+}
+
+/* Its handle lies over the row's end, in line with the open exercise's */
+.workout-item {
+  position: relative;
+}
+
+.exercise-row + .grip {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 12px;
+  margin-block: auto;
+}
+
+.exercise-row:has(+ .grip) button {
+  padding-inline-end: 64px;
+}
+
+@media (max-width: 480px) {
+  .exercise-row + .grip {
+    inset-inline-end: 4px;
+  }
+
+  .exercise-row:has(+ .grip) button {
+    padding-inline-end: 56px;
+  }
+}
+
+/* A mark per set; many of them shrink rather than squeeze the name */
+.set-pips {
+  display: flex;
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 40%;
+}
+
+.set-pips span {
+  flex: 0 1 18px;
+  width: 18px;
+  min-width: 4px;
+  height: 6px;
+  background: color-mix(in oklab, var(--foreground) 18%, transparent);
+  border-radius: 999px;
+}
+
+.set-pips .done {
+  background: var(--plate-red);
+}
+
+.superset-note {
+  margin: 0;
+  padding: 0 16px 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .exercise-row button:hover {
+    background: var(--card);
+  }
+}
+
+/* A menu row that is a dropdown: it lies unseen over the row, so a tap opens the phone's own picker */
+.rest-pick {
+  position: relative;
+}
+
+.rest-pick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* 16px or more, or iPhone zooms in when it's tapped */
+  font-size: 1rem;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.day-pick {
+  position: relative;
+  /* An iPhone's date box is wider than the button, and would take the taps meant for Next day */
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.day-pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  appearance: none;
+  font-size: 1rem;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* Why an estimate was raised (TargetNote.jsx), inside the estimate; on Calories it's a card */
+.estimate .target-note {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.day-pick:has(input:focus-visible),
+.rest-pick:has(select:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The ⋯ lines up with the card's edge */
+.routine-item .ghost-btn,
+.exercise-head .ghost-btn:last-child {
+  margin-inline-end: -12px;
+}
+
+/* A bodyweight exercise's body weight, under its name, the number large. The note about added weight
+   sits at the other end, or wraps under it */
+.body-weight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.body-weight strong {
+  font-size: 1.375rem;
+  font-weight: 700;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Plus's weight for today */
+.exercise-tip {
+  margin: 8px 0 0;
+  font-size: 0.9375rem;
+}
+
+/* The set, tick and × columns keep their width and the boxes share the rest */
+.set-table {
+  width: 100%;
+  margin-top: 12px;
+  table-layout: fixed;
+  /* Separate, so a picked-out row's ends can be rounded, and two in a row don't run together */
+  border-collapse: separate;
+  border-spacing: 0 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.set-table th,
+.set-table td {
+  padding: 4px;
+}
+
+.set-table thead th:first-child {
+  width: 38px;
+}
+
+.set-table thead th:nth-child(2) {
+  width: 74px;
+}
+
+.set-table thead th:nth-last-child(2) {
+  width: 54px;
+}
+
+.set-table thead th:last-child {
+  width: 56px;
+}
+
+.set-table thead th {
+  padding-block: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-stretch: 100%;
+  color: var(--muted-foreground);
+}
+
+.set-table tbody th {
+  font-weight: 700;
+}
+
+/* The set's number is a button: it opens its type (W warm-up, D drop set, F to failure) */
+.set-type {
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--foreground);
+  background: none;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* A past workout's date and time need more room than its minutes */
+.field-pair .field.past-when {
+  flex: 2;
+}
+
+/* A warm-up reads as lighter work than the sets that count */
+.set-type.warmup {
+  color: var(--muted-foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .set-type:hover {
+    background: var(--accent);
+  }
+}
+
+.set-table .prev {
+  font-size: 0.875rem;
+  font-stretch: 100%;
+  color: var(--muted-foreground);
+}
+
+.set-table input {
+  width: 100%;
+  height: 44px;
+  padding: 4px;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+/* A set's error, in a row of its own under the set */
+.set-table .set-error .field-error {
+  margin: 0 0 4px;
+}
+
+/* Clear of the tick, so a slip off it doesn't remove the set */
+.set-table td.remove-cell {
+  padding-block: 4px;
+  padding-inline: 8px 0;
+}
+
+/* A set just removed (ExerciseCard.jsx): its name on the left, Undo where the × was */
+.set-table .set-removed div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline-start: 8px;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+/* A ticked set: a red-tinted row, and its numbers read as text, not boxes */
+.set-table tr.done > * {
+  background: color-mix(in oklab, var(--plate-red) 20%, transparent);
+}
+
+/* The set to do now: a faint Chalk row, its boxes edged in Chalk */
+.set-table tr.now > * {
+  background: color-mix(in oklab, var(--primary) 7%, transparent);
+}
+
+/* Not over a wrong number's red edge */
+.set-table tr.now input:not([aria-invalid='true']) {
+  border-color: var(--primary);
+}
+
+.set-table tr:is(.done, .now) > :first-child {
+  border-start-start-radius: 12px;
+  border-end-start-radius: 12px;
+}
+
+.set-table tr:is(.done, .now) > :last-child {
+  border-start-end-radius: 12px;
+  border-end-end-radius: 12px;
+}
+
+.set-table tr.done input {
+  background: none;
+  border-color: transparent;
+}
+
+/* A personal record: the row glows plate red */
+.set-table tr.pr > * {
+  background: color-mix(in oklab, var(--plate-red) 32%, transparent);
+}
+
+/* "New PR · Bench press 100 kg × 5" for a few seconds, floating above the rest bar */
+.pr-toast {
+  position: fixed;
+  bottom: calc(80px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 6;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 12px 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  /* White in both themes: 4.8:1 on plate red */
+  color: #ffffff;
+  background: var(--plate-red);
+  border-radius: 999px;
+  box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.7);
+}
+
+@media (max-width: 999px) {
+  .admin-page:has(> .nav) .pr-toast {
+    bottom: calc(var(--tabs) + 80px);
+  }
+}
+
+/* ---------- A routine's exercises (RoutineEditor.jsx), and dragging (useReorder.js) ---------- */
+
+/* A routine's exercises: the name, then its sets and targets in small boxes */
+.routine-item {
+  padding-inline: 0;
+}
+
+/* Phones: the name gets a line of its own, so four boxes don't squeeze it to a letter a line */
+@media (max-width: 480px) {
+  .routine-item {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 12px;
+  }
+
+  .routine-item .row-text {
+    flex-basis: 100%;
+  }
+
+  .routine-item .ghost-btn {
+    margin-inline-start: auto;
+  }
+}
+
+/* The handle beside an exercise's name, held to drag it (useReorder.js) */
+.grip {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--muted-foreground);
+  background: none;
+  border: 0;
+  border-radius: 12px;
+  cursor: grab;
+  /* A finger on it drags the row, not the page, and picks no text */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.grip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
+}
+
+/* On a phone the name has a line of its own: the handle ends it, level with the ⋯ under it */
+@media (max-width: 480px) {
+  .routine-item {
+    position: relative;
+  }
+
+  .routine-item .row-text {
+    padding-inline-end: 40px;
+  }
+
+  .routine-item .grip {
+    position: absolute;
+    top: 0;
+    inset-inline-end: -12px;
+  }
+}
+
+/* While one is dragged every row closes up to its name, 48px (ROW in useReorder.js), so the whole
+   routine is in reach. The boxes stay where they are, unseen, and fade back in as the rows open */
+.lifted .routine-item {
+  position: relative;
+  grid-template-rows: 100%;
+  height: 48px;
+  min-height: 0;
+  padding-block: 0;
+}
+
+.lifted .routine-item .row-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lifted :is(.routine-num, .ghost-btn, .superset-link) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lifted .superset-link {
+  height: 0;
+  min-height: 0;
+  padding-block: 0;
+  overflow: hidden;
+  border-width: 0;
+}
+
+.lifted .routine-errors {
+  display: none;
+}
+
+.lifted .grip,
+html:has(.lifted) {
+  cursor: grabbing;
+}
+
+/* Nothing below the list answers a second finger: an exercise added mid-drag would be lost on the drop */
+.lifted ~ * {
+  pointer-events: none;
+}
+
+/* "Superset" beside the names that move together, only while dragging */
+.tied {
+  display: none;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.lifted .tied {
+  display: block;
+}
+
+@media (max-width: 480px) {
+  .lifted :is(.row-text, .tied) {
+    line-height: 48px;
+  }
+
+  .lifted .grip {
+    height: 48px;
+  }
+
+  .lifted .tied {
+    position: absolute;
+    top: 0;
+    inset-inline-end: 36px;
+  }
+
+  .lifted .routine-item:has(.tied) .row-text {
+    padding-inline-end: 120px;
+  }
+}
+
+/* The one in the hand is a raised card over the rest; a superset is one card */
+.held {
+  z-index: 1;
+  isolation: isolate;
+}
+
+.held::before {
+  content: '';
+  position: absolute;
+  inset: 0 -12px;
+  z-index: -1;
+  background: var(--accent);
+  border-radius: 12px;
+  box-shadow: 0 16px 24px -8px rgba(0, 0, 0, 0.6);
+}
+
+.held + :is(.superset-link, .superset-note) + .held::before {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+.held:has(+ :is(.superset-link, .superset-note) + .held)::before {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  box-shadow: none;
+}
+
+/* A workout's exercises, dragged the same way: closed up to their names on a card of their own. The open
+   one keeps what's in it (a set's Undo, a note being typed), cut off below its name */
+.workout-list {
+  position: relative;
+}
+
+.workout-list.lifted::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: calc(var(--rows) * 48px + 16px);
+  margin-top: -8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.lifted .workout-item {
+  height: 48px;
+  padding-inline-end: 40px;
+}
+
+.lifted .workout-item:has(.tied) {
+  padding-inline-end: 128px;
+}
+
+.lifted .workout-item .grip {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 12px;
+  height: 48px;
+  margin: 0;
+}
+
+.lifted .workout-item .tied {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 64px;
+  line-height: 48px;
+}
+
+.lifted .workout-item .exercise {
+  height: 48px;
+  margin: 0;
+  padding: 0 16px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.lifted .exercise > :not(.exercise-head) {
+  opacity: 0;
+}
+
+.lifted .exercise-head {
+  display: block;
+}
+
+.lifted .exercise-row button {
+  min-height: 48px;
+  padding-inline-end: 16px;
+  pointer-events: none;
+}
+
+.lifted :is(.exercise-row-text, .exercise-head .section-title) {
+  overflow: hidden;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 48px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lifted
+  :is(
+    .exercise-row .row-sub,
+    .set-pips,
+    .superset-note,
+    .exercise-head > .ghost-btn,
+    .exercise-head .check
+  ) {
+  display: none;
+}
+
+.workout-item.held::before {
+  inset-inline: 8px;
+}
+
+@media (max-width: 480px) {
+  .lifted .workout-item .grip {
+    inset-inline-end: 4px;
+  }
+
+  .lifted .workout-item .tied {
+    inset-inline-end: 56px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .routine-rows:not(.lifted) :is(.routine-num, .ghost-btn, .superset-link) {
+    transition:
+      scale 100ms var(--ease-out),
+      opacity 150ms var(--ease-out);
+  }
+
+  /* The gap opens where it will land */
+  .lifted :is(.routine-item, .workout-item):not(.held) {
+    transition: translate 200ms var(--ease-out);
+  }
+
+  /* What's under the open exercise's name comes back as it opens again */
+  .workout-list:not(.lifted)
+    :is(.barbell, .barbell-text, .body-weight, .exercise-tip, .set-table, .best-chip) {
+    transition: opacity 150ms var(--ease-out);
+  }
+}
+
+.routine-num {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.routine-num input {
+  width: 56px;
+  min-height: 44px;
+  padding: 4px;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: center;
+  color: var(--foreground);
+  background: var(--surface);
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  outline: none;
+}
+
+.routine-num input:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 1px var(--ring);
+  /* Like the text boxes: only Windows High Contrast shows it */
+  outline: 2px solid transparent;
+}
+
+.routine-name,
+.recipe-name {
+  margin-top: 20px;
+}
+
+/* A routine exercise's errors, under its row: the row is too narrow to hold them */
+.routine-errors .field-error {
+  margin: 0 0 8px;
+}
+
+/* ---------- Ticking a set, and Finish ---------- */
+
+/* Done: a square with a tick, plate red once it's tapped (below) */
+.tick {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 1rem;
+  color: var(--muted-foreground);
+  background: none;
+  border: 1px solid var(--input);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+/* Ticked: a plate-red box with a white tick, the workout's one bright mark */
+.tick[aria-pressed='true'] {
+  color: #ffffff;
+  background: var(--plate-red);
+  border-color: var(--plate-red);
+}
+
+/* The tick pops in as the box turns red */
+@media (prefers-reduced-motion: no-preference) {
+  .tick[aria-pressed='true'] svg {
+    animation: pop-in 180ms var(--ease-out);
+  }
+}
+
+.tick:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.finish-row {
+  display: flex;
+  gap: 12px;
+}
+
+.finish-row .login-btn {
+  flex: 1;
+  margin: 0;
+}
+
+/* ---------- Notes over any page (Reconnect.jsx, ExportNote.jsx) ---------- */
+
+/* Can't connect (Reconnect.jsx) and a finished export (ExportNote.jsx): over any page, above the rest
+   bar and the phone's tabs. In .rest-bar's colours, with its buttons */
+.float-notes {
+  position: fixed;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 5;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+}
+
+.admin-page:has(.rest-bar) .float-notes {
+  bottom: calc(80px + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 999px) {
+  .admin-page:has(> .nav) .float-notes {
+    bottom: calc(var(--tabs) + 16px);
+  }
+
+  .admin-page:has(> .nav):has(.rest-bar) .float-notes {
+    bottom: calc(var(--tabs) + 80px);
+  }
+}
+
+.float-note {
+  display: flex;
+  align-items: center;
+  padding-block: 8px;
+  padding-inline: 20px 8px;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-radius: 24px;
+  box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.7);
+}
+
+.float-note-text {
+  display: grid;
+  flex: 1;
+  margin-inline-end: 12px;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.float-note :focus-visible {
+  outline-color: var(--primary-foreground);
+}
+
+.float-note .rest-btn {
+  flex: none;
+}
+
+/* The seconds change without the words around them moving */
+.retry-in {
+  font-variant-numeric: tabular-nums;
+}
+
+.retry-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.offline-note {
+  margin: 0;
+  padding: 8px var(--gutter) 0;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+/* Finish takes the full width; Discard sits well below it as a quiet text button, so it's never the
+   thumb's target at the end of a session (it still asks first) */
+.finish-row.stacked {
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+
+.finish-row .outline-btn {
+  min-height: 52px;
+  padding-inline: 28px;
+}
+
+/* ---------- Rest timer (RestBar.jsx) ---------- */
+
+/* The rest timer: a solid pill floating at the bottom */
+.rest-bar {
+  position: fixed;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 5;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding-block: 4px;
+  padding-inline: 12px 4px;
+  white-space: nowrap;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-radius: 999px;
+  box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.7);
+}
+
+.rest-time {
+  min-width: 52px;
+  text-align: center;
+  font-size: 1.375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rest-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--primary-foreground);
+  background: none;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.rest-btn.skip {
+  padding: 0 16px;
+  color: var(--primary);
+  background: var(--primary-foreground);
+}
+
+.rest-bar :focus-visible {
+  outline-color: var(--primary-foreground);
+}
+
+/* The rest ring: a small plate-red arc on a faint track */
+.rest-bar .ring {
+  width: 32px;
+  height: 32px;
+}
+
+.rest-bar .ring svg {
+  overflow: visible;
+}
+
+.rest-bar .ring circle {
+  stroke-width: 20;
+}
+
+.rest-bar .ring-track {
+  stroke: color-mix(in oklab, var(--primary-foreground) 12%, transparent);
+}
+
+.rest-bar .ring-fill {
+  stroke: var(--plate-red);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rest-btn:hover {
+    background: color-mix(in oklab, var(--primary-foreground) 16%, transparent);
+  }
+
+  .rest-btn.skip:hover {
+    background: color-mix(in oklab, var(--primary-foreground) 82%, var(--primary));
+  }
+}
+
+/* Above the bottom tabs on a phone */
+@media (max-width: 999px) {
+  .admin-page:has(> .nav) .rest-bar {
+    bottom: calc(var(--tabs) + 16px);
+  }
+}
+
+html:has(.rest-bar) {
+  scroll-padding-bottom: 160px;
+}
+
+/* The rest bar comes after nearly every set, so it's quick; a PR is rare, so it takes a beat longer */
+@media (prefers-reduced-motion: no-preference) {
+  .rest-bar {
+    animation: rise-in 200ms var(--ease-out);
+  }
+
+  .pr-toast {
+    animation: rise-in 250ms var(--ease-out);
+  }
+}
+
+/* ---------- The workout on a phone ---------- */
+
+/* A phone needs every pixel for the sets: tighter cards, cells and headings, so every column fits */
+@media (max-width: 480px) {
+  .workout .card {
+    padding: 16px;
+  }
+
+  .set-table th,
+  .set-table td {
+    padding-inline: 0;
+  }
+
+  .set-table td + td {
+    padding-inline-start: 4px;
+  }
+
+  .set-table thead th:first-child {
+    width: 28px;
+  }
+
+  .set-table thead th:nth-child(2) {
+    width: 56px;
+  }
+
+  /* Few languages have a word as short as Set */
+  :root:not([lang='en']) .set-table thead th {
+    font-size: 0.6875rem;
+    font-stretch: 75%;
+    white-space: nowrap;
+  }
+
+  :root:not([lang='en']) .set-table thead th:first-child {
+    width: 36px;
+  }
+
+  .set-table .prev {
+    font-stretch: inherit;
+  }
+
+  .set-table thead th:nth-last-child(2) {
+    width: 48px;
+  }
+
+  .set-table thead th:last-child {
+    width: 52px;
+  }
+
+  /* RIR only holds a digit or two; the rest goes to the weight */
+  .set-table thead th:nth-last-child(3):not(:nth-child(4)) {
+    width: 32px;
+  }
+
+  .set-table input {
+    padding-inline: 0;
+  }
+
+  /* One under the other */
+  .finish-row {
+    flex-direction: column;
+  }
+
+  .finish-row .outline-btn.danger {
+    min-height: 44px;
+    border-color: transparent;
+  }
+}
+
+/* A narrow phone: "176.4 × 8" goes over two lines */
+@media (max-width: 360px) {
+  .set-table thead th {
+    font-stretch: inherit;
+  }
+
+  .set-table thead th:nth-child(2) {
+    width: 44px;
+  }
+}
+
+/* The narrowest, with RIR on: no room for last time's numbers, which the boxes hint at anyway */
+@media (max-width: 340px) {
+  .set-table:has(thead th:nth-child(7)) :is(thead th:nth-child(2), .prev) {
+    width: 0;
+    padding: 0;
+    font-size: 0;
+  }
+}
+
+/* ---------- The loaded bar (Barbell.jsx), and an exercise's notes ---------- */
+
+/* The bar loaded for the next set, edge to edge across the card (Barbell.jsx) */
+.barbell {
+  display: flex;
+  align-items: center;
+  height: 140px;
+  margin-inline: -24px;
+}
+
+.barbell span {
+  flex: none;
+}
+
+.barbell .barbell-bar {
+  flex: 1;
+  height: 9px;
+  background: linear-gradient(#d9dadc, #77797f);
+}
+
+.barbell-collar {
+  width: 11px;
+  height: 32px;
+  background: linear-gradient(#e8e9eb, #84868c);
+  border-radius: 2px;
+}
+
+/* A very heavy bar's plates get thinner, to fit */
+.barbell .barbell-plate {
+  display: grid;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  place-items: center;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  color: #18191b;
+  background: #a3a29d;
+  /* A thin line of the card between two plates */
+  border: solid var(--hero);
+  border-width: 0 1px;
+  border-radius: 6px;
+  box-shadow:
+    inset 2px 0 0 rgb(255 255 255 / 25%),
+    inset -3px 0 0 rgb(0 0 0 / 22%);
+}
+
+.barbell-plate.red {
+  color: #ffffff;
+  background: var(--plate-red);
+}
+
+.barbell-plate.blue {
+  color: #ffffff;
+  background: #2f6fdb;
+}
+
+.barbell-plate.yellow {
+  background: #f0c419;
+}
+
+.barbell-plate.green {
+  color: #ffffff;
+  background: #23824a;
+}
+
+.barbell-plate.white {
+  background: #f4f4f2;
+}
+
+.barbell-end {
+  width: 58px;
+  height: 18px;
+  background: linear-gradient(#e0e1e3, #84868c);
+  border-radius: 0 4px 4px 0;
+}
+
+/* A whole bar, where there's room for one: the far end is the same, the other way round. On a phone
+   just the near end, its parts straight on the bar */
+.barbell .barbell-left {
+  display: none;
+}
+
+.barbell .barbell-right {
+  display: contents;
+}
+
+@media (min-width: 768px) {
+  .barbell .barbell-left,
+  .barbell .barbell-right {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .barbell .barbell-left {
+    flex-direction: row-reverse;
+  }
+
+  .barbell-left .barbell-end {
+    border-radius: 4px 0 0 4px;
+  }
+}
+
+.barbell-text {
+  margin: 4px 0 0;
+  text-align: center;
+}
+
+/* Change plates' button lies over the whole bar, its words at the bottom. The button itself, not an
+   ::after of a small one: that would shrink to the words on a press, and the tap would be lost */
+.barbell-load {
+  position: relative;
+  padding-bottom: 28px;
+}
+
+.barbell-load > .link-btn {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  width: 100%;
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+/* In the Plates sheet each plate is a button (Barbell.jsx) */
+button.barbell-plate {
+  padding: 0;
+  cursor: pointer;
+}
+
+.plate-sheet .barbell-plate {
+  font-size: 0.75rem;
+  border-color: var(--card);
+}
+
+/* Three boxes across: their labels can wrap, so they line up at the bottom */
+.plate-sheet .plate-inputs {
+  gap: 8px;
+  align-items: end;
+}
+
+.plate-sheet .plate-inputs select {
+  padding-inline: 12px 24px;
+}
+
+.plate-sheet .barbell {
+  margin: 8px -24px 0;
+}
+
+@media (max-width: 480px) {
+  .barbell {
+    margin-inline: -16px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workout-bar span,
+  .barbell-plate {
+    transition: all 250ms var(--ease-in-out);
+  }
+}
+
+/* The exercise's best set today, once one beats the record */
+.best-chip {
+  justify-self: start;
+  width: fit-content;
+  margin: 12px 0 0;
+  padding: 4px 12px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-radius: 999px;
+}
+
+/* An exercise's note, above its + Add set */
+.exercise-notes {
+  padding: 8px 12px;
+  margin-top: 12px;
+}
+
+/* A finished workout's notes, with the member's line breaks */
+.notes-text {
+  margin: 8px 0 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* The numbered sets on a finished workout */
+.set-list {
+  margin: 12px 0 0;
+  padding-inline-start: 24px;
+  line-height: 1.8;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A tick box in a card (Unilateral on an exercise): the card spaces it */
+.card .check {
+  margin: 0;
+}
+
+/* ---------- Muscle map (musclemap.jsx) ---------- */
+
+/* The figure beside its numbers; stacked on a phone */
+.muscle-map {
+  display: grid;
+  gap: 16px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+@media (min-width: 640px) {
+  .muscle-map {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.muscle-map svg {
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+.muscle-figure {
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+  /* The Progress card's own colour cuts the body into its muscles */
+  --figure-cut: var(--hero);
+}
+
+/* A muscle on the body map: plate red mixed solid into the grey, --heat of it */
+.muscle-heat {
+  fill: color-mix(in oklab, var(--plate-red) var(--heat), var(--muted));
+}
+
+/* "Front" / "Back" under each figure; SVG text takes fill, not color */
+.muscle-figure-label {
+  fill: var(--muted-foreground);
+  stroke: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* The name of the muscle under the pointer; one line, so the card doesn't jump */
+.muscle-hover {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+.muscle-hover strong {
+  color: var(--foreground);
+  text-transform: capitalize;
+}
+
+.muscle-list {
+  margin: 0;
+}
+
+.muscle-list div {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  font-size: 0.9375rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.muscle-list dt {
+  text-transform: capitalize;
+}
+
+.muscle-list dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The Progress page before a first workout: the body unshaded, and Start */
+.new-progress .muscle-figure {
+  max-width: 260px;
+}
+
+.new-progress .card-title {
+  margin-top: 16px;
+}
+
+.new-progress .start {
+  margin-top: 16px;
+}
+
+/* Free members: all that Plus adds to Progress, once, at the end */
+.more-plus ul {
+  margin: 12px 0 20px;
+  padding-inline-start: 20px;
+  line-height: 1.5;
+}
+
+.more-plus .pill-btn {
+  width: 100%;
+}
+
+/* ---------- Plate calculator (PlateSheet.jsx) ---------- */
+
+.plate-inputs {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.plate-inputs .field {
+  flex: 1;
+  margin: 0;
+}
+
+.plate-inputs select {
+  width: 100%;
+}
+
+/* One side of the bar: each plate's height follows its weight (--size is its share of a 25 kg plate) */
+.plates {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 96px;
+  margin: 16px 0 8px;
+  padding-inline-start: 24px;
+  /* The bar itself, drawn as a line through the middle */
+  background: linear-gradient(var(--input), var(--input)) center / 100% 6px no-repeat;
+}
+
+.plates span {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: calc(40px + 56px * var(--size));
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-radius: 4px;
+}
+
+/* Which plates the gym has: solid when on */
+.plate-have span {
+  display: block;
+  margin: 16px 0 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  min-width: 48px;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  background: none;
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.chip[aria-pressed='true'] {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: transparent;
+}
+
+/* The × that removes one set: quiet until hovered */
+.remove-set {
+  width: 32px;
+  height: 32px;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--muted-foreground);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .remove-set:not(:disabled):hover {
+    color: var(--destructive);
+  }
+}
+
+.remove-set:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+/* Touch screens: every tap target at least 44px, Apple's minimum */
+@media (pointer: coarse) {
+  .remove-set {
+    width: 44px;
+    height: 44px;
+  }
+
+  .link-btn,
+  .check,
+  .chip,
+  .plan-num,
+  .fold-switch .seg-nav-btn,
+  .field .segmented label,
+  button.superset-link {
+    min-height: 44px;
+  }
+
+  /* Too narrow to grow in their rows: a hit area round them instead, so the layout stays put */
+  .set-type::before,
+  .cal-day.trained::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+
+  .set-type::before {
+    inset: 0 -8px;
+  }
+
+  :is(.home-link, .switch-label) {
+    position: relative;
+  }
+
+  .home-link::before,
+  .switch-label::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+
+  .workout-name {
+    padding-block: 12px 4px;
+    margin-block: -12px -4px;
+  }
+
+  .workout-name:focus-visible {
+    box-shadow: inset 0 -3px 0 var(--ring);
+    outline: 2px solid transparent;
+  }
+
+  .welcome-foot a {
+    padding-block: 16px;
+    margin-block: -16px;
+  }
+
+  .link-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.25em;
+  }
+}

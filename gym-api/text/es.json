@@ -23,6 +23,7 @@
     "badResetLink": "Este enlace para restablecer la contraseña no es válido o ha caducado.",
     "badVerifyLink": "Este enlace no es válido o ha caducado. Inicia sesión con tu correo y contraseña y te enviaremos uno nuevo.",
     "badLink": "Este enlace no es válido o ha caducado.",
+    "otherMembersLink": "Este enlace es de otra cuenta. Inicia sesión con esa cuenta y vuelve a abrir el enlace.",
     "codeToFinish": "Introduce tu código de verificación en dos pasos para terminar.",
     "emailTaken": "Otra cuenta ya usa ese correo.",
     "sameEmail": "Ese ya es tu correo.",

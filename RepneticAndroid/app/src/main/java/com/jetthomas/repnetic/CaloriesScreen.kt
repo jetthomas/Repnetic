@@ -1,6 +1,5 @@
 package com.jetthomas.repnetic
 
-import android.text.format.DateFormat
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
@@ -78,7 +77,6 @@ import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 import kotlin.math.min
@@ -275,7 +273,7 @@ private fun CaloriesDay(calories: Calories, account: Account, settings: Settings
     val close = { open = null }
     when (val now = open) {
         null -> {}
-        Open.More -> MenuSheet(dayName(day, today), listOfNotNull(
+        Open.More -> MenuSheet(day.withWeekday, listOfNotNull(
             calories.target?.let { MenuAction(stringResource(R.string.edit_target), stringResource(R.string.kcal_count, whole(it.kcal))) { open = Open.Target } }
                 ?: MenuAction(stringResource(R.string.set_target)) { calories.skipTarget(false) },
             if (calories.isLoaded(date)) MenuAction(stringResource(R.string.export_image)) { exporting = true } else null,
@@ -305,16 +303,13 @@ private fun CaloriesDay(calories: Calories, account: Account, settings: Settings
 
 // The top
 
-private fun dayName(day: LocalDate, today: LocalDate): String =
-    DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Words.locale, if (day.year == today.year) "EEEdMMM" else "EEEdMMMy"), Words.locale).format(day)
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Top(day: LocalDate, today: LocalDate, pick: () -> Unit, more: () -> Unit, go: (LocalDate) -> Unit) = FlowRow(
     Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp), // under each other in the largest text sizes
 ) {
     Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp)) {
-        Text(dayName(day, today), color = colours.quiet, style = archivo(14, 500))
+        Text(day.withWeekday, color = colours.quiet, style = archivo(14, 500))
         Heading(stringResource(if (day == today) R.string.today else R.string.calories), 32)
     }
     Row(Modifier.align(Alignment.Bottom), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {

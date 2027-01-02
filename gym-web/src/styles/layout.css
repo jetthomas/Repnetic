@@ -1,0 +1,548 @@
+/* ---------- Pages and panels ---------- */
+
+.admin-content {
+  max-width: calc(1152px + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: clamp(32px, 5vw, 56px) var(--gutter) 64px;
+}
+
+/* Every page: its title, and maybe a control on the right */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The routine to do next (NextUp.jsx): its name, the bar loaded for its first exercise, then Start */
+.next-up {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.next-text > p {
+  margin: 0;
+}
+
+.next-text .next-title {
+  margin: 4px 0;
+  font-size: 1.875rem;
+  font-weight: 800;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+/* "Squat, 100 kg", with what it is at the far end */
+.next-first {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.next-first strong {
+  font-weight: 600;
+}
+
+.next-first .row-sub {
+  flex: none;
+  margin: 0;
+}
+
+.next-up .barbell {
+  margin-block: 8px;
+}
+
+/* What became of a workout, between two cards (HomeScreen.jsx) */
+.dashboard > .hint {
+  margin: 16px 4px;
+}
+
+/* No bar between the two texts */
+.next-text + .next-text {
+  margin-top: 16px;
+}
+
+.next-actions {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-top: 16px;
+}
+
+@media (max-width: 480px) {
+  .next-up .barbell {
+    margin-inline: -20px;
+  }
+}
+
+/* A wide screen: the whole bar on the right, the words and Start on the left */
+@media (min-width: 768px) {
+  .next-up {
+    column-gap: 32px;
+  }
+
+  .next-up:has(.barbell) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+
+  .next-up > * {
+    grid-column: 1;
+  }
+
+  .next-up .barbell {
+    grid-row: 1 / span 3;
+    grid-column: 2;
+    align-self: center;
+    margin: 0;
+  }
+
+  .next-text .next-title {
+    font-size: 2.5rem;
+  }
+
+  .next-up .barbell + .next-text {
+    margin-top: 12px;
+  }
+
+  .next-first {
+    justify-content: start;
+  }
+
+  .next-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 20px;
+  }
+
+  .next-up .start {
+    width: auto;
+    padding: 0 32px;
+  }
+}
+
+/* Fades in when it arrives, in place of its skeleton-text stand-in */
+@media (prefers-reduced-motion: no-preference) {
+  .next-tip {
+    animation: fade-in 150ms var(--ease-out);
+  }
+}
+
+.card {
+  padding: 24px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+@media (max-width: 480px) {
+  .card {
+    padding: 20px;
+  }
+}
+
+/* A page's one main card: raised a step above the rest, a lighter surface with a firmer edge (a soft
+   shadow in light), the way the main panel sits in most dark apps. Its filled button is what stands out */
+.hero {
+  background: var(--hero);
+  border-color: var(--input);
+  box-shadow: var(--hero-shadow);
+}
+
+/* A bold name: an exercise, a muscle chart */
+.card-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+/* A panel's heading: Security, Training, the admin sections */
+.section-title {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.section-title + .row-sub {
+  margin-top: 8px;
+}
+
+/* The crash screen's big line */
+.headline {
+  margin: 12px 0 16px;
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+/* A card with its text on the left and one button on the right */
+.card.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+}
+
+/* An exercise's name and its Progress button on one line: a long name wraps beside it */
+.narrow .split-head {
+  flex-wrap: nowrap;
+}
+
+/* A phone: the button goes under the text, so the text isn't squeezed into a narrow column */
+@media (max-width: 480px) {
+  .card.split {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+}
+
+.admin-content > section + section {
+  margin-top: 16px;
+}
+
+/* A card that folds from its title row (Fold.jsx): Account, Welcome, and Admin's Overview on a phone */
+.fold {
+  padding: 0 20px;
+}
+
+.fold + .fold {
+  margin-top: 16px;
+}
+
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold > summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.fold > summary .card-title {
+  margin: 0;
+}
+
+/* With a line under the title (Account's settings) */
+.fold hgroup {
+  min-width: 0;
+  padding: 12px 0;
+}
+
+.fold hgroup .row-sub {
+  margin: 0;
+}
+
+/* Rows in a fold run edge to edge, on the card itself: no box in a box */
+.fold .group {
+  margin: 0 -20px;
+  background: none;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+
+.fold-body:has(> .group:last-child) {
+  padding-bottom: 0;
+}
+
+/* The support form under Help's row */
+.fold-body > form.card {
+  padding: 8px 0 0;
+  background: none;
+  border: none;
+}
+
+/* What it says while closed, on the right before Show */
+.fold-note {
+  margin-inline-start: auto;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+
+.fold-note.good {
+  font-weight: 700;
+  color: var(--positive);
+}
+
+.fold-note.bad,
+.fold-chip {
+  font-weight: 700;
+  color: var(--plate-red-text);
+}
+
+.fold-chip {
+  margin-inline-start: auto;
+  padding: 4px 12px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  background: color-mix(in oklab, var(--plate-red) 16%, transparent);
+  border-radius: 999px;
+}
+
+/* Whether a title row opens or closes what's under it (ShowWord.jsx) */
+.show-word {
+  flex: none;
+  min-width: 36px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: end;
+}
+
+.show-word:only-of-type {
+  margin-inline-start: auto;
+}
+
+.show-word::after {
+  content: attr(data-show);
+}
+
+[open] > summary > .show-word::after {
+  content: attr(data-hide);
+}
+
+.fold-body {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 20px;
+}
+
+/* Inside the fold, its tiles and chart sit on the card, not in cards of their own */
+.fold .stat-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.fold .stat {
+  background: var(--surface);
+}
+
+.fold .chart {
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.fold-switch {
+  justify-self: start;
+}
+
+/* A small switch inside the card, not the size of the page's tabs */
+.fold-switch .seg-nav-btn {
+  min-height: 40px;
+  padding: 8px 20px;
+  font-size: 0.875rem;
+}
+
+/* When it was checked, with Check again beside it */
+.fold-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fold-foot .row-sub {
+  margin: 0;
+}
+
+/* ---------- Rows ---------- */
+
+/* Text on the left, its controls on the right; the text wraps instead of pushing them off screen */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 12px 16px;
+  width: 100%;
+  min-height: 60px;
+  padding: 12px 20px;
+  font-size: 1rem;
+  color: var(--foreground);
+  text-align: start;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.row.static {
+  cursor: default;
+}
+
+/* Hairline between rows, and above a row that follows an open form */
+.row + .row,
+.row-panel + .row {
+  border-top: 1px solid var(--border);
+}
+
+/* "+ Add" at the end of a suggested exercise's row (RoutineEditor) */
+.suggest-add {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.row-sub {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+/* On a row that opens a page or a pop-up. Screen readers skip it: the row is a button */
+.open-word {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* A readable line length for a row's description on a wide screen */
+.row-text .row-sub {
+  max-width: 65ch;
+}
+
+.row-panel {
+  padding: 0 20px 20px;
+}
+
+/* Rows directly in a card sit on its padding, with a line above each */
+.card > .row {
+  min-height: 0;
+  margin-top: 16px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--border);
+}
+
+.card > .row-panel {
+  padding: 16px 0 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.row:hover {
+    background: var(--accent);
+  }
+}
+
+/* Lit the moment a finger lands, not on release: rows don't shrink like buttons (above) */
+button.row:active:not(:disabled) {
+  background: var(--accent);
+}
+
+/* Inside the row: a group card clips anything drawn outside its edge */
+button.row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* A boxed list: exercise picker, recent foods, the admin library */
+.group {
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+/* Popular foods under the Food box as the member types (FoodSheet.jsx) */
+.field > .group {
+  margin-top: 8px;
+}
+
+/* A plain divided list inside a panel: History, a PT's clients, Admin's notices */
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+/* History rows: the hover fill reaches past the text, the dividers don't. History can run to
+   hundreds of rows, so the browser skips drawing the ones off screen, keeping their space at the
+   height they last had (76px before they're first drawn) */
+.list > .row {
+  position: relative;
+  width: calc(100% + 24px);
+  margin-inline: -12px;
+  padding: 16px 12px;
+  border-radius: 12px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+
+.list > .row + .row {
+  border-top: none;
+}
+
+.list > .row + .row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  inset-inline: 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* "15 sets in 52 min", on the right */
+.row-end {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.row-end .row-sub {
+  margin: 0;
+}
+
+/* On / Off beside the two-factor row */
+.status {
+  padding: 4px 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  background: var(--muted);
+  border-radius: 999px;
+}
+
+.status.on {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}

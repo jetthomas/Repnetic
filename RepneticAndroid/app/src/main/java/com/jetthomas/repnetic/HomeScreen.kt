@@ -320,7 +320,7 @@ private fun NextUp(routine: Routine, last: PastWorkout?) {
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.up_next), color = colours.quiet, style = archivo(14))
             Heading(routine.name, 30)
-            if (last != null) Text(stringResource(R.string.last_done, dayOf(last.date).text("EEEdMMM")), color = colours.quiet, style = archivo(14))
+            if (last != null) Text(stringResource(R.string.last_done, dayOf(last.date).withWeekday), color = colours.quiet, style = archivo(14))
         }
         if (first.equipment == "barbell") Barbell(settings.plates(weight, unit, null), unit)
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(2.dp)) {

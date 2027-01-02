@@ -11,7 +11,6 @@ use serde_json::{Value, json};
 use tiberius::Row;
 use tokio::sync::Semaphore;
 
-use crate::coaching::duplicate;
 use crate::dates::{Day, Moment, OrNull};
 use crate::extractors::{AuthUser, Member, PlusUser};
 use crate::models::{
@@ -24,8 +23,8 @@ use crate::models::{
 use crate::nutrition::{WEIGHT_KG, health_of, sane, to_food};
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, Db, all_rows, allow, bad_request, batch, change_own, col, count_rows, internal,
-    one_row, record,
+    ApiResult, Db, all_rows, allow, bad_request, batch, change_own, col, count_rows, duplicate,
+    internal, one_row, record,
 };
 use crate::text::{fill, t};
 

@@ -271,7 +271,7 @@ export default function CaloriesScreen({ token, plus, onOpenRecipes }) {
     });
   }
 
-  // The day as a PNG: the share sheet in the phone apps, a download on the web. The card is drawn
+  // The day as a PNG: a phone's share sheet, otherwise a download. The card is drawn
   // first (flushSync), and taken away after, so the page never holds each food twice
   function exportImage() {
     exporting.run(async () => {

@@ -116,3 +116,25 @@ private struct Cases: Decodable {
 @Test func datesFromTheApi() throws {
     #expect(try Date.fromApi("2026-12-24T08:00:00.500Z").timeIntervalSince(Date.fromApi("2026-12-24T08:00:00Z")) == 0.5)
 }
+
+@Test func theYearShowsOnlyOnFarDates() {
+    let days = { (n: Double) in Date.now.addingTimeInterval(n * 24 * 60 * 60) }
+    let year = { (date: Date) in date.formatted(.dateTime.year()) }
+    for (date, far) in [(days(0), false), (days(-60), false), (days(-299), false), (days(-301), true), (days(301), true)] {
+        #expect(shortDay(date).contains(year(date)) == far)
+        #expect(weekday(date).contains(year(date)) == far)
+    }
+}
+
+@MainActor @Test func savingSaysItsBusyAndWhatWentWrong() async {
+    struct Wrong: LocalizedError { var errorDescription: String? { "No signal" } }
+    let saving = Saving()
+    saving.run { throw Wrong() }
+    #expect(saving.busy)
+    while saving.busy { await Task.yield() }
+    #expect(saving.message == "No signal")
+    saving.run {}
+    #expect(saving.message == "")
+    while saving.busy { await Task.yield() }
+    #expect(saving.message == "")
+}

@@ -182,7 +182,7 @@ private fun Routines(error: ApiError?, starting: Int?, open: (Start) -> Unit, st
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                     Text(routine.name, color = colours.ink, style = archivo(16))
-                    Text(routine.exercises.joinToString { it.name }.ifEmpty { stringResource(R.string.routine_empty) }, color = colours.quiet, style = archivo(13))
+                    Text(routine.summary(), color = colours.quiet, style = archivo(13))
                     if (routine.fromPt) Text(stringResource(R.string.from_pt), color = colours.quiet, style = archivo(13))
                 }
                 val edit = stringResource(R.string.edit_named, routine.name)
@@ -197,6 +197,14 @@ private fun Routines(error: ApiError?, starting: Int?, open: (Start) -> Unit, st
         if (isFull) Box(Modifier.padding(top = 16.dp)) { PlusNote(stringResource(R.string.more_routines_feature, Routine.FREE)) }
         Box(Modifier.padding(top = 16.dp)) { DashedButton(stringResource(R.string.add_plans)) { open(Start.Plans) } }
     }
+}
+
+// Its exercises in a list: the first, and how many more, as its buttons leave a narrow column
+@Composable
+fun Routine.summary(): String = when (exercises.size) {
+    0 -> stringResource(R.string.routine_empty)
+    1 -> exercises[0].name
+    else -> stringResource(R.string.routine_more, exercises[0].name, exercises.size - 1)
 }
 
 private class Removing(val exercise: WorkExercise, val lastSet: Boolean)
@@ -443,7 +451,7 @@ private fun When(draft: Draft) = Row(horizontalArrangement = Arrangement.spacedB
             ) { Text(text, color = colours.ink, maxLines = 1, style = archivo(16)) }
         }
     }
-    box(R.string.date, at.toLocalDate().text(if (at.year == LocalDate.now().year) "EEEdMMM" else "dMMMy"), Modifier.weight(1.4f))
+    box(R.string.date, at.toLocalDate().let { it.text(if (it.isFar) "dMMMy" else "EEEdMMM") }, Modifier.weight(1.4f))
     box(R.string.time, DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Words.locale).format(at), Modifier.weight(1f))
     FormBox(stringResource(R.string.minutes_label), draft.minutes, BoxKind.Digits(4), null, Modifier.weight(0.9f)) { text -> workouts.change { it.copy(minutes = text) } }
     when (picking) {

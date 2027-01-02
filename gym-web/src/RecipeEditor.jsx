@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createRecipe, updateRecipe } from './api';
 import ErrorMsg from './ErrorMsg';
+import FormFoot from './FormFoot';
 import Field from './Field';
 import FoodSheet from './FoodSheet';
 import MacroLine from './MacroLine';
@@ -104,21 +105,13 @@ export default function RecipeEditor({ token, plus, recipe, onSaved, onDelete, o
           />
         </div>
         <ErrorMsg>{message}</ErrorMsg>
-        <button className="login-btn" type="submit" disabled={loading}>
-          {loading
-            ? t('recipeEditor.saving')
-            : mine
-              ? t('recipeEditor.saveChanges')
-              : t('recipeEditor.saveRecipe')}
-        </button>
-        {mine && (
-          <button className="link-btn danger" type="button" onClick={onDelete} disabled={loading}>
-            {t('recipeEditor.deleteRecipe')}
-          </button>
-        )}
-        <button className="link-btn" type="button" onClick={onCancel} disabled={loading}>
-          {t('recipeEditor.cancel')}
-        </button>
+        <FormFoot
+          loading={loading}
+          save={mine ? t('recipeEditor.saveChanges') : t('recipeEditor.saveRecipe')}
+          remove={t('recipeEditor.deleteRecipe')}
+          onDelete={mine && onDelete}
+          onCancel={onCancel}
+        />
       </form>
       {picking && (
         <FoodSheet

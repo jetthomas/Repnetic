@@ -1,21 +1,15 @@
-import { Capacitor } from '@capacitor/core';
 import { SocialLogin } from '@capgo/capacitor-social-login';
 import { t } from './text.js';
 
-// Sign in with Apple or Google, through their own sign-in sheets: native in the phone apps, a popup
-// on the website. A button shows once its ids are in the build's .env file (README, "Sign in with
+// Sign in with Apple or Google, in their own popup. A button shows once its ids are in the build's .env file (README, "Sign in with
 // Apple and Google"). Importing this when the app starts also lets the plugin finish a Google popup,
 // which loads the site inside the popup window
 const env = import.meta.env ?? {};
-const platform = Capacitor.getPlatform(); // 'ios', 'android' or 'web'
-const googleId = platform === 'ios' ? env.VITE_GOOGLE_IOS_CLIENT_ID : env.VITE_GOOGLE_WEB_CLIENT_ID;
 
-// The buttons to show, Apple's first. The Services ID switches Apple on for the iPhone app too.
-// shortcut: no Apple on Android, which would need a sign-in page on the API; add one if Android
-// members ask for it (until then they use Google, or a password from Forgot password)
+// The buttons to show, Apple's first
 export const socialProviders = [
-  ...(env.VITE_APPLE_WEB_ID && platform !== 'android' ? ['apple'] : []),
-  ...(googleId ? ['google'] : []),
+  ...(env.VITE_APPLE_WEB_ID ? ['apple'] : []),
+  ...(env.VITE_GOOGLE_WEB_CLIENT_ID ? ['google'] : []),
 ];
 
 export const providerName = (provider) => (provider === 'apple' ? 'Apple' : 'Google');
@@ -29,17 +23,15 @@ function init() {
     ...(socialProviders.includes('google') && {
       google: {
         webClientId: env.VITE_GOOGLE_WEB_CLIENT_ID,
-        iOSClientId: env.VITE_GOOGLE_IOS_CLIENT_ID,
-        // The website's popup returns to the site's address as typed in Google Console: no trailing slash
+        // The popup returns to the site's address as typed in Google Console: no trailing slash
         redirectUrl: window.location.origin,
       },
     }),
     ...(socialProviders.includes('apple') && {
       apple: {
         clientId: env.VITE_APPLE_WEB_ID,
-        // '' keeps the iPhone app from posting to a server of the plugin's; the website's popup
-        // returns to the site's own address, which the API also uses to swap Apple's code
-        redirectUrl: platform === 'ios' ? '' : window.location.origin,
+        // The popup returns to the site's own address, which the API also uses to swap Apple's code
+        redirectUrl: window.location.origin,
         // Hands Apple's one-time code to us untouched, for the API to swap
         useProperTokenExchange: true,
       },
@@ -52,14 +44,13 @@ function init() {
 }
 if (socialProviders.length) init();
 
-// Shows the provider's sign-in sheet. Returns the body for POST /auth/social, or null when the
-// person closed the sheet
+// Opens the provider's sign-in popup. Returns the body for POST /auth/social, or null when the
+// person closed it
 export async function signInWith(provider) {
   let result;
   try {
     await init();
-    // A nonce makes the iPhone plugin show Google's sheet. Without one it hands back the last
-    // sign-in's ID token, up to an hour old, which the API refuses (ID_TOKEN_MAX_AGE_SECS)
+    // A nonce of its own, so a token made for one sign-in can't be used again for another
     const options = provider === 'google' ? { nonce: crypto.randomUUID() } : {};
     ({ result } = await SocialLogin.login({ provider, options }));
   } catch (err) {

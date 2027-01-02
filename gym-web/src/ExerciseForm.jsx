@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import ErrorMsg from './ErrorMsg';
+import FormFoot from './FormFoot';
 import Field from './Field';
 import { EQUIPMENT, MUSCLES, equipmentName, muscleName } from './muscles';
 import useSubmit from './useSubmit';
@@ -91,21 +92,13 @@ export default function ExerciseForm({ exercise, onSave, onSaved, onDelete, onCa
         onChange={setSecondary}
       />
       <ErrorMsg>{message}</ErrorMsg>
-      <button className="login-btn" type="submit" disabled={loading}>
-        {loading
-          ? t('exerciseForm.saving')
-          : exercise
-            ? t('exerciseForm.saveChanges')
-            : t('exerciseForm.addExercise')}
-      </button>
-      {exercise && (
-        <button className="link-btn danger" type="button" onClick={onDelete} disabled={loading}>
-          {t('exerciseForm.deleteExercise')}
-        </button>
-      )}
-      <button className="link-btn" type="button" onClick={onCancel} disabled={loading}>
-        {t('exerciseForm.cancel')}
-      </button>
+      <FormFoot
+        loading={loading}
+        save={exercise ? t('exerciseForm.saveChanges') : t('exerciseForm.addExercise')}
+        remove={t('exerciseForm.deleteExercise')}
+        onDelete={exercise && onDelete}
+        onCancel={onCancel}
+      />
     </form>
   );
 }

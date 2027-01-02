@@ -2,8 +2,8 @@
 
 A full-stack workout and calorie tracker. Members log workouts set by set (even with no signal), see which muscles they've trained, work out which plates to load, and log what they eat. Personal trainers follow their clients and set their routines and targets. Admins manage members, the shared exercise library and discount codes.
 
-- **gym-web/**: the website, React 19 + Vite, which Capacitor also builds into iPhone and Android apps
-- **Repnetic/** and **RepneticAndroid/**: the new iPhone app (Swift) and Android app (Kotlin), which do most of what the website does so far ([what's in them](#the-swift-and-kotlin-apps))
+- **gym-web/**: the website, React 19 + Vite
+- **Repnetic/** and **RepneticAndroid/**: the iPhone app (Swift) and Android app (Kotlin), which do most of what the website does so far ([what's in them](#the-swift-and-kotlin-apps))
 - **gym-api/**: the API, Rust + axum + Tokio
 - **Database**: Microsoft SQL Server (via tiberius)
 
@@ -206,8 +206,6 @@ npm run dev
 
 Open http://localhost:5173. Vite forwards `/api/*` to the API on port 5080, so keep both running.
 
-To run it as an iPhone app, in the Simulator or on your own phone, see [gym-web/IOS.md](gym-web/IOS.md).
-
 ### 8. Make yourself an admin
 
 Sign up, confirm your email from Mailpit, then:
@@ -399,7 +397,7 @@ All API settings live in `gym-api/.env`.
 | `SUPPORT_MAIL_TO`            | No       | `MAIL_FROM`'s address | Where help messages, refunds and disputes are emailed                                                                                                                                                                                                                   |
 | `FOOD_USER_AGENT`            | Yes      |                       | Names the app to Open Food Facts: `"AppName/Version (ContactEmail)"`, in quotes                                                                                                                                                                                         |
 | `GOOGLE_CLIENT_IDS`          | No       |                       | Switches on Sign in with Google. Comma-separated Google client ids: the web one, plus the iOS one for the iPhone app                                                                                                                                                    |
-| `APPLE_APP_ID`               | No       |                       | Switches on Sign in with Apple: the bundle ID, `com.barmetric.app`. Then `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY_FILE` (the `.p8` key's path) are required                                                                                               |
+| `APPLE_APP_ID`               | No       |                       | Switches on Sign in with Apple: the bundle ID, `com.jetthomas.repnetic`. Then `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY_FILE` (the `.p8` key's path) are required                                                                                          |
 | `APPLE_WEB_ID`               | No       |                       | The Apple Services ID the website signs in with                                                                                                                                                                                                                         |
 | `TURNSTILE_SECRET`           | No       |                       | Switches on the captcha on login, sign-up, forgot password and reactivate: the Cloudflare Turnstile widget's secret key. Required with a live `STRIPE_KEY`                                                                                                              |
 
@@ -410,42 +408,39 @@ Each button shows once its ids are in `gym-web/.env`, and the API accepts that s
 **Google**
 
 1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), go to Credentials and create an OAuth client ID of type **Web application**. Under **Authorized redirect URIs**, add each address the site is opened from, with no trailing slash: `http://localhost:5173`, `http://localhost:4173` (`npm run preview`) and `FRONTEND_URL`. The website's popup returns there. A Cloudflare quick tunnel gets a new address each run, which needs adding too.
-2. For the iPhone app, create a second client of type **iOS**, with bundle ID `com.barmetric.app`. In `gym-web/ios/App/App/Info.plist`, add its reversed id (`com.googleusercontent.apps.…`, shown on the client's page) as a URL scheme under `CFBundleURLTypes`.
-   For the Android app, create a third client of type **Android**, in the same project, with package name `com.barmetric.app` and the SHA-1 of the key the APK is signed with (`apksigner verify --print-certs <the .apk>`). Debug APKs are signed with this Mac's debug key. Each Android client takes one SHA-1, so a Play Store build, signed with Google's key, needs another Android client for `com.barmetric.app` with the SHA-1 under Play Console → App integrity. Its id goes nowhere: the app sends the web id. Without it, picking an account drops back to Log in with no error.
-3. While the consent screen (Audience) is in **Testing**, only the Google accounts listed under **Test users** can sign in.
-4. Add the ids:
+2. While the consent screen (Audience) is in **Testing**, only the Google accounts listed under **Test users** can sign in.
+3. Add the ids, in `GOOGLE_CLIENT_IDS` every id the tokens can be made for (the iPhone app's too, [below](#the-swift-and-kotlin-apps)):
 
    ```sh
    # gym-web/.env
    VITE_GOOGLE_WEB_CLIENT_ID=…-web.apps.googleusercontent.com
-   VITE_GOOGLE_IOS_CLIENT_ID=…-ios.apps.googleusercontent.com   # iPhone app only
-   # gym-api/.env: every id the tokens can be made for
+   # gym-api/.env
    GOOGLE_CLIENT_IDS=…-web.apps.googleusercontent.com,…-ios.apps.googleusercontent.com
    ```
 
-5. Restart `npm run dev` and the API. For the iPhone app, run `npm run build && npx cap sync ios`. For the Android app, run `npx vite build --mode android && npx cap sync android`, then build the APK again and reinstall it.
+4. Restart `npm run dev` and the API.
 
-**Apple**: set `VITE_APPLE_WEB_ID` in `gym-web/.env` to the Services ID, and the `APPLE_*` settings above in `gym-api/.env`. The button isn't shown on Android.
+**Apple**: set `VITE_APPLE_WEB_ID` in `gym-web/.env` to the Services ID, and the `APPLE_*` settings above in `gym-api/.env`.
 
 ### Captcha
 
 Log in, Create account, Forgot password and Reactivate account run a Cloudflare Turnstile check, so bots can't guess passwords, make accounts or send reset emails by the thousand. It runs out of sight: its box only shows, across the bottom of the form, when Cloudflare wants a click.
 
-1. In the Cloudflare dashboard, go to **Turnstile** and select **Add widget**. Name it `Repnetic`, add the hostnames `repnetic.app` and `localhost` (the iPhone app's pages are served from `localhost`), and leave the mode on **Managed**.
+1. In the Cloudflare dashboard, go to **Turnstile** and select **Add widget**. Name it `Repnetic`, add the hostnames `repnetic.app` and `localhost`, and leave the mode on **Managed**.
 2. Add its keys, then restart the API and rebuild the site:
 
    ```sh
-   # gym-web/.env (and .env.ios for the iPhone app)
+   # gym-web/.env
    VITE_TURNSTILE_SITE_KEY=0x…
    # gym-api/.env
    TURNSTILE_SECRET=0x…
    ```
 
-Set both or neither: with only the secret, every log in, sign-up, reset and reactivate is refused. The same goes for an app built without the site key. A browser fixes that by reloading, but an installed iPhone app needs a new release, so set the secret only once every app build members can still run has the site key (today: before the first App Store release). With a live `STRIPE_KEY` the API won't start with Cloudflare's test secret. For development, Cloudflare's test keys always pass: site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`.
+Set both or neither: with only the secret, every log in, sign-up, reset and reactivate is refused. The same goes for a site or app built without the site key (the apps' is in `Repnetic/Repnetic/Config.swift` and `RepneticAndroid/app/build.gradle.kts`). With a live `STRIPE_KEY` the API won't start with Cloudflare's test secret. For development, Cloudflare's test keys always pass: site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`.
 
 ## The Swift and Kotlin apps
 
-They'll replace the Capacitor ones, in the website's 10 languages. So far they:
+In the website's 10 languages. So far they:
 
 - introduce themselves the first time they open, then make an account, reset a forgotten password or reactivate an account. The links in the emails still open the website, which on a phone offers "Open the app" (`repnetic://open`) to go back
 - log in and out, with two-factor codes, "Stay logged in", and Apple or Google once those are set up (below). Logging out works with no signal too: the phone forgets the log in at once, and tells the server the next time the app is opened or returned to
@@ -489,7 +484,6 @@ Each merge to main puts the Android app on GitHub, under Releases, as `Repnetic.
 | `gym-api/` | `cargo run --release`                                 | Start the API for members (the live site): optimised, so each login's Argon2 hash takes a fraction of the time                                                                                      |
 | `gym-api/` | `cargo test`                                          | Run the Rust tests                                                                                                                                                                                  |
 | `gym-api/` | `cargo test -- --ignored`                             | Run the tests that need SQL Server: the API end to end (`api_tests.rs`), rate limits, the only-admin rule. Each run adds test members, so point `.env` at a spare database; CI uses a throwaway one |
-| `gym-api/` | `cargo run --example check_stripe_codes`              | Check that `.env`'s `STRIPE_KEY` can make Admin's discount codes, against the real Stripe; add `-- --live` for the live key. It cleans up after itself and names any permission the key lacks       |
 | `gym-web/` | `npm run dev`                                         | Start the dev server with the `/api` proxy                                                                                                                                                          |
 | `gym-web/` | `npm test`                                            | Run the frontend tests: the logic (`src/*.test.js`, with `node --test`), then the screens (`src/*.test.jsx`, with Vitest in a fake browser, jsdom)                                                  |
 | `gym-web/` | `npm run lint`                                        | Run ESLint                                                                                                                                                                                          |
@@ -840,13 +834,13 @@ Repnetic/
 └── gym-web/                   React website
     ├── public/sw.js           Service worker (offline app shell)
     ├── vite.config.js         Dev server, /api proxy, and the live site's security headers
-    ├── ios/, android/         The older phone apps' projects (Capacitor)
-    ├── IOS.md                 Running it as an iPhone app
     └── src/                   The main files
         ├── text/              Every word the app shows, a file per language
         ├── text.js            Gives them in the member's language, with its dates and numbers
         ├── main.jsx           Entry point; registers the service worker
-        ├── App.jsx            Session state and screen switching
+        ├── App.jsx            Signing in and out, and screen switching
+        ├── useProfile.js      Who is signed in, and their PT link
+        ├── styles/            The styles, a file for each part of the app (index.css loads them)
         ├── api.js             Every API call
         ├── outbox.js          Offline upload queue
         ├── Draft.jsx          Workout in progress

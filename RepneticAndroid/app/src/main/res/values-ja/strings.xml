@@ -99,6 +99,7 @@
     <string name="routines_about">自分だけのトレーニングプランを、1タップで開始。</string>
     <string name="routines_none">まだありません。ここで作るか、過去のワークアウトを開いてルーティンとして保存できます。</string>
     <string name="routine_empty">含まれていた種目は削除されました。</string>
+    <string name="routine_more">%1$s、ほか%2$d種目</string>
     <string name="from_pt">トレーナーから</string>
     <string name="start">開始</string>
     <string name="start_named">%1$sを始める</string>

@@ -308,7 +308,7 @@ private fun ClientRoutines(file: ClientFile, first: String) {
                 Row(Modifier.heightIn(min = 72.dp).padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp)) {
                         Text(routine.name, color = colours.ink, style = archivo(16, 600))
-                        Text(routine.exercises.joinToString { it.name }, color = colours.quiet, style = archivo(13))
+                        Text(routine.summary(), color = colours.quiet, style = archivo(13))
                         if (routine.fromPt) Text(stringResource(R.string.from_you), color = colours.quiet, style = archivo(13))
                     }
                     val label = stringResource(R.string.edit_named, routine.name)
@@ -366,20 +366,7 @@ private fun ColumnScope.TargetBoxes(file: ClientFile, first: String, opened: Tar
     About(stringResource(R.string.client_targets_about, first), Modifier.offset(y = (-4).dp))
     Labelled(R.string.goal) { Segmented(Profile.Goal.entries.map { it to stringResource(it.title) }, answers.goal ?: Profile.Goal.Maintain) { answers = answers.copy(goal = it) } }
     FormBox(stringResource(R.string.daily_calories), answers.kcal, BoxKind.Digits(5), answers.kcalCheck) { answers = answers.copy(kcal = it) }
-    Labelled(R.string.or_set_macros) {
-        @Composable
-        fun box(label: Int, text: String, modifier: Modifier, set: (String) -> TargetAnswers) =
-            FormBox(stringResource(label), text, BoxKind.Digits(4), TargetAnswers.gramsCheck(text), modifier) { answers = set(it) }
-
-        @Composable
-        fun boxes(each: Modifier) {
-            box(R.string.protein_g, answers.protein, each) { answers.copy(protein = it) }
-            box(R.string.carbs_g, answers.carbs, each) { answers.copy(carbs = it) }
-            box(R.string.fat_g, answers.fat, each) { answers.copy(fat = it) }
-        }
-        if (LocalDensity.current.fontScale > 1.4f) Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { boxes(Modifier) }
-        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { boxes(Modifier.weight(1f).alignBoxes(this)) }
-    }
+    Labelled(R.string.or_set_macros) { MacroBoxes(answers) { answers = it } }
     Column(Modifier.group().padding(16.dp), Arrangement.spacedBy(4.dp)) {
         if (some) About(stringResource(R.string.some_macros))
         else if (bad) WrongText(stringResource(R.string.client_macros_wrong), 14)

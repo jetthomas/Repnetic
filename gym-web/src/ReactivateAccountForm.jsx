@@ -3,7 +3,7 @@ import { reactivateAccount } from './api';
 import LoginFoot from './LoginFoot';
 import EmailField from './EmailField';
 import ErrorMsg from './ErrorMsg';
-import PasswordInput from './PasswordInput';
+import PasswordField from './PasswordField';
 import useCaptcha from './useCaptcha';
 import useSubmit from './useSubmit';
 import { t } from './text';
@@ -29,16 +29,7 @@ export default function ReactivateAccountForm({ onBack, initialEmail = '' }) {
 
         <EmailField value={email} onChange={(e) => setEmail(e.target.value)} />
 
-        <div className="field">
-          <label htmlFor="password">{t('reactivateAccountForm.password')}</label>
-          <PasswordInput
-            id="password"
-            name="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
+        <PasswordField id="password" value={password} onChange={setPassword} name="password" />
 
         <ErrorMsg>{message}</ErrorMsg>
 

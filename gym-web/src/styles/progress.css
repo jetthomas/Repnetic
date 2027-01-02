@@ -1,0 +1,1634 @@
+/* ---------- Progress page (ProgressPage.jsx) ---------- */
+
+/* Your lifts (YourLifts.jsx): one lift's line over 12 weeks, then the lifts to pick from */
+.lifts h3 {
+  margin: 20px 0 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.lift-now {
+  margin: 4px 0 0;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.lift-now strong {
+  margin-inline-end: 4px;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.lift-chart {
+  display: block;
+  width: 100%;
+  height: 120px;
+  margin-top: 16px;
+  /* The dots at the ends reach past its edges */
+  overflow: visible;
+  cursor: pointer;
+  /* A sideways swipe is the chart's; up and down still scrolls the page */
+  touch-action: pan-y;
+}
+
+.lift-chart path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.lift-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.lift-line {
+  stroke: var(--foreground);
+  stroke-width: 2;
+}
+
+.lift-ring {
+  stroke: var(--card);
+  stroke-width: 14;
+}
+
+.lift-dot {
+  stroke: var(--foreground);
+  stroke-width: 10;
+}
+
+.lift-dot.best {
+  stroke: var(--plate-red);
+}
+
+.lift-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.lift-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.lift-key::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: var(--plate-red);
+  border-radius: 50%;
+}
+
+.lift-rows {
+  margin: 20px -12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lift-rows li > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  font: inherit;
+  text-align: start;
+  color: var(--foreground);
+  background: none;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.lift-rows li > button[aria-pressed='true'] {
+  background: var(--accent);
+}
+
+.lift-rows .row-sub {
+  display: block;
+  margin: 0;
+}
+
+.lift-rows strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lift-rows li > button:hover {
+    background: var(--accent);
+  }
+}
+
+@media (min-width: 900px) {
+  .lifts-in {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: 40px;
+    align-items: start;
+  }
+
+  .lift-chart {
+    height: 180px;
+  }
+}
+
+/* Personal records (RecordsCard.jsx): Your lifts' rows, one opening to its chart in the same block */
+.record-new {
+  color: var(--plate-red-text);
+}
+
+.records li.open {
+  background: var(--accent);
+  border-radius: 12px;
+}
+
+.record-more {
+  padding: 4px 12px 16px;
+}
+
+.record-more .lift-chart {
+  height: 96px;
+  margin-top: 8px;
+  cursor: default;
+}
+
+.record-more .lift-ring {
+  stroke: var(--accent);
+}
+
+.record-more .row-sub {
+  margin: 12px 0 0;
+}
+
+.record-more .row-sub:first-child {
+  margin: 0 0 12px;
+}
+
+.record-more .hint {
+  margin: 0;
+}
+
+.record-more .hint > p {
+  margin: 0 0 12px;
+}
+
+/* The Upgrade pop-up's list, opened from inside this one: browsers style a list in a list otherwise */
+.record-more dialog ul {
+  margin-block: 1em;
+  list-style: disc;
+}
+
+.working .hint + .card-actions {
+  padding-top: 16px;
+}
+
+.records .card-actions {
+  margin-top: 12px;
+}
+
+@media (min-width: 900px) {
+  .records li > button > span {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+  }
+
+  /* As wide on every row, so the dates line up */
+  .records li > button > strong {
+    min-width: 5rem;
+    text-align: end;
+  }
+
+  .record-more .lift-chart {
+    height: 140px;
+  }
+}
+
+/* Progress: name, bar and count per muscle */
+.bar-list {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+
+.section-title + .bar-list,
+.row-sub + .bar-list {
+  margin-top: 16px;
+}
+
+/* Each row, not the bar inside it, which is a div too */
+.bar-list > div {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) 2rem;
+  align-items: center;
+  gap: 16px;
+}
+
+.bar-list dt {
+  font-size: 0.9375rem;
+  text-transform: capitalize;
+}
+
+.bar-list dd {
+  margin: 0;
+}
+
+.bar-list dd:last-child {
+  text-align: end;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "2 to go" under a muscle's name (Muscles trained): its own line, in sentence case where dt capitalises */
+.bar-list .bar-note {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: none;
+}
+
+.bar-list .bar-note.on {
+  color: var(--positive);
+}
+
+.bar-list .bar-note.over {
+  color: var(--plate-red-text);
+}
+
+/* What's working: a sentence, what it measures and two bars, the lower one grey */
+.findings {
+  display: grid;
+  margin-top: 16px;
+}
+
+.finding + .finding {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.finding h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.finding .row-sub {
+  margin: 4px 0 0;
+}
+
+.finding .bar-list {
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.finding .bar-list > div {
+  grid-template-columns: 7rem minmax(0, 1fr) 4rem;
+}
+
+.finding .bar-list > div + div {
+  --macro: var(--muted-foreground);
+}
+
+.finding .bar-list dt {
+  text-transform: none;
+}
+
+.finding .bar-list dd:last-child {
+  white-space: nowrap;
+}
+
+.lifts > .hint,
+.working > .hint {
+  margin: 20px 0 0;
+}
+
+.lifts > .hint p,
+.working > .hint p {
+  margin: 0 0 12px;
+}
+
+.lifts .msg,
+.records .msg,
+.working .msg {
+  margin: 12px 0 0;
+}
+
+.so-far {
+  margin: 20px 0 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.so-far + .row-sub {
+  margin-top: 4px;
+}
+
+/* The weeks so far, as the dashboard's days */
+.week-days.six {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  max-width: 360px;
+  margin: 12px 0 16px;
+}
+
+.week-days.six li {
+  justify-items: start;
+}
+
+/* Side by side, their sentences, measures and bars level with each other */
+@media (min-width: 1000px) {
+  .findings {
+    grid-template-rows: repeat(3, auto);
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    column-gap: 32px;
+    margin-top: 20px;
+  }
+
+  .finding {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 3;
+  }
+
+  .finding + .finding {
+    margin-top: 0;
+    padding-block: 0;
+    padding-inline: 32px 0;
+    border-top: 0;
+    border-inline-start: 1px solid var(--border);
+  }
+}
+
+/* Muscles trained: red bars, with dashed lines at 10 and 20 sets (40% and 80% of the bar) */
+.target-band {
+  position: relative;
+  --macro: var(--plate-red);
+}
+
+.target-band::after {
+  position: absolute;
+  inset: -4px 20% -4px 40%;
+  border-inline: 1px dashed var(--muted-foreground);
+  content: '';
+  pointer-events: none;
+}
+
+/* ---------- Barcode scanner (BarcodeScanner.jsx) ---------- */
+
+/* Barcode scanner (BarcodeScanner.jsx): the camera over the whole screen, like a phone's own camera
+   app, with the box to aim at in the middle. Its words and buttons are white whatever the theme:
+   they sit on the camera picture */
+.scanner {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: #fff;
+  background: #000;
+  border: 0;
+}
+
+.scanner::backdrop {
+  background: #000;
+}
+
+.scanner-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* × on the left, the title in the middle, the torch (where the camera has one) on the right */
+.scanner-top {
+  position: absolute;
+  inset: calc(16px + env(safe-area-inset-top)) 16px auto;
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+}
+
+.scanner-top h2 {
+  grid-column: 2;
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  font-stretch: 75%;
+  text-align: center;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.6);
+}
+
+.scanner-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: #fff;
+  background: rgb(0 0 0 / 0.5);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.scanner-btn[aria-pressed='true'] {
+  color: #18191b;
+  background: #f4f4f1;
+}
+
+.scanner-btn:focus-visible,
+.scanner-type:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Under the box: what to do, "Looking it up…", or why the camera didn't open */
+.scanner-status {
+  position: absolute;
+  inset: calc(45% + 104px) 24px auto;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: center;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.7);
+}
+
+.scanner-status p {
+  margin: 0;
+}
+
+.scanner-bottom {
+  position: absolute;
+  inset: auto 0 calc(40px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.scanner-type {
+  color: #fff;
+  background: rgb(0 0 0 / 0.5);
+  border-color: rgb(255 255 255 / 0.15);
+}
+
+/* No match: a sheet from the bottom edge over the camera, like the app's other pop-ups on a phone */
+.scanner-panel {
+  position: absolute;
+  inset: auto 0 0;
+  width: min(100%, 560px);
+  margin-inline: auto;
+  box-sizing: border-box;
+  padding: 28px 24px calc(24px + env(safe-area-inset-bottom));
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.6);
+}
+
+.scanner-panel h2 {
+  margin: 0 0 8px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  font-stretch: 75%;
+}
+
+.scanner-panel p {
+  margin: 0;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+/* Lens buttons, like a phone's camera app: in the app's tab track, the open lens a solid pill like
+   the open tab */
+.lens-picker {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  padding: 4px;
+  background: var(--track);
+  border: 1px solid var(--track-border);
+  border-radius: 999px;
+}
+
+.lens-btn {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.lens-btn[aria-pressed='true'] {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.lens-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lens-btn:not([aria-pressed='true']):hover {
+    background: color-mix(in oklab, var(--foreground) 15%, transparent);
+  }
+}
+
+/* A touch needs the full 44px */
+@media (pointer: coarse) {
+  .lens-btn {
+    min-height: 44px;
+  }
+}
+
+/* The box to put the barcode in, a little above the middle. The huge shadow dims the picture around
+   it; the gradients draw its four corners */
+.scanner-frame {
+  --c: rgb(255 255 255 / 0.95);
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  width: 280px;
+  max-width: calc(100% - 64px);
+  height: 170px;
+  translate: -50% -50%;
+  border-radius: 8px;
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5);
+  background:
+    linear-gradient(var(--c), var(--c)) top left / 24px 3px,
+    linear-gradient(var(--c), var(--c)) top left / 3px 24px,
+    linear-gradient(var(--c), var(--c)) top right / 24px 3px,
+    linear-gradient(var(--c), var(--c)) top right / 3px 24px,
+    linear-gradient(var(--c), var(--c)) bottom left / 24px 3px,
+    linear-gradient(var(--c), var(--c)) bottom left / 3px 24px,
+    linear-gradient(var(--c), var(--c)) bottom right / 24px 3px,
+    linear-gradient(var(--c), var(--c)) bottom right / 3px 24px;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+/* A faint barcode in the middle: shows which way round to hold it (bars standing up) */
+.scanner-frame::before {
+  --b: rgb(255 255 255 / 0.3);
+  position: absolute;
+  inset: 30%;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--b) 0 3px,
+    transparent 0 5px,
+    var(--b) 0 6px,
+    transparent 0 9px,
+    var(--b) 0 12px,
+    transparent 0 13px,
+    var(--b) 0 14px,
+    transparent 0 17px,
+    var(--b) 0 19px,
+    transparent 0 23px
+  );
+  content: '';
+}
+
+/* The scan line: glides up and down to show it's looking; still for reduced motion */
+.scanner-frame::after {
+  position: absolute;
+  inset: 50% 8px auto;
+  height: 2px;
+  background: var(--c);
+  border-radius: 1px;
+  box-shadow: 0 0 8px 1px rgb(255 255 255 / 0.6);
+  content: '';
+}
+
+/* Read: the guide and the line give way to the tick */
+.scanner-frame.read::before,
+.scanner-frame.read::after {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scanner-frame::after {
+    animation: scan-line 1.8s var(--ease-in-out) infinite alternate;
+  }
+}
+
+@keyframes scan-line {
+  from {
+    top: 12%;
+  }
+  to {
+    top: 88%;
+  }
+}
+
+.scanner-tick {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  translate: -50% -50%;
+  color: #18191b;
+  background: #f4f4f1;
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+}
+
+/* ---------- Superset link (SupersetLink.jsx) ---------- */
+
+/* Between two exercises (cards in a workout, rows in a routine): links them as a superset.
+   Off, a quiet dashed pill; on, a solid one. A finished workout shows the solid one as text */
+.superset-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 36px;
+  margin: 0 auto;
+  padding: 0 16px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  background: none;
+  border: 1px dashed var(--input);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.superset-link.on {
+  color: var(--foreground);
+  background: var(--muted);
+  border-style: solid;
+  border-color: var(--border);
+}
+
+p.superset-link {
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.superset-link:hover {
+    color: var(--foreground);
+  }
+}
+
+/* ---------- Calendar (WorkoutCalendar.jsx) ---------- */
+
+/* History as a calendar (WorkoutCalendar.jsx): the month between Prev and Next, then the days */
+.calendar {
+  margin: 12px 0 8px;
+}
+
+.calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.calendar-title {
+  display: grid;
+  margin: 0;
+  font-weight: 600;
+  text-align: center;
+}
+
+.calendar-grid {
+  width: 100%;
+  margin-top: 12px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.calendar-grid th {
+  padding-bottom: 8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.calendar-grid abbr {
+  text-decoration: none;
+}
+
+.calendar-grid td {
+  padding: 4px 0;
+  text-align: center;
+}
+
+/* One day: a circle, plate red on a day trained; today is the main colour */
+.cal-day {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  background: none;
+  border: none;
+  border-radius: 50%;
+}
+
+/* Trained today: red inside the border. A border, not a shadow: Windows High Contrast keeps borders */
+.cal-day.today {
+  border: 2px solid var(--primary);
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.cal-day.trained {
+  position: relative;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--plate-red);
+  cursor: pointer;
+}
+
+/* The day picked: a ring around it, its workouts listed under the calendar */
+.cal-day.trained[aria-pressed='true'] {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ---------- Import (ImportCard.jsx) ---------- */
+
+/* Import workouts: the kg / lb choice for a file that doesn't say, above its exercises */
+.import-unit {
+  margin: 16px 0 0;
+}
+
+/* Import doubles as the progress bar while it saves (ImportCard.jsx): the button stays solid up to
+   --done, and a grey copy with the same words covers the rest. Idle, --done is 100%: a plain button */
+.import-btn {
+  position: relative;
+  overflow: hidden;
+  /* The percentage counts up: same-width digits keep the words from shuffling sideways */
+  font-variant-numeric: tabular-nums;
+}
+
+.import-btn-left {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--foreground);
+  background: var(--muted);
+  clip-path: inset(0 0 0 var(--done));
+}
+
+/* The bar is the news, so it isn't dimmed like a disabled button */
+.import-btn:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Linear over the 100ms between ImportCard's updates, so the steps join into one movement */
+  .import-btn-left {
+    transition: clip-path 100ms linear;
+  }
+}
+
+/* "What the file should look like": a boxed row like the Account screen's, which opens
+   onto the table of columns */
+.import-help {
+  /* A readable width on a wide screen, so each example sits near its column */
+  max-width: 36rem;
+  margin-top: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+/* Open, the help is tall: Choose file stays up by the text instead of halfway down beside it */
+.card.split:has(.import-help[open]) {
+  align-items: start;
+}
+
+/* The text fills the card's width, as a phone's split card would size it to its widest line,
+   and the example file's lines don't wrap: they scroll in their own box instead */
+.card.split > :has(> .import-help) {
+  justify-self: stretch;
+}
+
+.import-help summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  list-style: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+/* Safari's own triangle; Show stands in for it */
+.import-help summary::-webkit-details-marker {
+  display: none;
+}
+
+.import-help[open] summary {
+  border-radius: 12px 12px 0 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .import-help summary:hover {
+    background: var(--accent);
+  }
+}
+
+.import-help-body {
+  padding: 0 16px 16px;
+}
+
+.import-help-body .hint {
+  margin: 12px 0 0;
+}
+
+.import-help-body > .hint:first-child {
+  margin-top: 0;
+}
+
+/* The example file as a spreadsheet saves it, one line a row; it scrolls sideways on a phone */
+.import-example {
+  margin: 12px 0 0;
+  padding: 12px 16px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+/* The header row: the column names the file needs */
+.import-example b {
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.import-columns {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  text-align: start;
+}
+
+.import-columns th,
+.import-columns td {
+  padding: 8px 0;
+  vertical-align: top;
+}
+
+.import-columns thead th {
+  padding-top: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+/* "Needed" and "Optional": a small grey label over each group */
+.import-columns tbody th {
+  padding-top: 16px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.import-columns tbody td {
+  border-top: 1px solid var(--border);
+}
+
+/* The column name, as the file's header spells it */
+.import-columns td:first-child {
+  padding-inline-end: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.import-columns td:last-child {
+  color: var(--muted-foreground);
+}
+
+/* ---------- Opening the app ---------- */
+
+/* While the "Stay logged in" cookie is tried: the brand in the middle of the screen. It fades in only
+   after 0.4 s, so the usual quick answer doesn't flash it. Not limited to prefers-reduced-motion like
+   the other animations: it's a fade, not movement, and it's what stops the flash */
+.splash {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  animation: fade-in 250ms var(--ease-out) 400ms both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .splash {
+    animation-name: pop-in;
+  }
+}
+
+/* Under it the app is already loading (App.jsx): shown only while what opens first isn't known */
+.splash:has(~ .nav) {
+  display: none;
+}
+
+.admin-page:is(.opening, :has(.undecided)) > .splash {
+  display: grid;
+}
+
+.admin-page:is(.opening, :has(.undecided)) > :not(.splash) {
+  display: none;
+}
+
+/* While it loads: the mark big, with the name under it, in the middle (the nav's start doesn't apply) */
+.splash .nav-brand {
+  justify-self: center;
+  flex-direction: column;
+  font-size: 1.25rem;
+}
+
+.splash .logo-mark {
+  width: 112px;
+  height: 112px;
+}
+
+/* ---------- Privacy policy ---------- */
+
+/* Long reading text in one card, at a readable line length */
+.policy {
+  max-width: 72ch;
+}
+/* The page narrows to the card, so its back button, title and card sit together in the middle */
+.admin-content:has(> .policy) {
+  max-width: calc(72ch + 2 * var(--gutter));
+}
+.policy h2 {
+  margin: 32px 0 8px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.policy p,
+.policy li {
+  margin: 0 0 8px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+.policy ul {
+  margin: 0 0 8px;
+  padding-inline-start: 20px;
+}
+/* The unsubscribe page (Unsubscribe.jsx): its form, and the title that takes its place */
+.policy form {
+  margin: 16px 0;
+}
+.policy > h2:first-child {
+  margin-top: 0;
+}
+/* The card's own padding ends it, not a gap meant for the next paragraph */
+.policy > :last-child {
+  margin-bottom: 0;
+}
+
+/* The 404 page's lifter, drawn in lines like the app's icons */
+.not-found {
+  text-align: center;
+  text-wrap: balance;
+}
+.failed-rep {
+  display: block;
+  width: min(240px, 100%);
+  margin: 8px auto 20px;
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.failed-rep rect {
+  fill: var(--muted);
+  stroke-width: 2.5;
+}
+.failed-rep .floor {
+  stroke: var(--muted);
+}
+.failed-rep .strain {
+  stroke: var(--muted-foreground);
+  stroke-width: 2;
+}
+.failed-rep .face {
+  stroke-width: 1.75;
+}
+.failed-rep .drop {
+  fill: var(--muted-foreground);
+  stroke: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The bar shakes as the rep grinds, and sweat runs off */
+  .failed-rep .bar {
+    transform-box: view-box;
+    transform-origin: 100px 58px;
+    animation: grind 0.9s var(--ease-in-out) infinite alternate;
+  }
+  .failed-rep .drop {
+    animation: drip 1.6s var(--ease-in-out) infinite backwards;
+  }
+  .failed-rep .drop + .drop {
+    animation-delay: 0.8s;
+  }
+}
+@keyframes grind {
+  from {
+    rotate: -1.5deg;
+  }
+  to {
+    rotate: 1.5deg;
+  }
+}
+@keyframes drip {
+  from {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+.policy strong,
+.policy a {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+/* The crash screen's line between its headline and Reload */
+.empty-state .hint {
+  margin: -16px 0 32px;
+}
+
+/* The privacy gate (PrivacyGate.jsx): its accept bar stays over the bottom of the screen while the
+   policy scrolls under it, and rests after the policy's end. The page's colour, so text behind it
+   doesn't show through */
+.privacy-lead {
+  margin: -16px 0 24px;
+}
+
+.privacy-end {
+  height: 1px;
+}
+
+.privacy-accept {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-top: 24px;
+  padding: 16px 0 calc(16px + env(safe-area-inset-bottom));
+  background: var(--background);
+  border-top: 1px solid var(--border);
+}
+
+.privacy-accept .msg {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.privacy-accept .login-btn {
+  flex: 1;
+  width: auto;
+}
+
+.privacy-accept .link-btn {
+  margin: 0;
+}
+
+/* The public policy page's way back: a link styled as the back button */
+a.ghost-btn {
+  text-decoration: none;
+}
+
+/* ---------- Year in review (YearReview.jsx) ---------- */
+
+.year-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  margin: 0 0 16px;
+  padding: 12px 20px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: start;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  cursor: pointer;
+}
+
+.year-row strong {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-stretch: 75%;
+  letter-spacing: -0.01em;
+}
+
+.year-row .row-sub {
+  display: block;
+  font-weight: 400;
+}
+
+/* The year is still loading: its place on grey */
+.year-row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The whole screen on a phone: Close at the top right, Share across the bottom */
+.year-sheet {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: calc(68px + env(safe-area-inset-top)) 0 0;
+  overflow-y: auto;
+  color: var(--foreground);
+  background: var(--background);
+  border: 0;
+  overscroll-behavior: contain;
+}
+
+.year-sheet[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.year-sheet::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+  opacity: calc(1 - var(--sheet-pull, 0));
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.year-actions {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  margin-top: auto;
+  padding: 12px 16px calc(24px + env(safe-area-inset-bottom));
+  background: var(--background);
+}
+
+.year-actions .outline-btn {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  inset-inline-end: 16px;
+  background: var(--background);
+}
+
+.year-actions .pill-btn {
+  width: 100%;
+  min-height: 52px;
+}
+
+/* On a computer, or a phone on its side, the picture is in a pop-up with both buttons under it */
+@media (min-width: 640px) {
+  .year-sheet {
+    width: fit-content;
+    height: fit-content;
+    max-height: calc(100svh - 32px);
+    margin: auto;
+    padding: 16px 16px 0;
+    background: var(--card);
+    border-radius: 20px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+  }
+
+  .year-sheet .year-card {
+    width: 360px;
+    border-radius: 12px;
+  }
+
+  .year-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 16px 0;
+    background: var(--card);
+  }
+
+  .year-actions .outline-btn {
+    position: static;
+    background: transparent;
+  }
+
+  .year-actions .pill-btn {
+    width: auto;
+    min-height: 44px;
+  }
+}
+
+/* The picture: 9:16, exported at 3x (ExportImage.js) for a phone's story. A narrower phone gets a
+   narrower one */
+.year-card {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  width: min(360px, 100%);
+  height: 640px;
+  padding: 24px 24px 20px;
+  color: var(--foreground);
+  background: var(--background);
+  font-family: var(--font-body);
+}
+
+.year-card h1 {
+  margin: 0 0 16px;
+  font-size: 2.5rem;
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+/* What's drawn inside takes these (YearDots). The opacity fades a day not trained to --muted */
+.year-dots {
+  display: block;
+  flex-shrink: 0;
+  width: 100%;
+  font-size: 12px;
+  fill: var(--muted-foreground);
+  stroke: var(--plate-red);
+  stroke-opacity: 0.17;
+}
+
+:root[data-theme='light'] .year-dots {
+  stroke-opacity: 0.055;
+}
+
+.year-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px 0;
+  margin-inline: 32px 0;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.year-key i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--foreground);
+}
+
+.year-key .pr {
+  margin-inline-start: 8px;
+  background: var(--plate-red);
+}
+
+.year-lifted {
+  margin-top: auto;
+}
+
+.year-lifted p {
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.year-lifted strong {
+  margin-inline-end: 4px;
+  font-size: 3rem;
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.year-lifted .row-sub {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.year-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.3fr;
+  margin: 16px 0 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--border);
+}
+
+.year-stats dt {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.year-stats dd {
+  margin: 4px 0 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1.1;
+}
+
+.year-lifts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 0.875rem;
+}
+
+.year-lifts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.year-lifts dt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.year-lifts dd {
+  flex-shrink: 0;
+  margin: 0;
+  font-weight: 700;
+}
+
+.year-muscle dt {
+  color: var(--muted-foreground);
+}
+
+.year-card footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 12px;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.year-card .nav-brand {
+  font-size: 0.9375rem;
+  color: var(--foreground);
+}
+
+.year-card .logo-mark {
+  width: 28px;
+  height: 28px;
+}
+
+/* ---------- Share images (WorkoutShareCard.jsx, CaloriesShareCard in CaloriesScreen.jsx) ---------- */
+
+/* Exported at 1.6x (ExportImage.js): 675 x 843.75 becomes 1080 x 1350, 4:5. Taller if there are
+   many exercises or foods */
+.share-card {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  width: 675px;
+  min-height: 843.75px;
+  padding: 48px 44px 36px;
+  color: var(--foreground);
+  background:
+    radial-gradient(
+        70rem 28rem at 50% -12rem,
+        color-mix(in oklab, var(--primary) 6%, transparent),
+        transparent
+      )
+      no-repeat,
+    var(--background);
+  font-family: var(--font-body);
+}
+
+/* With the footer's auto margin, a short workout sits in the middle of the card, not at the top */
+.share-card > header {
+  margin-top: auto;
+}
+
+.share-title {
+  margin: 0;
+  font-size: 2.75rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+/* One row, split by hairlines; a value never wraps ("under 1 min", "27,450 lb" fit) */
+.share-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 20px 0;
+  border-block: 1px solid var(--border);
+}
+
+.share-stats div + div {
+  padding-inline-start: 24px;
+  border-inline-start: 1px solid var(--border);
+}
+
+.share-stats dt {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.share-stats dd {
+  margin: 4px 0 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The muscles the workout hit (Body in musclemap.jsx), front and back, centred */
+.share-body svg {
+  display: block;
+  width: 240px;
+  margin: 0 auto;
+}
+
+.share-sections {
+  display: grid;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A meal's total sits at the end of its heading */
+.share-sections :is(h2, h3) {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 8px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.share-sets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.share-sets li {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+}
+
+.share-muted {
+  color: var(--muted-foreground);
+}
+
+/* The card's gap spaces the macro tiles */
+.share-card .macro-tiles {
+  margin: 0;
+}
+
+/* The card is drawn just before it's pictured: a bar still filling in would come out empty */
+.share-card .meter span {
+  transition: none;
+  animation: none;
+}
+
+/* A meal's foods, the kcal at the end of each */
+.share-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.share-rows li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+/* Pinned to the bottom, so the card always ends on the brand */
+.share-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.share-foot .nav-brand {
+  color: var(--foreground);
+}
+
+/* ---------- Rolling numbers (Odometer.jsx) ---------- */
+
+/* A digit rolls to its new value like an odometer. The digit itself stays in the page (copied, read
+   aloud, tested) but clear; what's seen is a 0 to 9 strip drawn over it, clipped to one digit.
+   Same-width digits, so the strip lines up whichever one is showing */
+.odo-digit {
+  position: relative;
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Only where the strip can have empty alt text, so screen readers skip it. Without that (Safari
+   before 17.4) VoiceOver would read all ten digits: there the plain digit shows and doesn't roll */
+@supports (content: '' / '') {
+  .odo-digit {
+    clip-path: inset(0);
+    -webkit-text-fill-color: transparent;
+  }
+
+  .odo-digit::before {
+    content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9' / '';
+    position: absolute;
+    top: 0;
+    inset-inline-start: 0;
+    width: 100%;
+    text-align: center;
+    white-space: pre;
+    -webkit-text-fill-color: currentColor;
+    translate: 0 calc(var(--d) * -1lh);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .odo-digit::before {
+    transition: translate 250ms var(--ease-in-out);
+  }
+}

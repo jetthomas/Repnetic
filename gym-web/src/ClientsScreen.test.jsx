@@ -24,13 +24,22 @@ vi.mock('./api', () => ({
 }));
 
 const row = (text) => screen.getByText(text).closest('li');
+// End coaching is in the client's ⋯
+const pressEnd = () => {
+  fireEvent.click(within(row('Sam Lee')).getByRole('button', { name: 'More for Sam Lee' }));
+  fireEvent.click(screen.getByRole('button', { name: 'End coaching' }));
+};
 
-test('an active client shows their name, Open and End; a waiting invite only its email and Cancel', async () => {
+test('an active client shows their name and Open, with their email and End in the menu; a waiting invite only its email and Cancel', async () => {
   render(<ClientsScreen token={token} />);
   await screen.findByText('Sam Lee');
-  expect(within(row('Sam Lee')).getByText('sam@x.com')).toBeTruthy();
-  expect(within(row('Sam Lee')).getByRole('button', { name: 'End' })).toBeTruthy();
   expect(within(row('Sam Lee')).getByRole('button', { name: 'Open Sam Lee' })).toBeTruthy();
+  expect(screen.queryByText('sam@x.com')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'More for Sam Lee' }));
+  const menu = within(screen.getByRole('dialog', { name: 'Sam Lee' }));
+  expect(menu.getByText('sam@x.com')).toBeTruthy();
+  expect(menu.getByRole('button', { name: 'End coaching' })).toBeTruthy();
+  fireEvent.click(menu.getByRole('button', { name: 'Done' }));
   expect(within(row('kim@x.com')).queryByRole('button', { name: /Open/ })).toBeNull();
   expect(within(row('kim@x.com')).getByText(/^Invite sent/)).toBeTruthy();
   expect(within(row('kim@x.com')).getByRole('button', { name: 'Cancel' })).toBeTruthy();
@@ -66,10 +75,10 @@ test('inviting says it was sent, the same for anyone, and loads the list again',
   expect(getClients).toHaveBeenCalledTimes(2);
 });
 
-test("End asks first, and only the dialog's End ends it", async () => {
+test("End coaching asks first, and only the dialog's End ends it", async () => {
   render(<ClientsScreen token={token} />);
   await screen.findByText('Sam Lee');
-  fireEvent.click(within(row('Sam Lee')).getByRole('button', { name: 'End' }));
+  pressEnd();
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByText('Stop coaching Sam Lee?')).toBeTruthy();
   expect(endClient).not.toHaveBeenCalled();
@@ -82,7 +91,7 @@ test('a failed End closes the dialog and shows why on the page', async () => {
   endClient.mockRejectedValueOnce(new Error('No signal.'));
   render(<ClientsScreen token={token} />);
   await screen.findByText('Sam Lee');
-  fireEvent.click(within(row('Sam Lee')).getByRole('button', { name: 'End' }));
+  pressEnd();
   await act(async () =>
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End' })),
   );

@@ -116,6 +116,7 @@ const tokenFor = (id) => `x.${btoa(JSON.stringify({ sub: id }))}.y`;
 const noCookie = Object.assign(new Error('Log in again.'), { status: 401 });
 const heading = (name) => screen.findByRole('heading', { level: 1, name });
 const tap = (name) => fireEvent.click(screen.getByRole('button', { name }));
+const type = (name, value) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
 
 beforeEach(() => {
   // Every fake back to its answer in vi.mock above, not just the clear after each test: a once-answer
@@ -234,8 +235,6 @@ test('a member who never gave a date of birth is asked once, and under 16 stays 
   render(<App />);
   await heading('One more thing');
   expect(screen.getByText('Hi Ana. When were you born?')).toBeTruthy();
-  const type = (name, value) =>
-    fireEvent.change(screen.getByLabelText(name), { target: { value } });
   type('Day', '17');
   type('Month', '5');
   type('Year', String(new Date().getFullYear() - 10));
@@ -613,19 +612,46 @@ test('a reset link opens its form, not the dashboard of whoever stayed logged in
 });
 
 test('a new email link changes the email, then asks for a log in so the new address loads', async () => {
-  refresh.mockResolvedValueOnce({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  const mine = tokenFor('7');
+  refresh.mockResolvedValueOnce({ accessToken: mine, isAdmin: false, twoFactor: false });
   window.history.replaceState(null, '', '/#email=abc');
   render(<App />);
   expect(await screen.findByText('Email changed. Log in to continue.')).toBeTruthy();
-  expect(confirmEmail).toHaveBeenCalledWith('abc');
-  expect(refresh, 'the cookie would load the old address').not.toHaveBeenCalled();
+  expect(confirmEmail, 'as whoever stayed logged in here').toHaveBeenCalledWith(mine, 'abc');
+  expect(getProfile, 'the app would load the old address').not.toHaveBeenCalled();
   expect(window.location.hash, 'the token is dropped from the address bar').toBe('');
+});
+
+test('a new email link opened where nobody is logged in waits for the log in', async () => {
+  refresh.mockRejectedValueOnce(Object.assign(new Error('Not signed in'), { status: 401 }));
+  window.history.replaceState(null, '', '/#email=waits');
+  render(<App />);
+  expect(await screen.findByText('Log in with your old email to finish changing it.')).toBeTruthy();
+  expect(confirmEmail, 'whoever got the email by mistake can do nothing').not.toHaveBeenCalled();
+
+  const mine = tokenFor('7');
+  login.mockResolvedValueOnce({ accessToken: mine, isAdmin: false, twoFactor: false });
+  type('Email address', 'ana@x.com');
+  type('Password', 'hunter22');
+  fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+  expect(await screen.findByText('Email changed. Log in to continue.')).toBeTruthy();
+  expect(confirmEmail).toHaveBeenCalledWith(mine, 'waits');
+  expect(screen.getByLabelText('Password').value, 'a fresh form').toBe('');
+
+  // The next log in is an ordinary one
+  login.mockResolvedValueOnce({ accessToken: mine, isAdmin: false, twoFactor: false });
+  type('Email address', 'new@x.com');
+  type('Password', 'hunter22');
+  fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+  await heading('Dashboard');
+  expect(confirmEmail).toHaveBeenCalledTimes(1);
 });
 
 test('StrictMode opening the email link twice sends it once: a link works only once', async () => {
   confirmEmail
     .mockResolvedValueOnce()
     .mockRejectedValueOnce(new Error('This link is invalid or has expired.'));
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
   window.history.replaceState(null, '', '/#email=twice');
   render(
     <StrictMode>

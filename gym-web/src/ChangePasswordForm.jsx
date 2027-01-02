@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { changePassword } from './api';
 import ErrorMsg from './ErrorMsg';
 import NewPasswordField from './NewPasswordField';
-import PasswordInput from './PasswordInput';
+import PasswordField from './PasswordField';
 import useSubmit from './useSubmit';
 import { t } from './text';
 
@@ -23,15 +23,12 @@ export default function ChangePasswordForm({ token, onChanged }) {
 
   return (
     <form onSubmit={handleSubmit}>
-      <div className="field">
-        <label htmlFor="current-password">{t('changePasswordForm.currentPassword')}</label>
-        <PasswordInput
-          id="current-password"
-          autoComplete="current-password"
-          value={current}
-          onChange={(e) => setCurrent(e.target.value)}
-        />
-      </div>
+      <PasswordField
+        id="current-password"
+        label={t('changePasswordForm.currentPassword')}
+        value={current}
+        onChange={setCurrent}
+      />
       <NewPasswordField
         id="new-password"
         label={t('changePasswordForm.newPassword')}

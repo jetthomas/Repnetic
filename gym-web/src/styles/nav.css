@@ -1,0 +1,358 @@
+/* ---------- Top bar (NavBar.jsx) ---------- */
+
+.admin-page {
+  min-height: 100svh;
+}
+
+/* Wordmark left, tabs centred, account right; its sides line up with the page */
+.nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  /* Room above and below the tabs, so they don't touch the bar's edges. On an iPhone the bar
+     also reaches up behind the clock and camera, and its contents start below them */
+  height: calc(80px + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+  padding-inline: max(var(--gutter), (100% - 1152px) / 2);
+}
+
+/* The blur sits on a layer behind the bar, not on the bar itself: a filter there would trap the
+   phone's fixed bottom tabs inside the bar. No hairline under it: the glass runs 16px past the bar
+   and fades out, so the edge only shows where the page scrolls under it */
+.nav::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -16px;
+  z-index: -1;
+  pointer-events: none;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+  background: color-mix(in oklab, var(--background) 80%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+/* Off the top of the screen until Tab reaches it (NavBar.jsx) */
+.skip-link {
+  position: absolute;
+  /* Over the wordmark: the bar's own left edge, centred in its height */
+  inset-block: env(safe-area-inset-top) 0;
+  inset-inline: max(var(--gutter), (100% - 1152px) / 2) auto;
+  z-index: 1;
+  height: fit-content;
+  margin-block: auto;
+  padding: 8px 16px;
+  font-weight: 600;
+  color: var(--primary-foreground);
+  text-decoration: none;
+  background: var(--primary);
+  border-radius: 999px;
+  translate: 0 -400%;
+}
+
+.skip-link:focus-visible {
+  translate: none;
+}
+
+/* The page itself takes focus from the skip link: no ring around the whole page */
+main:focus {
+  outline: none;
+}
+
+/* Mid theme wipe (theme.js): its snapshots drop the blur, so the page would show through */
+.theme-wipe .nav::before {
+  background: var(--background);
+}
+
+.nav-brand {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 12px;
+  white-space: nowrap;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+/* The app's mark (src/logo.svg), which carries its own colour and room for its shadow */
+.logo-mark {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+}
+
+/* SegmentedNav: a pill track whose open button has one solid pill sliding behind it.
+   The account button sits alone in the same track */
+.seg-nav,
+.account-track {
+  position: relative;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--track);
+  border: 1px solid var(--track-border);
+  border-radius: 999px;
+}
+
+/* Behind the buttons: it comes first and they're positioned. Its left and right come from the
+   open button (SegmentedNav.jsx) */
+.seg-nav-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  background: var(--pill);
+  border-radius: 999px;
+  /* Forced colours drop the background and shadow; this outline only shows up there */
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  pointer-events: none;
+}
+
+.seg-nav-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 28px;
+  font-size: 1.0625rem; /* 17px */
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  /* Not motion, so it stays when reduced motion is on; with the pill's timing. The press's own too,
+     as this transition replaces the one every button has */
+  transition:
+    color 250ms var(--ease-in-out),
+    scale 100ms var(--ease-out);
+}
+
+.seg-nav-btn:is([aria-current='page'], [aria-pressed='true']) {
+  color: var(--primary-foreground);
+}
+
+.nav-account:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Inside the tab, in its text colour: outside, it ringed the open tab's pill twice over */
+.seg-nav-btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* It glides with its front end first and the back end catching up 80ms later, so it reads as
+     pulled toward the tab. data-dir is the way it's going; 280ms in all, under the 300ms cap */
+  .seg-nav-pill {
+    transition:
+      left 200ms var(--ease-in-out),
+      right 200ms var(--ease-in-out) 80ms;
+  }
+
+  .seg-nav-pill[data-dir='right'] {
+    transition:
+      right 200ms var(--ease-in-out),
+      left 200ms var(--ease-in-out) 80ms;
+  }
+}
+
+/* The app's own tabs: the open one is a grey pill, leaving red to the main buttons and sets done */
+.nav-links .seg-nav-pill {
+  background: var(--tab);
+}
+
+.nav-links .seg-nav-btn[aria-current='page'] {
+  color: var(--foreground);
+}
+
+/* First paint, resizes and font loads: straight there, no slide */
+.seg-nav-pill.instant {
+  transition: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .seg-nav-btn:not([aria-current='page'], [aria-pressed='true']):hover,
+  .nav-account:not([aria-current='page']):hover {
+    color: color-mix(in oklab, var(--foreground) 60%, var(--muted-foreground));
+  }
+}
+
+/* Icons only show in the phone's bottom bar */
+.nav-links svg {
+  display: none;
+}
+
+.nav-right {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* "2 waiting to upload" beside the account button */
+.nav-waiting {
+  white-space: nowrap;
+}
+
+/* Same text as a tab; the avatar sets its height, which matches a tab's */
+.nav-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding-block: 4px;
+  padding-inline: 24px 4px;
+  font-size: 1.0625rem; /* 17px */
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+/* The same pill as the open tab. One button, so it fades in rather than slides */
+.nav-account[aria-current='page'] {
+  color: var(--primary-foreground);
+  background: var(--pill);
+}
+
+/* Like the tab pill's: this outline only shows in forced colours. Not while focused, so the focus
+   ring still shows */
+.nav-account[aria-current='page']:not(:focus-visible) {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+}
+
+.nav-account .avatar {
+  border: 2px solid var(--track);
+}
+
+/* Light or dark, left of the account button: a round button as tall as it. Two classes, so the
+   phone sizes for .nav-account below don't change it */
+.nav-account.nav-theme {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+}
+
+/* The account button's name, cut short so a long one can't push into the tabs */
+.nav-name {
+  max-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Too narrow for the name beside five tabs (an admin's): the avatar alone, as on a small phone */
+@media (min-width: 1000px) and (max-width: 1209px) {
+  .nav-name {
+    display: none;
+  }
+
+  .nav-account {
+    padding-inline-start: 4px;
+  }
+}
+
+/* Phones and tablets: the tabs leave the top bar for one floating at the bottom.
+   1000px, not 768: below it five tabs (an admin's) run into the account button */
+@media (max-width: 999px) {
+  /* The tabs have moved to the bottom, so the top bar can be shorter */
+  .nav {
+    grid-template-columns: 1fr auto;
+    height: calc(64px + env(safe-area-inset-top));
+  }
+
+  html {
+    scroll-padding-top: calc(64px + env(safe-area-inset-top));
+  }
+
+  /* Less room at its sides than on a wide screen */
+  .nav-account {
+    padding-block: 4px;
+    padding-inline: 16px 4px;
+  }
+
+  /* How far up the page the tabs come, with the gap under them. An iPhone's home bar is thinner than
+     the room it asks for, so they sit a little into it */
+  :root {
+    --tabs-gap: max(12px, env(safe-area-inset-bottom) - 8px);
+    --tabs: calc(58px + var(--tabs-gap));
+  }
+
+  /* A frosted pill floating over the page, icons only, as wide as its tabs need */
+  .nav-links {
+    position: fixed;
+    inset: auto 0 var(--tabs-gap);
+    z-index: 10;
+    display: grid;
+    grid-auto-columns: minmax(44px, 88px);
+    grid-auto-flow: column;
+    width: fit-content;
+    max-width: calc(100% - 32px);
+    margin-inline: auto;
+    background: color-mix(in oklab, var(--track) 72%, transparent);
+    border-color: color-mix(in oklab, var(--foreground) 14%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+    box-shadow: 0 8px 32px rgb(0 0 0 / 32%);
+  }
+
+  .theme-wipe .nav-links {
+    background: var(--track);
+  }
+
+  /* Every icon at full strength, as any colour can scroll under them: the pill marks the open tab */
+  .nav-links .seg-nav-btn {
+    min-height: 48px;
+    padding: 0;
+    color: var(--foreground);
+  }
+
+  /* The name, for screen readers */
+  .nav-links .seg-nav-btn > span:not(.count) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .nav-links svg {
+    display: block;
+    width: 24px;
+    height: 24px;
+  }
+
+  /* So the end of every page clears the tabs */
+  .admin-page:has(> .nav) {
+    padding-bottom: var(--tabs);
+  }
+
+  html:has(.nav-links) {
+    scroll-padding-bottom: calc(var(--tabs) + 16px);
+  }
+}
+
+/* No room for the name beside the avatar on a small phone, nor for the theme switch (it's in Account) */
+@media (max-width: 480px) {
+  .nav-name,
+  .nav-theme-track {
+    display: none;
+  }
+
+  .nav-account {
+    padding-inline-start: 4px;
+  }
+}

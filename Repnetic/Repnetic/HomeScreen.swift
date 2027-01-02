@@ -216,7 +216,7 @@ private struct NextUp: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Up next").archivo(14).foregroundStyle(Color.quiet)
                 Text(verbatim: routine.name).archivo(30, weight: 700, width: 75).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
-                if let last { Text("Last done \(last, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))").archivo(14).foregroundStyle(Color.quiet) }
+                if let last { Text("Last done \(weekday(last))").archivo(14).foregroundStyle(Color.quiet) }
             }
             if first.equipment == "barbell" { Barbell(side: plates(for: weight, unit, chosen: nil), unit: unit).padding(.horizontal, -20) }
             VStack(alignment: .leading, spacing: 2) {

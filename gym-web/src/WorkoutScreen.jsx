@@ -29,7 +29,7 @@ import Odometer from './Odometer';
 import { flush, queue, userIdOf, withSaveId } from './outbox';
 import { isPr } from './progression';
 import RestBar from './RestBar';
-import { cancelRestEnd, keepAwake, restBuzz, scheduleRestEnd, tickBuzz } from './restAlert';
+import { keepAwake, restBuzz } from './restAlert';
 import RoutineList from './RoutineList';
 import { standInsFor } from './splits';
 import { moveExercise, withoutExercise } from './supersets';
@@ -141,12 +141,6 @@ export default function WorkoutScreen({ token, plus, start, saved, stays, onDone
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-
-  // The phone locked in a pocket: the phone app's notification says when the rest is over
-  useEffect(() => {
-    if (restEnds > Date.now()) scheduleRestEnd(restEnds);
-    else cancelRestEnd();
-  }, [restEnds]);
 
   // The app open: a buzz as the rest runs out (not when it's skipped, which sets restEnds to 0)
   const resting = restEnds > now;
@@ -389,7 +383,6 @@ export default function WorkoutScreen({ token, plus, start, saved, stays, onDone
       isPr(asNumbers(set, exercise), others, exercise.best, exercise.bestReps);
     // doneAt: the workout's length runs to its last ticked set, not to when Finish is tapped
     changeSet({ ...set, done: true, doneAt: at, pr });
-    tickBuzz(pr);
     if (pr) {
       // A pull-up's PR is its reps; "0 kg × 12" would read oddly. Added weight on one reads "+20 kg"
       const plus = isBodyweight(exercise.equipment) ? PLUS : '';
@@ -448,7 +441,6 @@ export default function WorkoutScreen({ token, plus, start, saved, stays, onDone
     }
     const finished = { clientId: draft.clientId, ...workout };
     const leave = () => {
-      cancelRestEnd();
       clearDraft(userId);
       flush(token);
       onDone();
@@ -762,7 +754,6 @@ export default function WorkoutScreen({ token, plus, start, saved, stays, onDone
           confirmLabel={t('workoutScreen.discard')}
           danger
           onConfirm={() => {
-            cancelRestEnd();
             discardDraft(userId);
             if (!stays) return onDone();
             setDiscarding(false);

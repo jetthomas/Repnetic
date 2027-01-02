@@ -1,0 +1,298 @@
+/* ---------- Phones: pop-ups are sheets from the bottom edge ---------- */
+
+/* Full width along the bottom, rounded only on top, clear of the home bar. A swipe down closes one
+   (sheetSwipe.js); the handle at the top says so */
+@media (max-width: 639px) {
+  .sheet,
+  .sheet.picker,
+  .card-sheet {
+    width: 100%;
+    max-width: none;
+    /* --visible and --keyboard: on an iPhone with the keyboard up, it sits on the keyboard (useModal.js) */
+    max-height: calc(var(--visible, 100svh) - 48px - env(safe-area-inset-top));
+    margin: auto 0 var(--keyboard, 0px);
+    border-bottom: 0;
+    border-radius: 16px 16px 0 0;
+  }
+
+  .sheet {
+    padding: 28px 24px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  /* As tall as a sheet can be, whatever is in it, and closer to the edges */
+  .sheet.chat[open] {
+    width: 100%;
+    height: calc(var(--visible, 100svh) - 48px - env(safe-area-inset-top));
+    padding: 28px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .card-sheet > .card {
+    padding-top: 28px;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    border-bottom: 0;
+    border-radius: 16px 16px 0 0;
+  }
+
+  .sheet::before,
+  .card-sheet::before {
+    content: '';
+    position: absolute;
+    inset: 8px 0 auto;
+    z-index: 1;
+    width: 36px;
+    margin-inline: auto;
+    height: 5px;
+    background: var(--muted-foreground);
+    border-radius: 999px;
+    opacity: 0.5;
+  }
+}
+
+/* It rises from the edge it leaves by */
+@media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
+  .sheet[open],
+  .card-sheet[open] {
+    animation: sheet-up 250ms var(--ease-out);
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    translate: 0 100%;
+  }
+}
+
+/* A pop-up on its way out (sheetLeave.js): the whole screen, over everything, and nothing in it can
+   be tapped */
+.leaving {
+  width: 0;
+  height: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+}
+
+/* It keeps its scroll, as a browser gives any open pop-up; :where, so a sheet's own overflow wins */
+:where(.leaving > *) {
+  overflow: auto;
+}
+
+/* It leaves the way it came: back down on a phone, faded on a wider screen. Quicker than it opened,
+   as whoever closed it is done with it */
+@media (prefers-reduced-motion: no-preference) {
+  .leaving::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+    animation: fade-out 150ms var(--ease-out) forwards;
+  }
+
+  .leaving > :is(.sheet, .card-sheet) {
+    animation: pop-out 150ms var(--ease-out) forwards;
+  }
+}
+
+@media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
+  .leaving > :is(.sheet, .card-sheet) {
+    animation-name: sheet-down;
+  }
+}
+
+/* What was already on show in it doesn't come in again */
+.leaving > * * {
+  animation-name: none !important;
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+
+@keyframes sheet-down {
+  to {
+    translate: 0 100%;
+  }
+}
+
+/* ---------- The phone's own settings ---------- */
+
+/* Increase contrast: firmer lines and grey text */
+@media (prefers-contrast: more) {
+  :root {
+    --border: oklch(1 0 0 / 30%);
+    --muted-foreground: #c9c8c2;
+  }
+
+  :root[data-theme='light'] {
+    --border: oklch(0 0 0 / 30%);
+    --muted-foreground: #4a4945;
+  }
+}
+
+/* Reduce transparency (or more contrast): solid bars with a plain line, no glass */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .nav::before {
+    inset: 0;
+    background: var(--background);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    mask-image: none;
+  }
+
+  .nav {
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 999px) and ((prefers-reduced-transparency: reduce) or (prefers-contrast: more)) {
+  .nav-links {
+    background: var(--track);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ---------- Goal weight (GoalWeight.jsx) ---------- */
+
+/* The Weight card's goal (GoalWeight.jsx), and its line on the trend */
+.goal-set {
+  width: 100%;
+  margin-block: 16px;
+}
+
+.goal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-block: 16px;
+  padding: 12px 0;
+  border-block: 1px solid var(--border);
+}
+
+.goal-row p {
+  margin: 0;
+}
+
+.goal-row strong {
+  font-weight: 600;
+}
+
+.goal-edit {
+  margin-top: 16px;
+}
+
+.goal-more {
+  display: flex;
+  gap: 16px;
+}
+
+.trend-goal {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
+  height: 0;
+  border-top: 1px dashed var(--muted-foreground);
+}
+
+.trend-goal span {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.trend-goal.under span {
+  top: 4px;
+  bottom: auto;
+}
+
+/* ---------- Reminders (Reminders.jsx) ---------- */
+
+/* Reminders (Account, App): what a reminder's own settings are, under its switch */
+.remind {
+  padding: 4px 0 12px;
+}
+
+.remind .row {
+  border: 0;
+}
+
+.day-picks {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  padding: 0 8px;
+}
+
+.day-picks button {
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.day-picks span {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin: auto;
+  border: 1px solid var(--input);
+  border-radius: 50%;
+}
+
+.day-picks [aria-pressed='true'] span {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: transparent;
+}
+
+/* ---------- Languages: which way they run, and capitals ---------- */
+
+/* What people type runs the way its own words do, whatever language the app is in */
+.bubble,
+.notes-text,
+textarea {
+  unicode-bidi: plaintext;
+}
+
+/* Only English writes each word of a muscle's name with a capital */
+:root:not([lang='en']) :is(.muscle-hover strong, .muscle-list dt, .bar-list dt) {
+  display: inline-block;
+  text-transform: none;
+}
+:root:not([lang='en']) :is(.muscle-hover strong, .muscle-list dt, .bar-list dt)::first-letter {
+  text-transform: uppercase;
+}
+
+/* Arabic reads from the right. What is measured or drawn from the left still is: charts and the bar */
+[dir='rtl'] :is(.bars, .bar-axis, .trend-plot, .barbell, .lift-axis, .year-dots) {
+  direction: ltr;
+}
+[dir='rtl'] .lift-axis span {
+  direction: rtl;
+  unicode-bidi: isolate;
+}
+
+/* The knob is drawn in the background, which has no side of its own to follow */
+[dir='rtl'] .switch {
+  transform: scaleX(-1);
+}
+
+[dir='rtl'] .role-select {
+  background-position: left 12px center;
+}

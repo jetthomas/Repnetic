@@ -8,7 +8,6 @@ use axum::{
 use serde_json::{Value, json};
 
 use crate::auth::check_age;
-use crate::coaching::duplicate;
 use crate::dates::{Day, OrNull};
 use crate::extractors::{AuthUser, PlusUser};
 use crate::models::{
@@ -18,7 +17,7 @@ use crate::models::{
 use crate::passwords::{fits, plain};
 use crate::state::{
     ApiResult, AppState, Db, all_rows, allow, bad_request, batch, begin_alone, change_own, col,
-    count_rows, insert_id, internal, one_row,
+    count_rows, duplicate, insert_id, internal, one_row, upsert,
 };
 use crate::text::t;
 use crate::workouts::{check_client_id, is_client_id};
@@ -249,16 +248,13 @@ pub async fn save_targets(db: &mut Db, user_id: i32, p: HealthProfile) -> ApiRes
         ..p.without_answers()
     };
     check_profile(&p).map_err(bad_request)?;
-    // Locked like put_health's row
-    db.execute(
-        "BEGIN TRANSACTION;
-         UPDATE dbo.Profiles WITH (UPDLOCK, HOLDLOCK) SET Goal = @P2, KcalTarget = @P3,
-                ProteinTargetG = @P4, CarbsTargetG = @P5, FatTargetG = @P6
-         WHERE UserId = @P1;
-         IF @@ROWCOUNT = 0
-            INSERT INTO dbo.Profiles (UserId, Goal, KcalTarget, ProteinTargetG, CarbsTargetG, FatTargetG)
-            VALUES (@P1, @P2, @P3, @P4, @P5, @P6);
-         COMMIT;",
+    upsert(
+        db,
+        "Profiles",
+        "UserId = @P1",
+        "Goal = @P2, KcalTarget = @P3, ProteinTargetG = @P4, CarbsTargetG = @P5, FatTargetG = @P6",
+        "(UserId, Goal, KcalTarget, ProteinTargetG, CarbsTargetG, FatTargetG)
+         VALUES (@P1, @P2, @P3, @P4, @P5, @P6)",
         &[
             &user_id,
             &p.goal,
@@ -269,8 +265,6 @@ pub async fn save_targets(db: &mut Db, user_id: i32, p: HealthProfile) -> ApiRes
         ],
     )
     .await
-    .map_err(internal)?;
-    Ok(())
 }
 
 pub async fn put_health(
@@ -283,17 +277,15 @@ pub async fn put_health(
     if let Some(was) = p.was.take() {
         keep_newer_targets(&mut db, user_id, &was, &mut p).await?;
     }
-    // Update the member's row, or make it the first time. UPDLOCK + HOLDLOCK lock the row,
-    // or the gap where it would go, so two first saves at once can't both INSERT (a duplicate key, 500)
-    db.execute(
-        "UPDATE dbo.Profiles WITH (UPDLOCK, HOLDLOCK) SET Goal = @P2, BirthDate = @P3, Sex = @P4,
-                HeightCm = @P5, Activity = @P6, KcalTarget = @P7,
-                ProteinTargetG = @P8, CarbsTargetG = @P9, FatTargetG = @P10
-         WHERE UserId = @P1;
-         IF @@ROWCOUNT = 0
-            INSERT INTO dbo.Profiles (UserId, Goal, BirthDate, Sex, HeightCm, Activity, KcalTarget,
-                                      ProteinTargetG, CarbsTargetG, FatTargetG)
-            VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9, @P10);",
+    upsert(
+        &mut db,
+        "Profiles",
+        "UserId = @P1",
+        "Goal = @P2, BirthDate = @P3, Sex = @P4, HeightCm = @P5, Activity = @P6, KcalTarget = @P7,
+         ProteinTargetG = @P8, CarbsTargetG = @P9, FatTargetG = @P10",
+        "(UserId, Goal, BirthDate, Sex, HeightCm, Activity, KcalTarget,
+          ProteinTargetG, CarbsTargetG, FatTargetG)
+         VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7, @P8, @P9, @P10)",
         &[
             &user_id,
             &p.goal,
@@ -307,8 +299,7 @@ pub async fn put_health(
             &p.fat_target_g,
         ],
     )
-    .await
-    .map_err(internal)?;
+    .await?;
     batch(&mut db, "COMMIT").await?;
     // `today` is the member's own date, not the server's
     if let (Some(kg), Some(day)) = (p.weight_kg, p.today) {
@@ -359,21 +350,17 @@ async fn keep_newer_targets(
     Ok(())
 }
 
-// A weight is one row per day in the weight log: a second weigh-in that day replaces the first.
-// Locked the same way as the profile in put_health
+// A weight is one row per day in the weight log: a second weigh-in that day replaces the first
 async fn log_weight(db: &mut Db, user_id: i32, day: Day, kg: f64) -> ApiResult<()> {
-    db.execute(
-        "BEGIN TRANSACTION;
-         UPDATE dbo.BodyWeights WITH (UPDLOCK, HOLDLOCK) SET Kg = @P3
-         WHERE UserId = @P1 AND [Date] = @P2;
-         IF @@ROWCOUNT = 0
-            INSERT INTO dbo.BodyWeights (UserId, [Date], Kg) VALUES (@P1, @P2, @P3);
-         COMMIT;",
+    upsert(
+        db,
+        "BodyWeights",
+        "UserId = @P1 AND [Date] = @P2",
+        "Kg = @P3",
+        "(UserId, [Date], Kg) VALUES (@P1, @P2, @P3)",
         &[&user_id, &day, &kg],
     )
     .await
-    .map_err(internal)?;
-    Ok(())
 }
 
 // The member's last 90 weigh-ins, oldest first, for the weight trend (Account, and a PT's client page)
@@ -421,17 +408,15 @@ pub async fn put_goal_weight(
     if goal.kg.is_some_and(|kg| !WEIGHT_KG.contains(&kg)) {
         return Err(bad_request(t(BAD_WEIGHT)));
     }
-    // Locked like put_health's row
-    db.execute(
-        "BEGIN TRANSACTION;
-         UPDATE dbo.Profiles WITH (UPDLOCK, HOLDLOCK) SET GoalKg = @P2 WHERE UserId = @P1;
-         IF @@ROWCOUNT = 0
-            INSERT INTO dbo.Profiles (UserId, GoalKg) VALUES (@P1, @P2);
-         COMMIT;",
+    upsert(
+        &mut db,
+        "Profiles",
+        "UserId = @P1",
+        "GoalKg = @P2",
+        "(UserId, GoalKg) VALUES (@P1, @P2)",
         &[&user_id, &goal.kg],
     )
-    .await
-    .map_err(internal)?;
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -509,18 +494,15 @@ pub async fn put_water(
     if !WATER_ML.contains(&w.ml) {
         return Err(bad_request(t("nutrition.badWater")));
     }
-    // The same update-or-insert as log_weight, like Rails' upsert
-    db.execute(
-        "BEGIN TRANSACTION;
-         UPDATE dbo.WaterIntake WITH (UPDLOCK, HOLDLOCK) SET Ml = @P3
-         WHERE UserId = @P1 AND [Date] = @P2;
-         IF @@ROWCOUNT = 0
-            INSERT INTO dbo.WaterIntake (UserId, [Date], Ml) VALUES (@P1, @P2, @P3);
-         COMMIT;",
+    upsert(
+        &mut db,
+        "WaterIntake",
+        "UserId = @P1 AND [Date] = @P2",
+        "Ml = @P3",
+        "(UserId, [Date], Ml) VALUES (@P1, @P2, @P3)",
         &[&user_id, &w.date, &w.ml],
     )
-    .await
-    .map_err(internal)?;
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -603,18 +585,15 @@ pub async fn put_measurement(
     if !MEASUREMENT_CM.contains(&m.cm) {
         return Err(bad_request(t("nutrition.badMeasurement")));
     }
-    // The same update-or-insert as log_weight
-    db.execute(
-        "BEGIN TRANSACTION;
-         UPDATE dbo.BodyMeasurements WITH (UPDLOCK, HOLDLOCK) SET Cm = @P4
-         WHERE UserId = @P1 AND [Date] = @P2 AND Part = @P3;
-         IF @@ROWCOUNT = 0
-            INSERT INTO dbo.BodyMeasurements (UserId, [Date], Part, Cm) VALUES (@P1, @P2, @P3, @P4);
-         COMMIT;",
+    upsert(
+        &mut db,
+        "BodyMeasurements",
+        "UserId = @P1 AND [Date] = @P2 AND Part = @P3",
+        "Cm = @P4",
+        "(UserId, [Date], Part, Cm) VALUES (@P1, @P2, @P3, @P4)",
         &[&user_id, &m.date, &m.part, &m.cm],
     )
-    .await
-    .map_err(internal)?;
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -680,8 +659,8 @@ pub async fn food_of(db: &mut Db, user_id: i32, date: Day) -> ApiResult<Vec<Food
     Ok(out)
 }
 
-// The 20 foods the member logged most recently, each once, to add again in one tap; with a meal,
-// only foods logged to that meal
+// The 20 foods the member logged most recently, each name once as it was last logged, to add again in one
+// tap; with a meal, only foods logged to that meal
 pub async fn recent_food(
     AuthUser(user_id, mut db): AuthUser,
     Query(q): Query<RecentFoodQuery>,
@@ -691,10 +670,10 @@ pub async fn recent_food(
     }
     let rows = all_rows(
         &mut db,
-        "SELECT TOP 20 Name, Kcal, ProteinG, CarbsG, FatG FROM dbo.FoodEntries
-         WHERE UserId = @P1 AND Meal = COALESCE(NULLIF(@P2, ''), Meal)
-         GROUP BY Name, Kcal, ProteinG, CarbsG, FatG
-         ORDER BY MAX(Id) DESC",
+        "SELECT TOP 20 Name, Kcal, ProteinG, CarbsG, FatG FROM (
+           SELECT *, ROW_NUMBER() OVER (PARTITION BY Name ORDER BY Id DESC) AS Nth
+           FROM dbo.FoodEntries WHERE UserId = @P1 AND Meal = COALESCE(NULLIF(@P2, ''), Meal)
+         ) f WHERE Nth = 1 ORDER BY Id DESC",
         &[&user_id, &q.meal.as_str()],
     )
     .await?;

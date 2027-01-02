@@ -15,7 +15,7 @@ struct PastWords: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: workout.name).archivo(16, weight: 600).foregroundStyle(Color.ink)
-                Text(workout.date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated)).archivo(13).foregroundStyle(Color.quiet)
+                Text(verbatim: weekday(workout.date)).archivo(13).foregroundStyle(Color.quiet)
             }
             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             Group {

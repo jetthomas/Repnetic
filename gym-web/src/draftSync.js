@@ -3,7 +3,6 @@ import { deleteDraft, getDraft, putDraft } from './api';
 import { clearDraft, draftText, loadDraft, parseDraft, saveDraft } from './Draft';
 import { flush, isWaiting, onOutboxChange, queue, userIdOf } from './outbox';
 import { readKept as read } from './phoneStore';
-import { cancelRestEnd } from './restAlert';
 import { toWorkout } from './workout';
 import { t } from './text.js';
 
@@ -126,7 +125,6 @@ function take(userId, draft, found, from, patch) {
 }
 
 function end(userId, note) {
-  cancelRestEnd();
   clearDraft(userId);
   replaced({ note, ask: null });
 }
@@ -326,10 +324,8 @@ export function pickDraft(theirs) {
       at: Date.now(),
     },
   };
-  if (theirs) {
-    cancelRestEnd();
-    take(userId, ask.theirs, ask.found, true, patch);
-  } else tell(patch);
+  if (theirs) take(userId, ask.theirs, ask.found, true, patch);
+  else tell(patch);
   flush(session).then(syncDraft);
 }
 

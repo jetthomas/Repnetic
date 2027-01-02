@@ -99,6 +99,7 @@
     <string name="routines_about">Vos propres programmes, lancés d’un geste.</string>
     <string name="routines_none">Aucun pour l’instant. Créez-en un ici, ou ouvrez une séance passée et enregistrez-la comme programme.</string>
     <string name="routine_empty">Ses exercices ont été supprimés.</string>
+    <string name="routine_more">%1$s et %2$d de plus</string>
     <string name="from_pt">De votre coach</string>
     <string name="start">Démarrer</string>
     <string name="start_named">Commencer %1$s</string>

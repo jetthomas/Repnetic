@@ -160,6 +160,7 @@
     "workoutAndCalorieTracker": "Registro de entrenos y calorías",
     "emailConfirmedLogInTo": "Correo confirmado. Inicia sesión aquí o en la app.",
     "emailChangedLogInTo": "Correo cambiado. Inicia sesión para continuar.",
+    "logInToChangeEmail": "Inicia sesión con tu correo anterior para terminar el cambio.",
     "yourSessionExpiredLogIn": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
     "backToDashboard": "Volver a Inicio",
     "backToAccount": "Volver a Cuenta",
@@ -212,7 +213,6 @@
     "goal": "Objetivo",
     "weight": "Peso ({unit})",
     "heightCm": "Altura (cm)",
-    "dateOfBirth": "Fecha de nacimiento",
     "sex": "Sexo",
     "preferNotToSay": "Prefiero no decirlo",
     "female": "Mujer",
@@ -290,7 +290,6 @@
   },
   "changeEmailForm": {
     "newEmailAddress": "Nueva dirección de correo",
-    "password": "Contraseña",
     "wellEmailALinkTo": "Le enviaremos un enlace. Nada cambia hasta que lo abras. {provider} te pedirá que confirmes que eres tú.",
     "wellEmailALinkTo2": "Le enviaremos un enlace. Nada cambia hasta que lo abras.",
     "sending": "Enviando…",
@@ -428,6 +427,7 @@
     "noClientsYetInviteOne": "Aún no hay clientes. Invita a uno arriba.",
     "inviteSent": "Invitación enviada {date}",
     "end": "Terminar",
+    "endCoaching": "Terminar el entrenamiento",
     "cancel": "Cancelar",
     "messagesWith": "Mensajes con {name}",
     "open": "Abrir",
@@ -609,11 +609,9 @@
     "none": "Ninguno",
     "mainMuscles": "Músculos principales",
     "secondaryMuscles": "Músculos secundarios",
-    "saving": "Guardando…",
     "saveChanges": "Guardar cambios",
     "addExercise": "Añadir ejercicio",
-    "deleteExercise": "Eliminar ejercicio",
-    "cancel": "Cancelar"
+    "deleteExercise": "Eliminar ejercicio"
   },
   "exerciseLibrary": {
     "andFromAnyRoutineIts": " y de cualquier rutina que lo incluya",
@@ -744,6 +742,10 @@
     "forgotPassword": "He olvidado la contraseña",
     "sending": "Enviando…",
     "sendResetLink": "Enviar enlace para restablecer"
+  },
+  "formFoot": {
+    "saving": "Guardando…",
+    "cancel": "Cancelar"
   },
   "goalWeight": {
     "goalWeight": "Peso objetivo ({unit})",
@@ -899,7 +901,6 @@
     "back": "Atrás",
     "logYourWorkoutsAndCalories": "Registra tus entrenos y calorías, y ve tu progreso.",
     "logIn": "Iniciar sesión",
-    "password": "Contraseña",
     "forgotPassword": "¿Olvidaste la contraseña?",
     "stayLoggedInFor30": "Mantener la sesión iniciada 30 días",
     "reactivateAccount": "Reactivar cuenta",
@@ -992,7 +993,8 @@
     "enterYourPassword": "Introduce tu contraseña.",
     "hidePassword": "Ocultar contraseña",
     "showPassword": "Mostrar contraseña",
-    "capsLockIsOn": "Bloq Mayús está activado"
+    "capsLockIsOn": "Bloq Mayús está activado",
+    "password": "Contraseña"
   },
   "plateSheet": {
     "plates": "Discos",
@@ -1093,7 +1095,6 @@
   "reactivateAccountForm": {
     "accountReactivatedLogInTo": "Cuenta reactivada. Inicia sesión para continuar.",
     "reactivateAccount": "Reactivar cuenta",
-    "password": "Contraseña",
     "reactivating": "Reactivando…"
   },
   "readySplits": {
@@ -1141,11 +1142,9 @@
     "aServing": "Una ración:",
     "method": "Preparación",
     "aStepALine": "Un paso por línea",
-    "saving": "Guardando…",
     "saveChanges": "Guardar cambios",
     "saveRecipe": "Guardar receta",
-    "deleteRecipe": "Eliminar receta",
-    "cancel": "Cancelar"
+    "deleteRecipe": "Eliminar receta"
   },
   "recipesScreen": {
     "deleted": "{name}: eliminada.",
@@ -1253,11 +1252,9 @@
     "suggestedNext": "Sugerido a continuación",
     "addFor": "Añadir {name}, para {why}",
     "add": "+ Añadir",
-    "saving": "Guardando…",
     "saveChanges": "Guardar cambios",
     "saveRoutine": "Guardar rutina",
     "deleteRoutine": "Eliminar rutina",
-    "cancel": "Cancelar",
     "addToRoutine": "Añadir a la rutina",
     "rirMustBe0To": "El RIR debe ser de 0 a 10.",
     "sets": "Series",
@@ -1289,7 +1286,8 @@
     "readyMadePlans": "+ Planes ya hechos"
   },
   "routineText": {
-    "itsExercisesWereDeleted": "Se eliminaron sus ejercicios."
+    "itsExercisesWereDeleted": "Se eliminaron sus ejercicios.",
+    "andMore": "{name} y {n} más"
   },
   "serverDown": {
     "ourServerIsDownRight": "Nuestro servidor está caído ahora mismo",
@@ -1413,7 +1411,6 @@
     "useARecoveryCode": "Usar un código de recuperación"
   },
   "twoFactorDisable": {
-    "password": "Contraseña",
     "checking": "Comprobando…",
     "turnOffTwoFactor": "Desactivar la verificación en dos pasos"
   },
@@ -1422,7 +1419,6 @@
     "download": "Descargar",
     "iveSavedThem": "Ya los he guardado",
     "enterYourPasswordThenScan": "Introduce tu contraseña y escanea el código que aparece con tu app de autenticación.",
-    "password": "Contraseña",
     "starting": "Empezando…",
     "continue": "Continuar",
     "scanThisWithYourAuthenticator": "Escanéalo con tu app de autenticación e introduce el código de 6 dígitos que muestra.",
@@ -1866,7 +1862,6 @@
     "triceps": "tríceps"
   },
   "plusPrice": {
-    "everyS": "{each} cada {intervalCount} periodos ({interval})",
     "months": {
       "one": "{each} al mes",
       "other": "{each} cada {n} meses"
@@ -1879,10 +1874,6 @@
   "push": {
     "notificationsArentReadyYetReload": "Las notificaciones aún no están listas. Recarga la página e inténtalo de nuevo.",
     "notificationsDidntTurnOnCheck": "No se activaron las notificaciones. Revisa tu conexión e inténtalo de nuevo."
-  },
-  "restAlert": {
-    "restOver": "Descanso terminado",
-    "timeForYourNextSet": "Toca la siguiente serie."
   },
   "routineBody": {
     "setsMustBe1To": "Las series deben ser de 1 a 20."

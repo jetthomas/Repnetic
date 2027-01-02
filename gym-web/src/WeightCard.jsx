@@ -281,8 +281,9 @@ function WeightTrend({ weights, unit, goal }) {
         <span className="trend-label top">{hi}</span>
         <span className="trend-label bottom">{lo}</span>
         {target.map((at) => (
+          // Its word goes under the line near the top, where it would print over the readout
           <span
-            className="trend-goal"
+            className={(hi - at) / (hi - lo) < 0.2 ? 'trend-goal under' : 'trend-goal'}
             key="goal"
             style={{ top: `${((hi - at) / (hi - lo)) * 100}%` }}
           >

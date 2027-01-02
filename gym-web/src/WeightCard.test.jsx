@@ -237,3 +237,14 @@ test('Done with nothing typed only closes, and Log saves without closing', async
   expect(onDone).toHaveBeenCalledTimes(1);
   expect(logWeight).toHaveBeenCalledTimes(1);
 });
+
+test('the word Goal goes under its line at the top of the chart, clear of the readout', async () => {
+  weighedOn(addDays(today, -5), addDays(today, -1)); // 80 and 79 kg
+  getGoalWeight.mockResolvedValueOnce({ kg: 85 });
+  const { unmount } = card();
+  expect((await screen.findByText('Goal')).parentElement.className).toBe('trend-goal under');
+  unmount();
+  getGoalWeight.mockResolvedValueOnce({ kg: 70 });
+  card();
+  expect((await screen.findByText('Goal')).parentElement.className).toBe('trend-goal');
+});

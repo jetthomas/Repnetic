@@ -1,10 +1,7 @@
 import { LANGUAGE, t } from './text.js';
 
-// Every call goes to .../api/..., which Vite (or the proxy in production) forwards to the Rust API.
-// The phone apps aren't served by either, so VITE_API_URL gives it the full address. It must still end
-// in /api: the "Stay logged in" cookie is only sent to /api/auth.
-// ?. because import.meta.env only exists in Vite's builds; the tests run in plain Node
-const BASE = import.meta.env?.VITE_API_URL ?? '/api';
+// Every call goes to /api/..., which Vite (or the proxy in production) forwards to the Rust API
+const BASE = '/api';
 // App sets this. Given a dead token it answers with a fresh one for the same member, or null once it
 // has sent them to the login screen; it throws when there's no signal to find out
 let onSessionExpired = async () => null;
@@ -102,7 +99,9 @@ async function addOnce(path, token, body) {
 export const changeEmail = (token, email, confirmation) =>
   request('/account/email', { method: 'POST', token, body: { email, ...confirmation } });
 
-export const confirmEmail = (token) => request('/auth/email', { method: 'POST', body: { token } });
+// link: the token in the mailed link
+export const confirmEmail = (token, link) =>
+  request('/auth/email', { method: 'POST', token, body: { token: link } });
 
 export const changePassword = (token, current, next) =>
   request('/auth/password', { method: 'POST', token, body: { current, new: next } });

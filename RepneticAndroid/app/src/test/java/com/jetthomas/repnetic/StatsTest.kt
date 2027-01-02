@@ -91,4 +91,7 @@ class StatsTest {
         // Sunday and the Monday after are two weeks; then one missed, then three over the new year
         assertEquals(3, longestStreak(listOf("2026-11-29", "2026-11-30", "2026-12-14", "2026-12-27", "2027-01-02", "2027-01-03").map(LocalDate::parse).toSet()))
     }
+
+    @Test fun `the year shows only on far dates`() =
+        assertEquals(listOf(false, false, false, true, true), listOf(0L, -60, -299, -300, 300).map { LocalDate.now().plusDays(it).isFar })
 }

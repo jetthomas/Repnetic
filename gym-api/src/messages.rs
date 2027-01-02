@@ -16,7 +16,7 @@ use tiberius::Row;
 use tokio::sync::{Semaphore, watch};
 
 use crate::auth::member_row;
-use crate::coaching::{duplicate, name_of};
+use crate::coaching::name_of;
 use crate::dates::Moment;
 use crate::extractors::{AuthUser, authenticate};
 use crate::models::{
@@ -26,7 +26,7 @@ use crate::passwords::{fits, plain};
 use crate::push::announce;
 use crate::state::{
     ApiResult, AppState, Db, IN_FLIGHT, PerClient, all_rows, allow, bad_request, change_own, col,
-    internal, may_write_in, one_row, send_mail_reply_to,
+    duplicate, internal, may_write_in, one_row, send_mail_reply_to,
 };
 use crate::text::{fill, t};
 
@@ -366,16 +366,8 @@ pub async fn report_chat(
     }
     let me = side(&mut db, user_id, link).await?;
     may_write_in(&mut db, "report", user_id).await?;
-    let ends = one_row(
-        &mut db,
-        "SELECT CoachId, ClientId FROM dbo.Coaching WHERE Id = @P1",
-        &[&link],
-    )
-    .await?
-    .ok_or_else(no_chat)?;
-    let (coach_id, client_id) = (col(&ends, "CoachId")?, col(&ends, "ClientId")?);
     let mut who = Vec::new();
-    for (role, id) in [("PT", coach_id), ("Client", client_id)] {
+    for (role, id) in ["PT", "Client"].into_iter().zip(me.both) {
         let row = member_row(&mut db, id).await?;
         let email = col::<&str>(&row, "Email")?.to_string();
         who.push((role, id, name_of(&row, &email), email));

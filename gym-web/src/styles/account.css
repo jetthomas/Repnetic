@@ -1,0 +1,314 @@
+/* ---------- Account (AccountScreen.jsx) ---------- */
+
+/* Profile on the left, staying in view; settings panels on the right; one column on a phone */
+.account {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .account {
+    grid-template-columns: 320px minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .profile-card {
+    position: sticky;
+    top: calc(104px + env(safe-area-inset-top));
+  }
+}
+
+.account-cards {
+  display: grid;
+  gap: 16px;
+}
+
+/* The folds under Settings: one list, like the group of rows above it */
+.settings .fold {
+  margin: 0;
+  background: none;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+
+.settings .fold:last-child {
+  border-bottom: 0;
+}
+
+.settings .fold .card-title {
+  font-family: inherit;
+  font-size: 1rem;
+  font-stretch: 100%;
+  font-weight: 400;
+}
+
+.profile-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-block: 32px;
+  text-align: center;
+}
+
+.profile-avatar {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  font-size: 2rem;
+  font-weight: 600;
+  color: var(--primary-foreground);
+  background: var(--avatar);
+  border-radius: 50%;
+}
+
+.profile-name {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.profile-email {
+  width: 100%;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+/* Change photo and Remove photo */
+.profile-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+  margin-top: 12px;
+}
+
+.profile-links .link-btn {
+  margin: 0;
+  border-radius: 6px;
+}
+
+.profile-card .msg {
+  margin: 8px 0 0;
+}
+
+/* Name, email and plan, under the photo */
+.profile-who {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.profile-who .status {
+  margin-top: 8px;
+}
+
+/* A phone: one compact row, the photo beside the name, so the settings start higher up the screen */
+@media (max-width: 899px) {
+  .profile-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 16px;
+    padding: 16px;
+    text-align: start;
+  }
+
+  .profile-avatar {
+    width: 64px;
+    height: 64px;
+    margin: 0;
+    font-size: 1.375rem;
+  }
+
+  .profile-who {
+    align-items: flex-start;
+  }
+
+  .profile-who .status {
+    margin-top: 4px;
+  }
+
+  /* Change photo goes under both, its text in line with the photo's edge */
+  .profile-links,
+  .profile-card .msg {
+    grid-column: 1 / -1;
+  }
+
+  .profile-links {
+    justify-content: flex-start;
+    margin-block: 4px 0;
+    margin-inline: -8px 0;
+  }
+}
+
+/* Security, Preferences...: a short grey label over each group of rows */
+.account-cards .group-title {
+  margin-block: 8px;
+  margin-inline: 4px 0;
+}
+
+/* Shown for 3 s after a photo saves; fades out over the last 0.15 s */
+@media (prefers-reduced-motion: no-preference) {
+  .photo-saved {
+    animation: photo-saved 150ms var(--ease-out) 2.85s forwards;
+  }
+}
+
+@keyframes photo-saved {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Repnetic Plus to join or to fix: the one solid panel, so it stands out */
+.card.plus {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.plus .row-sub {
+  color: color-mix(in oklab, var(--primary-foreground) 65%, transparent);
+}
+
+.plus .pill-btn.filled {
+  color: var(--primary);
+  background: var(--primary-foreground);
+  border-color: var(--primary-foreground);
+  box-shadow: none;
+}
+
+/* Upgrade: as the page opens a light runs round its edge twice, then a faint rim stays. Drawn twice,
+   a sharp line (::after) and a soft one round it (.rim-glow); --rim is how far outside the edge */
+.plus .pill-btn.rim {
+  --rim: 0px;
+  position: relative;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+}
+
+/* In light mode the button is white, so the light runs in a dark gap outside it */
+:root[data-theme='light'] .plus .pill-btn.rim {
+  --rim: 4px;
+  box-shadow:
+    0 0 0 2px var(--primary),
+    0 0 0 3px rgb(255 255 255 / 0.3);
+}
+
+.rim::after,
+.rim-glow {
+  position: absolute;
+  inset: calc(-1 * var(--rim));
+  border-radius: 999px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The blur is on the box around the soft ring: on the ring itself, its mask would cut the blur off */
+.rim-glow {
+  filter: blur(4px);
+}
+
+/* A cone of light with its middle masked out, so only the ring shows */
+.rim::after,
+.rim-glow::before {
+  content: '';
+  background: conic-gradient(
+      from var(--spin),
+      transparent 0 50%,
+      rgb(255 255 255 / 0.3) 68%,
+      #ffffff 86%,
+      transparent 92%
+    )
+    border-box;
+  border: 1.5px solid transparent;
+  mask:
+    linear-gradient(#000 0 0) padding-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+.rim-glow::before {
+  position: absolute;
+  inset: 0;
+  border-width: 4px;
+  border-radius: inherit;
+}
+
+@property --spin {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rim::after {
+    animation:
+      rim-show 3.6s linear,
+      rim-spin 3.6s linear;
+  }
+
+  .rim-glow {
+    animation: rim-show 3.6s linear;
+  }
+
+  .rim-glow::before {
+    animation: rim-spin 3.6s linear;
+  }
+}
+
+@keyframes rim-show {
+  10%,
+  80% {
+    opacity: 1;
+  }
+}
+
+@keyframes rim-spin {
+  to {
+    --spin: 720deg;
+  }
+}
+
+.plus .outline-btn {
+  color: var(--primary-foreground);
+  border-color: color-mix(in oklab, var(--primary-foreground) 30%, transparent);
+}
+
+/* The page's red is too light to read on white */
+.plus .msg.error {
+  color: oklch(0.5 0.19 27);
+}
+
+/* In light mode the card is black, so the dark theme's red reads */
+:root[data-theme='light'] .plus .msg.error {
+  color: oklch(0.72 0.17 27);
+}
+
+.plus :focus-visible {
+  outline-color: var(--primary-foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .plus .pill-btn.filled:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--primary-foreground) 82%, var(--primary));
+  }
+
+  .plus .outline-btn:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--primary-foreground) 8%, transparent);
+  }
+}
+
+/* A phone: Deactivate and Delete go under the text instead of squeezing it */
+@media (max-width: 480px) {
+  .leave > .row {
+    grid-auto-flow: row;
+    justify-items: start;
+  }
+}

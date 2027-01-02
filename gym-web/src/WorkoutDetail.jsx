@@ -87,7 +87,7 @@ export default function WorkoutDetail({ token, plus, id, onBack, onEdit, onRepea
     });
   }
 
-  // The share card as a PNG: the share sheet in the phone apps, otherwise a download
+  // The share card as a PNG: a phone's share sheet, otherwise a download
   function exportImage() {
     exporting.run(() => exportCardImage(cardRef.current, { name: workout.name }));
   }

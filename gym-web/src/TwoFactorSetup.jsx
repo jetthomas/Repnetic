@@ -3,7 +3,7 @@ import { setup2fa, confirm2fa } from './api';
 import CodeInput from './CodeInput';
 import ErrorMsg from './ErrorMsg';
 import useSubmit from './useSubmit';
-import PasswordInput from './PasswordInput';
+import PasswordField from './PasswordField';
 import saveFile from './saveFile';
 import { t } from './text';
 import rich from './rich';
@@ -61,15 +61,7 @@ export default function TwoFactorSetup({ token, onEnabled, onTokenChanged }) {
     return (
       <form onSubmit={start}>
         <p className="hint">{t('twoFactorSetup.enterYourPasswordThenScan')}</p>
-        <div className="field">
-          <label htmlFor="setup-password">{t('twoFactorSetup.password')}</label>
-          <PasswordInput
-            id="setup-password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
+        <PasswordField id="setup-password" value={password} onChange={setPassword} />
         <ErrorMsg>{message}</ErrorMsg>
         <button className="login-btn" type="submit" disabled={loading}>
           {loading ? t('twoFactorSetup.starting') : t('twoFactorSetup.continue')}

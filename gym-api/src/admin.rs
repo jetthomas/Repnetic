@@ -13,8 +13,8 @@ use crate::extractors::AdminUser;
 use crate::models::{DayCount, DbHealth, RangeQuery, RoleChange, UserSummary};
 use crate::nutrition::sane;
 use crate::state::{
-    ApiResult, AppState, Db, GYM_TZ, all_rows, bad_request, batch, col, internal, one_row, record,
-    send_mail, send_security_notice,
+    ApiResult, AppState, Db, GYM_TZ, all_rows, bad_request, batch, col, internal, one_row,
+    reactivate, record, send_mail, send_security_notice,
 };
 use crate::text::{Language, fill, speaking, t};
 use crate::tokens::make_reset_token;
@@ -129,19 +129,9 @@ pub async fn reactivate_user(
     AdminUser(admin_id, mut db): AdminUser,
     Path(user_id): Path<i32>,
 ) -> ApiResult<StatusCode> {
-    let row = one_row(
-        &mut db,
-        // Bumps SessionVersion like reactivate_account, so tokens from before the deactivation stay dead
-        "UPDATE dbo.Users SET Active = 1, SessionVersion = SessionVersion + 1 OUTPUT INSERTED.Email, INSERTED.Language WHERE Id = @P1 AND Active = 0",
-        &[&user_id],
-    )
-    .await?
-    .ok_or_else(|| {
-        (
-            StatusCode::NOT_FOUND,
-            t("admin.notFoundOrOn").to_string(),
-        )
-    })?;
+    let row = reactivate(&mut db, user_id)
+        .await?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, t("admin.notFoundOrOn").to_string()))?;
     record(&mut db, admin_id, "reactivated").await?;
     let email = col(&row, "Email")?;
     speaking(Language::saved(&row), || {

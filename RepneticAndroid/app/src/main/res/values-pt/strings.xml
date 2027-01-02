@@ -99,6 +99,7 @@
     <string name="routines_about">Seus próprios planos de treino, iniciados com um toque.</string>
     <string name="routines_none">Nenhuma ainda. Crie uma aqui, ou abra um treino anterior e salve como rotina.</string>
     <string name="routine_empty">Os exercícios dela foram excluídos.</string>
+    <string name="routine_more">%1$s e mais %2$d</string>
     <string name="from_pt">Do seu personal</string>
     <string name="start">Começar</string>
     <string name="start_named">Começar %1$s</string>

@@ -99,6 +99,7 @@
     <string name="routines_about">خططك التدريبية الخاصة، تبدأ بلمسة.</string>
     <string name="routines_none">لا يوجد بعد. أنشئ واحدًا هنا، أو افتح تمرينًا سابقًا واحفظه كبرنامج.</string>
     <string name="routine_empty">حُذفت تمارينه.</string>
+    <string name="routine_more">%1$s و %2$d غيره</string>
     <string name="from_pt">من مدربك</string>
     <string name="start">ابدأ</string>
     <string name="start_named">بدء %1$s</string>

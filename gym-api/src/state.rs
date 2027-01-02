@@ -450,6 +450,50 @@ pub async fn change_own(
     Ok(())
 }
 
+// Updates the one row that `row` names, or makes it the first time: a second save replaces the first, like
+// Rails' upsert. UPDLOCK + HOLDLOCK lock the row, or the gap where it would go, so two first saves at once
+// can't both INSERT (a duplicate key, 500). Inside the caller's transaction, its COMMIT is still the one
+// that counts
+pub async fn upsert(
+    db: &mut Db,
+    table: &str,
+    row: &str,
+    set: &str,
+    insert: &str,
+    params: &[&dyn ToSql],
+) -> ApiResult<()> {
+    db.execute(
+        format!(
+            "BEGIN TRANSACTION;
+             UPDATE dbo.{table} WITH (UPDLOCK, HOLDLOCK) SET {set} WHERE {row};
+             IF @@ROWCOUNT = 0 INSERT INTO dbo.{table} {insert};
+             COMMIT;"
+        ),
+        params,
+    )
+    .await
+    .map_err(internal)?;
+    Ok(())
+}
+
+// A duplicate key: a unique index (schema.sql) caught a race, or something that's there already
+pub fn duplicate(e: &tiberius::error::Error) -> bool {
+    matches!(e, tiberius::error::Error::Server(s) if s.code() == 2627 || s.code() == 2601)
+}
+
+// Brings back a deactivated account, and answers with its Email and Language; None when it's active
+// already, so this can't sign anyone out. The SessionVersion bump keeps tokens from before the
+// deactivation dead
+pub async fn reactivate(db: &mut Db, user_id: i32) -> ApiResult<Option<Row>> {
+    one_row(
+        db,
+        "UPDATE dbo.Users SET Active = 1, SessionVersion = SessionVersion + 1
+         OUTPUT INSERTED.Email, INSERTED.Language WHERE Id = @P1 AND Active = 0",
+        &[&user_id],
+    )
+    .await
+}
+
 // Runs a query and returns every row
 pub async fn all_rows(db: &mut Db, sql: &str, params: &[&dyn ToSql]) -> ApiResult<Vec<Row>> {
     db.query(sql, params)

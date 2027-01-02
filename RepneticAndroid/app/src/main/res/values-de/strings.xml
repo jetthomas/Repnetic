@@ -99,6 +99,7 @@
     <string name="routines_about">Deine eigenen Trainingspläne, mit einem Tipp gestartet.</string>
     <string name="routines_none">Noch keine. Erstelle hier eine oder öffne ein früheres Workout und speichere es als Routine.</string>
     <string name="routine_empty">Die Übungen darin wurden gelöscht.</string>
+    <string name="routine_more">%1$s und %2$d weitere</string>
     <string name="from_pt">Von deinem Trainer</string>
     <string name="start">Starten</string>
     <string name="start_named">%1$s starten</string>

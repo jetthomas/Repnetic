@@ -30,7 +30,8 @@ use crate::state::{
     AppState, all_rows, batch, connect, count_rows, deliver, letter, may_mail, one_row, set_user,
 };
 use crate::tokens::{
-    CLEAR_REFRESH, make_email_token, make_reset_token, make_self_reset_token, make_verify_token,
+    CLEAR_REFRESH, make_email_token, make_reset_token, make_self_reset_token, make_token,
+    make_verify_token,
 };
 use crate::two_factor::seal_old_secrets;
 use crate::workouts::EXPORTS;
@@ -3076,6 +3077,12 @@ async fn recent_foods_can_be_one_meals() {
     assert_eq!(names(&list), ["Oats"]);
     let (_, list) = api.by(&a, Method::GET, "/me/food/recent", None).await;
     assert_eq!(names(&list), ["Rice", "Oats"]);
+    // Weighed out a little differently the next time: still one row, as it was last logged
+    let more = json!({ "date": today, "meal": "breakfast", "name": "Oats", "kcal": 320 });
+    api.by(&a, Method::POST, "/me/food", Some(more)).await;
+    let (_, list) = api.by(&a, Method::GET, "/me/food/recent", None).await;
+    assert_eq!(names(&list), ["Oats", "Rice"]);
+    assert_eq!(list[0]["kcal"], 320);
     let (status, _) = api
         .by(&a, Method::GET, "/me/food/recent?meal=brunch", None)
         .await;
@@ -5810,11 +5817,32 @@ async fn a_member_renames_and_changes_email_only_once_the_link_is_opened() {
     let open = async |ver: i32, from: &str, to: &str| {
         let token = make_email_token(m.id, ver, from, to, &api.state.jwt_secret).unwrap();
         let body = json!({ "token": token });
-        api.call(Method::POST, "/auth/email", None, &m.ip, Some(body))
-            .await
-            .0
+        // Logged in as they are now: each change signs them out
+        let now = api.session_version(m.id).await;
+        let session = make_token(m.id, now, &api.state.jwt_secret).unwrap();
+        api.call(
+            Method::POST,
+            "/auth/email",
+            Some(&session),
+            &m.ip,
+            Some(body),
+        )
+        .await
+        .0
     };
     let ver = api.session_version(m.id).await;
+    // A link sent to a mistyped address is no use to whoever gets it, with no login or their own
+    let token = make_email_token(m.id, ver, &m.email, &new, &api.state.jwt_secret).unwrap();
+    let body = json!({ "token": token });
+    let (status, _) = api
+        .call(Method::POST, "/auth/email", None, &m.ip, Some(body.clone()))
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "no login");
+    let (status, _) = api
+        .by(&other, Method::POST, "/auth/email", Some(body))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "someone else's login");
+    assert_eq!(api.user_id(&m.email).await, Some(m.id), "still unchanged");
     assert_eq!(open(ver, &m.email, &new).await, StatusCode::OK);
     assert_eq!(api.user_id(&new).await, Some(m.id));
     assert!(
@@ -5857,7 +5885,7 @@ async fn a_member_renames_and_changes_email_only_once_the_link_is_opened() {
         .unwrap();
     assert_eq!(
         open(ver, &m.email, &new).await,
-        StatusCode::BAD_REQUEST,
+        StatusCode::UNAUTHORIZED,
         "deactivated"
     );
 }
@@ -5881,9 +5909,7 @@ async fn a_paying_member_who_changes_email_is_moved_in_stripe_too() {
     let ver = api.session_version(m.id).await;
     let token = make_email_token(m.id, ver, &m.email, &new, &api.state.jwt_secret).unwrap();
     let body = json!({ "token": token });
-    let (status, text) = api
-        .call(Method::POST, "/auth/email", None, &m.ip, Some(body))
-        .await;
+    let (status, text) = api.by(&m, Method::POST, "/auth/email", Some(body)).await;
     assert_eq!(status, StatusCode::OK, "{text}");
     let calls = api.apple_calls.lock().unwrap();
     let sent = calls
