@@ -20,6 +20,7 @@ import { startDraftSync, stopDraftSync } from './draftSync';
 import HomeScreen from './HomeScreen';
 import { flush, queue, queueFood } from './outbox';
 import { shortDate } from './week';
+import { forgetLoads } from './useLoad';
 
 const token = `x.${btoa(JSON.stringify({ sub: '7' }))}.y`;
 const workout = (id) => ({ id, name: `Workout ${id}`, date: new Date().toISOString(), sets: 3 });
@@ -49,7 +50,7 @@ beforeEach(() => {
 const renderHome = () => render(<HomeScreen token={token} showCalories showWorkout plus={false} />);
 // A member with nothing yet opens on the set-up (FirstDay.jsx)
 const later = async () =>
-  fireEvent.click(await screen.findByRole('button', { name: 'Do this later' }));
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Do this later' }))[0]);
 const count = (text) => screen.queryAllByText(text).length;
 
 test('History shows the latest 5, then Show all and Show older', async () => {
@@ -189,6 +190,7 @@ test('the last 7 days card: left out for a new member and with the Workout tab o
   expect(recap()).toBeNull();
   cleanup();
 
+  localStorage.clear(); // or it remembers the workouts above
   getWorkouts.mockResolvedValue([]);
   renderHome();
   await later();
@@ -378,6 +380,7 @@ test('Your week has the streak, and says when there is none yet', async () => {
   expect(await screen.findByText('Start a new streak')).toBeTruthy();
   cleanup();
 
+  localStorage.clear();
   getWorkouts.mockResolvedValue([]);
   renderHome(); // never trained
   await later();
@@ -465,6 +468,72 @@ test('a new member sets up a plan and a calorie target, and is shown it only onc
   cleanup();
   // Everything deleted since: still not asked again
   renderHome();
+  expect(await screen.findByRole('button', { name: 'Ready-made plans' })).toBeTruthy();
+});
+
+test('a new member never sees the dashboard first, and its place is held as it was from then on', async () => {
+  localStorage.clear();
+  forgetLoads();
+  window.history.replaceState(null, '');
+  getWorkouts.mockResolvedValue([]);
+  const { container } = renderHome();
+  expect(container.querySelector('.undecided'), 'the logo').toBeTruthy();
+  expect(screen.queryByText('Up next')).toBeNull();
+  await later();
+  await screen.findByRole('button', { name: 'Ready-made plans' });
+  cleanup();
+
+  forgetLoads(); // a reload
+  renderHome();
+  expect(screen.queryByText('Up next')).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Last 7 days' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Ready-made plans' }).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Set up calories' })).toBeTruthy();
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Ready-made plans' }).disabled).toBe(false),
+  );
+});
+
+test('every opening question can be skipped: the usual plan, and no calorie target', async () => {
+  localStorage.clear();
+  forgetLoads();
+  window.history.replaceState(null, '');
+  getWorkouts.mockResolvedValue([]);
+  withLibrary();
+  createRoutine.mockClear();
+  saveHealth.mockClear();
+  renderHome();
+  await screen.findByRole('heading', { name: 'What do you want to do?' });
+  const skip = () => fireEvent.click(screen.getByRole('button', { name: 'Skip this step' }));
+  fireEvent.click(screen.getByLabelText(/^Lose fat/)); // then changes their mind
+  skip();
+  fireEvent.click(screen.getByLabelText('4'));
+  skip();
+  await screen.findByRole('heading', { name: 'About you' });
+  skip();
+  expect(await screen.findByText('3 days a week, 3 to 4 sets of 8 to 12')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Skip this step' })).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: 'Start with this plan' }));
+  await waitFor(() => expect(createRoutine).toHaveBeenCalledTimes(3));
+  expect(saveHealth).not.toHaveBeenCalled();
+});
+
+test('Do this later is at the top and the bottom of every opening page', async () => {
+  localStorage.clear();
+  forgetLoads();
+  window.history.replaceState(null, '');
+  getWorkouts.mockResolvedValue([]);
+  withLibrary();
+  renderHome();
+  const laters = () => screen.getAllByRole('button', { name: 'Do this later' });
+  for (const title of ['What do you want to do?', 'How do you train?', 'About you']) {
+    await screen.findByRole('heading', { name: title });
+    expect(laters()).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Skip this step' }));
+  }
+  await screen.findByRole('heading', { name: 'Your plan is ready' });
+  expect(laters()).toHaveLength(2);
+  fireEvent.click(laters()[1]);
   expect(await screen.findByRole('button', { name: 'Ready-made plans' })).toBeTruthy();
 });
 

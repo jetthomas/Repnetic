@@ -6,7 +6,7 @@ use std::{sync::Arc, time::Duration};
 
 use axum::{Json, extract::State, http::StatusCode};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use chrono::Utc;
+use jiff::Timestamp;
 use p256::{
     PublicKey, SecretKey,
     ecdsa::{Signature, SigningKey, signature::Signer},
@@ -177,7 +177,7 @@ fn seal(
 fn signed(key: &SecretKey, to: &Url, about: &str) -> String {
     let claims = json!({
         "aud": to.origin().ascii_serialization(),
-        "exp": Utc::now().timestamp() + 12 * 60 * 60,
+        "exp": Timestamp::now().as_second() + 12 * 60 * 60,
         "sub": about,
     });
     let part = |v: &serde_json::Value| URL_SAFE_NO_PAD.encode(v.to_string());
@@ -490,7 +490,7 @@ pub mod tests {
             serde_json::from_slice(&bytes(body.split_once('.').unwrap().1)).unwrap();
         assert_eq!(claims["aud"], "https://web.push.apple.com");
         assert_eq!(claims["sub"], "https://repnetic.app");
-        let left = claims["exp"].as_i64().unwrap() - Utc::now().timestamp();
+        let left = claims["exp"].as_i64().unwrap() - Timestamp::now().as_second();
         assert!(
             (1..=24 * 60 * 60).contains(&left),
             "push services refuse more"

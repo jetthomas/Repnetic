@@ -8,11 +8,12 @@ use std::{
 };
 
 use axum::{
-    Json,
+    Form, Json,
     extract::{ConnectInfo, State},
     http::{HeaderMap, StatusCode},
-    response::Response,
+    response::{Redirect, Response},
 };
+use jiff::Timestamp;
 use jsonwebtoken::{
     Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, decode_header, encode,
     jwk::JwkSet,
@@ -23,7 +24,7 @@ use tiberius::Row;
 use crate::auth::{login_or_challenge, member_row, require_password};
 use crate::extractors::{Account, verify_credentials};
 use crate::models::{Confirmation, Credentials, SocialLogin};
-use crate::passwords::{fits, plain, valid_email};
+use crate::passwords::{fits, plain, seal_secret, valid_email};
 use crate::state::{
     ApiResult, AppState, Conn, Db, bad_request, client_ip, col, insert_id, internal, one_row,
     send_security_notice,
@@ -127,7 +128,7 @@ fn check_id_token(token: &str, keys: &JwkSet, p: &Provider) -> Option<IdClaims> 
     decode::<IdClaims>(token, &key, &rules)
         .ok()
         .map(|t| t.claims)
-        .filter(|c| chrono::Utc::now().timestamp() - c.iat <= ID_TOKEN_MAX_AGE_SECS)
+        .filter(|c| Timestamp::now().as_second() - c.iat <= ID_TOKEN_MAX_AGE_SECS)
 }
 
 async fn verify(state: &AppState, p: &Provider, token: &str) -> ApiResult<IdClaims> {
@@ -238,6 +239,7 @@ pub(crate) async fn link_or_create(
         ),
     };
     let (client_id, refresh) = apple.unzip();
+    let refresh = refresh.map(|token| seal_secret(&state.totp_key, id, token.as_bytes()));
     // Only while that account still has this email: Apple's code swap can take a while
     let linked = db
         .execute(
@@ -276,7 +278,7 @@ async fn account(db: &mut Db, id: i32) -> ApiResult<Account> {
 
 // The short-lived secret Apple asks for in place of a password: a JWT signed with our Apple key
 fn apple_client_secret(a: &Apple, client_id: &str) -> Result<String, jsonwebtoken::errors::Error> {
-    let now = chrono::Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let mut header = Header::new(Algorithm::ES256);
     header.kid = Some(a.key_id.clone());
     let claims = serde_json::json!({
@@ -289,12 +291,28 @@ fn apple_client_secret(a: &Apple, client_id: &str) -> Result<String, jsonwebtoke
     encode(&header, &claims, &a.private_key)
 }
 
+// Where Apple sends the Android app's sign-ins. Apple has no sign-in sheet there, only a web page, which
+// posts its answer to a web address: this one (RepneticAndroid's SocialSignIn.kt)
+fn android_return(state: &AppState) -> String {
+    format!("{}/api/auth/apple/android", state.frontend_url)
+}
+
+// Hands Apple's answer on to the Android app. `package` keeps any other app from taking it, and
+// Url escapes what was posted, so it can't add to the address
+pub async fn apple_to_android(Form(answer): Form<Vec<(String, String)>>) -> ApiResult<Redirect> {
+    let url = reqwest::Url::parse_with_params("intent://apple", &answer).map_err(internal)?;
+    Ok(Redirect::to(&format!(
+        "{url}#Intent;scheme=repnetic;package=com.jetthomas.repnetic;end"
+    )))
+}
+
 // Swaps Apple's one-time code for the refresh token, which only lets us revoke the sign-in later
 async fn apple_refresh_token(
     state: &AppState,
     a: &Apple,
     client_id: &str,
     code: Option<&str>,
+    android: bool,
 ) -> ApiResult<String> {
     let unfinished = || {
         (
@@ -310,9 +328,14 @@ async fn apple_refresh_token(
         ("code", code),
         ("grant_type", "authorization_code"),
     ];
-    // A code from the website's popup must be swapped with the address it was issued to
+    // A code from Apple's web page must be swapped with the address it was issued to
+    let address = if android {
+        android_return(state)
+    } else {
+        state.frontend_url.clone()
+    };
     if a.web_id.as_deref() == Some(client_id) {
-        form.push(("redirect_uri", &state.frontend_url));
+        form.push(("redirect_uri", &address));
     }
     #[derive(Deserialize)]
     struct Reply {
@@ -420,7 +443,8 @@ pub async fn social_login(
             let apple = match (&state.apple, r.provider.as_str()) {
                 (Some(a), "apple") => Some((
                     claims.aud.clone(),
-                    apple_refresh_token(&state, a, &claims.aud, r.code.as_deref()).await?,
+                    apple_refresh_token(&state, a, &claims.aud, r.code.as_deref(), r.android)
+                        .await?,
                 )),
                 _ => None,
             };
@@ -481,6 +505,7 @@ pub async fn confirm_member(
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use axum::response::IntoResponse;
     use jsonwebtoken::DecodingKey;
     use serde_json::{Value, json};
 
@@ -498,7 +523,7 @@ pub mod tests {
 
     // An ID token signed with the test key; `claims` are added to (or override) a valid token's
     pub fn id_token(iss: &str, aud: &str, sub: &str, claims: Value) -> String {
-        let now = chrono::Utc::now().timestamp();
+        let now = Timestamp::now().as_second();
         let mut body = json!({
             "iss": iss,
             "aud": aud,
@@ -556,7 +581,7 @@ pub mod tests {
                     iss,
                     "our-web-id",
                     "g-1",
-                    json!({ "iat": chrono::Utc::now().timestamp() - 3600 }),
+                    json!({ "iat": Timestamp::now().as_second() - 3600 }),
                 ),
             ),
             (
@@ -574,7 +599,7 @@ pub mod tests {
         // A key that isn't in the published set
         let mut header = Header::new(Algorithm::RS256);
         header.kid = Some("unknown".into());
-        let claims = json!({ "iss": iss, "aud": "our-web-id", "sub": "g-1", "exp": chrono::Utc::now().timestamp() + 600 });
+        let claims = json!({ "iss": iss, "aud": "our-web-id", "sub": "g-1", "exp": Timestamp::now().as_second() + 600 });
         let rsa = EncodingKey::from_rsa_pem(RSA_KEY.as_bytes()).unwrap();
         let unknown_kid = encode(&header, &claims, &rsa).unwrap();
         assert!(check_id_token(&unknown_kid, &keys(), &google()).is_none());
@@ -659,5 +684,31 @@ pub mod tests {
         .claims;
         assert_eq!(c["iss"], "TEAM123");
         assert_eq!(c["sub"], "com.barmetric.app");
+    }
+
+    #[tokio::test]
+    async fn apples_answer_reaches_the_android_app_and_cant_change_where_it_goes() {
+        let posted = [
+            ("state", "s1"),
+            ("code", "c.0+/="),
+            ("user", "{\"name\":{\"firstName\":\"Zoë\"}}"),
+            ("x", "#Intent;package=evil.app;end\r\nSet-Cookie: a=b"),
+        ];
+        let answer = posted.map(|(k, v)| (k.to_string(), v.to_string())).to_vec();
+        let res = apple_to_android(Form(answer))
+            .await
+            .unwrap()
+            .into_response();
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+        let to = res.headers()["location"].to_str().unwrap();
+        let (sent, app) = to.split_once('#').unwrap();
+        assert_eq!(
+            app,
+            "Intent;scheme=repnetic;package=com.jetthomas.repnetic;end"
+        );
+        let url = reqwest::Url::parse(sent).unwrap();
+        assert_eq!((url.scheme(), url.host_str()), ("intent", Some("apple")));
+        let read: Vec<_> = url.query_pairs().collect();
+        assert!(read.iter().map(|(k, v)| (&**k, &**v)).eq(posted));
     }
 }

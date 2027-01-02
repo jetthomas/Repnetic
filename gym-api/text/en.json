@@ -292,6 +292,15 @@
     "support": "{name} <{email}> (member {id}) wrote from the app:\n\n{message}\n\nPhone or browser: {ua}\n\nReply to this email to answer them.",
     "reportSubject": "Repnetic report: {name}",
     "report": "{name} reported a chat (link {link}).\n\n{people}\n\nWhat's wrong: {why}\n\nThe last {n} messages:\n\n{chat}\n\nReply to this email to answer {name}. The other person hasn't been told.",
-    "noReason": "they didn't say"
+    "noReason": "they didn't say",
+    "missedSubject": "Repnetic: emails that didn't go: {n}",
+    "missed": "Emails that didn't go since the last report: {n}\n\n{list}\n\nNobody else has been told. Logging in, or asking again, sends a person a new link.",
+    "missedLine": "{email}\n{subject}\nWhen: {at}\nTimes: {times}\nWhy: {why}",
+    "missedMore": "And {n} more.",
+    "heldIp": "Held back by the app: over 20 emails were asked for from one Wi-Fi close together.",
+    "heldAll": "Held back by the app: over 100 emails were asked for close together, and Gmail has a daily limit.",
+    "noneMissedSubject": "Repnetic: no missed emails",
+    "noneMissed": "No emails failed or were held back since the last report.",
+    "missedEnd": "This comes every morning. On a morning it doesn't, check that the API is running and that its email password still works."
   }
 }

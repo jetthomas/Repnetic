@@ -157,7 +157,7 @@
     "terms": "条款",
     "dashboard": "首页",
     "workoutAndCalorieTracker": "训练与卡路里记录",
-    "emailConfirmedLogInTo": "邮箱已确认，请登录以继续。",
+    "emailConfirmedLogInTo": "邮箱已确认，请在此处或应用中登录。",
     "emailChangedLogInTo": "邮箱已修改，请登录以继续。",
     "yourSessionExpiredLogIn": "登录已过期，请重新登录。",
     "backToDashboard": "返回首页",
@@ -554,6 +554,7 @@
     "eachSide": "每侧 {list}",
     "justTheBar": "仅杠铃杆",
     "typeAWeightToSee": "输入重量以查看杠铃片",
+    "changePlates": "更换杠铃片",
     "bodyWeight": "体重 <0>{weight} {unit}</0>",
     "addedWeightGoesIn": "附加重量填在 +{unit} 栏",
     "tryTodayYouHitEvery": "今天试试 {weight} {unit}：上次你完成了所有次数。",
@@ -872,6 +873,7 @@
     "backToLogin": "返回登录"
   },
   "loginForm": {
+    "openTheApp": "打开应用",
     "enterYourCode": "输入验证码",
     "checking": "正在检查…",
     "enterCode": "输入验证码",
@@ -942,7 +944,9 @@
     "use128CharactersOrFewer": "最多 128 个字符。",
     "useAtLeast10Characters": "至少 10 个字符。",
     "addASymbolLike": "请加入符号，如 ! @ # $。",
-    "atLeast10CharactersIncluding": "至少 10 个字符，含一个符号，如 ! @ # $"
+    "n10CharactersOrMore": "至少 10 个字符",
+    "aSymbolLike": "一个符号，如 ! @ # $",
+    "countOf10": "{count}/10"
   },
   "nextUp": {
     "upNext": "接下来",
@@ -980,7 +984,11 @@
     "eachSide": "每侧：{list}",
     "justTheBar": "仅杠铃杆。",
     "thatMakesTheClosestThese": "合计 {total} {unit}，是这些杠铃片能达到的最接近重量。",
-    "typeAWeight": "输入重量，查看每侧的杠铃片。"
+    "typeAWeight": "输入重量，查看每侧的杠铃片。",
+    "addToEachSide": "每侧添加",
+    "takeOff": "取下 {plate} {unit}",
+    "cancel": "取消",
+    "use": "使用 {weight} {unit}"
   },
   "plusLock": {
     "isPartOfRepneticPlus": "{feature}是 Repnetic Plus 的功能。",
@@ -1191,7 +1199,7 @@
     "timeToBeRemindedTo2": "称重提醒时间"
   },
   "resetPasswordForm": {
-    "passwordUpdatedLogInWith": "密码已更新，请使用新密码登录。",
+    "passwordUpdatedLogInWith": "密码已更新，请在此处或应用中使用新密码登录。",
     "newPassword": "新密码",
     "saving": "正在保存…",
     "saveNewPassword": "保存新密码",

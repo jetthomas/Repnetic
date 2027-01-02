@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { getInsights, getRecords } from './api';
 import InsightsCard from './InsightsCard';
 import MuscleMap, { Body } from './musclemap';
+import usePageShape from './pageShape';
 import RecordsCard from './RecordsCard';
 import UpgradeDialog from './UpgradeDialog';
 import useLoad from './useLoad';
@@ -25,8 +26,13 @@ export default function ProgressPage({ token, plus, tabs, onOpenWorkout }) {
     'records',
   );
   // No workout yet: every card would be empty, so one card says how it starts. Both are asked, as a
-  // workout may have no record in it
-  if (records.data?.length === 0 && insights.data?.weeks.every((w) => !w.workouts))
+  // workout may have no record in it. While they load, whether there was one last time
+  const none =
+    records.data && insights.data
+      ? !records.data.length && insights.data.weeks.every((w) => !w.workouts)
+      : undefined;
+  const { workouts } = usePageShape(token, { workouts: none === undefined ? undefined : !none });
+  if (workouts === false && !records.error && !insights.error)
     return (
       <section className="card hero new-progress" aria-labelledby="new-title">
         <div className="muscle-figure" aria-hidden="true">

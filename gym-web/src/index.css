@@ -587,6 +587,84 @@ fieldset.field .field {
   color: var(--destructive);
 }
 
+/* A box's mark (FieldMark.jsx) sits at the end of its label, over the box's far edge */
+.field :is(label, legend):has(> .field-mark) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.field-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  /* Taller than the label's text: without this the label would grow */
+  margin-block: -4px;
+  color: var(--destructive);
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  transition:
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
+}
+
+.field-mark[data-state='todo'] {
+  border-color: var(--field);
+}
+
+.field-mark[data-state='none'] {
+  border-color: transparent;
+}
+
+.field-mark[data-state='ok'] {
+  color: var(--card);
+  background: var(--positive);
+  border-color: var(--positive);
+}
+
+.field-mark path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The two halves of the password rule, under a new password's box (NewPasswordField.jsx) */
+.password-rules {
+  display: grid;
+  gap: 8px;
+  margin: 12px 4px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+.password-rules li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.password-rules li[data-state='ok'] {
+  color: var(--foreground);
+}
+
+.password-rules li[data-state='bad'] {
+  color: var(--destructive);
+}
+
+.rule-count {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
 .hint {
   margin: 8px 4px 0;
   font-size: 0.8125rem;
@@ -699,6 +777,15 @@ form > .hint:first-child {
 
 .waiting .chart-total > span {
   color: transparent;
+}
+
+/* The dashboard's cards while they load: the Calories numbers, and the last 7 days' */
+.waiting :is(.kcal-left strong, .macro-legend dd, .macro-legend dd span),
+.waiting.stat-row dd,
+.waiting.no-target .ring-eaten strong {
+  color: transparent;
+  background: var(--muted);
+  border-radius: 8px;
 }
 
 /* "Eaten" holds a single 0 while it waits: as wide as a few digits instead */
@@ -999,6 +1086,13 @@ form > .hint:first-child {
 
 .login-card :is(.login-btn, .outline-btn) {
   font-size: 1rem;
+}
+
+/* "Open the app", after an email's link: as wide as Log in under it */
+.login-card a.outline-btn {
+  display: flex;
+  min-height: 52px;
+  margin: 16px 0 8px;
 }
 
 .login-card .link-btn {
@@ -1543,7 +1637,7 @@ main:focus {
   }
 }
 
-/* Phones and tablets: the tabs leave the top bar for a bar along the bottom, icon above label.
+/* Phones and tablets: the tabs leave the top bar for one floating at the bottom.
    1000px, not 768: below it five tabs (an admin's) run into the account button */
 @media (max-width: 999px) {
   /* The tabs have moved to the bottom, so the top bar can be shorter */
@@ -1562,64 +1656,64 @@ main:focus {
     padding-inline: 16px 4px;
   }
 
+  /* How far up the page the tabs come, with the gap under them. An iPhone's home bar is thinner than
+     the room it asks for, so they sit a little into it */
+  :root {
+    --tabs-gap: max(12px, env(safe-area-inset-bottom) - 8px);
+    --tabs: calc(58px + var(--tabs-gap));
+  }
+
+  /* A frosted pill floating over the page, icons only, as wide as its tabs need */
   .nav-links {
     position: fixed;
-    inset: auto 0 0;
+    inset: auto 0 var(--tabs-gap);
     z-index: 10;
     display: grid;
-    grid-auto-columns: 1fr;
+    grid-auto-columns: minmax(44px, 88px);
     grid-auto-flow: column;
-    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
-    background: none;
-    border: none;
-    border-radius: 0;
+    width: fit-content;
+    max-width: calc(100% - 32px);
+    margin-inline: auto;
+    background: color-mix(in oklab, var(--track) 72%, transparent);
+    border-color: color-mix(in oklab, var(--foreground) 14%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+    box-shadow: 0 8px 32px rgb(0 0 0 / 32%);
   }
 
-  /* The top bar's glass, fading out 16px above the tabs in place of a hairline */
-  .nav-links::before {
-    content: '';
-    position: absolute;
-    inset: -16px 0 0;
-    z-index: -1;
-    pointer-events: none;
-    background: color-mix(in oklab, var(--background) 80%, transparent);
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
-    mask-image: linear-gradient(to top, #000 calc(100% - 16px), transparent);
+  .theme-wipe .nav-links {
+    background: var(--track);
   }
 
-  .theme-wipe .nav-links::before {
-    background: var(--background);
-  }
-
+  /* Every icon at full strength, as any colour can scroll under them: the pill marks the open tab */
   .nav-links .seg-nav-btn {
-    flex-direction: column;
-    gap: 4px;
-    min-height: 56px;
-    padding: 8px 4px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    border-radius: 16px;
+    min-height: 48px;
+    padding: 0;
+    color: var(--foreground);
   }
 
-  /* Same insets as the bar's padding, so it covers the whole button */
-  .nav-links .seg-nav-pill {
-    top: 8px;
-    bottom: calc(8px + env(safe-area-inset-bottom));
-    border-radius: 16px;
+  /* The name, for screen readers */
+  .nav-links .seg-nav-btn > span:not(.count) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .nav-links svg {
     display: block;
+    width: 24px;
+    height: 24px;
   }
 
-  /* So the end of every page clears the bottom bar */
+  /* So the end of every page clears the tabs */
   .admin-page:has(> .nav) {
-    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+    padding-bottom: var(--tabs);
   }
 
   html:has(.nav-links) {
-    scroll-padding-bottom: 88px;
+    scroll-padding-bottom: calc(var(--tabs) + 16px);
   }
 }
 
@@ -3434,7 +3528,7 @@ html:has(dialog:modal) {
   grid-column: 1 / -1;
 }
 
-.field.with-scan > input {
+.field.with-scan > :is(label, input) {
   grid-column: 1;
 }
 
@@ -4724,7 +4818,7 @@ html:has(dialog:modal) {
 
 @media (max-width: 999px) {
   .admin-page:has(> .nav) .pr-toast {
-    bottom: calc(152px + env(safe-area-inset-bottom));
+    bottom: calc(var(--tabs) + 80px);
   }
 }
 
@@ -5121,11 +5215,11 @@ html:has(.lifted) {
 
 @media (max-width: 999px) {
   .admin-page:has(> .nav) .float-notes {
-    bottom: calc(88px + env(safe-area-inset-bottom));
+    bottom: calc(var(--tabs) + 16px);
   }
 
   .admin-page:has(> .nav):has(.rest-bar) .float-notes {
-    bottom: calc(152px + env(safe-area-inset-bottom));
+    bottom: calc(var(--tabs) + 80px);
   }
 }
 
@@ -5277,7 +5371,7 @@ html:has(.lifted) {
 /* Above the bottom tabs on a phone */
 @media (max-width: 999px) {
   .admin-page:has(> .nav) .rest-bar {
-    bottom: calc(88px + env(safe-area-inset-bottom));
+    bottom: calc(var(--tabs) + 16px);
   }
 }
 
@@ -5492,6 +5586,49 @@ html:has(.rest-bar) {
 .barbell-text {
   margin: 4px 0 0;
   text-align: center;
+}
+
+/* Change plates' button lies over the whole bar, its words at the bottom. The button itself, not an
+   ::after of a small one: that would shrink to the words on a press, and the tap would be lost */
+.barbell-load {
+  position: relative;
+  padding-bottom: 28px;
+}
+
+.barbell-load > .link-btn {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  width: 100%;
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+/* In the Plates sheet each plate is a button (Barbell.jsx) */
+button.barbell-plate {
+  padding: 0;
+  cursor: pointer;
+}
+
+.plate-sheet .barbell-plate {
+  font-size: 0.75rem;
+  border-color: var(--card);
+}
+
+/* Three boxes across: their labels can wrap, so they line up at the bottom */
+.plate-sheet .plate-inputs {
+  gap: 8px;
+  align-items: end;
+}
+
+.plate-sheet .plate-inputs select {
+  padding-inline: 12px 24px;
+}
+
+.plate-sheet .barbell {
+  margin: 8px -24px 0;
 }
 
 @media (max-width: 480px) {
@@ -6332,7 +6469,12 @@ html:has(.rest-bar) {
   display: contents;
 }
 
-:is(.weigh-in, .water-custom) :is(label, .field-error) {
+/* Not over the button too, so the label's mark ends where the box does */
+:is(.weigh-in, .water-custom) :is(label, input) {
+  grid-column: 1;
+}
+
+:is(.weigh-in, .water-custom) .field-error {
   grid-column: 1 / -1;
 }
 
@@ -6670,6 +6812,12 @@ html:has(.rest-bar) {
 .first-end {
   margin: 12px 0 0;
   text-align: center;
+}
+
+/* Do this later again, under everything */
+.first-day form > .ghost-btn {
+  display: flex;
+  margin: 8px auto 0;
 }
 
 /* The target form's Cancel and Save, side by side and the same width */
@@ -7123,6 +7271,25 @@ html:has(.rest-bar) {
 .field-pair .field {
   flex: 1;
   min-width: 0;
+}
+
+/* Three to a row (the macros): a label and its mark may take two lines in some languages, so the
+   labels share one row and the boxes stay level */
+.field-pair:has(> .field:nth-child(3)) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, auto);
+  row-gap: 0;
+}
+
+.field-pair:has(> .field:nth-child(3)) > .field {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+}
+
+.field-pair > .field > label:has(> .field-mark) {
+  gap: 4px;
 }
 
 /* DD MM YYYY: the year box a little wider */
@@ -8565,6 +8732,19 @@ p.superset-link {
   }
 }
 
+/* Under it the app is already loading (App.jsx): shown only while what opens first isn't known */
+.splash:has(~ .nav) {
+  display: none;
+}
+
+.admin-page:is(.opening, :has(.undecided)) > .splash {
+  display: grid;
+}
+
+.admin-page:is(.opening, :has(.undecided)) > :not(.splash) {
+  display: none;
+}
+
 /* While it loads: the mark big, with the name under it, in the middle (the nav's start doesn't apply) */
 .splash .nav-brand {
   justify-self: center;
@@ -9352,8 +9532,7 @@ a.ghost-btn {
 
 /* Reduce transparency (or more contrast): solid bars with a plain line, no glass */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .nav::before,
-  .nav-links::before {
+  .nav::before {
     inset: 0;
     background: var(--background);
     -webkit-backdrop-filter: none;
@@ -9368,7 +9547,9 @@ a.ghost-btn {
 
 @media (max-width: 999px) and ((prefers-reduced-transparency: reduce) or (prefers-contrast: more)) {
   .nav-links {
-    border-top: 1px solid var(--border);
+    background: var(--track);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

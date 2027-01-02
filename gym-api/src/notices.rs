@@ -2,9 +2,9 @@
 // Admins post both from Admin > Overview, so telling members about a release needs no redeploy.
 // GET /account carries the live announcement to the member (auth.rs get_profile)
 use axum::{Json, extract::Path, http::StatusCode};
-use chrono::NaiveDateTime;
 use tiberius::Row;
 
+use crate::dates::Moment;
 use crate::extractors::{AdminUser, AuthUser};
 use crate::models::{NewNotice, Notice, SeenNotice};
 use crate::passwords::{fits, plain};
@@ -38,11 +38,7 @@ fn notice_of(row: &Row) -> ApiResult<Notice> {
         id: col(row, "Id")?,
         title: col::<&str>(row, "Title")?.to_string(),
         body: col::<&str>(row, "Body")?.to_string(),
-        posted_at: row
-            .try_get::<NaiveDateTime, _>("PostedAt")
-            .ok()
-            .flatten()
-            .map(|t| t.and_utc()),
+        posted_at: row.try_get::<Moment, _>("PostedAt").ok().flatten(),
     })
 }
 

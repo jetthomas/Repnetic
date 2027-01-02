@@ -157,7 +157,7 @@
     "terms": "利用規約",
     "dashboard": "ホーム",
     "workoutAndCalorieTracker": "ワークアウトとカロリーの記録",
-    "emailConfirmedLogInTo": "メールを確認しました。ログインして続けてください。",
+    "emailConfirmedLogInTo": "メールを確認しました。ここまたはアプリでログインしてください。",
     "emailChangedLogInTo": "メールを変更しました。ログインして続けてください。",
     "yourSessionExpiredLogIn": "セッションが切れました。もう一度ログインしてください。",
     "backToDashboard": "ホームに戻る",
@@ -554,6 +554,7 @@
     "eachSide": "片側 {list}",
     "justTheBar": "バーのみ",
     "typeAWeightToSee": "重量を入力するとプレートが表示されます",
+    "changePlates": "プレートを変更",
     "bodyWeight": "体重 <0>{weight} {unit}</0>",
     "addedWeightGoesIn": "追加の重りは「+{unit}」に入力",
     "tryTodayYouHitEvery": "今日は{weight} {unit}に挑戦：前回は全レップできました。",
@@ -872,6 +873,7 @@
     "backToLogin": "ログインに戻る"
   },
   "loginForm": {
+    "openTheApp": "アプリを開く",
     "enterYourCode": "コードを入力",
     "checking": "確認中…",
     "enterCode": "コードを入力",
@@ -942,7 +944,9 @@
     "use128CharactersOrFewer": "128文字以内にしてください。",
     "useAtLeast10Characters": "10文字以上にしてください。",
     "addASymbolLike": "! @ # $ のような記号を入れてください。",
-    "atLeast10CharactersIncluding": "10文字以上、! @ # $ のような記号を含む"
+    "n10CharactersOrMore": "10文字以上",
+    "aSymbolLike": "! @ # $ のような記号",
+    "countOf10": "{count}/10"
   },
   "nextUp": {
     "upNext": "次はこれ",
@@ -980,7 +984,11 @@
     "eachSide": "片側：{list}",
     "justTheBar": "バーのみ。",
     "thatMakesTheClosestThese": "合計{total} {unit}で、このプレートでは一番近い重量です。",
-    "typeAWeight": "重量を入力すると、片側のプレートが表示されます。"
+    "typeAWeight": "重量を入力すると、片側のプレートが表示されます。",
+    "addToEachSide": "両側に追加",
+    "takeOff": "{plate} {unit}を外す",
+    "cancel": "キャンセル",
+    "use": "{weight} {unit}にする"
   },
   "plusLock": {
     "isPartOfRepneticPlus": "{feature}はRepnetic Plusの機能です。",
@@ -1191,7 +1199,7 @@
     "timeToBeRemindedTo2": "体重測定のリマインドの時刻"
   },
   "resetPasswordForm": {
-    "passwordUpdatedLogInWith": "パスワードを更新しました。新しいパスワードでログインしてください。",
+    "passwordUpdatedLogInWith": "パスワードを更新しました。ここまたはアプリで、新しいパスワードでログインしてください。",
     "newPassword": "新しいパスワード",
     "saving": "保存中…",
     "saveNewPassword": "新しいパスワードを保存",

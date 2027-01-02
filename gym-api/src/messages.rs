@@ -11,12 +11,13 @@ use axum::{
     extract::{Path, Query, State},
     http::{StatusCode, request::Parts},
 };
-use chrono::{NaiveDateTime, Utc};
+use jiff::Timestamp;
 use tiberius::Row;
 use tokio::sync::{Semaphore, watch};
 
 use crate::auth::member_row;
 use crate::coaching::{duplicate, name_of};
+use crate::dates::Moment;
 use crate::extractors::{AuthUser, authenticate};
 use crate::models::{
     Chat, ChatQuery, EditMessage, Message, NewMessage, News, ReadUpTo, Report, Unread,
@@ -91,7 +92,7 @@ pub async fn wait_for_news(
     // Starts at the time in ms, so a number from before the API restarted is never mistaken for this one
     let mut news = news()
         .entry(user_id)
-        .or_insert_with(|| watch::channel(Utc::now().timestamp_millis() as u64).0)
+        .or_insert_with(|| watch::channel(Timestamp::now().as_millisecond() as u64).0)
         .subscribe();
     let _ = tokio::time::timeout(WAIT, news.wait_for(|n| *n != q.seen)).await;
     let seen = *news.borrow();
@@ -130,8 +131,8 @@ fn to_message(r: &Row, coach: bool) -> ApiResult<Message> {
         mine: col::<bool>(r, "FromCoach")? == coach,
         text: col::<&str>(r, "Body")?.to_string(),
         send_id: col::<&str>(r, "SendId")?.to_string(),
-        sent_at: col::<NaiveDateTime>(r, "SentAt")?.and_utc(),
-        read_at: r.get::<NaiveDateTime, _>("ReadAt").map(|t| t.and_utc()),
+        sent_at: col::<Moment>(r, "SentAt")?,
+        read_at: r.get::<Moment, _>("ReadAt"),
         edited: col(r, "Edited")?,
     })
 }
@@ -395,7 +396,7 @@ pub async fn report_chat(
             };
             Ok(format!(
                 "{} UTC, {}{state}:\n    {}",
-                col::<NaiveDateTime>(r, "SentAt")?.format("%-d %b %Y %H:%M"),
+                col::<Moment>(r, "SentAt")?.0.strftime("%-d %b %Y %H:%M"),
                 from.2,
                 text.replace('\n', "\n    ")
             ))

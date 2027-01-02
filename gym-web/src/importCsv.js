@@ -8,6 +8,7 @@
 //    weight_kg or weight_lbs (which one says the unit), reps, rpe
 // shortcut: layouts read from published samples, not a spec; add one here when a file won't read
 import { fromCsvName } from './csvNames.js';
+import { IMPORT_NAMES } from './importNames.js';
 import { t } from './text.js';
 import { toKg } from './units.js';
 import { addDays, dayKey } from './week.js';
@@ -343,27 +344,43 @@ export function readWorkouts(text) {
   };
 }
 
-// Words for comparing exercise names: lower case, "(Barbell)" as a word, "Curls" as "curl"
+// Words for comparing exercise names: lower case, "(Barbell)" as a word, "Curls" as "curl". A medium grip
+// is the usual one, which other apps leave out
 const words = (name) =>
   name
     .toLowerCase()
+    .replace(/medium[- ]grip/g, '')
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
     .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w));
 
-// The library exercise each imported name most likely is: the one holding all of its words with
-// the fewest others ("Squat (Barbell)" -> "Barbell Squat"). null = no match; the member picks one
+// The library exercise each imported name most likely is: its name and equipment hold all of the words
+// ("Overhead Press (Barbell)" -> "Overhead Press", a barbell one), and the fewest words are in only one of
+// the two names ("Squat (Barbell)" -> "Barbell Squat"). A name in IMPORT_NAMES is looked up as ours, unless
+// the library has the name itself (a member's own exercise). null = no match; the member picks one
+const ourNames = new Map(Object.entries(IMPORT_NAMES));
 export function matchExercises(names, library) {
-  const known = library.map((e) => ({ e, words: new Set(words(e.name)) }));
+  const inLibrary = new Set(library.map((e) => e.name));
+  const known = library.map((e) => ({
+    e,
+    words: new Set(words(e.name)),
+    equipment: words(e.equipment ?? ''),
+  }));
   return new Map(
     names.map((name) => {
-      const want = words(name);
+      const ours = inLibrary.has(name) ? name : (ourNames.get(name) ?? name);
+      const want = [...new Set(words(ours))];
       let best = null;
+      let fewest = Infinity;
       for (const k of want.length ? known : []) {
-        if (want.every((w) => k.words.has(w)) && (!best || k.words.size < best.words.size))
-          best = k;
+        const missing = want.filter((w) => !k.words.has(w));
+        const apart = k.words.size - want.length + 2 * missing.length;
+        if (apart < fewest && missing.every((w) => k.equipment.includes(w))) {
+          best = k.e;
+          fewest = apart;
+        }
       }
-      return [name, best?.e ?? null];
+      return [name, best];
     }),
   );
 }

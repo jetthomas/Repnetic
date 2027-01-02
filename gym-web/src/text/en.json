@@ -318,7 +318,7 @@
     "terms": "Terms",
     "dashboard": "Dashboard",
     "workoutAndCalorieTracker": "Workout and calorie tracker",
-    "emailConfirmedLogInTo": "Email confirmed. Log in to continue.",
+    "emailConfirmedLogInTo": "Email confirmed. Log in here or in the app.",
     "emailChangedLogInTo": "Email changed. Log in to continue.",
     "yourSessionExpiredLogIn": "Your session expired. Log in again.",
     "backToDashboard": "Back to Dashboard",
@@ -757,6 +757,7 @@
     "eachSide": "Each side {list}",
     "justTheBar": "Just the bar",
     "typeAWeightToSee": "Type a weight to see the plates",
+    "changePlates": "Change plates",
     "bodyWeight": "<0>{weight} {unit}</0> body weight",
     "addedWeightGoesIn": "Added weight goes in +{unit}",
     "tryTodayYouHitEvery": "Try {weight} {unit} today: you hit every rep last time.",
@@ -1088,6 +1089,7 @@
     "backToLogin": "Back to login"
   },
   "loginForm": {
+    "openTheApp": "Open the app",
     "enterYourCode": "Enter your code",
     "checking": "Checking…",
     "enterCode": "Enter code",
@@ -1158,7 +1160,9 @@
     "use128CharactersOrFewer": "Use 128 characters or fewer.",
     "useAtLeast10Characters": "Use at least 10 characters.",
     "addASymbolLike": "Add a symbol like ! @ # $.",
-    "atLeast10CharactersIncluding": "At least 10 characters, including a symbol like ! @ # $"
+    "n10CharactersOrMore": "10 characters or more",
+    "aSymbolLike": "A symbol, like ! @ # $",
+    "countOf10": "{count} of 10"
   },
   "nextUp": {
     "upNext": "Up next",
@@ -1196,7 +1200,11 @@
     "eachSide": "Each side: {list}",
     "justTheBar": "Just the bar.",
     "thatMakesTheClosestThese": " That makes {total} {unit}, the closest these plates get.",
-    "typeAWeight": "Type a weight to see the plates for each side."
+    "typeAWeight": "Type a weight to see the plates for each side.",
+    "addToEachSide": "Add to each side",
+    "takeOff": "Take off {plate} {unit}",
+    "cancel": "Cancel",
+    "use": "Use {weight} {unit}"
   },
   "plusLock": {
     "isPartOfRepneticPlus": "{feature} is part of Repnetic Plus.",
@@ -1409,7 +1417,7 @@
     "timeToBeRemindedTo2": "Time to be reminded to weigh in"
   },
   "resetPasswordForm": {
-    "passwordUpdatedLogInWith": "Password updated. Log in with your new password.",
+    "passwordUpdatedLogInWith": "Password updated. Log in with your new password, here or in the app.",
     "newPassword": "New password",
     "saving": "Saving…",
     "saveNewPassword": "Save new password",

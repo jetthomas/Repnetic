@@ -189,6 +189,39 @@ test('the privacy policy comes first until this version is accepted, then the ap
   expect(acceptPrivacy).toHaveBeenCalledWith(tokenFor('7'), POLICY_VERSION);
 });
 
+test('the logo stays till the profile says what opens first, except for a member this phone knows', async () => {
+  refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
+  const opening = () => document.querySelector('.admin-page.opening');
+  let answer;
+  getProfile.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  render(<App />);
+  await waitFor(() => expect(opening()).toBeTruthy());
+  await act(async () =>
+    answer({ email: 'ana@x.com', privacyAccepted: POLICY_VERSION, ageChecked: false }),
+  );
+  await heading('One more thing');
+  cleanup();
+
+  // Never answered, so the next visit waits again; with no answer at all the app opens
+  let fail;
+  getProfile.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  render(<App />);
+  await waitFor(() => expect(opening()).toBeTruthy());
+  await act(async () => fail(new Error('No signal.')));
+  expect(opening()).toBeNull();
+  cleanup();
+
+  render(<App />);
+  await waitFor(() =>
+    expect(JSON.parse(localStorage.getItem('profile-saved')).policy).toBe(POLICY_VERSION),
+  );
+  cleanup();
+  getProfile.mockReturnValueOnce(new Promise(() => {}));
+  render(<App />);
+  await heading('Dashboard');
+  expect(opening()).toBeNull();
+});
+
 test('a member who never gave a date of birth is asked once, and under 16 stays out', async () => {
   getProfile.mockResolvedValueOnce({
     firstName: 'Ana',
@@ -256,6 +289,7 @@ test("each of Account's pages opens, and its back button returns to Account", as
 });
 
 test("Recipes' Back steps back to Calories, as the back gesture would, not adding it again", async () => {
+  localStorage.setItem('show-recipes', '1');
   refresh.mockResolvedValue({ accessToken: tokenFor('7'), isAdmin: false, twoFactor: false });
   render(<App />);
   await heading('Dashboard');
@@ -658,7 +692,25 @@ test("an email link's notice shows on the login form, not the Welcome page", asy
   window.history.replaceState(null, '', '/#verify=abc');
   render(<App />);
   await heading('Log in');
-  expect(await screen.findByText('Email confirmed. Log in to continue.')).toBeTruthy();
+  expect(await screen.findByText('Email confirmed. Log in here or in the app.')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Open the app' }), 'not on a computer').toBeNull();
+});
+
+test('on a phone, an email link offers the way back to the app, and a plain visit does not', async () => {
+  const phone = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone)');
+  try {
+    window.history.replaceState({ page: 'login' }, '', '/');
+    const plain = render(<App />);
+    await heading('Log in');
+    expect(screen.queryByRole('link', { name: 'Open the app' })).toBeNull();
+    plain.unmount();
+    window.history.replaceState(null, '', '/#verify=abc');
+    render(<App />);
+    const link = await screen.findByRole('link', { name: 'Open the app' });
+    expect(link.getAttribute('href')).toBe('repnetic://open');
+  } finally {
+    phone.mockRestore();
+  }
 });
 
 test('offline mode tries every 30 s to sign in again, and stops once it has', async () => {

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { register } from './api';
+import { WeightField } from './CalorieFields';
 import CreateAccountForm from './CreateAccountForm';
 import RoutineEditor from './RoutineEditor';
 import TotpField from './TotpField';
@@ -31,14 +32,52 @@ test('sign-up: email and password errors show once typing pauses, and say what t
   type('Email address', 'jet@example.com');
   expect(shows('Enter an email address like name@example.com.')).toBe(false);
 
-  type('Password', 'short');
+  // The password's rule is two lines, each with a mark of its own
+  const lines = () =>
+    ['10 characters or more', /^A symbol/].map(
+      (text) => screen.getByText(text).closest('li').querySelector('.field-mark').dataset.state,
+    );
+  expect(lines()).toEqual(['todo', 'todo']);
+  type('Password', 'short!');
+  expect(lines()).toEqual(['todo', 'ok']);
+  expect(shows('6 of 10')).toBe(true);
   pause();
-  expect(shows('Use at least 10 characters.')).toBe(true);
+  expect(lines()).toEqual(['bad', 'ok']);
   type('Password', 'longenough1');
   pause();
-  expect(shows('Add a symbol like ! @ # $.')).toBe(true);
+  expect(lines()).toEqual(['ok', 'bad']);
   type('Password', 'longenough1!');
-  expect(shows('Add a symbol like ! @ # $.')).toBe(false);
+  expect(lines()).toEqual(['ok', 'ok']);
+  type('Password', `${'long'.repeat(32)}!`);
+  expect(shows('Use 128 characters or fewer.')).toBe(true);
+});
+
+test("a box's mark: a ring while it needs something, a tick once it's right, a ! with its error", () => {
+  render(<CreateAccountForm onBack={vi.fn()} />);
+  const mark = (label) =>
+    screen.getByLabelText(label).labels[0].querySelector('.field-mark').dataset.state;
+  expect(mark('Email address')).toBe('todo');
+  type('Email address', 'jet@');
+  expect(mark('Email address'), 'still typing').toBe('todo');
+  pause();
+  expect(mark('Email address')).toBe('bad');
+  type('Email address', 'jet@example.com');
+  expect(mark('Email address')).toBe('ok');
+});
+
+test('a box that may stay blank has no mark until something is typed in it', () => {
+  function Weight() {
+    const [kg, setKg] = useState('');
+    return <WeightField id="kg" unit="kg" value={kg} onChange={setKg} />;
+  }
+  const { container } = render(<Weight />);
+  const mark = () => container.querySelector('.field-mark').dataset.state;
+  expect(mark()).toBe('none');
+  type(/^Weight/, '7');
+  pause();
+  expect(mark()).toBe('bad');
+  type(/^Weight/, '72.5');
+  expect(mark()).toBe('ok');
 });
 
 test('sign-up: Create account stops on blank names and says so', () => {

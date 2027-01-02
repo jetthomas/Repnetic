@@ -6,7 +6,7 @@ use axum::{
     },
     response::{IntoResponse, Response},
 };
-use chrono::Utc;
+use jiff::{SignedDuration, Timestamp};
 use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
 use tiberius::Row;
@@ -19,11 +19,11 @@ pub fn sign(
     user_id: i32,
     ver: i32,
     key: &[u8],
-    ttl: chrono::Duration,
+    ttl: SignedDuration,
 ) -> Result<String, jsonwebtoken::errors::Error> {
     let claims = Claims {
         sub: user_id.to_string(),
-        exp: (Utc::now() + ttl).timestamp() as usize,
+        exp: (Timestamp::now() + ttl).as_second() as usize,
         ver,
     };
     encode(&Header::default(), &claims, &EncodingKey::from_secret(key)?)
@@ -38,7 +38,7 @@ pub fn make_token(
         user_id,
         session_version,
         secret.as_bytes(),
-        chrono::Duration::hours(1),
+        SignedDuration::from_hours(1),
     )
 }
 
@@ -64,7 +64,7 @@ pub fn make_reset_token(
         user_id,
         0,
         &reset_key(secret, email, password_hash),
-        chrono::Duration::minutes(15),
+        SignedDuration::from_mins(15),
     )
 }
 
@@ -79,7 +79,7 @@ pub fn make_self_reset_token(
         user_id,
         0,
         &self_reset_key(secret, email, password_hash),
-        chrono::Duration::minutes(15),
+        SignedDuration::from_mins(15),
     )
 }
 
@@ -97,7 +97,7 @@ pub fn make_refresh_token(
         user_id,
         session_version,
         &refresh_key(secret),
-        chrono::Duration::days(30),
+        SignedDuration::from_hours(30 * 24),
     )
 }
 
@@ -129,7 +129,7 @@ pub fn make_challenge(user_id: i32, secret: &str) -> Result<String, jsonwebtoken
         user_id,
         0,
         &challenge_key(secret),
-        chrono::Duration::minutes(5),
+        SignedDuration::from_mins(5),
     )
 }
 
@@ -141,7 +141,12 @@ pub fn make_verify_token(
     user_id: i32,
     secret: &str,
 ) -> Result<String, jsonwebtoken::errors::Error> {
-    sign(user_id, 0, &verify_key(secret), chrono::Duration::hours(24))
+    sign(
+        user_id,
+        0,
+        &verify_key(secret),
+        SignedDuration::from_hours(24),
+    )
 }
 
 // An email-change link, mailed to the new address: whose, and the change it makes. ver is the
@@ -169,7 +174,7 @@ pub fn make_email_token(
 ) -> Result<String, jsonwebtoken::errors::Error> {
     let claims = EmailChange {
         sub: user_id,
-        exp: (Utc::now() + chrono::Duration::hours(1)).timestamp() as usize,
+        exp: (Timestamp::now() + SignedDuration::from_hours(1)).as_second() as usize,
         ver: session_version,
         from: from.into(),
         to: to.into(),

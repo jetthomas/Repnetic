@@ -3,6 +3,7 @@
 A full-stack workout and calorie tracker. Members log workouts set by set (even with no signal), see which muscles they've trained, work out which plates to load, and log what they eat. Personal trainers follow their clients and set their routines and targets. Admins manage members, the shared exercise library and discount codes.
 
 - **gym-web/**: the website, React 19 + Vite, which Capacitor also builds into iPhone and Android apps
+- **Repnetic/** and **RepneticAndroid/**: the new iPhone app (Swift) and Android app (Kotlin), which do most of what the website does so far ([what's in them](#the-swift-and-kotlin-apps))
 - **gym-api/**: the API, Rust + axum + Tokio
 - **Database**: Microsoft SQL Server (via tiberius)
 
@@ -17,6 +18,7 @@ A full-stack workout and calorie tracker. Members log workouts set by set (even 
 - [Configuration](#configuration)
   - [Sign in with Apple and Google](#sign-in-with-apple-and-google)
   - [Captcha](#captcha)
+- [The Swift and Kotlin apps](#the-swift-and-kotlin-apps)
 - [Commands](#commands)
 - [How it works](#how-it-works)
   - [Architecture](#architecture)
@@ -387,7 +389,7 @@ All API settings live in `gym-api/.env`.
 | `SMTP_PORT`                  | No       | `587`                 | `587` uses STARTTLS, `1025` means Mailpit (no encryption), anything else uses TLS                                                                                                                                                                                       |
 | `SMTP_USER`, `SMTP_PASSWORD` | No       |                       | For a real mail provider                                                                                                                                                                                                                                                |
 | `MAIL_FROM`                  | Yes      |                       | The From address, e.g. `"Repnetic <no-reply@yourgym.com>"`, in quotes                                                                                                                                                                                                   |
-| `ERROR_MAIL_TO`              | No       |                       | Where crash reports from members' apps are emailed, e.g. `support@repnetic.app`. Each error once a day at most; unset, they're only logged                                                                                                                              |
+| `ERROR_MAIL_TO`              | No       |                       | Where crash reports from members' apps (each error once a day at most) and, every morning after 7 Sydney time, the emails that failed or were held back are sent. Unset, they're only logged                                                                            |
 | `FRONTEND_URL`               | Yes      |                       | Used to build links in emails and Stripe redirects (`http://localhost:5173` in development)                                                                                                                                                                             |
 | `BIND_ADDR`                  | No       | `127.0.0.1:5080`      | Where the API listens. Keep it on `127.0.0.1` behind a proxy                                                                                                                                                                                                            |
 | `STRIPE_KEY`                 | Yes      |                       | Stripe secret key for Plus (`sk_test_...` in development). With a live key the API refuses to start unless it connects as `gym_app`. A restricted `rk_` key must also be allowed to read Prices (the Plus check) and write Coupons and Promotion Codes (discount codes) |
@@ -441,6 +443,44 @@ Log in, Create account, Forgot password and Reactivate account run a Cloudflare 
 
 Set both or neither: with only the secret, every log in, sign-up, reset and reactivate is refused. The same goes for an app built without the site key. A browser fixes that by reloading, but an installed iPhone app needs a new release, so set the secret only once every app build members can still run has the site key (today: before the first App Store release). With a live `STRIPE_KEY` the API won't start with Cloudflare's test secret. For development, Cloudflare's test keys always pass: site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`.
 
+## The Swift and Kotlin apps
+
+They'll replace the Capacitor ones, in the website's 10 languages. So far they:
+
+- introduce themselves the first time they open, then make an account, reset a forgotten password or reactivate an account. The links in the emails still open the website, which on a phone offers "Open the app" (`repnetic://open`) to go back
+- log in and out, with two-factor codes, "Stay logged in", and Apple or Google once those are set up (below). Logging out works with no signal too: the phone forgets the log in at once, and tells the server the next time the app is opened or returned to
+- ask for a date of birth and for the privacy policy to be accepted, as the website does
+- show Home: the week and streak, the next routine, today's calories, the muscles trained in the last 7 days, and History with its calendar. A new member picks a goal and gets a ready-made plan and a calorie target, their own number or none
+- log a workout as the website does: supersets, plates, warm-ups, RIR, unilateral sets, swaps, notes and drag to reorder, with or without signal. The one in progress is kept on the phone and follows the member to their other devices; a finished one waits until it can upload
+- open, edit, repeat or delete a past workout, log one from another day, and make routines or add a ready-made plan
+- count calories: set a daily target, log foods from the same list as the website's, save meals, see better swaps, and track water. Foods logged with no signal wait on the phone. Swipe a food to delete it, with Undo for a few seconds. Plus members can scan a barcode
+- show Progress: your lifts, records, what's working and the muscles trained, with the year as a picture to share. Weight and body measurements open from Account
+- keep recipes (Plus): the member's own and the ready-made ones, logged a serving at a time
+- have all of Account: the profile photo, language, name, email, password and two-factor, the member's own exercises, import and export, what's coming up, messages to support, and deactivating or deleting it
+- have the PT pages. A client accepts or declines a PT, writes to them and ends it; a PT invites clients, sees their workouts, food and weight, and changes their routines and calorie targets. New messages show as a count while the app is open, with no notification from the phone yet
+- remind the member to train and to weigh in, and say when a rest is over, each off until turned on. The phone sets these itself, apart from the website's. An iPhone sets four weeks of reminders each time the app opens
+
+Plus can't be bought in the apps yet.
+
+While developing, both use the API on this Mac ([step 4](#4-run-the-api)). On a real phone, the iPhone app uses the live one, and so does the APK that CI builds.
+
+- **iPhone**: open `Repnetic/Repnetic.xcodeproj` in Xcode, pick a simulator or your iPhone, and press Run. The tests are Product > Test.
+- **Android**: open `RepneticAndroid/` in Android Studio, run `adb reverse tcp:5080 tcp:5080` so the emulator can reach the API, and press Run. The tests are `./gradlew testDebugUnitTest`.
+
+The apps carry a copy of the privacy policy and the terms. After changing either on the website, run `npx vitest run src/appPolicy.test.jsx -u` in `gym-web/` to copy it to both (the tests fail until you do), and give members new versions of the apps. They carry a copy of the website's food list too: after changing a food, a swap or a calorie rule there, run `npx vitest run src/appFoods.test.jsx -u`. The exercise and ready-made plan rules are the same, with `src/appTraining.test.jsx`, and so are reading and writing CSV files, with `src/appImport.test.jsx`.
+
+Each merge to main puts the Android app on GitHub, under Releases, as `Repnetic.apk`.
+
+**Sign in with Google in these apps.** Each button stays hidden until its id is filled in. The ids aren't secret. In the same Google Cloud project as [the website's](#sign-in-with-apple-and-google):
+
+1. iPhone: create a client of type **iOS** with bundle ID `com.jetthomas.repnetic`. Put its id in `googleClientId` in `Repnetic/Repnetic/Config.swift`, and add it to `GOOGLE_CLIENT_IDS` in `gym-api/.env`.
+2. Android: create a client of type **Android** with package name `com.jetthomas.repnetic` and the SHA-1 of the key the APK is signed with (`apksigner verify --print-certs <the .apk>`). Its own id goes nowhere: put the **website's** id in `GOOGLE_WEB_CLIENT_ID` in `RepneticAndroid/app/build.gradle.kts`. If picking an account drops back to Log in with no error, the package name or SHA-1 doesn't match.
+
+**Sign in with Apple in these apps** needs a paid Apple Developer membership, on Android too:
+
+1. iPhone: in Xcode, under Signing & Capabilities, add **Sign in with Apple**. Set `appleSignIn` to `true` in `Config.swift`, and `APPLE_APP_ID` in `gym-api/.env` to `com.jetthomas.repnetic`, with the other `APPLE_*` settings.
+2. Android: Apple has no sign-in sheet there, so the app opens Apple's web page, which posts its answer to the API. Add `https://repnetic.app/api/auth/apple/android` to the Services ID's return URLs, and put the Services ID in `APPLE_WEB_ID` in `build.gradle.kts` and in `gym-api/.env`.
+
 ## Commands
 
 | Where      | Command                                               | What it does                                                                                                                                                                                        |
@@ -488,7 +528,7 @@ Loading your workout history (`GET /workouts`) shows the path almost every reque
 1. **`HomeScreen.jsx`** calls `getWorkouts(token)` in `api.js`.
 2. **`request()`** adds `Authorization: Bearer <token>` and calls `fetch('/api/workouts')`.
 3. **axum** matches `.route("/workouts", get(list_workouts)...)` in `main.rs`.
-4. **The `AuthUser` extractor** runs before the handler. `authenticate()` checks the token's signature and expiry, opens a database connection, and checks the account is active and the token's session version is current. Any failure answers 401 and the handler never runs. In the same query it tags the connection with the member's id (`sp_set_session_context`), which row-level security uses to filter `dbo.Workouts`, so no handler has to.
+4. **The `AuthUser` extractor** runs before the handler. `authenticate()` checks the token's signature and expiry, takes a database connection, and checks the account is active and the token's session version is current. Any failure answers 401 and the handler never runs. In the same query it tags the connection with the member's id (`sp_set_session_context`), which row-level security uses to filter `dbo.Workouts`, so no handler has to.
 5. **The handler** queries the newest 200 workouts and returns them as JSON (camelCase field names).
 6. **Back in `request()`**, success returns the parsed JSON. An error throws with the server's message and `.status`. A 401 first tries to renew the session with the refresh cookie.
 
@@ -562,7 +602,7 @@ sequenceDiagram
 
 **Delete and reactivate.** `DELETE /auth/delete` (the password, or a fresh Apple or Google sign-in) sets `Active = 0`; nothing is erased and every token stops working. Logging in then answers 403 and offers Reactivate (`POST /auth/reactivate`), which sets `Active = 1` without reviving old tokens. Admins can reactivate accounts too. A member with a live Plus subscription gets 409 until they cancel it in Manage membership, because deactivating doesn't stop Stripe billing. The only active admin gets 409 too, until they make someone else an admin, so there's always one. Deleting for good (`DELETE /auth/erase`) makes the same checks, and also clears the member's draft, exercise list, and waiting workouts and foods from the phone.
 
-**Apple or Google on an existing account.** The first Apple or Google sign-in with an email that already has a confirmed Repnetic password asks for that password before linking (409, then the form's "Add Google and log in"). Otherwise someone who signed up with your address, if you confirmed it by mistake, would keep their password beside your Google. An account that was never confirmed is linked straight away and its password stops working. ID tokens are only taken within 10 minutes of Apple or Google making them, so a copy left behind is soon useless; the website also deletes the copy the Google plugin keeps in `localStorage`.
+**Apple or Google on an existing account.** The first Apple or Google sign-in with an email that already has a confirmed Repnetic password asks for that password before linking (409, then the form's "Add Google and log in"). Otherwise someone who signed up with your address, if you confirmed it by mistake, would keep their password beside your Google. An account that was never confirmed is linked straight away and its password stops working. ID tokens are only taken within 10 minutes of Apple or Google making them, so a copy left behind is soon useless; the website also deletes the copy the Google plugin keeps in `localStorage`. Apple's own token, kept only to end the sign-in when the account is deleted, is sealed with `TOTP_KEY` like a 2FA secret.
 
 Every security change (password, 2FA, reset, a new Apple or Google sign-in on an existing account) emails the member.
 
@@ -612,7 +652,7 @@ The API works on at most 100 requests at once, and at most 20 from one client IP
 **Database**
 
 - The API connects as `gym_app`, which can't change table structure, and can delete a member only through `dbo.DeleteMember`, which takes only the one the connection is tagged with.
-- Row-level security covers workouts, the one in progress, routines, food, saved meals, water, weigh-ins, measurements and the health profile. Every query on them is filtered to the member the connection is tagged with, so a missing `WHERE` clause still can't leak another member's. `authenticate()` sets the tag; a PT's connection is tagged as their client, once the link between them is checked. Because that tag is read-only for the connection's life, the API opens a new connection per request rather than pooling.
+- Row-level security covers workouts, the one in progress, routines, food, saved meals, water, weigh-ins, measurements and the health profile. Every query on them is filtered to the member the connection is tagged with, so a missing `WHERE` clause still can't leak another member's. `authenticate()` sets the tag; a PT's connection is tagged as their client, once the link between them is checked. Connections are used again, as opening one is slow: when a request ends, however it ends, `wipe()` in `state.rs` undoes anything unfinished and takes the tag off, and a connection that can't prove it's clean is closed. `schema.sql` also limits each query to one processor core (`MAXDOP = 1`), because SQL Server can read the tag wrong on a reused connection when it splits a query; the API won't start without it.
 - All SQL uses parameters (`@P1`, `@P2`), never values pasted into strings.
 
 ### Data model
@@ -668,7 +708,7 @@ Logging and finishing a workout work with no signal, and so does logging food on
 - **Outbox** (`outbox.js`): finished workouts, and foods logged with no signal, are stored in `localStorage` with the member's user id (read from the access token). They're sent right after Finish, after login or a token refresh, and when the browser comes back online. A sent one is removed; a network or server error leaves it for another try 30 s later; a workout the server refuses (400, say) is kept and marked with the reason, and the dashboard offers to open it on the workout screen to fix (it's queued with its draft), or to discard it. The tick button only allows sets inside the API's limits (`setLimits.js`), so this should be rare. Only the signed-in member's workouts are sent, so a shared phone can't upload one member's workout to another's account.
 - **Phone storage full**: the workout goes on, with a warning that it isn't kept on the phone, and Finish sends it straight to the server and waits for the answer.
 - **Waiting count**: the nav bar shows how much is waiting, and the dashboard and Account screen how many workouts, through `useSyncExternalStore`. Logging out keeps them on the device.
-- **Service worker** (`public/sw.js`): on install it keeps the page and every file listed in `asset-manifest.json` (which `vite build` writes), except languages this phone hasn't used, so offline works from the first visit. Files under `/assets/` never change (their names carry a hash), so they're served from the cache first; the page is served from the cache too while a fresh copy downloads for the next open (so a new build shows one open late). Every address gets that one copy, kept under `/`, so `/?membership=done` can't keep an old build, and icons try the network first. That fresh page only replaces the kept one once every file of its build is kept too, so the next open works with no signal. Files from before the previous build are deleted at the same time; the previous build's stay, because the page on screen may still be that build and load a file late (the barcode scanner). It never caches `/api/` requests, and it's only registered in production builds.
+- **Service worker** (`public/sw.js`): on install it keeps the page and every file listed in `asset-manifest.json` (which `vite build` writes), except languages this phone hasn't used, so offline works from the first visit. Files under `/assets/` never change (their names carry a hash), so they're served from the cache first; the page is served from the cache too while a fresh copy downloads for the next open (so a new build shows one open late). Every address gets that one copy, kept under `/`, so `/?membership=done` can't keep an old build, and icons try the network first. That fresh page only replaces the kept one once every file of its build is kept too, so the next open works with no signal. If a newer deploy has already removed one of them, the site answers with the page instead; that's never kept as a script, and the next open tries again. Files from before the previous build are deleted at the same time; the previous build's stay, because the page on screen may still be that build and load a file late (the barcode scanner). It never caches `/api/` requests, and it's only registered in production builds.
 - **Exercise library**: the picker keeps its copy of the full list in `localStorage` and uses it when the API can't be reached, or hasn't answered within 4 s.
 
 ### Muscle map, plate calculator and admin
@@ -694,6 +734,7 @@ The language a member picks is kept on the phone, so the app opens in it with no
 - **To change a text**, edit it in the language's file. **To add one**, put it in `en.json` and in every other language's file: the tests fail until each has it with the same gaps. Texts only admins see go in `en.json` alone.
 - **To add a language**, copy `en.json` in both folders, translate it, and add its line to `LANGUAGES` in `gym-web/src/text.js` and to `FILES` in `gym-api/src/text.rs`.
 - **Dates and numbers** come from the browser, for the language and the phone's region (`dateOf` and `num` in `text.js`). Few browsers know Māori dates, so those names are in `text.js`.
+- **In the Swift and Kotlin apps** the texts are in `Repnetic/Repnetic/Localizable.xcstrings` (open it in Xcode) and in `strings.xml` in each `RepneticAndroid/app/src/main/res/values…` folder. Names the code has in English (muscles, foods, ready-made plans) are in `Names.xcstrings` and in `names.json` in each `raw…` folder. `WordsTests` fails if the iPhone app lacks a text in a language, and an Android release build does for its own. The iPhone app's language is picked in the phone's Settings, which the Language row opens; the Android app has its own list.
 - **Still English everywhere**: the Admin and discount-code screens, the privacy policy and terms (the English is the one that counts), exercise names and steps, the food library, and the log export, so a file from one language can be read back in another.
 
 The translations haven't been checked by native speakers yet.
@@ -718,9 +759,11 @@ The translations haven't been checked by native speakers yet.
 | `rest-seconds`       | Default rest time                                |
 | `rest-seconds-<id>`  | One exercise's own rest time, picked on its card |
 | `top-plate`          | Largest plate to use in the calculator           |
+| `bar`                | Bar weight last picked (`bar-lb` in lb)          |
 | `show-calories`      | Whether the Calories tab and card show           |
 | `show-workout`       | Whether the Workout tab and card show            |
 | `show-recipes`       | Whether Recipes shows on Calories and Add food   |
+| `page-shape`         | What a page had last time, for its loader        |
 | `language`           | The language picked, `en` when there's none      |
 
 ## API reference
@@ -758,6 +801,8 @@ Repnetic/
 │   └── backup-db.ps1          Nightly database backup, on the Windows PC
 ├── wrangler.jsonc             How Cloudflare serves the live site
 ├── .github/workflows/ci.yml   Checks on pull requests and main; builds the Android app from main
+├── Repnetic/                  The iPhone app, Swift and SwiftUI
+├── RepneticAndroid/           The Android app, Kotlin and Jetpack Compose
 ├── gym-api/                   Rust API
 │   ├── text/                  Every sentence the API says, a file per language
 │   ├── sql/schema.sql         Every table, column and index
@@ -767,6 +812,7 @@ Repnetic/
 │       ├── main.rs            Settings, start-up checks, routes
 │       ├── text.rs            Gives those sentences in the member's language
 │       ├── state.rs           Shared state, DB connection and query helpers, rate limits, email
+│       ├── dates.rs           Days and moments, as the database and the apps store and send them
 │       ├── extractors.rs      Who may call a route (AuthUser, AdminUser…), password check and lockout
 │       ├── tokens.rs          JWTs and the refresh cookie
 │       ├── passwords.rs       Argon2, password rules, TOTP, recovery codes
@@ -784,6 +830,7 @@ Repnetic/
 │       ├── marketing.rs       Who said yes to marketing emails, and who said stop
 │       ├── coaching.rs        A PT and their clients
 │       ├── messages.rs        Chat between a PT and a client
+│       ├── missed_mail.rs     Emails that didn't go, and the owner's morning email about them
 │       ├── push.rs            Phone notifications
 │       ├── reminders.rs       Reminders to train and weigh in
 │       ├── nutrition.rs       Calories: health profile, food log, recipes, weigh-ins, barcode lookup
@@ -793,7 +840,7 @@ Repnetic/
 └── gym-web/                   React website
     ├── public/sw.js           Service worker (offline app shell)
     ├── vite.config.js         Dev server, /api proxy, and the live site's security headers
-    ├── ios/, android/         The phone apps' projects (Capacitor)
+    ├── ios/, android/         The older phone apps' projects (Capacitor)
     ├── IOS.md                 Running it as an iPhone app
     └── src/                   The main files
         ├── text/              Every word the app shows, a file per language
@@ -821,7 +868,6 @@ Repnetic/
 
 ## Known limitations
 
-- A new database connection per request (no pool), because of the row-level security tag.
 - The exercise picker shows the first 50 matches.
 
 Smaller ones are marked in the code with a `shortcut:` comment that says when to change them.

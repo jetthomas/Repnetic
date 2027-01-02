@@ -1,0 +1,121 @@
+{
+ "version": "2026-12-17",
+ "blocks": [
+  {
+   "kind": "p",
+   "text": "Repnetic is a workout and nutrition tracker run by Jet Thomas in Australia (\"we\"). By creating an account or using Repnetic you agree to these terms and to our <a href=\"https://repnetic.app/privacy\">privacy policy</a>. If you don't agree, please don't use Repnetic."
+  },
+  {
+   "kind": "h2",
+   "text": "Your health comes first"
+  },
+  {
+   "kind": "p",
+   "text": "Repnetic is a tracker, not a doctor, dietitian or coach. Suggested weights, calorie and macro targets, ready-made plans, recipes and food details are general information and estimates. They don't know your health, and they aren't medical advice."
+  },
+  {
+   "kind": "li",
+   "text": "Check with a doctor before starting a new training plan or diet, especially if you are pregnant, injured, have a medical condition, or have had an eating disorder."
+  },
+  {
+   "kind": "li",
+   "text": "Lift within your ability, warm up, use good form, and use a spotter or safety bars for heavy lifts. Stop if you feel pain, dizziness or shortness of breath."
+  },
+  {
+   "kind": "li",
+   "text": "Food details, including those from barcodes (from Open Food Facts), can be wrong. Check the label if it matters to you, for example with an allergy."
+  },
+  {
+   "kind": "p",
+   "text": "<b>Personal trainers</b> on Repnetic are independent. They don't work for us, and their advice is their own."
+  },
+  {
+   "kind": "h2",
+   "text": "Your account"
+  },
+  {
+   "kind": "li",
+   "text": "You must be 16 or over."
+  },
+  {
+   "kind": "li",
+   "text": "Keep your password to yourself. You're responsible for what's done with your account."
+  },
+  {
+   "kind": "li",
+   "text": "What you put into Repnetic stays yours. You let us store and show it so the app works, as the privacy policy explains."
+  },
+  {
+   "kind": "li",
+   "text": "Don't misuse Repnetic: no breaking the law, getting into other people's accounts, attacking or overloading the service, or copying its data with scripts. We may suspend or close an account that does, and we'll tell you why."
+  },
+  {
+   "kind": "h2",
+   "text": "Repnetic Plus"
+  },
+  {
+   "kind": "li",
+   "text": "Plus is a subscription. The price and how often you pay are shown before you pay, and Stripe takes the payment."
+  },
+  {
+   "kind": "li",
+   "text": "It renews automatically, charging the same card each period, until you cancel."
+  },
+  {
+   "kind": "li",
+   "text": "<b>Cancel any time</b> in Account, Manage membership. Plus then lasts to the end of the period you've paid for, and you won't be charged again."
+  },
+  {
+   "kind": "li",
+   "text": "If a payment fails, we'll ask you to update your card, and Plus may stop until you do."
+  },
+  {
+   "kind": "li",
+   "text": "If the price goes up, we'll email you at least 30 days before it applies to you, so you can cancel first."
+  },
+  {
+   "kind": "h2",
+   "text": "Refunds"
+  },
+  {
+   "kind": "p",
+   "text": "Our services come with guarantees that can't be excluded under the Australian Consumer Law. If Plus doesn't work as described, email <a href=\"mailto:support@repnetic.app\">support@repnetic.app</a> and we'll fix it, or refund you. For a major failure you can cancel and get a refund for the time you haven't used."
+  },
+  {
+   "kind": "p",
+   "text": "Apart from that, cancelling stops future payments but doesn't refund the period you're in. If you were charged by mistake, for example twice, email us and we'll refund it."
+  },
+  {
+   "kind": "h2",
+   "text": "The service"
+  },
+  {
+   "kind": "p",
+   "text": "We work to keep Repnetic running and your data safe, but it may sometimes be down, and features may change. Export your data from Account from time to time if it matters to you. If we ever close Repnetic, we'll tell you at least 30 days before, so you can export your data, and refund Plus for any time you've paid for and won't get."
+  },
+  {
+   "kind": "h2",
+   "text": "Our liability"
+  },
+  {
+   "kind": "p",
+   "text": "Nothing in these terms limits your rights under the Australian Consumer Law. As far as the law allows, we aren't liable for injury, illness or loss from how you train or eat, or for indirect loss. Where the law lets us limit our liability for a failure of Plus, it is limited to supplying the service again or refunding what you paid."
+  },
+  {
+   "kind": "h2",
+   "text": "Changes"
+  },
+  {
+   "kind": "p",
+   "text": "We may update these terms. We'll change the date at the top, and tell you in the app or by email before a change that affects you applies. If you don't agree with a change, you can cancel Plus or delete your account."
+  },
+  {
+   "kind": "h2",
+   "text": "Law and contact"
+  },
+  {
+   "kind": "p",
+   "text": "These terms are governed by Australian law. For a question, a refund or a complaint, email <a href=\"mailto:support@repnetic.app\">support@repnetic.app</a>. We'll answer as soon as we can, and always within 30 days."
+  }
+ ]
+}

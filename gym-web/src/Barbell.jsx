@@ -1,4 +1,4 @@
-import { num } from './text';
+import { num, t } from './text';
 
 // How a plate is drawn, by weight: [width, height, colour] in px, heaviest first, in the colours of a
 // competition set. The light ones are too thin for their number
@@ -24,13 +24,30 @@ const LOOK = {
 
 // One end of a loaded bar; `both`: the other end too, where the screen is wide enough for it. `side` is
 // the plates on an end, heaviest first (plates.js). Hidden from screen readers: the line under it says
-// the same
-export default function Barbell({ side, unit, both = false }) {
+// the same. `onTake(i)` makes each plate a button that takes it off, wide enough to tap
+export default function Barbell({ side, unit, both = false, onTake }) {
   const end = (
     <>
       <span className="barbell-collar" />
       {side.map((p, i) => {
         const [width, height, colour] = LOOK[unit][p];
+        if (onTake)
+          return (
+            <button
+              key={i}
+              type="button"
+              className={`barbell-plate ${colour}`}
+              style={{ width: Math.max(width, 32), height }}
+              aria-label={t('plateSheet.takeOff', { plate: num(p), unit })}
+              onClick={(e) => {
+                // The last one's button goes with it: the focus moves to the plate beside it
+                if (i === side.length - 1) e.currentTarget.previousElementSibling.focus();
+                onTake(i);
+              }}
+            >
+              {num(p)}
+            </button>
+          );
         return (
           <span key={i} className={`barbell-plate ${colour}`} style={{ width, height }}>
             {width >= 20 && num(p)}
@@ -41,7 +58,7 @@ export default function Barbell({ side, unit, both = false }) {
     </>
   );
   return (
-    <div className="barbell" aria-hidden="true">
+    <div className="barbell" aria-hidden={!onTake}>
       {both && <span className="barbell-left">{end}</span>}
       <span className="barbell-bar" />
       {both ? <span className="barbell-right">{end}</span> : end}

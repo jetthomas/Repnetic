@@ -22,7 +22,14 @@ export default function InsightsCard({ token, insights: { data, error, reload } 
       ) : error ? (
         <LoadFailed what={t('insightsCard.whatsWorking2')} onRetry={reload} />
       ) : (
-        <Skeleton lines={4} />
+        <>
+          <p className="row-sub explain" aria-hidden="true">
+            <span className="skeleton-text">
+              {t('insightsCard.logFoodOn4Or', { weeks: WEEKS })}
+            </span>
+          </p>
+          <Skeleton lines={4} />
+        </>
       )}
     </section>
   );

@@ -282,7 +282,8 @@ IF COLUMNPROPERTY(OBJECT_ID('dbo.Users'), 'PasswordHash', 'AllowsNull') = 0
     ALTER TABLE dbo.Users ALTER COLUMN PasswordHash NVARCHAR(512) NULL;
 -- One row per Apple or Google account linked to a member. Subject is that service's id for the
 -- person, which never changes (an email can). Apple's refresh token is kept only to revoke it when
--- the member deletes their account, as Apple requires; AppleClientId is the app it was issued to
+-- the member deletes their account, as Apple requires, and sealed with TOTP_KEY like a 2FA secret;
+-- AppleClientId is the app it was issued to
 IF OBJECT_ID('dbo.UserLogins', 'U') IS NULL
     CREATE TABLE dbo.UserLogins (
         Id INT IDENTITY(1,1) PRIMARY KEY,
@@ -325,6 +326,7 @@ BEGIN
     DELETE FROM dbo.PushDevices WHERE UserId = @UserId;
     DELETE FROM dbo.Reminders WHERE UserId = @UserId;
     DELETE FROM dbo.WorkoutDrafts WHERE UserId = @UserId;
+    DELETE FROM dbo.MissedMail WHERE Email = @Email;
     -- PT coaching: their links either way, and invites sent to their email (KAN-28). By email only
     -- while no client took it: an email can move to another member, whose links and blocks it isn't.
     -- Their messages cascade, both ends' of them
@@ -622,4 +624,21 @@ IF OBJECT_ID('dbo.MarketingOptOuts', 'U') IS NULL
         Email NVARCHAR(256) NOT NULL PRIMARY KEY,
         OptedOutAt DATETIME2 NOT NULL
     );
+GO
+-- Emails that didn't go (missed_mail.rs), until the owner's morning email has named them, or 7 days. Held = 1:
+-- the app itself held it back, to stay under the mail provider's daily limit
+IF OBJECT_ID('dbo.MissedMail', 'U') IS NULL
+    CREATE TABLE dbo.MissedMail (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        At DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+        Email NVARCHAR(256) NOT NULL,
+        Subject NVARCHAR(200) NOT NULL,
+        Why NVARCHAR(300) NOT NULL,
+        Held BIT NOT NULL DEFAULT 0
+    );
+GO
+-- Each query runs on one processor core. Row-level security reads the member's tag from the connection,
+-- and the API reuses connections: split over several cores, SQL Server can read the tag wrong and give wrong
+-- rows (Microsoft's known issue for SESSION_CONTEXT). The API won't start without this
+ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 1;
 GO

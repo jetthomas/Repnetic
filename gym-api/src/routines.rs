@@ -7,7 +7,8 @@ use crate::extractors::{AuthUser, Member};
 use crate::models::{NewRoutine, Routine, RoutineExercise};
 use crate::passwords::{fits, plain};
 use crate::state::{
-    ApiResult, Db, all_rows, bad_request, batch, change_own, col, insert_id, internal, one_row,
+    ApiResult, Db, all_rows, bad_request, batch, begin_alone, change_own, col, insert_id, internal,
+    one_row,
 };
 use crate::text::t;
 use crate::workouts::{REPS, RIR, SET_KG, check_client_id, check_exercises};
@@ -143,14 +144,14 @@ pub async fn add_routine(
     let name = check_routine(r).map_err(bad_request)?;
     check_client_id(r.client_id.as_deref())?;
     check_exercises(db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
-    // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
-    batch(db, "BEGIN TRANSACTION").await?;
-    // Counted inside it and locked, like create_recipe, so two at once can't both take the last place
+    // If anything fails before COMMIT, giving the connection back undoes it all
+    begin_alone(db, user_id).await?;
+    // FORCESEEK as in create_recipe
     let counts = one_row(
         db,
         "SELECT COUNT(*) AS Total, COUNT(CASE WHEN SetByCoach = 0 THEN 1 END) AS Own,
                 COUNT(CASE WHEN ClientId = @P2 THEN 1 END) AS Same
-         FROM dbo.Routines WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @P1",
+         FROM dbo.Routines WITH (FORCESEEK) WHERE UserId = @P1",
         &[&user_id, &r.client_id],
     )
     .await?
@@ -191,7 +192,7 @@ pub async fn update_routine(
 pub async fn edit_routine(db: &mut Db, user_id: i32, id: i32, r: &NewRoutine) -> ApiResult<()> {
     let name = check_routine(r).map_err(bad_request)?;
     check_exercises(db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
-    // Same as add_routine: an early return closes the connection, which undoes the transaction
+    // Same as add_routine: an early return gives the connection back, which undoes the transaction
     batch(db, "BEGIN TRANSACTION").await?;
     change_own(
         db,

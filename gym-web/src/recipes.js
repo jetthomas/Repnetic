@@ -222,8 +222,9 @@ export const RECIPES = ROWS.map(([name, meal, servings, method, parts]) => ({
 // turned them off, kept on this device like the tab switches
 export const readyMadeShown = () => localStorage.getItem('show-ready-recipes') !== '0';
 export const showReadyMade = (on) => localStorage.setItem('show-ready-recipes', on ? '1' : '0');
-// Whether recipes show at all: the Recipes row on Calories and the list in Add food (Account's switch)
-export const recipesShown = () => localStorage.getItem('show-recipes') !== '0';
+// Whether recipes show at all: the Recipes row on Calories and the list in Add food. Off until the member
+// turns them on (Account's switch)
+export const recipesShown = () => localStorage.getItem('show-recipes') === '1';
 export const showRecipes = (on) => localStorage.setItem('show-recipes', on ? '1' : '0');
 
 // `eaten` servings of a recipe as one food entry: "Chicken pasta (1 serving)", with the recipe's

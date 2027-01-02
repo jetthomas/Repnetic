@@ -262,6 +262,7 @@ test('picking a recipe ingredient hands the foods back, a saved meal as all of i
 });
 
 test("Plus: recipes log a serving to the meal, the member's own first, then this meal's ready-made ones", async () => {
+  showRecipes(true);
   const shake = {
     id: 5,
     name: 'Shake',
@@ -306,6 +307,7 @@ test("Plus: recipes log a serving to the meal, the member's own first, then this
 });
 
 test('no recipes without Plus, while editing a food, or while picking ingredients', () => {
+  showRecipes(true);
   const food = {
     id: 9,
     name: 'Oats',
@@ -325,8 +327,8 @@ test('no recipes without Plus, while editing a food, or while picking ingredient
   expect(getRecipes).not.toHaveBeenCalled();
 });
 
-test("no recipes in Add food when they're switched off in Account, not even fetched", () => {
-  showRecipes(false);
+test("no recipes in Add food until they're switched on in Account, not even fetched", () => {
+  localStorage.removeItem('show-recipes');
   render(<FoodSheet token={token} plus date="2026-11-30" meal="lunch" onClose={vi.fn()} />);
   expect(screen.queryByRole('heading', { name: 'Recipes' })).toBeNull();
   expect(getRecipes).not.toHaveBeenCalled();

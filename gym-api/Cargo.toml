@@ -8,9 +8,10 @@ axum = "0.8"
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["compat"] }
 serde = { version = "1", features = ["derive"] }
-chrono = { version = "0.4", features = ["serde"] }
+# Its own time zones, so reminders work the same on any computer
+jiff = { version = "0.2", default-features = false, features = ["std", "serde", "tzdb-bundle-always"] }
 tiberius = { version = "0.13", default-features = false, features = ["tds73", 
-"rustls", "rustls-webpki-roots", "chrono"] }
+"rustls", "rustls-webpki-roots"] }
 argon2 = "0.6"
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 dotenvy = "0.15"
@@ -27,4 +28,3 @@ ring = "0.17"
 p256 = { version = "0.14", features = ["ecdh"] }
 base64 = "0.23"
 serde_json = "1"
-chrono-tz = "0.10"

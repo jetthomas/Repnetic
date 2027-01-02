@@ -58,11 +58,10 @@ export default function FirstDay({ token, profile, onDone }) {
   // Where two splits fit, the first: Ready-made plans on the Workout page has them all
   const [, daysLabel, splits] = DAYS.find(([id]) => id === days);
   const [splitId, splitName] = splits[0];
-  const plan = library
-    ? splitFor(goal ?? 'muscle', splitId, library, equipment === 'bodyweight')
-    : [];
+  const trainFor = goal ?? 'muscle'; // skipped: the usual sets and reps
+  const plan = library ? splitFor(trainFor, splitId, library, equipment === 'bodyweight') : [];
   const health = {
-    goal: goal && ABOUT_GOAL[goal][1],
+    goal: goal ? ABOUT_GOAL[goal][1] : 'maintain', // skipped: neither more food nor less
     birthDate: profile?.birthDate ?? null,
     sex: about.sex || null,
     heightCm: Number(about.height),
@@ -102,6 +101,23 @@ export default function FirstDay({ token, profile, onDone }) {
     });
   }
 
+  // On without an answer: the plan and the target then go by the usual one
+  function skip() {
+    if (step === 1) setGoal(null);
+    if (step === 2) {
+      setDays('3');
+      setEquipment('gym');
+    }
+    setSkipped(step === 3);
+    goTo(step + 1);
+  }
+
+  // At the top and at the bottom, wherever they look for a way out
+  const later = (
+    <button className="ghost-btn" type="button" onClick={() => leave(added.length > 0)}>
+      {t('firstDay.doThisLater')}
+    </button>
+  );
   const title = (text) => (
     <StepTitle tag="h1" className="page-title" id="first-step" key={step} focus={step > 1}>
       {text}
@@ -112,11 +128,7 @@ export default function FirstDay({ token, profile, onDone }) {
     <>
       <header className="nav first-nav">
         <Brand />
-        <div className="nav-right">
-          <button className="ghost-btn" type="button" onClick={() => leave(added.length > 0)}>
-            {t('firstDay.doThisLater')}
-          </button>
-        </div>
+        <div className="nav-right">{later}</div>
       </header>
       <main className="admin-content first-day">
         <form onSubmit={handleSubmit}>
@@ -173,7 +185,7 @@ export default function FirstDay({ token, profile, onDone }) {
                 <p className="row-sub">
                   {t('firstDay.aWeek', {
                     days: daysLabel,
-                    sets: setsText(GOALS.find(([id]) => id === goal)),
+                    sets: setsText(GOALS.find(([id]) => id === trainFor)),
                   })}
                 </p>
                 {plan.length > 0 ? (
@@ -216,19 +228,13 @@ export default function FirstDay({ token, profile, onDone }) {
                 ? t('firstDay.saving')
                 : t('firstDay.startWithThisPlan')}
           </StepFoot>
-          {step === 3 && (
-            <button
-              className="link-btn"
-              type="button"
-              onClick={() => {
-                setSkipped(true);
-                goTo(4);
-              }}
-            >
+          {step < 4 && (
+            <button className="link-btn" type="button" onClick={skip}>
               {t('firstDay.skipThisStep')}
             </button>
           )}
           {step === 4 && <p className="row-sub first-end">{t('firstDay.youCanChangeAllOf')}</p>}
+          {later}
         </form>
       </main>
     </>

@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::http::StatusCode;
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
-use chrono::Utc;
+use jiff::Timestamp;
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use ring::rand::{SecureRandom, SystemRandom};
 use sha2::{Digest, Sha256};
@@ -164,7 +164,7 @@ pub fn decode_secret(base32: &str) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("{e:?}"))
 }
 
-// The key 2FA secrets are sealed with, made from TOTP_KEY in .env
+// The key 2FA secrets (and Apple's refresh tokens) are sealed with, made from TOTP_KEY in .env
 pub fn totp_key(setting: &str) -> LessSafeKey {
     let key = Sha256::digest(setting.as_bytes());
     LessSafeKey::new(UnboundKey::new(&AES_256_GCM, key.as_slice()).expect("SHA-256 is 32 bytes"))
@@ -197,7 +197,7 @@ pub fn open_secret(key: &LessSafeKey, user_id: i32, stored: &str) -> Result<Vec<
     let mut sealed = sealed.to_vec();
     key.open_in_place(nonce, Aad::from(user_id.to_be_bytes()), &mut sealed)
         .map(|secret| secret.to_vec())
-        .map_err(|_| "a 2FA secret didn't open: was TOTP_KEY changed?".into())
+        .map_err(|_| "a sealed secret didn't open: was TOTP_KEY changed?".into())
 }
 
 // The TOTP checker for a member's stored (sealed) secret
@@ -284,7 +284,7 @@ pub async fn use_totp_code(db: &mut Db, id: i32, totp: &Totp, code: &str) -> Api
     if capped {
         return Err(too_many());
     }
-    let step = matched_step(totp, code, Utc::now().timestamp() as u64).ok_or_else(wrong)?;
+    let step = matched_step(totp, code, Timestamp::now().as_second() as u64).ok_or_else(wrong)?;
     // Saves the step only if it's newer than the last one used, so each code works once.
     // One UPDATE means two requests racing with the same code can't both pass.
     let saved = db

@@ -128,7 +128,7 @@ async fn main() -> ExitCode {
         .unwrap_or_default()
         .to_string();
 
-    let now = chrono::Utc::now().timestamp();
+    let now = jiff::Timestamp::now().as_second();
     let code = format!("KEYCHECK{}", now % 1_000_000);
     let ends = (now + 3600).to_string();
     let promo = stripe

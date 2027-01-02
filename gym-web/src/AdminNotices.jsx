@@ -11,6 +11,7 @@ import ConfirmDialog from './ConfirmDialog';
 import ErrorMsg from './ErrorMsg';
 import Field from './Field';
 import FieldError from './FieldError';
+import FieldMark from './FieldMark';
 import Skeleton from './Skeleton';
 import useFieldError from './useFieldError';
 import useLoad from './useLoad';
@@ -302,7 +303,10 @@ function NoticeForm({
         onChange={(e) => setTitle(e.target.value)}
       />
       <div className="field">
-        <label htmlFor={bodyId}>{bodyLabel}</label>
+        <label htmlFor={bodyId}>
+          {bodyLabel}
+          <FieldMark error={bodyError} shown={bodyField.shown} blank={!body} />
+        </label>
         {lines ? (
           <textarea id={bodyId} rows={4} maxLength={bodyMax} value={body} {...bodyField.props} />
         ) : (

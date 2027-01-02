@@ -3,40 +3,43 @@
 use std::sync::Arc;
 
 use axum::{Json, http::StatusCode};
-use chrono::{DateTime, Datelike, Days, Duration, NaiveDate, NaiveDateTime, TimeZone, Utc};
-use chrono_tz::Tz;
+use jiff::{civil::Time, tz::TimeZone};
 use serde_json::{Value, json};
 
+use crate::dates::{Day, Moment, OrNull};
 use crate::extractors::AuthUser;
 use crate::models::{Reminders, TrainReminder, WeighReminder};
 use crate::push::{REMINDER_KEPT, SENDING, devices_of, send};
 use crate::state::{
-    ApiResult, AppState, Db, all_rows, bad_request, col, connect, count_rows, internal, one_row,
-    set_user,
+    ApiResult, AppState, Db, all_rows, bad_request, batch, begin_alone, col, connect, count_rows,
+    internal, one_row, set_user,
 };
 use crate::text::{Language, fill, speaking_during, t};
 
 const EVERY_DAY: &str = "1234567";
 
 // `hour` o'clock on that day, there. An hour the clocks skip in spring is the one after it
-fn at(zone: Tz, day: NaiveDate, hour: i32) -> Option<DateTime<Utc>> {
-    let wall = day.and_hms_opt(u32::try_from(hour).ok()?, 0, 0)?;
-    zone.from_local_datetime(&wall)
-        .earliest()
-        .or_else(|| {
-            zone.from_local_datetime(&(wall + Duration::hours(1)))
-                .earliest()
-        })
-        .map(|t| t.to_utc())
+fn at(zone: &TimeZone, day: Day, hour: i32) -> Option<Moment> {
+    let time = Time::new(i8::try_from(hour).ok()?, 0, 0, 0).ok()?;
+    let wall = day.0.to_datetime(time);
+    zone.to_ambiguous_timestamp(wall)
+        .compatible()
+        .ok()
+        .map(Moment)
+}
+
+// By its name ("Australia/Sydney"); None for one there isn't
+fn zone_named(name: &str) -> Option<TimeZone> {
+    TimeZone::get(name).ok().filter(|zone| !zone.is_unknown())
 }
 
 // The first of `days` ("135" = Monday, Wednesday, Friday) at `hour`, after `now`
-fn next_at(zone: Tz, days: &str, hour: i32, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    let today = now.with_timezone(&zone).date_naive();
+fn next_at(zone: &TimeZone, days: &str, hour: i32, now: Moment) -> Option<Moment> {
+    let today = Day(now.0.to_zoned(zone.clone()).date());
     // Up to the same day next week, when today's has gone by
     (0..=7)
-        .filter_map(|n| today.checked_add_days(Days::new(n)))
-        .filter(|day| days.contains(&day.weekday().number_from_monday().to_string()))
+        .map(|n| today.plus(n))
+        .filter(|day| days.contains(&day.0.weekday().to_monday_one_offset().to_string()))
         .filter_map(|day| at(zone, day, hour))
         .find(|t| *t > now)
 }
@@ -73,7 +76,7 @@ pub async fn put_reminders(
     AuthUser(user_id, mut db): AuthUser,
     Json(r): Json<Reminders>,
 ) -> ApiResult<StatusCode> {
-    let zone: Tz = r.zone.parse().map_err(|_| bad_request(t("push.badZone")))?;
+    let zone = zone_named(&r.zone).ok_or_else(|| bad_request(t("push.badZone")))?;
     let wanted = [
         ("train", r.train.map(|t| (t.days, t.hour))),
         ("weigh", r.weigh.map(|w| (EVERY_DAY.to_string(), w.hour))),
@@ -91,34 +94,33 @@ pub async fn put_reminders(
                 if !(0..=23).contains(hour) {
                     return Err(bad_request(t("push.pickTime")));
                 }
-                next_at(zone, days, *hour, Utc::now()).map(|t| t.naive_utc())
+                next_at(&zone, days, *hour, Moment::now())
             }
         };
         let (days, hour) = reminder.unwrap_or_default();
         rows.push((kind, days, hour, next));
     }
+    // An early return gives the connection back, which undoes the transaction
+    begin_alone(&mut db, user_id).await?;
     for (kind, days, hour, next) in rows {
-        // Locked like put_health's row, so two saves at once can't both INSERT
         db.execute(
-            "SET XACT_ABORT ON;
-             BEGIN TRANSACTION;
-             DELETE FROM dbo.Reminders WITH (UPDLOCK, HOLDLOCK) WHERE UserId = @P1 AND Kind = @P2;
+            "DELETE FROM dbo.Reminders WHERE UserId = @P1 AND Kind = @P2;
              IF @P7 IS NOT NULL
                 INSERT INTO dbo.Reminders (UserId, Kind, Days, AtHour, Zone, Lb, NextAt)
-                VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7);
-             COMMIT;",
-            &[&user_id, &kind, &days, &hour, &zone.name(), &r.lb, &next],
+                VALUES (@P1, @P2, @P3, @P4, @P5, @P6, @P7);",
+            &[&user_id, &kind, &days, &hour, &r.zone, &r.lb, &OrNull(next)],
         )
         .await
         .map_err(internal)?;
     }
+    batch(&mut db, "COMMIT").await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 struct Due {
     user_id: i32,
     kind: String,
-    zone: Tz,
+    zone: TimeZone,
     lb: bool,
 }
 
@@ -138,17 +140,17 @@ pub async fn send_due(state: &Arc<AppState>) -> ApiResult<()> {
             let (user_id, kind): (i32, &str) = (col(r, "UserId")?, col(r, "Kind")?);
             let (zone, days): (&str, &str) = (col(r, "Zone")?, col(r, "Days")?);
             let hour = col(r, "AtHour")?;
-            let was: NaiveDateTime = col(r, "NextAt")?;
-            let now = Utc::now();
-            let readable = zone
-                .parse::<Tz>()
-                .ok()
-                .and_then(|zone| Some((zone, next_at(zone, days, hour, now)?)));
+            let was: Moment = col(r, "NextAt")?;
+            let now = Moment::now();
+            let readable = zone_named(zone).and_then(|zone| {
+                let next = next_at(&zone, days, hour, now)?;
+                Some((zone, next))
+            });
             // One that can't be read (a time zone dropped in an update, say) is put off a day, or it
             // would be first in line each minute and nobody after it would get theirs
             let next = readable
-                .map_or(now + Duration::days(1), |(_, next)| next)
-                .naive_utc();
+                .as_ref()
+                .map_or(now.plus_minutes(24 * 60), |(_, next)| *next);
             let claimed = db
                 .execute(
                     "UPDATE dbo.Reminders SET NextAt = @P4
@@ -165,7 +167,7 @@ pub async fn send_due(state: &Arc<AppState>) -> ApiResult<()> {
                 continue;
             };
             // An hour late, after the API was down, is no use to them: wait for the next one
-            if claimed == 1 && now.naive_utc() - was < Duration::hours(1) {
+            if claimed == 1 && now < was.plus_minutes(60) {
                 let state = state.clone();
                 let due = Due {
                     user_id,
@@ -195,7 +197,7 @@ async fn remind(state: &Arc<AppState>, due: &Due) -> ApiResult<()> {
     }
     // Their own rows only, as for one of their own requests
     set_user(&mut db, due.user_id).await.map_err(internal)?;
-    let today = Utc::now().with_timezone(&due.zone).date_naive();
+    let today = Day(Moment::now().0.to_zoned(due.zone.clone()).date());
     let language = one_row(
         &mut db,
         "SELECT Language FROM dbo.Users WHERE Id = @P1",
@@ -219,10 +221,8 @@ async fn remind(state: &Arc<AppState>, due: &Due) -> ApiResult<()> {
 }
 
 // None when they've trained today, or are training now
-async fn train_text(db: &mut Db, due: &Due, today: NaiveDate) -> ApiResult<Option<Value>> {
-    let midnight = at(due.zone, today, 0)
-        .ok_or_else(|| internal("no midnight there today"))?
-        .naive_utc();
+async fn train_text(db: &mut Db, due: &Due, today: Day) -> ApiResult<Option<Value>> {
+    let midnight = at(&due.zone, today, 0).ok_or_else(|| internal("no midnight there today"))?;
     let done = count_rows(
         db,
         "SELECT (SELECT COUNT(*) FROM dbo.Workouts WHERE UserId = @P1 AND [Date] >= @P2)
@@ -260,7 +260,7 @@ async fn train_text(db: &mut Db, due: &Due, today: NaiveDate) -> ApiResult<Optio
 }
 
 // None when they've weighed in today
-async fn weigh_text(db: &mut Db, due: &Due, today: NaiveDate) -> ApiResult<Option<Value>> {
+async fn weigh_text(db: &mut Db, due: &Due, today: Day) -> ApiResult<Option<Value>> {
     let last = one_row(
         db,
         "SELECT TOP 1 [Date], Kg FROM dbo.BodyWeights WHERE UserId = @P1 ORDER BY [Date] DESC",
@@ -268,7 +268,7 @@ async fn weigh_text(db: &mut Db, due: &Due, today: NaiveDate) -> ApiResult<Optio
     )
     .await?;
     let body = match last {
-        Some(r) if col::<NaiveDate>(&r, "Date")? >= today => return Ok(None),
+        Some(r) if col::<Day>(&r, "Date")? >= today => return Ok(None),
         Some(r) => fill(
             "push.lastWeight",
             &[("weight", &weight(col(&r, "Kg")?, due.lb))],
@@ -294,13 +294,13 @@ fn weight(kg: f64, lb: bool) -> String {
 mod tests {
     use super::*;
 
-    fn utc(s: &str) -> DateTime<Utc> {
-        s.parse().unwrap()
+    fn utc(s: &str) -> Moment {
+        Moment(s.parse().unwrap())
     }
 
     #[test]
     fn the_next_reminder_is_at_the_members_own_hour() {
-        let sydney: Tz = "Australia/Sydney".parse().unwrap();
+        let sydney = &zone_named("Australia/Sydney").unwrap();
         // Wednesday 23 December 2026, 5 pm there (UTC+11 in summer): today at 6, then Friday's
         let now = utc("2026-12-23T06:00:00Z");
         assert_eq!(

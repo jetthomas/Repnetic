@@ -8,9 +8,9 @@ use axum::{
     extract::ConnectInfo,
     http::{HeaderMap, StatusCode},
 };
-use chrono::NaiveDateTime;
 use tiberius::Row;
 
+use crate::dates::Moment;
 use crate::extractors::{AdminUser, AuthUser};
 use crate::models::{MarketingAddress, MarketingChoice, MarketingList, Unsubscribe};
 use crate::passwords::{fits, valid_email};
@@ -90,7 +90,7 @@ pub async fn list_marketing(AdminUser(_, mut db): AdminUser) -> ApiResult<Json<M
     let address = |row: &Row| -> ApiResult<MarketingAddress> {
         Ok(MarketingAddress {
             email: col::<&str>(row, "Email")?.to_string(),
-            at: col::<NaiveDateTime>(row, "At")?.and_utc(),
+            at: col::<Moment>(row, "At")?,
         })
     };
     // Only an address its owner confirmed: anyone can sign up with someone else's and tick the box.

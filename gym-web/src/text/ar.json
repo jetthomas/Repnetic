@@ -161,7 +161,7 @@
     "terms": "الشروط",
     "dashboard": "الرئيسية",
     "workoutAndCalorieTracker": "متتبع التمارين والسعرات",
-    "emailConfirmedLogInTo": "تم تأكيد البريد. سجّل الدخول للمتابعة.",
+    "emailConfirmedLogInTo": "تم تأكيد البريد. سجّل الدخول هنا أو في التطبيق.",
     "emailChangedLogInTo": "تم تغيير البريد. سجّل الدخول للمتابعة.",
     "yourSessionExpiredLogIn": "انتهت جلستك. سجّل الدخول من جديد.",
     "backToDashboard": "العودة إلى الرئيسية",
@@ -578,6 +578,7 @@
     "eachSide": "كل جانب {list}",
     "justTheBar": "البار فقط",
     "typeAWeightToSee": "اكتب وزنًا لرؤية الأقراص",
+    "changePlates": "تغيير الأقراص",
     "bodyWeight": "وزن الجسم <0>{weight} {unit}</0>",
     "addedWeightGoesIn": "الوزن المضاف في خانة ‎+{unit}",
     "tryTodayYouHitEvery": "جرّب {weight} {unit} اليوم: أكملت كل التكرارات المرة الماضية.",
@@ -948,6 +949,7 @@
     "backToLogin": "العودة إلى الدخول"
   },
   "loginForm": {
+    "openTheApp": "فتح التطبيق",
     "enterYourCode": "أدخل رمزك",
     "checking": "جارٍ التحقق…",
     "enterCode": "إدخال الرمز",
@@ -1018,7 +1020,9 @@
     "use128CharactersOrFewer": "استخدم 128 حرفًا أو أقل.",
     "useAtLeast10Characters": "استخدم 10 أحرف على الأقل.",
     "addASymbolLike": "أضف رمزًا مثل ! @ # $.",
-    "atLeast10CharactersIncluding": "10 أحرف على الأقل، منها رمز مثل ! @ # $"
+    "n10CharactersOrMore": "10 أحرف أو أكثر",
+    "aSymbolLike": "رمز مثل ! @ # $",
+    "countOf10": "{count} من 10"
   },
   "nextUp": {
     "upNext": "التالي",
@@ -1056,7 +1060,11 @@
     "eachSide": "كل جانب: {list}",
     "justTheBar": "البار فقط.",
     "thatMakesTheClosestThese": " يعطي ذلك {total} {unit}، وهو أقرب ما تصل إليه هذه الأقراص.",
-    "typeAWeight": "اكتب وزنًا لترى الأقراص على كل جانب."
+    "typeAWeight": "اكتب وزنًا لترى الأقراص على كل جانب.",
+    "addToEachSide": "أضف إلى كل جانب",
+    "takeOff": "أزل {plate} {unit}",
+    "cancel": "إلغاء",
+    "use": "استخدم {weight} {unit}"
   },
   "plusLock": {
     "isPartOfRepneticPlus": "{feature} جزء من Repnetic Plus.",
@@ -1275,7 +1283,7 @@
     "timeToBeRemindedTo2": "وقت التذكير بقياس الوزن"
   },
   "resetPasswordForm": {
-    "passwordUpdatedLogInWith": "تم تحديث كلمة المرور. سجّل الدخول بالجديدة.",
+    "passwordUpdatedLogInWith": "تم تحديث كلمة المرور. سجّل الدخول بالجديدة هنا أو في التطبيق.",
     "newPassword": "كلمة مرور جديدة",
     "saving": "جارٍ الحفظ…",
     "saveNewPassword": "حفظ كلمة المرور الجديدة",

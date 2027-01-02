@@ -3,12 +3,14 @@ mod auth;
 mod billing;
 mod captcha;
 mod coaching;
+mod dates;
 mod discounts;
 mod drafts;
 mod exercises;
 mod extractors;
 mod marketing;
 mod messages;
+mod missed_mail;
 mod models;
 mod notices;
 mod nutrition;
@@ -59,6 +61,7 @@ use crate::coaching::{
     client_workout, client_workouts, decline_coach, edit_client_routine, end_client, end_coach,
     invite_client, list_clients, my_coach, remove_client_routine, set_client_targets,
 };
+use crate::dates::Moment;
 use crate::discounts::{create_discount, list_discounts, turn_off_discount};
 use crate::drafts::{delete_draft, get_draft, put_draft};
 use crate::exercises::{
@@ -85,10 +88,10 @@ use crate::passwords::totp_key;
 use crate::push::{add_push, push_key, remove_push};
 use crate::reminders::{get_reminders, put_reminders, send_due};
 use crate::routines::{create_routine, delete_routine, list_routines, update_routine};
-use crate::social::{Apple, GOOGLE_KEYS, Provider, social_login};
+use crate::social::{Apple, GOOGLE_KEYS, Provider, apple_to_android, social_login};
 use crate::state::{
-    ApiResult, AppState, Db, IN_FLIGHT, PER_CLIENT, TIME_LIMIT, batch, busy_limit, client_error,
-    connect, count_rows, http_client, internal, ip_limit, one_row,
+    ApiResult, AppState, Db, IN_FLIGHT, Idle, PER_CLIENT, TIME_LIMIT, batch, busy_limit,
+    client_error, connect, count_rows, http_client, internal, ip_limit, one_row,
 };
 use crate::text::speak_theirs;
 use crate::two_factor::{seal_old_secrets, totp_confirm, totp_disable, totp_setup, totp_verify};
@@ -174,7 +177,7 @@ fn db_config() -> Config {
         db_config.trust_cert(); // development only: accepts SQL Server's self-signed certificate
     } else if let Ok(ca) = env::var("DB_CA_CERT") {
         // The certificate SQL Server was given (README), so checks stay on. The built-in roots
-        // replace the OS store, which would be loaded again for every request's new connection
+        // replace the OS store, which would be loaded again for every new connection
         db_config.trust_webpki_roots();
         db_config.trust_cert_ca(ca);
     }
@@ -280,6 +283,23 @@ async fn init_db(state: &AppState) {
     )
     .await
     .expect("Marketing emails aren't set up: run their parts of sql/schema.sql and sql/security.sql");
+    // Written only when an email doesn't go, so nobody would notice
+    batch(&mut db, "SELECT TOP 0 Id FROM dbo.MissedMail")
+        .await
+        .expect("dbo.MissedMail is missing or gym_app can't use it: run its parts of sql/schema.sql and sql/security.sql");
+    // Without it SQL Server can read the member's tag wrong on a reused connection (state::wipe)
+    let one_core = count_rows(
+        &mut db,
+        "SELECT COUNT(*) FROM sys.database_scoped_configurations
+         WHERE name = 'MAXDOP' AND TRY_CAST(value AS INT) = 1",
+        &[],
+    )
+    .await
+    .expect("could not read the database's settings");
+    assert_eq!(
+        one_core, 1,
+        "MAXDOP isn't 1, so members could be shown wrong rows: run the last part of sql/schema.sql"
+    );
     // The hourly clean-up runs it, or unanswered invites outstay the 30 days the privacy policy promises
     let can_expire = one_row(
         &mut db,
@@ -408,6 +428,12 @@ fn routes(state: Arc<AppState>) -> Router {
         // signed-in request. Limited, a gym's shared Wi-Fi ran out of tries and signed members out
         .route("/auth/refresh", post(refresh))
         .route("/auth/logout", post(logout))
+        // Apple's sign-in page posts here for the Android app. Not per-IP limited: it only passes the
+        // answer on, and /auth/social checks it
+        .route(
+            "/auth/apple/android",
+            post(apple_to_android).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
         .route("/account", get(get_profile))
         .route("/account/avatar", put(put_avatar).delete(delete_avatar))
         .route("/account/name", put(put_name))
@@ -614,6 +640,7 @@ async fn main() {
 
     let state = Arc::new(AppState {
         db_config: db_config(),
+        idle: Idle::default(),
         jwt_secret,
         totp_key: totp_key(&totp_setting),
         // Required: a forgotten one would quietly put localhost links in every email and Stripe redirect
@@ -670,6 +697,7 @@ async fn main() {
                 let _ = batch(&mut db, "EXEC dbo.PruneEvents").await;
                 let _ = batch(&mut db, "EXEC dbo.ExpireSignUps").await;
             }
+            let _ = missed_mail::morning_report(&cleanup_state, Moment::now()).await;
         }
     });
     // Reminders to train and to weigh in. Every process looks each minute; send_due makes sure only one

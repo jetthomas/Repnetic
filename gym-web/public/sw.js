@@ -11,6 +11,11 @@ const builtFiles = (manifest) =>
     ),
   ].map((f) => `/${f}`);
 
+// The site answers with the app's page, and a 200, for a file a deploy has removed. Kept as a script,
+// it would open the app blank
+const isBuilt = (response) =>
+  response.ok && !response.headers.get('content-type')?.includes('text/html');
+
 // Keeps a build's files (only the ones not kept yet), then drops files from before the previous build.
 // The previous build stays: the page on screen may still be it, and it loads some files only when
 // they're used (the barcode scanner), which after a deploy the server no longer has
@@ -23,7 +28,10 @@ async function keepBuild(cache, manifest) {
   const wanted = Object.entries(now).filter(
     ([source]) => !source.startsWith('src/text/') || kept.has(`/${before[source]?.file}`),
   );
-  await cache.addAll(builtFiles(Object.fromEntries(wanted)).filter((f) => !kept.has(f)));
+  const missing = builtFiles(Object.fromEntries(wanted)).filter((f) => !kept.has(f));
+  const files = await Promise.all(missing.map((f) => fetch(f)));
+  if (!files.every(isBuilt)) throw new Error("This build's files are gone: a newer one is out");
+  await Promise.all(missing.map((f, i) => cache.put(f, files[i])));
   await cache.put(MANIFEST, manifest);
   for (const req of await cache.keys()) {
     const path = new URL(req.url).pathname;
@@ -132,8 +140,9 @@ async function keepPage() {
 }
 
 function fetchAndKeep(request) {
+  const isAsset = new URL(request.url).pathname.startsWith('/assets/');
   return fetch(request).then((response) => {
-    if (response.ok) {
+    if (isAsset ? isBuilt(response) : response.ok) {
       const copy = response.clone();
       caches.open(CACHE).then((cache) => cache.put(request, copy));
     }

@@ -8,15 +8,21 @@ import { t } from './text';
 
 // The last 7 days at a glance: the muscles trained on a body map, then how much. The figures come from
 // the workouts History already loaded. A line, not three zeros, for a quiet week; "–" for time when
-// none was recorded (workouts logged afterwards). The Progress page has every muscle's number
+// none was recorded (workouts logged afterwards). The Progress page has every muscle's number.
+// `workouts` undefined: still loading, so the body's unshaded and the figures are on grey
 export default function RecapCard({ token, plus, workouts, onOpenProgress }) {
-  const week = lastWeek(workouts);
-  const quiet = week.workouts === 0;
+  const waiting = !workouts;
+  const week = lastWeek(workouts ?? []);
+  const quiet = !waiting && week.workouts === 0;
   const {
     data: rows,
     error,
     reload,
-  } = useLoad(() => (quiet ? null : getMuscles(token, 7)), [token, quiet], 'week-muscles');
+  } = useLoad(
+    () => (quiet || waiting ? null : getMuscles(token, 7)),
+    [token, quiet, waiting],
+    'week-muscles',
+  );
   const trained = (rows ?? []).filter((r) => r.sets > 0).sort((a, b) => b.sets - a.sets);
 
   return (
@@ -49,7 +55,12 @@ export default function RecapCard({ token, plus, workouts, onOpenProgress }) {
           )}
         </>
       )}
-      {!quiet && <StatRow stats={weekStats(week)} />}
+      {!quiet && (
+        <StatRow
+          stats={weekStats(week)}
+          {...(waiting && { className: 'stat-grid stat-row waiting', 'aria-hidden': true })}
+        />
+      )}
       <button
         className="outline-btn wide"
         type="button"

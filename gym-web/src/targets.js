@@ -58,6 +58,9 @@ export function age(birthDate, today = new Date()) {
   return today.getFullYear() - y - (hadBirthday ? 0 : 1);
 }
 
+// In a real target's place while it loads, its numbers hidden on grey (.waiting in index.css)
+export const STAND_IN = { kcal: 2000, proteinG: 150, carbsG: 200, fatG: 60 };
+
 // Daily calories and macro grams for a profile, or null when there isn't enough to work them out.
 // The member's own macros win (all three, which make the calories), then their own kcalTarget, then
 // an estimate (the Mifflin-St Jeor formula). `raised` is there only when that estimate was too low to

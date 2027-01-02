@@ -57,12 +57,20 @@ const button = (name) => screen.queryByRole('button', { name });
 // A reload: until the profile comes, every card keeps its place and the Plus card stays quiet, so
 // nothing jumps or flashes white when it arrives
 test('while the profile loads, the page holds its shape', () => {
-  renderAccount({ profile: null });
+  renderAccount({ profile: null, plus: undefined });
   const plusCard = screen.getByRole('heading', { name: 'Repnetic Plus' }).closest('section');
   expect(plusCard.classList.contains('plus')).toBe(false);
   screen.getByRole('heading', { name: 'Name and sign-in' });
   expect(button('Change name').disabled).toBe(true);
   expect(button('Change email').disabled).toBe(true);
+});
+
+test('a member known to be on the free plan sees Upgrade at once, before the profile loads', () => {
+  renderAccount({ profile: null });
+  expect(button('Upgrade')).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'Repnetic Plus' }).classList.contains('plus')).toBe(
+    true,
+  );
 });
 
 // The last column: the card is the white one, as there's something to do (join, or fix a payment)
@@ -127,7 +135,7 @@ test('preferences are saved where the workout and weight screens read them', () 
   fireEvent.click(screen.getByRole('switch', { name: /^Show RIR on sets/ }));
   expect(rirShown()).toBe(true);
   fireEvent.click(screen.getByRole('switch', { name: /^Recipes/ }));
-  expect(recipesShown(), 'on until switched off').toBe(false);
+  expect(recipesShown(), 'off until switched on').toBe(true);
 });
 
 test('the tab switches tell App, which keeps them', () => {

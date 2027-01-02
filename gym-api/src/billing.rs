@@ -11,11 +11,12 @@ use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, NaiveDateTime, Utc};
+use jiff::Timestamp;
 use serde_json::Value;
 use tiberius::Row;
 use tokio::{sync::OnceCell, time::Instant};
 
+use crate::dates::{Moment, OrNull};
 use crate::extractors::{AuthUser, PLUS_STATUSES};
 use crate::models::{CheckoutChoice, PlusPrice, RedirectUrl};
 use crate::state::{
@@ -245,7 +246,7 @@ pub async fn webhook(
         signature,
         &body,
         &state.stripe_webhook_secret,
-        Utc::now().timestamp(),
+        Timestamp::now().as_second(),
     ) {
         return StatusCode::BAD_REQUEST;
     }
@@ -317,7 +318,7 @@ async fn sync_customer(state: &AppState, customer: &str) -> ApiResult<Option<Str
     let mut db = connect(state).await.map_err(internal)?;
     db.execute(
         "UPDATE dbo.Users SET MembershipStatus = @P1, MembershipEndsAt = @P2 WHERE StripeCustomerId = @P3",
-        &[&status, &ends, &customer],
+        &[&status, &OrNull(ends), &customer],
     )
     .await
     .map_err(internal)?;
@@ -439,10 +440,7 @@ fn price_of(price: &Value) -> Option<PlusPrice> {
 // `product` (plus_product) count. One that gives Plus wins; then one still open that can still bill
 // (unpaid, incomplete, paused: can_join refuses it), so joining again or leaving waits on it; otherwise
 // the newest (Stripe lists newest first)
-fn best_subscription<'a>(
-    subs: &'a [Value],
-    product: &str,
-) -> (Option<&'a str>, Option<NaiveDateTime>) {
+fn best_subscription<'a>(subs: &'a [Value], product: &str) -> (Option<&'a str>, Option<Moment>) {
     let mut plus = subs.iter().filter(|s| {
         s["items"]["data"]
             .as_array()
@@ -461,8 +459,8 @@ fn best_subscription<'a>(
     // On current API versions the billing period lives on each subscription item
     let ends = best
         .and_then(|s| s["items"]["data"][0]["current_period_end"].as_i64())
-        .and_then(|t| DateTime::from_timestamp(t, 0))
-        .map(|t| t.naive_utc());
+        .and_then(|t| Timestamp::from_second(t).ok())
+        .map(Moment);
     (status, ends)
 }
 
@@ -486,7 +484,7 @@ mod tests {
         ];
         let (status, ends) = best_subscription(&subs, "prod_plus");
         assert_eq!(status, Some("past_due"));
-        assert_eq!(ends.map(|t| t.and_utc().timestamp()), Some(1_790_000_000));
+        assert_eq!(ends.map(|t| t.0.as_second()), Some(1_790_000_000));
         // Unpaid gives no Plus but can still bill, so joining again and leaving both wait on it
         let unpaid = [sub("canceled", 1_800_000_000), sub("unpaid", 1_790_000_000)];
         let status = best_subscription(&unpaid, "prod_plus").0;

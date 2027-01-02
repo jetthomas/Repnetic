@@ -158,7 +158,7 @@
     "terms": "Termos",
     "dashboard": "Início",
     "workoutAndCalorieTracker": "Registro de treinos e calorias",
-    "emailConfirmedLogInTo": "E-mail confirmado. Entre para continuar.",
+    "emailConfirmedLogInTo": "E-mail confirmado. Entre aqui ou no app.",
     "emailChangedLogInTo": "E-mail alterado. Entre para continuar.",
     "yourSessionExpiredLogIn": "Sua sessão expirou. Entre novamente.",
     "backToDashboard": "Voltar ao início",
@@ -560,6 +560,7 @@
     "eachSide": "Cada lado {list}",
     "justTheBar": "Só a barra",
     "typeAWeightToSee": "Digite um peso para ver as anilhas",
+    "changePlates": "Trocar anilhas",
     "bodyWeight": "<0>{weight} {unit}</0> de peso corporal",
     "addedWeightGoesIn": "O peso extra vai em +{unit}",
     "tryTodayYouHitEvery": "Tente {weight} {unit} hoje: você fez todas as repetições da última vez.",
@@ -891,6 +892,7 @@
     "backToLogin": "Voltar ao login"
   },
   "loginForm": {
+    "openTheApp": "Abrir o app",
     "enterYourCode": "Digite seu código",
     "checking": "Verificando…",
     "enterCode": "Digitar código",
@@ -961,7 +963,9 @@
     "use128CharactersOrFewer": "Use 128 caracteres ou menos.",
     "useAtLeast10Characters": "Use pelo menos 10 caracteres.",
     "addASymbolLike": "Adicione um símbolo como ! @ # $.",
-    "atLeast10CharactersIncluding": "Pelo menos 10 caracteres, com um símbolo como ! @ # $"
+    "n10CharactersOrMore": "10 caracteres ou mais",
+    "aSymbolLike": "Um símbolo como ! @ # $",
+    "countOf10": "{count} de 10"
   },
   "nextUp": {
     "upNext": "A seguir",
@@ -999,7 +1003,11 @@
     "eachSide": "Cada lado: {list}",
     "justTheBar": "Só a barra.",
     "thatMakesTheClosestThese": " Isso dá {total} {unit}, o mais perto que estas anilhas chegam.",
-    "typeAWeight": "Digite um peso para ver as anilhas de cada lado."
+    "typeAWeight": "Digite um peso para ver as anilhas de cada lado.",
+    "addToEachSide": "Adicionar a cada lado",
+    "takeOff": "Tirar {plate} {unit}",
+    "cancel": "Cancelar",
+    "use": "Usar {weight} {unit}"
   },
   "plusLock": {
     "isPartOfRepneticPlus": "{feature} faz parte do Repnetic Plus.",
@@ -1212,7 +1220,7 @@
     "timeToBeRemindedTo2": "Horário do lembrete de pesagem"
   },
   "resetPasswordForm": {
-    "passwordUpdatedLogInWith": "Senha atualizada. Entre com a nova senha.",
+    "passwordUpdatedLogInWith": "Senha atualizada. Entre com a nova senha, aqui ou no app.",
     "newPassword": "Nova senha",
     "saving": "Salvando…",
     "saveNewPassword": "Salvar nova senha",

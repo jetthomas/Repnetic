@@ -3,7 +3,6 @@ import { getMuscles } from './api';
 import { Meter } from './CaloriesScreen';
 import { MUSCLES, WEEKLY_TARGET, muscleName, shade, weeklySets } from './muscles';
 import ErrorMsg from './ErrorMsg';
-import Skeleton from './Skeleton';
 import useLoad from './useLoad';
 import { t } from './text';
 
@@ -150,6 +149,35 @@ export function Body({ shades, hovered, onHover }) {
   );
 }
 
+// The list's place held while the sets load: a row for each muscle (Plus), or for the ten or so that a
+// free member's list has, as it leaves out those not trained
+function ListWaiting({ free }) {
+  return (
+    <dl className={free ? 'muscle-list' : 'bar-list'} aria-hidden="true">
+      {(free ? MUSCLES.slice(0, 10) : weeklySets([]).map((r) => r.muscle)).map((m) => (
+        <div key={m}>
+          <dt>
+            <span className="skeleton-text">{muscleName(m)}</span>
+            {!free && (
+              <span className="bar-note">
+                <span className="skeleton-text">00 00 00</span>
+              </span>
+            )}
+          </dt>
+          {!free && (
+            <dd className="target-band">
+              <Meter value={0} max={1} />
+            </dd>
+          )}
+          <dd>
+            <span className="skeleton-text">00</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 // Free members can look back 30 days; Plus up to a year (the API enforces the same limit)
 const RANGES = [7, 30, 90, 365];
 
@@ -230,7 +258,7 @@ export default function MuscleMap({ token, plus }) {
           </p>
         </div>
         {!data ? (
-          <Skeleton lines={6} />
+          <ListWaiting free={plus === false} />
         ) : plus === false ? (
           <div>
             {trained.length === 0 && (

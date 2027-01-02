@@ -121,6 +121,8 @@ export default function AccountScreen({
         month: 'short',
       })
     : '';
+  // Free is known at once, from this phone's last visit; a plan's end date only from the profile
+  const planKnown = profile || plus === false;
   function plusLine() {
     if (isAdmin) return t('accountScreen.includedFreeForAdmins');
     if (status === 'past_due') return t('accountScreen.yourLastPaymentFailedUpdate');
@@ -171,7 +173,7 @@ export default function AccountScreen({
   function plusButton() {
     if (isAdmin) return null;
     // Its place held while the profile loads: on a phone it sits under the text, making the card taller
-    if (!profile) {
+    if (!planKnown) {
       return (
         <span className="outline-btn" aria-hidden="true">
           <span className="skeleton-text">{t('accountScreen.manageMembership')}</span>
@@ -328,7 +330,7 @@ export default function AccountScreen({
         <div className="account-cards">
           {/* The one white panel only when there's something to do: join, or fix a payment */}
           <section
-            className={purchased || isAdmin || !profile ? 'card split' : 'card split plus'}
+            className={purchased || isAdmin || !planKnown ? 'card split' : 'card split plus'}
             aria-labelledby="plus-title"
           >
             <div>
@@ -336,7 +338,7 @@ export default function AccountScreen({
                 {t('accountScreen.repneticPlus')}
               </h2>
               <p className="row-sub">
-                {profile || isAdmin ? (
+                {planKnown || isAdmin ? (
                   plusLine()
                 ) : (
                   <span className="skeleton-text" aria-hidden="true">

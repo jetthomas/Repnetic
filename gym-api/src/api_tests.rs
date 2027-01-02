@@ -13,11 +13,13 @@ use std::{
     time::Duration,
 };
 
-use chrono::Datelike;
+use jiff::{Timestamp, ToSpan};
 use lettre::{AsyncSmtpTransport, Tokio1Executor};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
+use crate::dates::{Day, Moment};
+use crate::missed_mail::morning_report;
 use crate::passwords::{MAX_TOTP_FAILURES, decode_secret, make_totp, open_secret, totp_key};
 use crate::push::tests::{AUTH, open, phone};
 use crate::social::{
@@ -25,7 +27,7 @@ use crate::social::{
     tests::{EC_KEY, id_token, key_set},
 };
 use crate::state::{
-    AppState, all_rows, batch, connect, count_rows, deliver, letter, one_row, set_user,
+    AppState, all_rows, batch, connect, count_rows, deliver, letter, may_mail, one_row, set_user,
 };
 use crate::tokens::{
     CLEAR_REFRESH, make_email_token, make_reset_token, make_self_reset_token, make_verify_token,
@@ -71,7 +73,7 @@ fn client_id() -> String {
 fn workout(client_id: &str, exercise_id: i32) -> Value {
     json!({
         "name": "Push day",
-        "date": chrono::Utc::now().to_rfc3339(),
+        "date": Moment::now(),
         "clientId": client_id,
         "durationSec": 3600,
         "exercises": [{ "exerciseId": exercise_id, "sets": [{ "weightKg": 60.0, "reps": 8 }] }],
@@ -327,6 +329,7 @@ async fn api_with(change: impl FnOnce(&mut AppState)) -> Api {
     apple.revoke_url = format!("{fake}/revoke");
     let mut state = AppState {
         db_config: crate::db_config(),
+        idle: Default::default(),
         jwt_secret: "api-tests-secret-that-is-at-least-32-chars".into(),
         totp_key: totp_key("api-tests-totp-key-that-is-at-least-32-chars"),
         frontend_url: "http://localhost".into(),
@@ -363,6 +366,8 @@ async fn api_with(change: impl FnOnce(&mut AppState)) -> Api {
         .await
         .unwrap();
     change(&mut state);
+    // Without the connection used just above: `change` may have moved the database
+    state.idle = Default::default();
     let state = Arc::new(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -1328,7 +1333,7 @@ async fn a_birth_date_given_at_sign_up_is_saved_once_the_email_is_confirmed() {
         StatusCode::UNPROCESSABLE_ENTITY,
         "no date at all"
     );
-    let ten = (chrono::Utc::now().date_naive() - chrono::Months::new(120)).to_string();
+    let ten = (Day(Day::today().0 - 10.years())).to_string();
     for (date, why) in [
         ("2999-01-01".to_string(), "not born yet"),
         (ten, "10 years old"),
@@ -1417,9 +1422,9 @@ async fn own_macros_are_kept_and_an_older_app_can_still_save() {
 async fn water_is_one_total_a_day_that_only_its_member_sees() {
     let api = api().await;
     let (a, b) = (api.member().await, api.member().await);
-    let today = chrono::Utc::now().date_naive();
-    let day = |d: chrono::NaiveDate| format!("/me/water?date={d}");
-    let put = |d: chrono::NaiveDate, ml: i32| Some(json!({ "date": d.to_string(), "ml": ml }));
+    let today = Day::today();
+    let day = |d: Day| format!("/me/water?date={d}");
+    let put = |d: Day, ml: i32| Some(json!({ "date": d.to_string(), "ml": ml }));
 
     let (status, w) = api.by(&a, Method::GET, &day(today), None).await;
     assert_eq!(
@@ -1433,7 +1438,7 @@ async fn water_is_one_total_a_day_that_only_its_member_sees() {
     }
     let (_, w) = api.by(&a, Method::GET, &day(today), None).await;
     assert_eq!(w["ml"], 750, "the second total replaces the first");
-    let yesterday = today - chrono::Duration::days(1);
+    let yesterday = today.plus(-1);
     let (_, w) = api.by(&a, Method::GET, &day(yesterday), None).await;
     assert_eq!(w["ml"], 0, "another day is untouched");
     let (_, w) = api.by(&b, Method::GET, &day(today), None).await;
@@ -1442,7 +1447,7 @@ async fn water_is_one_total_a_day_that_only_its_member_sees() {
     for body in [
         put(today, -1),
         put(today, 10_001),
-        put(today - chrono::Duration::days(4000), 500),
+        put(today.plus(-4000), 500),
     ] {
         let (status, _) = api.by(&a, Method::PUT, "/me/water", body).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -1465,8 +1470,8 @@ async fn water_is_one_total_a_day_that_only_its_member_sees() {
 async fn a_measurement_is_one_value_a_day_and_part_that_only_its_member_sees() {
     let api = api().await;
     let (a, b) = (api.member().await, api.member().await);
-    let today = chrono::Utc::now().date_naive();
-    let put = |d: chrono::NaiveDate, part: &str, cm: f64| {
+    let today = Day::today();
+    let put = |d: Day, part: &str, cm: f64| {
         Some(json!({ "date": d.to_string(), "part": part, "cm": cm }))
     };
     let path = "/me/measurements";
@@ -1492,7 +1497,7 @@ async fn a_measurement_is_one_value_a_day_and_part_that_only_its_member_sees() {
         put(today, "neck", 40.0),
         put(today, "waist", 9.9),
         put(today, "waist", 300.1),
-        put(today - chrono::Duration::days(4000), "waist", 80.0),
+        put(today.plus(-4000), "waist", 80.0),
     ] {
         let (status, _) = api.by(&a, Method::PUT, path, body).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -2107,7 +2112,7 @@ async fn a_signed_stripe_webhook_turns_plus_on_and_a_forged_one_is_refused() {
             .body(body.clone())
             .send()
     };
-    let now = chrono::Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let forged = crate::stripe::sign(now, body.as_bytes(), "whsec_someone_else");
     assert_eq!(
         send(format!("t={now},v1={forged}")).await.unwrap().status(),
@@ -2228,7 +2233,7 @@ async fn admins_make_and_turn_off_discount_codes() {
             "duration": "once", "months": null, "uses": 9, "maxUses": null, "expiresAt": null }])
     );
 
-    let ends = chrono::Utc::now().timestamp() + 86_400;
+    let ends = Timestamp::now().as_second() + 86_400;
     let new = json!({ "code": " spring15 ", "percentOff": 15, "duration": "repeating", "months": 2,
         "maxUses": 10, "expiresAt": ends });
     let (status, made) = api
@@ -2337,7 +2342,7 @@ async fn plus_extras_come_only_from_the_server() {
     // Today, 10 days ago (inside 30 days, outside 7) and 60 days ago
     for days_ago in [0, 10, 60] {
         let mut w = workout(&client_id(), press);
-        w["date"] = json!((chrono::Utc::now() - chrono::Duration::days(days_ago)).to_rfc3339());
+        w["date"] = json!(Moment::now().plus_minutes(-days_ago * 24 * 60));
         let (status, text) = api.by(&a, Method::POST, "/workouts", Some(w)).await;
         assert_eq!(status, StatusCode::CREATED, "{text}");
     }
@@ -2386,9 +2391,9 @@ async fn insights_put_a_weeks_food_next_to_its_training() {
     let pull_up = api.own_exercise(&a, "Insights pull-up").await;
     let theirs = api.own_exercise(&b, "Insights theirs").await;
     // Noon last week and the week before, on the Monday
-    let today = chrono::Utc::now().date_naive();
-    let monday = today - chrono::Duration::days(today.weekday().num_days_from_monday().into());
-    let weeks_ago = |n: i64| monday - chrono::Duration::weeks(n);
+    let today = Day::today();
+    let monday = today.plus(-i64::from(today.0.weekday().to_monday_zero_offset()));
+    let weeks_ago = |n: i64| monday.plus(-7 * n);
     let trained = async |m: &Member, date: String, exercises: Value| {
         let mut w = workout(&client_id(), press);
         w["date"] = json!(date);
@@ -2396,7 +2401,7 @@ async fn insights_put_a_weeks_food_next_to_its_training() {
         let (status, text) = api.by(m, Method::POST, "/workouts", Some(w)).await;
         assert_eq!(status, StatusCode::CREATED, "{text}");
     };
-    let ate = async |m: &Member, date: chrono::NaiveDate, kcal: i32, protein: f64| {
+    let ate = async |m: &Member, date: Day, kcal: i32, protein: f64| {
         let food = json!({ "date": date, "meal": "lunch", "name": "Rice", "kcal": kcal,
             "proteinG": protein });
         let (status, text) = api.by(m, Method::POST, "/me/food", Some(food)).await;
@@ -2417,7 +2422,7 @@ async fn insights_put_a_weeks_food_next_to_its_training() {
     )
     .await;
     // 23:30 on the Sunday before that in UTC, which is already Monday 10 hours ahead
-    let sunday = weeks_ago(1) - chrono::Duration::days(1);
+    let sunday = weeks_ago(1).plus(-1);
     trained(
         &a,
         format!("{sunday}T23:30:00Z"),
@@ -2427,7 +2432,7 @@ async fn insights_put_a_weeks_food_next_to_its_training() {
     // Two foods on one day and one on another: averaged over 2 days, not 3 foods or 7 days
     ate(&a, weeks_ago(1), 1500, 100.0).await;
     ate(&a, weeks_ago(1), 500, 20.0).await;
-    ate(&a, sunday + chrono::Duration::days(7), 1000, 60.0).await;
+    ate(&a, sunday.plus(7), 1000, 60.0).await;
     // Someone else's
     ate(&b, weeks_ago(1), 9000, 900.0).await;
     trained(
@@ -2761,7 +2766,7 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
     let api = api().await;
     let a = api.member().await;
     let press = api.own_exercise(&a, "Erase press").await;
-    let today = chrono::Utc::now().date_naive().to_string();
+    let today = Day::today().to_string();
     let food = json!({ "date": today, "meal": "lunch", "name": "Oats", "kcal": 300, "proteinG": 10.0, "carbsG": 50.0, "fatG": 5.0 });
     let routine =
         json!({ "name": "Erase routine", "exercises": [{ "exerciseId": press, "sets": 3 }] });
@@ -2925,7 +2930,7 @@ async fn deleting_an_account_erases_it_and_everything_it_owns() {
 async fn a_log_from_years_ago_can_be_put_back() {
     let api = api().await;
     let a = api.member().await;
-    let day = (chrono::Utc::now().date_naive() - chrono::Duration::days(3 * 365)).to_string();
+    let day = Day::today().plus(-3 * 365).to_string();
     let soup = json!({ "name": "Soup", "kcal": 200, "proteinG": 8.0, "carbsG": 20.0, "fatG": 6.0 });
     for (method, path, body) in [
         (
@@ -2960,8 +2965,8 @@ async fn a_log_from_years_ago_can_be_put_back() {
 async fn a_day_takes_100_foods_and_no_more() {
     let api = api().await;
     let a = api.member().await;
-    let today = chrono::Utc::now().date_naive();
-    let yesterday = today - chrono::Duration::days(1);
+    let today = Day::today();
+    let yesterday = today.plus(-1);
     let oats =
         json!({ "name": "Oats", "kcal": 300, "proteinG": 10.0, "carbsG": 50.0, "fatG": 5.0 });
     let many = async |n: usize| {
@@ -2971,7 +2976,7 @@ async fn a_day_takes_100_foods_and_no_more() {
             .await
             .0
     };
-    let one = async |date: chrono::NaiveDate| {
+    let one = async |date: Day| {
         let body = json!({ "date": date, "meal": "lunch", "name": "Oats", "kcal": 300 });
         api.by(&a, Method::POST, "/me/food", Some(body)).await.0
     };
@@ -2995,7 +3000,7 @@ async fn a_day_takes_100_foods_and_no_more() {
 async fn logged_foods_come_back_as_they_were_sent() {
     let api = api().await;
     let a = api.member().await;
-    let today = chrono::Utc::now().date_naive().to_string();
+    let today = Day::today().to_string();
     let oats =
         json!({ "name": "Oats", "kcal": 300, "proteinG": 10.0, "carbsG": 50.0, "fatG": 5.0 });
     let eggs = json!({ "name": "Eggs", "kcal": 140, "proteinG": 12.0, "carbsG": 1.0, "fatG": 9.5 });
@@ -3053,7 +3058,7 @@ async fn logged_foods_come_back_as_they_were_sent() {
 async fn recent_foods_can_be_one_meals() {
     let api = api().await;
     let a = api.member().await;
-    let today = chrono::Utc::now().date_naive().to_string();
+    let today = Day::today().to_string();
     for (name, meal) in [("Oats", "breakfast"), ("Rice", "dinner")] {
         let food = json!({ "date": today, "meal": meal, "name": name, "kcal": 300 });
         let (status, text) = api.by(&a, Method::POST, "/me/food", Some(food)).await;
@@ -3084,7 +3089,7 @@ async fn recent_foods_can_be_one_meals() {
 async fn a_food_sent_twice_is_stored_once() {
     let api = api().await;
     let (a, b) = (api.member().await, api.member().await);
-    let today = chrono::Utc::now().date_naive().to_string();
+    let today = Day::today().to_string();
     let food = json!({ "date": today, "meal": "lunch", "name": "Oats", "kcal": 300,
         "clientId": client_id() });
     for (who, status) in [
@@ -3111,7 +3116,7 @@ async fn a_food_sent_twice_is_stored_once() {
 async fn a_food_sent_twice_at_once_is_stored_once_without_an_error() {
     let api = api().await;
     let a = api.member().await;
-    let today = chrono::Utc::now().date_naive().to_string();
+    let today = Day::today().to_string();
     let food = json!({ "date": today, "meal": "lunch", "name": "Oats", "kcal": 300,
         "clientId": client_id() });
     let send = || api.by(&a, Method::POST, "/me/food", Some(food.clone()));
@@ -3336,6 +3341,205 @@ async fn row_level_security_hides_other_members_workouts() {
     assert_eq!(count_rows(&mut as_b, sql, &[&a.id]).await.unwrap(), 0);
     let mut untagged = connect(&api.state).await.unwrap();
     assert_eq!(count_rows(&mut untagged, sql, &[&a.id]).await.unwrap(), 0);
+}
+
+// Waits until a connection just given back is wiped and idle again, or closed for good
+async fn given_back(api: &Api) -> usize {
+    for _ in 0..60 {
+        if !api.state.idle.lock().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    api.state.idle.lock().unwrap().len()
+}
+
+async fn session_of(db: &mut crate::state::Db) -> i32 {
+    count_rows(db, "SELECT CAST(@@SPID AS INT)", &[])
+        .await
+        .unwrap()
+}
+
+// Connections are used again by other members. Whatever a's request left on one, b finds none of it: not
+// a's rows, not a save a never finished, not the answer to a question a didn't wait for
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn a_used_connection_shows_nothing_of_the_member_before() {
+    let api = api().await;
+    let (a, b) = (api.member().await, api.member().await);
+    let press = api.own_exercise(&a, "Secret press").await;
+    let routine =
+        json!({ "name": "Only for a", "exercises": [{ "exerciseId": press, "sets": 3 }] });
+    let (status, text) = api.by(&a, Method::POST, "/routines", Some(routine)).await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+
+    let of_a = "SELECT COUNT(*) FROM dbo.Routines WHERE UserId = @P1";
+    let second = std::time::Duration::from_secs(1);
+    for left in ["failed", "cut off", "half read"] {
+        // The only connection there is, so b gets the one a used
+        while !api.state.idle.lock().unwrap().is_empty() {
+            api.state.idle.lock().unwrap().clear();
+            tokio::time::sleep(second / 10).await;
+        }
+        let mut db = connect(&api.state).await.unwrap();
+        let session = session_of(&mut db).await;
+        set_user(&mut db, a.id).await.unwrap();
+        assert_eq!(count_rows(&mut db, of_a, &[&a.id]).await.unwrap(), 1);
+        batch(&mut db, "BEGIN TRANSACTION").await.unwrap();
+        db.execute(
+            "INSERT INTO dbo.Routines (UserId, Name) VALUES (@P1, N'Unfinished')",
+            &[&a.id],
+        )
+        .await
+        .unwrap();
+        match left {
+            "failed" => {
+                batch(&mut db, "SELECT 1 / 0").await.unwrap_err();
+            }
+            "cut off" => {
+                let slow = "WAITFOR DELAY '00:00:00.5'; SELECT Id, Name FROM dbo.Routines";
+                let asked = all_rows(&mut db, slow, &[]);
+                tokio::time::timeout(second / 10, asked)
+                    .await
+                    .expect_err("still waiting for its answer");
+            }
+            _ => {
+                let many = "SELECT TOP 20000 r.Id, r.Name FROM dbo.Routines r, sys.all_columns, sys.objects";
+                drop(db.query(many, &[]).await.unwrap());
+            }
+        }
+        drop(db);
+        assert_eq!(given_back(&api).await, 1, "{left}: kept for the next one");
+
+        let mut db = connect(&api.state).await.unwrap();
+        assert_eq!(session_of(&mut db).await, session, "{left}: the same one");
+        assert_eq!(
+            count_rows(&mut db, of_a, &[&a.id]).await.unwrap(),
+            0,
+            "{left}: nobody's tag is on it"
+        );
+        set_user(&mut db, b.id).await.unwrap();
+        assert_eq!(
+            count_rows(&mut db, of_a, &[&a.id]).await.unwrap(),
+            0,
+            "{left}: b sees none of a's"
+        );
+        set_user(&mut db, a.id)
+            .await
+            .expect_err("one member for as long as it's lent");
+        drop(db);
+        let mut db = connect(&api.state).await.unwrap();
+        set_user(&mut db, a.id).await.unwrap();
+        assert_eq!(
+            count_rows(&mut db, of_a, &[&a.id]).await.unwrap(),
+            1,
+            "{left}: a's unfinished save was undone"
+        );
+    }
+}
+
+// Four members asking at the same moment, many of them giving up before the answer: every answer that
+// does come is the asker's own
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn members_sharing_connections_only_get_their_own_rows() {
+    let api = api().await;
+    let mut members = Vec::new();
+    for _ in 0..4 {
+        let m = api.member().await;
+        let food = json!({ "date": "2026-12-01", "meal": "lunch", "name": m.email, "kcal": 100 });
+        for _ in 0..20 {
+            let (status, text) = api
+                .by(&m, Method::POST, "/me/food", Some(food.clone()))
+                .await;
+            assert_eq!(status, StatusCode::CREATED, "{text}");
+        }
+        members.push(m);
+    }
+    let ask = async |n: usize| {
+        let m = &members[n % members.len()];
+        let list = api.by(m, Method::GET, "/me/food?date=2026-12-01", None);
+        // 0 to 19 ms for two in three of them
+        let patience = if n.is_multiple_of(3) {
+            10_000
+        } else {
+            (n * 7 % 20) as u64
+        };
+        let waited = tokio::time::timeout(std::time::Duration::from_millis(patience), list).await;
+        let Ok((status, got)) = waited else {
+            return false;
+        };
+        assert_eq!(status, StatusCode::OK, "{got}");
+        let names: Vec<&str> = (got.as_array().unwrap().iter())
+            .map(|f| f["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, vec![m.email.as_str(); 20], "someone else's food");
+        true
+    };
+    let (mut answered, mut gave_up) = (0, 0);
+    for n in (0..480).step_by(8) {
+        let asked = tokio::join!(
+            ask(n),
+            ask(n + 1),
+            ask(n + 2),
+            ask(n + 3),
+            ask(n + 4),
+            ask(n + 5),
+            ask(n + 6),
+            ask(n + 7)
+        );
+        for got_it in <[bool; 8]>::from(asked) {
+            if got_it {
+                answered += 1;
+            } else {
+                gave_up += 1;
+            }
+        }
+    }
+    assert!(
+        answered >= 160 && gave_up >= 20,
+        "{answered} answered, {gave_up} gave up"
+    );
+}
+
+// The database restarted while the connections were idle: the next request opens a new one instead of
+// failing. A connection through `gate` ends when the gate shuts, as they all do in a restart
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn connections_lost_while_idle_are_replaced() {
+    let gate = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = gate.local_addr().unwrap().port();
+    let database = crate::db_config().get_addr();
+    let (restart, _) = tokio::sync::broadcast::channel::<()>(1);
+    let restarted = restart.clone();
+    tokio::spawn(async move {
+        loop {
+            let (mut app, _) = gate.accept().await.unwrap();
+            let mut db = tokio::net::TcpStream::connect(&database).await.unwrap();
+            let mut restarted = restarted.subscribe();
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = tokio::io::copy_bidirectional(&mut app, &mut db) => {}
+                    _ = restarted.recv() => {}
+                }
+            });
+        }
+    });
+    let api = api_with(|state| state.db_config.port(port)).await;
+    let m = api.member().await;
+    given_back(&api).await;
+    let before = [
+        connect(&api.state).await.unwrap(),
+        connect(&api.state).await.unwrap(),
+    ];
+    drop(before);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(api.state.idle.lock().unwrap().len() >= 2);
+    restart.send(()).unwrap();
+    for _ in 0..3 {
+        let (status, text) = api.by(&m, Method::GET, "/account", None).await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+    }
 }
 
 // The hourly clean-up deletes sign-in records past 13 months, as gym_app may only through the
@@ -3839,6 +4043,22 @@ async fn apple_swaps_the_code_once_and_revokes_the_sign_in_when_the_account_is_d
         (json!("Ann"), json!(["apple"]))
     );
 
+    // Apple's token is sealed in the database, so a copy of it alone gives nothing away
+    let mut db = connect(&api.state).await.unwrap();
+    let row = one_row(
+        &mut db,
+        "SELECT AppleRefreshToken FROM dbo.UserLogins WHERE UserId = @P1",
+        &[&m.id],
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let sealed: &str = row.get(0).unwrap();
+    assert_eq!(
+        open_secret(&api.state.totp_key, m.id, sealed).unwrap(),
+        format!("refresh-for-code-{n}").into_bytes()
+    );
+
     // Later sign-ins carry no code and need none
     let later = json!({ "provider": "apple", "idToken": apple_token(APPLE_APP, &subject, &email) });
     assert_eq!(api.social(&ip, later).await.0, StatusCode::OK);
@@ -3858,6 +4078,24 @@ async fn apple_swaps_the_code_once_and_revokes_the_sign_in_when_the_account_is_d
     assert_eq!(
         (swap["client_id"].as_str(), swap["redirect_uri"].as_str()),
         (APPLE_WEB, "http://localhost")
+    );
+
+    // From the Android app, with the address Apple posts that app's sign-ins to
+    let a = unique();
+    let android = json!({
+        "provider": "apple",
+        "idToken": apple_token(APPLE_WEB, &format!("a-{a}"), &format!("a-{a}@test.invalid")),
+        "code": format!("code-{a}"),
+        "android": true,
+    });
+    assert_eq!(api.social(&new_ip(), android).await.0, StatusCode::OK);
+    let swap = calls_to("token")
+        .into_iter()
+        .find(|f| f["code"] == format!("code-{a}"))
+        .unwrap();
+    assert_eq!(
+        swap["redirect_uri"],
+        "http://localhost/api/auth/apple/android"
     );
 
     // Deleting tells Apple, with the token from the swap
@@ -3973,7 +4211,7 @@ async fn two_factor_secrets_are_sealed_in_the_database() {
     assert_eq!(sealed.len(), 64, "{sealed}");
     let secret = open_secret(&api.state.totp_key, a.id, &sealed).unwrap();
     let totp = make_totp(secret.clone(), &a.email).unwrap();
-    let now = chrono::Utc::now().timestamp() as u64;
+    let now = Timestamp::now().as_second() as u64;
     let log_in_with = async |code: String| {
         let res = api.login(&a.email, PASSWORD, &a.ip, false).await;
         let body: Value = res.json().await.unwrap();
@@ -4023,7 +4261,7 @@ async fn a_2fa_code_works_only_once() {
     .unwrap();
     let secret = open_secret(&api.state.totp_key, a.id, &sealed).unwrap();
     let totp = make_totp(secret, &a.email).unwrap();
-    let now = chrono::Utc::now().timestamp() as u64;
+    let now = Timestamp::now().as_second() as u64;
     for (code, expected, which) in [
         (totp.generate(now), StatusCode::OK, "a fresh one"),
         (totp.generate(now), StatusCode::BAD_REQUEST, "the same one"),
@@ -4369,7 +4607,7 @@ async fn a_pt_sets_targets_but_not_the_clients_answers() {
     let (pt, sam) = (api.member().await, api.member().await);
     let link = coached(&api, &pt, &sam).await;
     let at = format!("/coach/clients/{link}/targets");
-    let today = chrono::Utc::now().date_naive();
+    let today = Day::today();
     let targets = |rest: Value| {
         let mut p = json!({ "goal": "bulk", "kcalTarget": 2200 });
         p.as_object_mut()
@@ -4432,7 +4670,7 @@ async fn a_pt_reads_their_clients_log() {
     let (pt, sam, kim) = (api.member().await, api.member().await, api.member().await);
     let link = coached(&api, &pt, &sam).await;
     let kims = coached(&api, &pt, &kim).await;
-    let today = chrono::Utc::now().date_naive().to_string();
+    let today = Day::today().to_string();
     let press = api.own_exercise(&sam, "Logged press").await;
     let body = Some(workout(&client_id(), press));
     let done = api.by(&sam, Method::POST, "/workouts", body).await.1["id"].clone();
@@ -4501,7 +4739,7 @@ async fn only_the_active_links_own_pt_reaches_a_client() {
     let routine = before[0]["id"].as_i64().unwrap();
     let body = Some(workout(&client_id(), press));
     let done = api.by(&sam, Method::POST, "/workouts", body).await.1["id"].clone();
-    let today = chrono::Utc::now().date_naive().to_string();
+    let today = Day::today().to_string();
 
     let refused = |who, link: i64, expected: StatusCode| {
         let api = &api;
@@ -6061,7 +6299,7 @@ async fn admins_post_whats_new_and_whats_coming_up() {
 async fn a_weigh_in_can_be_removed_by_its_member() {
     let api = api().await;
     let (m, other) = (api.member().await, api.member().await);
-    let day = chrono::Utc::now().date_naive().to_string();
+    let day = Day::today().to_string();
     let body = json!({ "date": day, "kg": 47.2 });
     let (status, text) = api.by(&m, Method::PUT, "/me/weights", Some(body)).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
@@ -6105,7 +6343,7 @@ async fn a_date_of_birth_is_asked_once_of_a_member_who_never_gave_one() {
         )
         .await
     };
-    let ten = chrono::Utc::now().date_naive() - chrono::Months::new(120);
+    let ten = Day(Day::today().0 - 10.years());
     let (status, text) = answer(ten.to_string()).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(text.to_string().contains("16 or over"), "{text}");
@@ -6311,7 +6549,7 @@ async fn a_dispute_is_emailed_to_the_owner() {
     let body = json!({ "type": "charge.dispute.created",
         "data": { "object": { "id": "dp_1", "charge": charge } } })
     .to_string();
-    let now = chrono::Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let signed = crate::stripe::sign(now, body.as_bytes(), &api.state.stripe_webhook_secret);
     let res = api
         .http
@@ -6634,6 +6872,43 @@ async fn reminders_due(api: &Api, m: &Member, ago_minutes: i32) {
         .unwrap();
 }
 
+// New members turning both reminders on at the same moment: with no rows yet they share one gap in
+// dbo.Reminders, and locking it deadlocked one save against another (500s)
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs SQL Server"]
+async fn reminders_saved_by_new_members_at_the_same_moment_all_go_in() {
+    let api = api().await;
+    let mut members = Vec::new();
+    for _ in 0..20 {
+        members.push(api.member().await);
+    }
+    let mut db = connect(&api.state).await.unwrap();
+    let both =
+        json!({ "zone": "UTC", "train": { "days": "135", "hour": 18 }, "weigh": { "hour": 7 } });
+    for _ in 0..5 {
+        let mut sent = tokio::task::JoinSet::new();
+        // Each sent twice, as by two devices: one member's two can't both INSERT either
+        for m in members.iter().chain(&members) {
+            let req = api
+                .http
+                .put(format!("{}/me/reminders", api.base))
+                .bearer_auth(&m.token)
+                .header("x-forwarded-for", &m.ip)
+                .json(&both);
+            sent.spawn(async move { req.send().await.unwrap().status() });
+        }
+        while let Some(status) = sent.join_next().await {
+            assert_eq!(status.unwrap(), StatusCode::NO_CONTENT);
+        }
+        // Gone again, so the next round's are first saves too
+        for m in &members {
+            let gone = "DELETE FROM dbo.Reminders WHERE UserId = @P1";
+            let rows = db.execute(gone, &[&m.id]).await.unwrap().total();
+            assert_eq!(rows, 2, "both kept");
+        }
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn a_reminder_goes_once_and_not_to_someone_who_has_done_it() {
@@ -6665,7 +6940,7 @@ async fn a_reminder_goes_once_and_not_to_someone_who_has_done_it() {
     let press = api.own_exercise(&a, "Reminded press").await;
     let pull = Some(routine_of("Pull day", press));
     api.by(&a, Method::POST, "/routines", pull).await;
-    let yesterday = (chrono::Utc::now() - chrono::Duration::days(2)).date_naive();
+    let yesterday = Day::today().plus(-2);
     let kg = Some(json!({ "date": yesterday.to_string(), "kg": 74.2 }));
     api.by(&a, Method::PUT, "/me/weights", kg).await;
     let (service, posts) = fake_push_service().await;
@@ -6705,8 +6980,8 @@ async fn a_reminder_goes_once_and_not_to_someone_who_has_done_it() {
     // Done today, in the member's own time zone
     let done = Some(workout(&client_id(), press));
     api.by(&a, Method::POST, "/workouts", done).await;
-    let sydney: chrono_tz::Tz = "Australia/Sydney".parse().unwrap();
-    let today = chrono::Utc::now().with_timezone(&sydney).date_naive();
+
+    let today = Moment::now().0.in_tz("Australia/Sydney").unwrap().date();
     let kg = Some(json!({ "date": today.to_string(), "kg": 74.0 }));
     api.by(&a, Method::PUT, "/me/weights", kg).await;
     reminders_due(&api, &a, 1).await;
@@ -6762,7 +7037,7 @@ async fn a_member_is_answered_and_written_to_in_their_language() {
 
     let weigh = json!({ "zone": "UTC", "lb": false, "weigh": { "hour": 7 } });
     api.by(&m, Method::PUT, "/me/reminders", Some(weigh)).await;
-    let before = (chrono::Utc::now() - chrono::Duration::days(2)).date_naive();
+    let before = Day::today().plus(-2);
     let kg = Some(json!({ "date": before.to_string(), "kg": 74.2 }));
     api.by(&m, Method::PUT, "/me/weights", kg).await;
     let (service, posts) = fake_push_service().await;
@@ -6967,7 +7242,7 @@ async fn a_workout_sent_many_times_at_once_is_saved_once_without_an_error() {
 async fn water_from_two_devices_adds_up() {
     let api = api().await;
     let a = api.member().await;
-    let today = chrono::Utc::now().date_naive().to_string();
+    let today = Day::today().to_string();
     let change = async |ml: i32, id: String| {
         let body = json!({ "date": today, "ml": ml, "clientId": id });
         api.by(&a, Method::POST, "/me/water", Some(body)).await
@@ -7057,7 +7332,7 @@ async fn meals_and_recipes_sent_twice_are_kept_once() {
     let api = api().await;
     let a = api.member().await;
     api.grant(&a, "IsAdmin").await; // has Plus
-    let today = chrono::Utc::now().date_naive().to_string();
+    let today = Day::today().to_string();
     let food = |name: &str, kcal: i32| json!({ "name": name, "kcal": kcal, "proteinG": 9.0, "carbsG": 30.0, "fatG": 5.0 });
     let foods = json!([food("Oats", 300), food("Milk", 120)]);
     let day = format!("/me/food?date={today}");
@@ -7094,6 +7369,45 @@ async fn meals_and_recipes_sent_twice_are_kept_once() {
         assert_eq!(status, StatusCode::CREATED, "{path}: {text}");
         let (_, got) = api.by(&a, Method::GET, list, None).await;
         assert_eq!(got.as_array().unwrap().len(), kept * 2, "{path}: {got}");
+    }
+}
+
+// Saves under a cap run one at a time per member, without locking or waiting on another member's rows:
+// that deadlocked two members saving at the same moment (a 500)
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn one_members_unfinished_save_doesnt_hold_up_anothers() {
+    let api = api().await;
+    // The next member after `a`: locking the gaps between a's rows reached their first one
+    let a = api.member().await;
+    let other = api.member().await;
+    api.grant(&a, "IsAdmin").await; // has Plus
+    let press = api.own_exercise(&a, "Unblocked press").await;
+    let mut db = connect(&api.state).await.unwrap();
+    set_user(&mut db, other.id).await.unwrap();
+    batch(&mut db, "BEGIN TRANSACTION").await.unwrap();
+    let foods =
+        json!([{ "name": "Oats", "kcal": 300, "proteinG": 9.0, "carbsG": 30.0, "fatG": 5.0 }]);
+    let meal = "INSERT INTO dbo.SavedMeals (UserId, Name) VALUES (@P1, N'Unfinished')";
+    for (path, unfinished, body) in [
+        ("/me/meals", meal, json!({ "name": "Bowl", "foods": foods })),
+        (
+            "/me/recipes",
+            meal,
+            json!({ "name": "Bake", "servings": 2, "foods": foods }),
+        ),
+        (
+            "/routines",
+            "INSERT INTO dbo.Routines (UserId, Name) VALUES (@P1, N'Unfinished')",
+            json!({ "name": "Push", "exercises": [{ "exerciseId": press, "sets": 3 }] }),
+        ),
+    ] {
+        db.execute(unfinished, &[&other.id]).await.unwrap();
+        let save = api.by(&a, Method::POST, path, Some(body));
+        let (status, text) = tokio::time::timeout(std::time::Duration::from_secs(5), save)
+            .await
+            .unwrap_or_else(|_| panic!("{path} waited on another member's save"));
+        assert_eq!(status, StatusCode::CREATED, "{path}: {text}");
     }
 }
 
@@ -7155,7 +7469,7 @@ async fn dates_no_calendar_has_are_refused() {
     }
     let version = Some(json!({ "version": "+12000-01-01" }));
     let (status, text) = api.by(&a, Method::PUT, "/account/privacy", version).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
 }
 
 // With no database the API says so, with a status the app takes as "try again soon", and /ready tells
@@ -7209,4 +7523,94 @@ async fn an_email_the_mail_server_was_too_busy_for_is_sent_later() {
     let refused = deliver(&api.state, mail("Refuse this one."), &long);
     let gave_up = tokio::time::timeout(Duration::from_secs(5), refused).await;
     assert!(gave_up.is_ok(), "no point in waiting an hour");
+}
+
+// Each morning ERROR_MAIL_TO hears which emails failed or were held back: once a day, on a day with
+// none too, and again the next hour if that email couldn't be sent
+#[tokio::test]
+#[ignore = "needs SQL Server"]
+async fn the_owner_hears_each_morning_which_emails_didnt_go() {
+    let api = api().await;
+    let owner = "errors@test.invalid";
+    let mut db = connect(&api.state).await.unwrap();
+    let none: &[&dyn tiberius::ToSql] = &[];
+    // An earlier run's
+    let old = "DELETE FROM dbo.RateLimits WHERE Bucket LIKE N'mail-report:2030%'";
+    db.execute(old, none).await.unwrap();
+    let report = async |utc: &str| {
+        let ok = morning_report(&api.state, Moment(utc.parse().unwrap()))
+            .await
+            .is_ok();
+        let sent = api.mail.lock().unwrap().clone();
+        let sent = sent.into_iter().filter(|m| m.contains(owner));
+        (ok, sent.collect::<Vec<_>>())
+    };
+    // As if it all happened an hour ago: a newer one may still be being tried
+    let age = "INSERT INTO dbo.MissedMail (At, Email, Subject, Why, Held)
+         SELECT DATEADD(HOUR, -1, At), Email, Subject, Why, Held FROM dbo.MissedMail WHERE Email = @P1;
+         DELETE FROM dbo.MissedMail WHERE Email = @P1 AND At > DATEADD(MINUTE, -30, SYSUTCDATETIME())";
+
+    let [refused, late, stranger] =
+        ["refused", "late", "stranger"].map(|who| format!("{who}-{}@test.invalid", unique()));
+    let mail = |to: &str, subject: &str, text: &str| {
+        letter(&api.state, to, None, subject.into(), text.into()).unwrap()
+    };
+    deliver(&api.state, mail(&refused, "Hi", "Refuse this one."), &[]).await;
+    let soon = [Duration::from_millis(10)];
+    deliver(
+        &api.state,
+        mail(&late, "Hi", "Too busy for this one."),
+        &soon,
+    )
+    .await;
+    // One Wi-Fi's share, then a member and someone with no account ask from it
+    let member = api.member().await;
+    let ip = new_ip().parse().unwrap();
+    for n in 0..20 {
+        let _ = may_mail(&mut db, "forgot", &format!("{n}{stranger}"), ip).await;
+    }
+    for email in [&member.email, &stranger] {
+        assert!(!may_mail(&mut db, "forgot", email, ip).await.unwrap());
+    }
+    for email in [&refused, &late, &member.email, &stranger] {
+        db.execute(age, &[email]).await.unwrap();
+    }
+
+    // 6:59 in Sydney, in winter
+    assert_eq!(report("2030-07-01T20:59:00Z").await, (true, vec![]));
+    let (ok, sent) = report("2030-07-01T21:00:00Z").await;
+    assert!(ok && sent.len() == 1, "{sent:?}");
+    println!("{}", sent[0]);
+    for text in [
+        refused.as_str(),
+        "554",
+        &member.email,
+        "Reset your",
+        "Held back",
+    ] {
+        assert!(sent[0].contains(text), "{text}: {}", sent[0]);
+    }
+    for text in [&late, &stranger] {
+        assert!(!sent[0].contains(text), "{text}: {}", sent[0]);
+    }
+    assert_eq!(
+        report("2030-07-02T01:00:00Z").await.1.len(),
+        1,
+        "once a day"
+    );
+    let (_, sent) = report("2030-07-02T21:00:00Z").await;
+    assert!(sent[1].contains("no missed emails"), "{}", sent[1]);
+    println!("{}", sent[1]);
+
+    // The report itself is turned away: the next hour tries again, with nothing lost
+    deliver(&api.state, mail(&refused, "Refuse this one.", "Hi"), &[]).await;
+    db.execute(age, &[&refused]).await.unwrap();
+    // 7 and 8 in summer
+    for utc in ["2030-01-10T20:00:00Z", "2030-01-10T21:00:00Z"] {
+        assert!(!report(utc).await.0, "tried and failed");
+    }
+    let kept = "SELECT Id FROM dbo.MissedMail WHERE Email = @P1";
+    assert!(one_row(&mut db, kept, &[&refused]).await.unwrap().is_some());
+    let done = "DELETE FROM dbo.MissedMail WHERE Email = @P1";
+    db.execute(done, &[&refused]).await.unwrap();
 }
