@@ -8,6 +8,7 @@ struct AccountScreen: View {
     let account: Account
     @Environment(Session.self) private var session
     @Environment(Workouts.self) private var workouts
+    @Environment(Coaching.self) private var coaching
     @State private var open: Open?
     @State private var message = ""
 
@@ -16,6 +17,11 @@ struct AccountScreen: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Account").archivo(32, weight: 700, width: 75).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
                 ProfileCard(account: account)
+                // A PT's own one: a member who isn't a PT has a tab for theirs
+                if account.isCoach == true, account.hasPt == true || account.pastPt == true {
+                    let new = coaching.unread(asPt: false)
+                    SettingsGroup { PageRow("Your PT", new > 0 ? "\(CountBadge.text(new)) new" : "Messages, and what they can see", to: .coach) }
+                }
                 plus
                 SettingsGroup(title: "Progress and measurements") {
                     PageRow("Progress", "Your lifts, muscles trained and sets this week", to: .progress(from: .account))
@@ -25,7 +31,7 @@ struct AccountScreen: View {
                 SettingsGroup(title: "Settings") {
                     PageRow("Workouts", "Unit, rest, RIR, my exercises, import", to: .settings(.workouts))
                     PageRow("Food and weight", "Weigh-ins, water goal, recipes", to: .settings(.food))
-                    PageRow("App", "Reminders, rest alert, dark mode", to: .settings(.app))
+                    PageRow("App", "Reminders, rest alert, dark mode, language", to: .settings(.app))
                     PageRow("Name and sign-in", "Name, email, password, two-factor", to: .settings(.signIn))
                     PageRow("Your data", "Marketing emails, export, privacy policy, terms", to: .settings(.data))
                     PageRow("Help", "What's coming up, report a problem, send an idea", to: .settings(.help))
@@ -419,6 +425,13 @@ private struct AppSettings: View {
             SettingsGroup(title: "In a workout") { alertRow("Tell me when rest is over", "A sound and a notice, even with the phone locked", $tellsRest) }
             SettingsGroup(title: "Look") {
                 SwitchRow("Dark mode", "Starts with your phone's setting", on: Binding { scheme == .dark } set: { look = $0 ? "dark" : "light" })
+            }
+            SettingsGroup {
+                ControlRow(name: "Language", about: Words.language == "en" ? nil : Text("Computer translation, not checked yet")) {
+                    // iPhone keeps an app's language on its own page in Settings, and opens the app again in the new one
+                    Button(Words.languageName) { openURL(URL(string: UIApplication.openSettingsURLString)!) }.buttonStyle(PillButton())
+                        .accessibilityLabel("Language").accessibilityValue(Words.languageName).accessibilityHint("Opens Settings")
+                }
             }
         }
         .task { await Alerts.shared.check() }

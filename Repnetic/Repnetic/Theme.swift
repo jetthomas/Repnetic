@@ -8,8 +8,9 @@ extension Color {
     static let inset = Color(light: 0xFAFAF8, dark: 0x0E0F10)
     static let ink = Color(light: 0x18191B, dark: 0xF4F4F1)
     static let onInk = Color(light: 0xF4F4F1, dark: 0x18191B)
-    static let quiet = Color(light: 0x64635E, dark: 0xA3A29C)
-    static let cardEdge = Color(light: 0x000000, dark: 0xFFFFFF).opacity(0.1)
+    static let quiet = Color(light: 0x64635E, dark: 0xA3A29C).strong(Color(light: 0x4A4945, dark: 0xC9C8C2))
+    static let cardEdge = Color(light: 0x000000, dark: 0xFFFFFF, lightOpacity: 0.1, darkOpacity: 0.1)
+        .strong(Color(light: 0x000000, dark: 0xFFFFFF, lightOpacity: 0.3, darkOpacity: 0.3))
     static let fieldEdge = Color(light: 0x000000, dark: 0xFFFFFF, lightOpacity: 0.45, darkOpacity: 0.35)
     static let wrong = Color(light: 0xC51E21, dark: 0xFD7468)
     static let right = Color(light: 0x007F35, dark: 0x56D57B)
@@ -27,6 +28,12 @@ extension Color {
                 red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255,
                 blue: Double(hex & 0xFF) / 255, alpha: opacity)
         })
+    }
+
+    // What it is while the phone's Increase Contrast is on
+    func strong(_ other: Color) -> Color {
+        let (usual, strong) = (UIColor(self), UIColor(other))
+        return Color(uiColor: UIColor { ($0.accessibilityContrast == .high ? strong : usual).resolvedColor(with: $0) })
     }
 }
 
@@ -192,7 +199,7 @@ struct MainButton: ButtonStyle {
             .contentShape(.capsule)
             .opacity(isEnabled ? 1 : 0.5)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
 
@@ -228,7 +235,7 @@ struct PillButton: ButtonStyle {
             .contentShape(.capsule)
             .opacity(isEnabled ? 1 : 0.5)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
 

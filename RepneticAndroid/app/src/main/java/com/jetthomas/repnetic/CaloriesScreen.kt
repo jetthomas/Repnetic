@@ -41,6 +41,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,13 +73,13 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -128,6 +129,7 @@ private sealed interface Open {
 }
 
 private class MealNote(val meal: Meal, val text: String, val wrong: Boolean)
+private class Gone(val entry: FoodEntry, val date: String)
 
 // Grey in place of what isn't known yet, rather than a made-up 0
 @Composable
@@ -151,6 +153,8 @@ private fun CaloriesDay(calories: Calories, account: Account, settings: Settings
     var saving by remember { mutableStateOf<Meal?>(null) }
     var pulled by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
+    var swiped by remember { mutableStateOf<String?>(null) } // the food dragged open
+    var gone by remember { mutableStateOf<Gone?>(null) }
     val day = past ?: today
     val date = "$day"
     val foods = calories.foods(date)
@@ -190,6 +194,22 @@ private fun CaloriesDay(calories: Calories, account: Account, settings: Settings
         } else note = MealNote(meal, phoneFull, true)
     }
 
+    fun remove(entry: FoodEntry) {
+        error = null
+        swiped = null
+        gone = null
+        calories.launch({ error = it }) {
+            calories.remove(entry)
+            gone = Gone(entry, date) // only now: a delete that failed has put it back itself
+        }
+    }
+
+    // Logged again, so it goes last in its meal
+    fun undo(food: Gone) {
+        gone = null
+        if (!calories.log(listOf(food.entry.food), food.entry.meal, food.date)) note = MealNote(food.entry.meal, phoneFull, true)
+    }
+
     fun saveAsMeal(meal: Meal, foods: List<Food>) {
         note = null
         saving = meal
@@ -223,13 +243,15 @@ private fun CaloriesDay(calories: Calories, account: Account, settings: Settings
                     PillButton(stringResource(R.string.discard_it), calories::discardRefused)
                 }
             }
-            Summary(foods.map { it.food }, calories.target, known, calories.hasProfile && calories.target == null) { calories.skipTarget(false) }
+            FillsOnce(TabName.Calories, known && foods.isNotEmpty()) {
+                Summary(foods.map { it.food }, calories.target, known, calories.hasProfile && calories.target == null) { calories.skipTarget(false) }
+            }
             calories.target?.raised?.let { Box(Modifier.panel().padding(20.dp)) { TargetNote(it) } }
             Column {
                 Meal.entries.forEach { meal ->
                     val here = foods.filter { it.meal == meal }
                     val before = calories.before(date, meal)
-                    MealSection(meal, here, known, saving == meal, { open = Open.OfMeal(meal) }, { open = Open.Add(meal) }, { open = Open.OfFood(it) }) {
+                    MealSection(meal, here, known, saving == meal, { open = Open.OfMeal(meal) }, { open = Open.Add(meal) }, { open = Open.OfFood(it) }, swiped, { swiped = it }, ::remove) {
                         if (here.isEmpty() && before.isNotEmpty()) QuietButton(stringResource(R.string.copy_previous), Modifier.offset(x = (-12).dp)) { log(before, meal) }
                         note?.takeIf { it.meal == meal }?.let { Text(it.text, Modifier.padding(top = 4.dp), if (it.wrong) colours.wrong else colours.quiet, style = archivo(14)) }
                     }
@@ -239,6 +261,10 @@ private fun CaloriesDay(calories: Calories, account: Account, settings: Settings
             if (calories.isLoaded(date)) SwapsCard(calories, date, foods, ::log) { error = it }
             WaterCard(calories, date, settings)
         }
+        UndoBar(
+            gone?.let { stringResource(R.string.food_deleted, it.entry.food.name) }, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBarSpace.current - 8.dp),
+            { gone = null },
+        ) { gone?.let(::undo) }
     }
 
     if (exporting) ExportImage("calories-$date", stringResource(R.string.calories), {
@@ -268,10 +294,7 @@ private fun CaloriesDay(calories: Calories, account: Account, settings: Settings
         is Open.OfFood -> MenuSheet(now.food.food.name, now.food.entry?.let { entry ->
             listOf(
                 MenuAction(stringResource(R.string.edit)) { open = Open.Edit(entry) },
-                MenuAction(stringResource(R.string.remove), danger = true) {
-                    error = null
-                    calories.launch({ error = it }) { calories.remove(entry) }
-                },
+                MenuAction(stringResource(R.string.remove), danger = true) { remove(entry) },
             )
         }.orEmpty(), close) {
             MacroFacts(listOf(now.food.food))
@@ -283,7 +306,7 @@ private fun CaloriesDay(calories: Calories, account: Account, settings: Settings
 // The top
 
 private fun dayName(day: LocalDate, today: LocalDate): String =
-    DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), if (day.year == today.year) "EEEdMMM" else "EEEdMMMy")).format(day)
+    DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Words.locale, if (day.year == today.year) "EEEdMMM" else "EEEdMMMy"), Words.locale).format(day)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -324,7 +347,7 @@ private fun Summary(foods: List<Food>, target: Targets?, known: Boolean, skips: 
     Column(Modifier.panel().padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
         if (skips) {
             Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-                CapText(1.3f) { Text(whole(eaten), Modifier.known(ready), colours.ink, style = archivo(40, 700).figures()) }
+                CapText(1.3f) { Text(whole(eaten), Modifier.known(ready), colours.ink, style = archivo(40, 700).figures().copy(letterSpacing = (-1).sp)) }
                 Text(stringResource(R.string.kcal_eaten), color = colours.quiet, style = archivo(14, 500))
             }
             PillButton(stringResource(R.string.set_target), setTarget)
@@ -332,7 +355,7 @@ private fun Summary(foods: List<Food>, target: Targets?, known: Boolean, skips: 
             Ring(if (ready) (eaten / goal.kcal).toFloat() else 0f)
             CapText(1.3f) {
                 Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-                    Text(whole(abs(count)), Modifier.known(ready), colours.ink, style = archivo(40, 700).figures())
+                    Text(whole(abs(count)), Modifier.known(ready), colours.ink, style = archivo(40, 700).figures().copy(letterSpacing = (-1).sp))
                     Text(stringResource(if (left < 0) R.string.kcal_over else R.string.kcal_left), Modifier.known(ready), colours.quiet, style = archivo(14, 500))
                 }
             }
@@ -366,6 +389,7 @@ fun MacroMeters(foods: List<Food>, target: Targets?, ready: Boolean = true) = Ro
 @Composable
 private fun Ring(part: Float) {
     val now by animateFloatAsState(min(1f, part), tween(400))
+    val filled = LocalFilled.current
     val (track, ink) = colours.muted to colours.ink
     Canvas(Modifier.fillMaxSize()) {
         val line = 12.dp.toPx()
@@ -373,15 +397,16 @@ private fun Ring(part: Float) {
         val at = Offset(line / 2, line / 2)
         drawArc(track, 0f, 360f, false, at, box, style = Stroke(line))
         // Left out at 0, where its round end would still draw a dot
-        if (now > 0) drawArc(ink, -90f, 360 * now, false, at, box, style = Stroke(line, cap = StrokeCap.Round))
+        if (now > 0) drawArc(ink, -90f, 360 * now * filled(), false, at, box, style = Stroke(line, cap = StrokeCap.Round))
     }
 }
 
 @Composable
 fun Meter(part: Float, colour: Color = colours.ink) {
     val now by animateFloatAsState(part.coerceIn(0f, 1f), tween(400))
+    val filled = LocalFilled.current
     Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(colours.muted)) {
-        Box(Modifier.fillMaxWidth(now).fillMaxHeight().background(colour, CircleShape))
+        Box(Modifier.fillMaxWidth(now * filled()).fillMaxHeight().background(colour, CircleShape))
     }
 }
 
@@ -390,11 +415,13 @@ fun Meter(part: Float, colour: Color = colours.ink) {
 @Composable
 private fun MealSection(
     meal: Meal, foods: List<DayFood>, known: Boolean, saving: Boolean, menu: () -> Unit, add: () -> Unit, pick: (DayFood) -> Unit,
+    swiped: String?, onSwipe: (String?) -> Unit, remove: (FoodEntry) -> Unit,
     end: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.animateContentSize(tween(200)).padding(vertical = 12.dp)) {
+    // Out to the edges of the screen, for the red behind a food dragged away
+    Column(Modifier.wide(16.dp).animateContentSize().padding(vertical = 12.dp)) {
         val title = stringResource(meal.title)
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(foods.isNotEmpty(), role = Role.Button, onClick = menu)
                     .heightIn(min = 48.dp),
@@ -409,18 +436,28 @@ private fun MealSection(
             RoundButton(R.drawable.plus, stringResource(R.string.add_food_to, title), onClick = add)
         }
         foods.forEach { food ->
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button) { pick(food) }.heightIn(min = 48.dp).padding(vertical = 8.dp),
-                Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-            ) {
-                val said = stringResource(R.string.kcal_count, whole(food.food.kcal))
-                Text(food.food.name, Modifier.weight(1f), colours.ink, style = archivo(15))
-                Text(whole(food.food.kcal), Modifier.semantics { contentDescription = said }, colours.quiet, style = archivo(15).figures())
+            key(food.id) {
+                // One still waiting to upload can't be deleted yet
+                food.entry?.let { entry ->
+                    SwipeToDelete(swiped == food.id, { onSwipe(if (it) food.id else null) }, { remove(entry) }) { modifier ->
+                        FoodRow(food, modifier) { if (swiped == null) pick(food) else onSwipe(null) }
+                    }
+                } ?: FoodRow(food) { pick(food) }
             }
         }
-        end()
+        Column(Modifier.padding(horizontal = 16.dp), content = end)
     }
     HorizontalDivider(color = colours.cardEdge)
+}
+
+@Composable
+private fun FoodRow(food: DayFood, modifier: Modifier = Modifier, onClick: () -> Unit) = Row(
+    modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+    Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+) {
+    val said = stringResource(R.string.kcal_count, whole(food.food.kcal))
+    Text(food.food.name, Modifier.weight(1f), colours.ink, style = archivo(15))
+    Text(whole(food.food.kcal), Modifier.semantics { contentDescription = said }, colours.quiet, style = archivo(15).figures())
 }
 
 // To the recipes, once they're switched on in Account

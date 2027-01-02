@@ -195,7 +195,7 @@ private struct CreateAccount: View {
             FormCard(title: "Create account") {
                 VStack(alignment: .leading, spacing: 16) {
                     SocialButtons(first: true, pick: signIn).disabled(loading)
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(alignment: .fieldBox, spacing: 12) {
                         FormBox(label: String(localized: "First name"), value: typed.first, check: Check(error: first.isEmpty ? String(localized: "Enter your first name.") : nil), tried: tried) { door.typed.first = $0 }.textContentType(.givenName)
                         FormBox(label: String(localized: "Last name"), value: typed.last, check: Check(error: last.isEmpty ? String(localized: "Enter your last name.") : nil), tried: tried) { door.typed.last = $0 }.textContentType(.familyName)
                     }
@@ -217,7 +217,7 @@ private struct CreateAccount: View {
             .onChange(of: message) {
                 guard !message.isEmpty else { return }
                 AccessibilityNotification.Announcement(message).post()
-                withAnimation { scroll.scrollTo(Part.end) }
+                withAnimation(.move) { scroll.scrollTo(Part.end) }
             }
         }
     }
@@ -229,7 +229,7 @@ private struct CreateAccount: View {
         (tried, message) = (true, "")
         let wrong: Part? = first.isEmpty || last.isEmpty ? .names : typed.born.error != nil ? .born : LoginRules.emailError(email) != nil ? .email
             : NewPassword.error(typed.password) != nil ? .password : nil
-        guard wrong == nil, let born = typed.born.date else { return withAnimation { scroll.scrollTo(wrong, anchor: .top) } }
+        guard wrong == nil, let born = typed.born.date else { return withAnimation(.move) { scroll.scrollTo(wrong, anchor: .top) } }
         send {
             try await session.signUp(first: first, last: last, email: email, password: typed.password, born: born, marketing: typed.marketing, captcha: check.next())
             // The same answer for an email that already has an account, so this doesn't claim a new one

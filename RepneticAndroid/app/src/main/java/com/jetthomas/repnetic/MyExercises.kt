@@ -55,7 +55,7 @@ fun MyExercises(back: () -> Unit) {
     val mine = workouts.library.filter { it.mine }
     SubPage(R.string.my_exercises, back, R.string.back_to_workouts) {
         Text(stringResource(R.string.my_exercises_more), color = colours.quiet, style = archivo(14))
-        if (mine.isNotEmpty()) RowsCard(mine.map { e -> { OpenRow(e.name, (listOfNotNull(e.equipment) + e.primaryMuscles).joinToString().capitalizedFirst) { editing = e } } })
+        if (mine.isNotEmpty()) RowsCard(mine.map { e -> { OpenRow(e.name, (listOfNotNull(e.equipment) + e.primaryMuscles).joinToString(transform = ::named).capitalizedFirst) { editing = e } } })
         else if (loading) Grey(64.dp, radius = 16.dp)
         else if (error == null) Text(stringResource(R.string.my_exercises_none), color = colours.ink, style = archivo(15))
         error?.let { WrongText(it.text(), 14) }
@@ -96,7 +96,7 @@ private fun ExerciseForm(exercise: LibraryExercise?, onClose: () -> Unit) {
         SheetTitle(stringResource(if (exercise == null) R.string.add_exercise else R.string.edit_exercise), if (exercise == null) stringResource(R.string.only_you_see) else null)
         FormBox(stringResource(R.string.name), name, BoxKind.Words(100), Check(R.string.exercise_name_missing.takeIf { name.isBlank() }), tried = tried) { name = it }
         Labelled(R.string.equipment) {
-            PickButton(stringResource(R.string.equipment), listOf("" to stringResource(R.string.none)) + equipments.map { it to it.capitalizedFirst }, equipment, boxed = true) { equipment = it }
+            PickButton(stringResource(R.string.equipment), listOf("" to stringResource(R.string.none)) + equipments.map { it to named(it).capitalizedFirst }, equipment, boxed = true) { equipment = it }
         }
         Muscles(R.string.main_muscles, main) { picking = true }
         Muscles(R.string.secondary_muscles, also) { picking = false }
@@ -118,7 +118,7 @@ private fun ExerciseForm(exercise: LibraryExercise?, onClose: () -> Unit) {
 
 @Composable
 private fun Muscles(label: Int, picked: List<String>, open: () -> Unit) = Labelled(label) {
-    val words = if (picked.isEmpty()) stringResource(R.string.none) else picked.joinToString().capitalizedFirst
+    val words = if (picked.isEmpty()) stringResource(R.string.none) else picked.joinToString(transform = ::named).capitalizedFirst
     val spoken = stringResource(label)
     Row(
         Modifier.boxed().clickable(role = Role.DropdownList, onClick = open).semantics { contentDescription = spoken }.heightIn(min = 48.dp).padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
@@ -143,7 +143,7 @@ private fun MuscleSheet(title: Int, picked: List<String>, taken: List<String>, t
                         .toggleable(on, !isTaken, Role.Checkbox) { onPick(if (on) picked - muscle else picked + muscle) }.heightIn(min = 48.dp).padding(horizontal = 16.dp),
                     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
                 ) {
-                    Text(muscle.capitalizedFirst, Modifier.weight(1f), colours.ink, style = archivo(16, 500))
+                    Text(named(muscle).capitalizedFirst, Modifier.weight(1f), colours.ink, style = archivo(16, 500))
                     if (isTaken) Text(stringResource(takenBy), color = colours.quiet, style = archivo(14))
                     if (on) Icon(painterResource(R.drawable.tick), null, Modifier.size(18.dp), colours.ink)
                 }

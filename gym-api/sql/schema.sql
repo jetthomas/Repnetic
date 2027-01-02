@@ -637,3 +637,8 @@ IF OBJECT_ID('dbo.MissedMail', 'U') IS NULL
         Held BIT NOT NULL DEFAULT 0
     );
 GO
+-- Each query runs on one processor core. Row-level security reads the member's tag from the connection,
+-- and the API reuses connections: split over several cores, SQL Server can read the tag wrong and give wrong
+-- rows (Microsoft's known issue for SESSION_CONTEXT). The API won't start without this
+ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 1;
+GO

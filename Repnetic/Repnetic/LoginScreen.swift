@@ -53,7 +53,7 @@ struct LoginScreen: View {
             .onChange(of: message) {
                 guard !message.isEmpty else { return }
                 AccessibilityNotification.Announcement(message).post()
-                withAnimation { scroll.scrollTo(check.asking && challenge == nil ? "check" : "message") }
+                withAnimation(.move) { scroll.scrollTo(check.asking && challenge == nil ? "check" : "message") }
             }
         }
         .background(Color.page)

@@ -50,6 +50,14 @@ class CaloriesTest {
     private val cases = json.decodeFromString<Cases>(javaClass.getResource("/calories.json")!!.readText())
     private val library by lazy { FoodLibrary(File("src/main/res/raw/foods.json").readText()) }
 
+    @Test fun `a food dragged aside rests where the flick is going`() {
+        assertEquals(0f, rest(20f, 0f, 400f, 88f))
+        assertEquals(88f, rest(60f, 0f, 400f, 88f))
+        assertEquals(400f, rest(260f, 0f, 400f, 88f)) // past 60%: deletes
+        assertEquals(400f, rest(100f, 1200f, 400f, 88f)) // a flick
+        assertEquals(0f, rest(100f, -800f, 400f, 88f)) // flicked back
+    }
+
     @Test fun `targets are the website's`() {
         for (case in cases.targets) {
             val expected = case.target?.let {

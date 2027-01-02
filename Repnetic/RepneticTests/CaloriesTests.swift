@@ -102,6 +102,16 @@ private struct Cases: Decodable {
     #expect(Day.years(from: "2010-12-31", to: "2026-12-30") == 15)
 }
 
+@Test func daysFollowThePhoneToAnotherTimeZone() {
+    let home = NSTimeZone.default
+    defer { NSTimeZone.default = home }
+    let landed = Date(timeIntervalSince1970: 1_798_920_000) // 20:00 on 2 January 2027 in London
+    NSTimeZone.default = TimeZone(identifier: "Australia/Sydney")!
+    #expect(Day.of(landed) == "2027-01-03")
+    NSTimeZone.default = TimeZone(identifier: "Europe/London")!
+    #expect(Day.of(landed) == "2027-01-02")
+}
+
 @Test func foodGoesToTheApiAsItTakesIt() throws {
     let body = WaitingFoods.Body(date: "2026-12-30", meal: .snacks, foods: [Food(name: "Egg", kcal: 72, proteinG: 6.3, carbsG: 0, fatG: 5)], clientId: "a")
     let sent = String(decoding: try Api.json(body), as: UTF8.self)

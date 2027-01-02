@@ -5,27 +5,54 @@ struct PastRow: View {
     let workout: PastWorkout
     let open: () -> Void
 
+    var body: some View { Button(action: open) { PastWords(workout: workout) }.buttonStyle(.plain) }
+}
+
+struct PastWords: View {
+    let workout: PastWorkout
+
     var body: some View {
-        Button(action: open) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: workout.name).archivo(16, weight: 600).foregroundStyle(Color.ink)
-                    Text(workout.date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated)).archivo(13).foregroundStyle(Color.quiet)
-                }
-                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                Group {
-                    if let seconds = workout.durationSec, seconds >= 30 {
-                        Text("^[\(workout.sets) set](inflect: true) in \(Week.length(seconds))")
-                    } else {
-                        Text("^[\(workout.sets) set](inflect: true)")
-                    }
-                }
-                .archivo(15).monospacedDigit().multilineTextAlignment(.trailing).foregroundStyle(Color.quiet)
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: workout.name).archivo(16, weight: 600).foregroundStyle(Color.ink)
+                Text(workout.date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated)).archivo(13).foregroundStyle(Color.quiet)
             }
-            .padding(.vertical, 12).frame(minHeight: 72).contentShape(.rect)
-            .overlay(alignment: .top) { Color.cardEdge.frame(height: 1) }
+            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if let seconds = workout.durationSec, seconds >= 30 {
+                    Text(workout.sets == 1 ? "1 set in \(Week.length(seconds))" : "\(workout.sets) sets in \(Week.length(seconds))")
+                } else {
+                    Text(workout.sets == 1 ? "1 set" : "\(workout.sets) sets")
+                }
+            }
+            .archivo(15).monospacedDigit().multilineTextAlignment(.trailing).foregroundStyle(Color.quiet)
         }
-        .buttonStyle(.plain)
+        .padding(.vertical, 12).frame(minHeight: 72).contentShape(.rect)
+        .overlay(alignment: .top) { Color.cardEdge.frame(height: 1) }
+    }
+}
+
+// One set of a past workout. `mark`: its number, in `room` for the widest of them
+struct PastSet: View {
+    let mark: String
+    var room: CGFloat = 18
+    let set: SentWorkout.Logged
+    let unit: WeightUnit
+
+    var body: some View {
+        // A bodyweight set's load is the body weight plus what was added
+        let kg = set.weightKg + (set.bodyWeightKg ?? 0)
+        let body = set.bodyWeightKg == nil ? nil : set.weightKg > 0
+            ? String(localized: "body weight + \(plain(unit.from(kg: set.weightKg)))") : String(localized: "body weight")
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(verbatim: mark).archivo(16).foregroundStyle(Color.quiet).frame(minWidth: room, alignment: .leading)
+            Text(verbatim: kg > 0 ? "\(plain(unit.from(kg: kg))) \(unit.rawValue) × \(set.reps)" : set.reps == 1 ? String(localized: "1 rep") : String(localized: "\(set.reps) reps"))
+                .archivo(16).foregroundStyle(Color.ink)
+            Text(verbatim: [set.type?.name, set.side.map { $0 == "L" ? String(localized: "Left") : String(localized: "Right") }, body, set.rir.map { String(localized: "RIR \($0)") }]
+                .compactMap { $0 }.joined(separator: "   "))
+                .archivo(13).foregroundStyle(Color.quiet)
+        }
+        .monospacedDigit().accessibilityElement(children: .combine)
     }
 }
 
@@ -124,7 +151,7 @@ struct PastSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     Text(verbatim: exercise.name).archivo(18, weight: 700, width: 75).foregroundStyle(Color.ink).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-                    Button("Progress") { withAnimation(.easeOut(duration: 0.2)) { charted = charted == exercise.exerciseId ? nil : exercise.exerciseId } }
+                    Button("Progress") { withAnimation(.move) { charted = charted == exercise.exerciseId ? nil : exercise.exerciseId } }
                         .buttonStyle(PillButton()).padding(.trailing, -6).accessibilityLabel("Progress of \(exercise.name)").accessibilityValue(charted == exercise.exerciseId ? "Open" : "Closed")
                 }
                 .padding(.bottom, 2)
@@ -132,7 +159,7 @@ struct PastSheet: View {
                     ExerciseProgress(exerciseId: exercise.exerciseId, unit: unit).padding(.bottom, 10).transition(.opacity)
                     Color.cardEdge.frame(height: 1).padding(.bottom, 8)
                 }
-                ForEach(exercise.sets.indices, id: \.self) { j in set(j + 1, exercise.sets[j], unit) }
+                ForEach(exercise.sets.indices, id: \.self) { j in PastSet(mark: "\(j + 1).", set: exercise.sets[j], unit: unit) }
                 if let notes = exercise.notes, !notes.isEmpty { Text(verbatim: notes).archivo(14).foregroundStyle(Color.quiet) }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 14).group()
@@ -140,22 +167,6 @@ struct PastSheet: View {
                 Text("Superset with the one below").archivo(13, weight: 600).foregroundStyle(Color.ink).padding(.horizontal, 16)
             }
         }
-    }
-
-    // A bodyweight set's load is the body weight plus what was added
-    private func set(_ number: Int, _ set: SentWorkout.Logged, _ unit: WeightUnit) -> some View {
-        let kg = set.weightKg + (set.bodyWeightKg ?? 0)
-        let body = set.bodyWeightKg == nil ? nil : set.weightKg > 0
-            ? String(localized: "body weight + \(plain(unit.from(kg: set.weightKg)))") : String(localized: "body weight")
-        return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(verbatim: "\(number).").archivo(16).foregroundStyle(Color.quiet).frame(minWidth: 18, alignment: .leading)
-            Text(verbatim: kg > 0 ? "\(plain(unit.from(kg: kg))) \(unit.rawValue) × \(set.reps)" : String(localized: set.reps == 1 ? "1 rep" : "\(set.reps) reps"))
-                .archivo(16).foregroundStyle(Color.ink)
-            Text(verbatim: [set.type?.name, set.side.map { $0 == "L" ? String(localized: "Left") : String(localized: "Right") }, body, set.rir.map { String(localized: "RIR \($0)") }]
-                .compactMap { $0 }.joined(separator: "   "))
-                .archivo(13).foregroundStyle(Color.quiet)
-        }
-        .monospacedDigit().accessibilityElement(children: .combine)
     }
 
     // MARK: Doing it
@@ -269,7 +280,7 @@ struct CalendarSheet: View {
                         .disabled(trained.min().map { $0 >= days[0] } ?? true)
                     VStack(spacing: 2) {
                         Text(month, format: .dateTime.month(.wide).year()).archivo(17, weight: 600).foregroundStyle(Color.ink)
-                        Text("^[\(count) day](inflect: true) trained").archivo(13).foregroundStyle(Color.quiet)
+                        Text(count == 1 ? "1 day trained" : "\(count) days trained").archivo(13).foregroundStyle(Color.quiet)
                     }
                     .frame(maxWidth: .infinity).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
                     Button("Next") { go(1) }.buttonStyle(PillButton()).accessibilityLabel("Next month").disabled(days.contains(today))

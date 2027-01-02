@@ -6,9 +6,9 @@ use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
 };
-use chrono::NaiveDateTime;
 
 use crate::auth::password_hash;
+use crate::dates::Moment;
 use crate::extractors::AdminUser;
 use crate::models::{DayCount, DbHealth, RangeQuery, RoleChange, UserSummary};
 use crate::nutrition::sane;
@@ -37,7 +37,7 @@ pub async fn set_role(
         return Err(bad_request(t("admin.ownAccess")));
     }
     // One transaction: the role, the ended links and the events are saved together or not at all.
-    // An early return closes the connection, which undoes it
+    // An early return gives the connection back, which undoes it
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Active = 1: a deactivated account's role is frozen
     let row = one_row(
@@ -183,10 +183,10 @@ pub async fn list_users(
             is_you: r.get::<i32, _>("Id") == Some(admin_id),
             totp_enabled: r.get("TotpEnabled").unwrap_or_default(),
             logins: r.get("Logins").unwrap_or_default(),
-            last_login: r.get::<NaiveDateTime, _>("LastLogin").map(|t| t.and_utc()),
+            last_login: r.get::<Moment, _>("LastLogin"),
             failed_last_7d: r.get("FailedLast7d").unwrap_or_default(),
             workouts: r.get("Workouts").unwrap_or_default(),
-            created_at: r.get::<NaiveDateTime, _>("CreatedAt").map(|t| t.and_utc()),
+            created_at: r.get::<Moment, _>("CreatedAt"),
         })
         .collect();
     Ok(Json(users))
@@ -194,7 +194,7 @@ pub async fn list_users(
 
 // From before To, at most a year apart, so nobody can ask for every row at once
 pub fn check_range(q: &RangeQuery) -> Result<(), &'static str> {
-    if !sane(q.from) || !sane(q.to) || q.from > q.to || (q.to - q.from).num_days() > 365 {
+    if !sane(q.from) || !sane(q.to) || q.from > q.to || q.to > q.from.plus(365) {
         return Err(t("admin.badRange"));
     }
     Ok(())
@@ -266,7 +266,7 @@ async fn db_space(db: &mut Db) -> ApiResult<(i64, Option<i64>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::NaiveDate;
+    use crate::dates::Day;
 
     // As gym_app in CI, so it also checks that reading the space needs no grant
     #[tokio::test]
@@ -280,8 +280,8 @@ mod tests {
 
     fn range(from: &str, to: &str) -> RangeQuery {
         RangeQuery {
-            from: from.parse::<NaiveDate>().unwrap(),
-            to: to.parse::<NaiveDate>().unwrap(),
+            from: Day(from.parse().unwrap()),
+            to: Day(to.parse().unwrap()),
         }
     }
 

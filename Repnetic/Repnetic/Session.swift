@@ -72,11 +72,23 @@ final class Session {
     }
 
     func loadAccount() async throws {
-        let had = photoIsNew
+        let had = photoIsNew, who = userId
         var account: Account = try await get(had ? "/account?photo=false" : "/account")
+        guard userId == who else { return } // logged out meanwhile: it isn't the next member's
         if had || photoIsNew { account.avatar = self.account?.avatar } // one picked meanwhile is newer
         photoIsNew = true
         keep(account)
+        await tellLanguage()
+    }
+
+    // The app's language is picked in the phone's Settings. The website, and the emails they get, follow a new one here
+    private func tellLanguage() async {
+        let kept = UserDefaults.standard, known = kept.string(forKey: "language"), now = Words.language
+        if known != nil || account?.language == nil, now != known ?? "en" {
+            guard (try? await send("PUT", "/account/language", ["language": now])) != nil else { return } // again next time
+            change { $0.language = now }
+        }
+        kept.set(now, forKey: "language")
     }
 
     // MARK: Changing the account
@@ -148,6 +160,9 @@ final class Session {
         forget()
         notice = why
     }
+
+    // Their PT ended, or the last of an old one's messages went: known before the account loads again
+    func coached(hasPt: Bool, pastPt: Bool) { change { ($0.hasPt, $0.pastPt) = (hasPt, pastPt) } }
 
     func saveBirthDate(_ date: String) async throws {
         try await send("PUT", "/account/birth-date", ["birthDate": date])

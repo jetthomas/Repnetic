@@ -266,7 +266,7 @@ private struct RecordsCard: View {
                     LiftRow(
                         name: r.name, sub: r.isNew() ? String(localized: "New, \(day)") : day,
                         value: r.reps.map { $0 == 1 ? String(localized: "1 rep") : String(localized: "\($0) reps") } ?? "\(Int(unit.from(kg: r.est1rmKg ?? 0).rounded())) \(unit.rawValue)",
-                        isNew: r.isNew()) { withAnimation(.easeOut(duration: 0.2)) { open = isOpen ? nil : r.id } }
+                        isNew: r.isNew()) { withAnimation(.move) { open = isOpen ? nil : r.id } }
                         .accessibilityValue(isOpen ? "Open" : "Closed")
                     if isOpen { RecordMore(record: r, unit: unit).padding(.horizontal, 12).padding(.bottom, 16).transition(.opacity) }
                 }
@@ -458,7 +458,7 @@ private struct MusclesCard: View {
     private func said(_ sets: Double, _ averaged: Bool) -> some View {
         Group {
             if let muscle {
-                Text("\(Text(verbatim: muscle.capitalizedFirst).foregroundStyle(Color.ink)) \(sets == 0 ? String(localized: "not trained") : averaged ? sets == 1 ? String(localized: "1 set a week") : String(localized: "\(plain(sets)) sets a week") : sets == 1 ? String(localized: "1 set") : String(localized: "\(plain(sets)) sets"))")
+                Text("\(Text(verbatim: named(muscle).capitalizedFirst).foregroundStyle(Color.ink)) \(sets == 0 ? String(localized: "not trained") : averaged ? sets == 1 ? String(localized: "1 set a week") : String(localized: "\(plain(sets)) sets a week") : sets == 1 ? String(localized: "1 set") : String(localized: "\(plain(sets)) sets"))")
             } else {
                 Text("Tap a muscle to see its name")
             }
@@ -469,7 +469,7 @@ private struct MusclesCard: View {
     // The bar runs to a quarter past the target, so between the dashed lines is 10 to 20
     private func row(_ r: MuscleSets) -> some View {
         BarRow(
-            name: r.muscle.capitalizedFirst, note: Muscle.note(r.sets), value: plain(r.sets),
+            name: named(r.muscle).capitalizedFirst, note: Muscle.note(r.sets), value: plain(r.sets),
             noteColour: r.sets < Muscle.target.lowerBound ? .quiet : r.sets > Muscle.target.upperBound ? .redText : .right) {
                 Meter(part: r.sets / 25, colour: .plateRed).overlay {
                     GeometryReader { space in
@@ -494,14 +494,14 @@ private struct MusclesCard: View {
                 ForEach(trained, id: \.self) { m in
                     Color.cardEdge.frame(height: 1)
                     HStack {
-                        Text(verbatim: m.capitalizedFirst).archivo(15)
+                        Text(verbatim: named(m).capitalizedFirst).archivo(15)
                         Spacer()
                         Text(verbatim: plain(counts[m]!)).archivo(15, weight: 600).monospacedDigit()
                     }
                     .foregroundStyle(Color.ink).frame(minHeight: 40).accessibilityElement(children: .combine)
                 }
             }
-            if !not.isEmpty { Text("Not trained: \(not.joined(separator: ", ")).").archivo(14).foregroundStyle(Color.quiet) }
+            if !not.isEmpty { Text("Not trained: \(not.map(named).joined(separator: ", ")).").archivo(14).foregroundStyle(Color.quiet) }
         }
     }
 }

@@ -138,9 +138,9 @@ fun FirstDay(done: () -> Unit) {
             2 -> {
                 Heading(stringResource(R.string.how_train), 32)
                 Labelled(R.string.days_a_week) { Segmented(training.days.map { it.id to it.id.replace("-", "–") }, days) { days = it } }
-                Labelled(R.string.where) { Segmented(training.equipment.map { it.id to it.name }, equipment) { equipment = it } }
+                Labelled(R.string.where) { Segmented(training.equipment.map { it.id to named(it.name) }, equipment) { equipment = it } }
                 Column(Modifier.panel().padding(20.dp), Arrangement.spacedBy(4.dp)) {
-                    Heading(split.name, 22)
+                    Heading(named(split.name), 22)
                     Text(plan.joinToString { it.name }, color = colours.quiet, style = archivo(14))
                 }
             }
@@ -151,13 +151,13 @@ fun FirstDay(done: () -> Unit) {
                 }
                 AboutBoxes(answers, asksAge = false) { answers = it }
             }
-            else -> Ready(split.name, stringResource(R.string.plan_line, week.name, range(chosen, 0), range(chosen, 1)), plan, profile, food)
+            else -> Ready(named(split.name), stringResource(R.string.plan_line, week.name, range(chosen, 0), range(chosen, 1)), plan, profile, food)
         }
         error?.let { WrongText(it.text(), 14) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (step > 1) Box(Modifier.widthIn(max = 104.dp)) { MainButton(stringResource(R.string.back), !saving, { go(step - 1) }, outline = true) }
             Box(Modifier.weight(1f)) {
-                MainButton(stringResource(if (step < 4) R.string.next else if (saving) R.string.saving else R.string.start_plan), !saving && canGoOn, {
+                MainButton(stringResource(if (step < 4) R.string.next_step else if (saving) R.string.saving else R.string.start_plan), !saving && canGoOn, {
                     if (step == 3) food = Eating.Answers
                     if (step < 4) go(step + 1) else save()
                 })

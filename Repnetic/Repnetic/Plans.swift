@@ -25,10 +25,10 @@ struct PlansSheet: View {
     var body: some View {
         TallSheet {
             SheetTitle(text: String(localized: "Ready-made plans"), about: "Pick your goal, how often you train, and where. Tap an exercise to swap it for a substitute.")
-            labelled("Goal") { Segmented(options: Training.shared.goals.map { ($0.id, $0.name) }, picked: goal) { goal = $0 } }
-            labelled("Days a week") { Segmented(options: Training.shared.days.map { ($0.id, $0.name) }, picked: days) { days = $0 } }
-            if splits.count > 1 { labelled("Split") { Segmented(options: splits.map { ($0.id, $0.name) }, picked: splitNow) { split = $0 } } }
-            labelled("Equipment") { Segmented(options: Training.shared.equipment.map { ($0.id, $0.name) }, picked: equipment) { equipment = $0 } }
+            labelled("Goal") { Segmented(options: Training.shared.goals.map { ($0.id, named($0.name)) }, picked: goal) { goal = $0 } }
+            labelled("Days a week") { Segmented(options: Training.shared.days.map { ($0.id, named($0.name)) }, picked: days) { days = $0 } }
+            if splits.count > 1 { labelled("Split") { Segmented(options: splits.map { ($0.id, named($0.name)) }, picked: splitNow) { split = $0 } } }
+            labelled("Equipment") { Segmented(options: Training.shared.equipment.map { ($0.id, named($0.name)) }, picked: equipment) { equipment = $0 } }
             if workouts.library.isEmpty, message.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(24) }
             ForEach(plan.indices, id: \.self) { r in if !plan[r].rows.isEmpty { section(r) } }
             if !fits, !routines.isEmpty {
@@ -80,9 +80,9 @@ struct PlansSheet: View {
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
                     }
                     .buttonStyle(.plain).accessibilityLabel("\(row.name), or a substitute")
-                    NumberBox(label: String(localized: "\(row.name) sets"), value: row.sets, most: 2, wrong: row.setsCheck.error != nil) { text in change(r, row.id) { $0.sets = text } }.frame(width: 44)
+                    NumberBox(label: String(localized: "named-sets", defaultValue: "\(row.name) sets"), value: row.sets, most: 2, wrong: row.setsCheck.error != nil) { text in change(r, row.id) { $0.sets = text } }.frame(width: 44)
                     Text(verbatim: "×").archivo(15).foregroundStyle(Color.quiet).accessibilityHidden(true)
-                    NumberBox(label: String(localized: "\(row.name) reps"), value: row.reps, wrong: row.repsCheck.error != nil) { text in change(r, row.id) { $0.reps = text } }.frame(width: 44)
+                    NumberBox(label: String(localized: "named-reps", defaultValue: "\(row.name) reps"), value: row.reps, wrong: row.repsCheck.error != nil) { text in change(r, row.id) { $0.reps = text } }.frame(width: 44)
                     Button { plan[r].rows.removeAll { $0.id == row.id } } label: {
                         Image(systemName: "xmark").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.quiet).frame(width: 40, height: 44).contentShape(.rect)
                     }
@@ -122,7 +122,15 @@ extension Workouts {
 
 // Makes a routine, or changes one: a name, then exercises in order, each with its sets and what to aim for
 struct RoutineEditor: View {
+    // Whose it is, when a PT makes it for a client
+    struct ForClient {
+        let first: String
+        let save: (NewRoutine, Int?) async throws -> Void
+        let delete: (Int) async throws -> Void
+    }
+
     let routine: Routine?
+    private let client: ForClient?
     @Environment(Workouts.self) private var workouts
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
@@ -137,8 +145,8 @@ struct RoutineEditor: View {
     private let unit = Settings.unit
     private let opened: [RoutineRow]
 
-    init(routine: Routine?) {
-        self.routine = routine
+    init(routine: Routine?, client: ForClient? = nil) {
+        (self.routine, self.client) = (routine, client)
         opened = routine.map { RoutineRow.rows($0, Settings.unit) } ?? []
         _name = State(initialValue: routine?.name ?? "")
         _rows = State(initialValue: opened)
@@ -154,7 +162,7 @@ struct RoutineEditor: View {
 
     private func sheet(_ scroll: ScrollViewProxy) -> some View {
         TallSheet {
-            SheetTitle(text: routine == nil ? String(localized: "New routine") : String(localized: "Edit routine"))
+            SheetTitle(text: routine != nil ? String(localized: "Edit routine") : client.map { String(localized: "New routine for \($0.first)") } ?? String(localized: "New routine"))
             FormBox(label: String(localized: "Name"), value: name, kind: .text(200), prompt: String(localized: "Push day"), check: nameCheck, tried: tried) { name = $0 }
             ReorderList(reorder: reorder, ids: rows.map(\.id)) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
@@ -166,7 +174,7 @@ struct RoutineEditor: View {
                         if rows.count > 1 {
                             DragHandle(item: row, name: row.name, list: rows, reorder: reorder) { i, by in rows.move(i, by: by) } land: { at in
                                 rows.land(row.id, at: at)
-                                Task { withAnimation { scroll.scrollTo(row.id) } } // the rows open again, so it may be off the screen
+                                Task { withAnimation(.move) { scroll.scrollTo(row.id) } } // the rows open again, so it may be off the screen
                             }
                             .padding(.top, reorder.held == nil ? 0 : 2).padding(.trailing, reorder.held == nil ? 32 : 4)
                         }
@@ -187,19 +195,22 @@ struct RoutineEditor: View {
         .interactiveDismissDisabled(saving || name != routine?.name ?? "" || rows.map(\.exerciseId) != opened.map(\.exerciseId))
         .task { try? await workouts.loadLibrary() } // for the suggestions, which it works without
         .sheet(isPresented: $picking) {
-            ExercisePicker(title: String(localized: "Add exercise"), add: "Add to routine") { exercise in
+            ExercisePicker(title: String(localized: "Add exercise"), add: "Add to routine", sharedOnly: client != nil) { exercise in
                 picking = false
                 add(exercise)
             }
         }
-        .confirm("Delete \(routine?.name ?? "")?", isPresented: $deleting, message: "The routine goes; workouts you did from it stay in your history.", yes: "Delete") {
-            run { if let routine { try await workouts.deleteRoutine(routine.id) } }
-        }
+        .confirm(
+            "Delete \(routine?.name ?? "")?", isPresented: $deleting,
+            message: client.map { "It goes from \($0.first)’s routines. Workouts done from it stay in their history." } ?? "The routine goes; workouts you did from it stay in your history.",
+            yes: "Delete") {
+                run { if let routine { try await (client?.delete ?? workouts.deleteRoutine)(routine.id) } }
+            }
     }
 
     private func add(_ exercise: LibraryExercise) {
         message = ""
-        withAnimation(.easeOut(duration: 0.2)) { rows.append(RoutineRow(exerciseId: exercise.id, name: exercise.name)) }
+        withAnimation(.move) { rows.append(RoutineRow(exerciseId: exercise.id, name: exercise.name)) }
     }
 
     private func change(_ id: UUID, _ edit: (inout RoutineRow) -> Void) {
@@ -210,7 +221,7 @@ struct RoutineEditor: View {
         if reorder.held == nil {
             boxes(row)
         } else {
-            ClosedRow(name: row.name, tied: rows.groups.contains { $0.contains(i) && $0.count > 1 }).padding(.trailing, 52)
+            ClosedRow(name: row.name, tied: rows.groups.contains { $0.contains(i) && $0.count > 1 }).padding(.leading, 16).padding(.trailing, 52)
         }
     }
 
@@ -221,15 +232,15 @@ struct RoutineEditor: View {
                 Text(verbatim: row.name).archivo(16, weight: 600).foregroundStyle(Color.ink).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.trailing, rows.count > 1 ? 44 : 0) // the handle's
                 Button {
-                    if let i = rows.firstIndex(where: { $0.id == row.id }) { withAnimation(.easeOut(duration: 0.2)) { rows.take(out: i) } }
+                    if let i = rows.firstIndex(where: { $0.id == row.id }) { withAnimation(.move) { rows.take(out: i) } }
                 } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.quiet).frame(width: 44, height: 44).contentShape(.rect)
                 }
                 .buttonStyle(.plain).padding(.trailing, -12).accessibilityLabel("Remove \(row.name)")
             }
             HStack(spacing: 8) {
-                box("Sets") { NumberBox(label: String(localized: "\(row.name) sets"), value: row.sets, most: 2, wrong: row.setsCheck.error != nil) { text in change(row.id) { $0.sets = text } } }
-                box("Reps") { NumberBox(label: String(localized: "\(row.name) reps"), value: row.reps, hint: any, wrong: row.repsCheck.error != nil) { text in change(row.id) { $0.reps = text } } }
+                box("Sets") { NumberBox(label: String(localized: "named-sets", defaultValue: "\(row.name) sets"), value: row.sets, most: 2, wrong: row.setsCheck.error != nil) { text in change(row.id) { $0.sets = text } } }
+                box("Reps") { NumberBox(label: String(localized: "named-reps", defaultValue: "\(row.name) reps"), value: row.reps, hint: any, wrong: row.repsCheck.error != nil) { text in change(row.id) { $0.reps = text } } }
                 box(LocalizedStringKey(unit.rawValue)) {
                     NumberBox(label: String(localized: "\(row.name) weight in \(unit.rawValue)"), value: row.weight, hint: any, decimal: true, wrong: row.weightCheck(unit).error != nil) { text in
                         change(row.id) { if $0.weight != text { ($0.weight, $0.kg) = (text, nil) } }
@@ -266,7 +277,7 @@ struct RoutineEditor: View {
     }
 
     @ViewBuilder private var suggestions: some View {
-        let (day, found) = Suggestions.find(rows.map(\.exerciseId), library: workouts.library, name: name)
+        let (day, found) = Suggestions.find(rows.map(\.exerciseId), library: client == nil ? workouts.library : workouts.library.filter { $0.mine != true }, name: name)
         if let day, !found.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Text(Self.suggested[day] ?? "Suggested next").archivo(14, weight: 500).foregroundStyle(Color.quiet).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
@@ -274,7 +285,7 @@ struct RoutineEditor: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: exercise.name).archivo(16).foregroundStyle(Color.ink)
-                            Text(verbatim: why).archivo(13).foregroundStyle(Color.quiet)
+                            Text(verbatim: named(why)).archivo(13).foregroundStyle(Color.quiet)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Button("+ Add") { add(exercise) }.buttonStyle(PillButton()).accessibilityLabel("Add \(exercise.name), for \(why)")
@@ -295,7 +306,8 @@ struct RoutineEditor: View {
         message = ""
         guard nameCheck.error == nil, rows.allSatisfy({ $0.isValid(unit) }) else { return }
         guard !rows.isEmpty else { return message = String(localized: "Add at least one exercise.") }
-        run { try await workouts.saveRoutine(NewRoutine(name: name, rows: rows, unit: unit, clientId: routine == nil ? clientId : nil), id: routine?.id) }
+        let new = NewRoutine(name: name, rows: rows, unit: unit, clientId: routine == nil ? clientId : nil)
+        run { if let client { try await client.save(new, routine?.id) } else { try await workouts.saveRoutine(new, id: routine?.id) } }
     }
 
     private func run(_ work: @escaping () async throws -> Void) {

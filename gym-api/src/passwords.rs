@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::http::StatusCode;
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
-use chrono::Utc;
+use jiff::Timestamp;
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use ring::rand::{SecureRandom, SystemRandom};
 use sha2::{Digest, Sha256};
@@ -284,7 +284,7 @@ pub async fn use_totp_code(db: &mut Db, id: i32, totp: &Totp, code: &str) -> Api
     if capped {
         return Err(too_many());
     }
-    let step = matched_step(totp, code, Utc::now().timestamp() as u64).ok_or_else(wrong)?;
+    let step = matched_step(totp, code, Timestamp::now().as_second() as u64).ok_or_else(wrong)?;
     // Saves the step only if it's newer than the last one used, so each code works once.
     // One UPDATE means two requests racing with the same code can't both pass.
     let saved = db

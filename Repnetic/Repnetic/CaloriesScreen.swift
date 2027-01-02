@@ -77,6 +77,10 @@ private struct CaloriesDay: View {
     @State private var mealNote: (meal: Meal, text: String, wrong: Bool)?
     @State private var saving: Meal?
     @State private var logged = 0 // each food logged buzzes
+    @State private var swiped: String? // the food dragged open
+    @State private var gone: Gone?
+
+    private struct Gone: Equatable { let entry: FoodEntry, date: String }
 
     private var date: String { past ?? today }
     private var target: Targets? { calories.target }
@@ -117,6 +121,19 @@ private struct CaloriesDay: View {
         .onChange(of: scenePhase) { today = Day.today }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in today = Day.today }
         .sensoryFeedback(.success, trigger: logged)
+        .overlay(alignment: .bottom) {
+            if let gone {
+                UndoBar(text: String(localized: "\(gone.entry.food.name) deleted")) { undo(gone) }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(gone == nil ? .move : .bounce, value: gone)
+        .task(id: gone) {
+            guard let now = gone else { return }
+            AccessibilityNotification.Announcement(String(localized: "\(now.entry.food.name) deleted")).post()
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { gone = nil }
+        }
         .sheet(item: $open, content: sheet)
     }
 
@@ -199,7 +216,7 @@ private struct CaloriesDay: View {
         return VStack(spacing: 16) {
             if skips {
                 VStack(spacing: 4) {
-                    Text(verbatim: whole(eaten)).archivo(40, weight: 700).monospacedDigit().foregroundStyle(Color.ink)
+                    Text(verbatim: whole(eaten)).archivo(40, weight: 700).monospacedDigit().tracking(-1).foregroundStyle(Color.ink)
                         .contentTransition(.numericText(value: eaten)).lineLimit(1).minimumScaleFactor(0.5)
                     Text("kcal eaten").archivo(14, weight: 500).foregroundStyle(Color.quiet)
                 }
@@ -208,7 +225,7 @@ private struct CaloriesDay: View {
                 ZStack {
                     Ring(part: ready ? eaten / Double(goal.kcal) : 0)
                     VStack(spacing: 4) {
-                        Text(verbatim: whole(abs(left))).archivo(40, weight: 700).monospacedDigit().foregroundStyle(Color.ink)
+                        Text(verbatim: whole(abs(left))).archivo(40, weight: 700).monospacedDigit().tracking(-1).foregroundStyle(Color.ink)
                             .contentTransition(.numericText(value: left)).lineLimit(1).minimumScaleFactor(0.5)
                         Text(left < 0 ? "kcal over" : "kcal left").archivo(14, weight: 500).foregroundStyle(Color.quiet)
                     }
@@ -222,7 +239,7 @@ private struct CaloriesDay: View {
         }
         .frame(maxWidth: .infinity).padding(20).panel()
         .redacted(reason: ready ? [] : .placeholder)
-        .animation(.easeInOut(duration: 0.25), value: eaten)
+        .animation(.easeInOut(duration: 0.25), value: eaten).fillsOnce(.calories, when: ready && !foods.isEmpty)
         .accessibilityHidden(!ready)
     }
 
@@ -251,7 +268,7 @@ private struct CaloriesDay: View {
                 .buttonStyle(.plain).accessibilityLabel("Add food to \(meal.name)")
             }
             ForEach(foods) { food in
-                Button { open = .food(food) } label: {
+                let row = Button { if swiped == nil { open = .food(food) } else { swiped = nil } } label: {
                     HStack(spacing: 16) {
                         Text(verbatim: food.food.name).archivo(15).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -260,7 +277,9 @@ private struct CaloriesDay: View {
                     }
                     .padding(.vertical, 8).frame(minHeight: 44).contentShape(.rect)
                 }
-                .buttonStyle(.plain).transition(.opacity)
+                .buttonStyle(.plain)
+                // One still waiting to upload can't be deleted yet
+                if let entry = food.entry { row.modifier(SwipeToDelete(id: food.id, opened: $swiped) { remove(entry) }).transition(.opacity) } else { row.transition(.opacity) }
             }
             let before = calories.before(date, meal)
             if foods.isEmpty, !before.isEmpty {
@@ -272,7 +291,7 @@ private struct CaloriesDay: View {
         }
         .padding(.vertical, 12)
         .overlay(alignment: .bottom) { Color.cardEdge.frame(height: 1) }
-        .animation(.easeOut(duration: 0.2), value: foods.map(\.id))
+        .animation(.move, value: foods.map(\.id))
     }
 
     private func log(_ foods: [Food], to meal: Meal) {
@@ -341,10 +360,20 @@ private struct CaloriesDay: View {
     }
 
     private func remove(_ entry: FoodEntry) {
-        message = ""
+        (message, swiped, gone) = ("", nil, nil)
+        let date = date
         Task {
-            do { try await calories.remove(entry) } catch { message = error.localizedDescription }
+            do {
+                try await calories.remove(entry)
+                gone = Gone(entry: entry, date: date) // only now: a delete that failed has put it back itself
+            } catch { message = error.localizedDescription }
         }
+    }
+
+    // Logged again, so it goes last in its meal
+    private func undo(_ food: Gone) {
+        gone = nil
+        do { try calories.log([food.entry.food], to: food.entry.meal, on: food.date) } catch { message = error.localizedDescription }
     }
 }
 
@@ -379,13 +408,14 @@ private struct DateSheet: View {
 // Fills clockwise from the top
 struct Ring: View {
     let part: Double
+    @Environment(\.filled) private var filled
 
     var body: some View {
         ZStack {
             Circle().inset(by: 6).stroke(Color.muted, lineWidth: 12)
             // Left out at 0, where its round end would still draw a dot
             if part > 0 {
-                Circle().inset(by: 6).trim(from: 0, to: min(1, part)).stroke(Color.ink, style: .init(lineWidth: 12, lineCap: .round)).rotationEffect(.degrees(-90))
+                Circle().inset(by: 6).trim(from: 0, to: min(1, part) * filled).stroke(Color.ink, style: .init(lineWidth: 12, lineCap: .round)).rotationEffect(.degrees(-90)).environment(\.layoutDirection, .leftToRight)
             }
         }
         .accessibilityHidden(true)
@@ -418,11 +448,12 @@ struct MacroMeters: View {
 struct Meter: View {
     let part: Double
     var colour = Color.ink
+    @Environment(\.filled) private var filled
 
     var body: some View {
         GeometryReader { size in
             Capsule().fill(Color.muted).overlay(alignment: .leading) {
-                Capsule().fill(colour).frame(width: size.size.width * min(1, max(0, part)))
+                Capsule().fill(colour).frame(width: size.size.width * min(1, max(0, part)) * filled)
             }
             .clipShape(.capsule)
         }

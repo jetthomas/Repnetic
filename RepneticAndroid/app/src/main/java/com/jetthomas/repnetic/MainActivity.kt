@@ -1,11 +1,13 @@
 package com.jetthomas.repnetic
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -23,6 +25,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -56,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,18 +76,26 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
-import kotlin.math.max
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val session: Session by viewModels()
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        applyOverrideConfiguration(Words.config(base))
+        Words.readNames(this)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -145,14 +157,28 @@ private fun MemberScreen(session: Session) {
     val workouts = session.workouts
     val calories = session.calories
     val stats = session.stats
+    val coaching = session.coaching
     LifecycleResumeEffect(session) {
         session.refresh()
         onPauseOrDispose {}
     }
+    // Picked here or on the website: the whole app opens again in it, as the website does. None picked yet: this one's,
+    // for the emails and the website too
+    val activity = LocalActivity.current
+    LaunchedEffect(account?.language, account == null) {
+        val picked = account?.language
+        if (account == null) return@LaunchedEffect
+        if (picked == null) {
+            if (Words.language != "en") fails { session.saveLanguage(Words.language) }
+        } else if (picked != Words.language && Words.languages.any { it.code == picked }) {
+            session.settings.language = picked
+            activity?.recreate()
+        }
+    }
     LifecycleStartEffect(session) { // the phone put down: a change to the workout goes to the account now
         onStopOrDispose { session.workouts?.sync?.sendNow() }
     }
-    if (account == null || workouts == null || calories == null || stats == null) {
+    if (account == null || workouts == null || calories == null || stats == null || coaching == null) {
         val error = session.accountError
         Centred {
             Brand()
@@ -166,13 +192,14 @@ private fun MemberScreen(session: Session) {
     } else if (policy.isDue(account.privacyAccepted)) {
         PrivacyGate(session, policy, changed = account.privacyAccepted != null)
     } else {
-        key(session.userId) { Opened(session, account, workouts, calories, stats) }
+        key(session.userId) { Opened(session, account, workouts, calories, stats, coaching) }
     }
 }
 
 // Who a page or a pop-up is for, and the way to another tab, or to a page over this one
 class Member(
-    val workouts: Workouts, val calories: Calories, val stats: Stats, val settings: Settings, val account: Account, val go: (TabName) -> Unit, val open: (AppPage) -> Unit,
+    val workouts: Workouts, val calories: Calories, val stats: Stats, val coaching: Coaching, val settings: Settings, val account: Account,
+    val go: (TabName) -> Unit, val open: (AppPage) -> Unit, val openClient: (id: Int, workout: Int?) -> Unit,
 ) {
     val plus get() = account.plus
 }
@@ -180,11 +207,13 @@ class Member(
 val LocalMember = staticCompositionLocalOf<Member> { error("Only once a member is logged in") }
 
 @Composable
-private fun Opened(session: Session, account: Account, workouts: Workouts, calories: Calories, stats: Stats) {
+private fun Opened(session: Session, account: Account, workouts: Workouts, calories: Calories, stats: Stats, coaching: Coaching) {
     val settings = session.settings
     val userId = session.userId
     var tab by rememberSaveable { mutableStateOf(TabName.Home) }
     var page by rememberSaveable { mutableStateOf<AppPage?>(null) } // over the tab's own
+    var client by rememberSaveable { mutableIntStateOf(0) } // whose page that is, for a PT, and which workout of theirs
+    var clientWorkout by rememberSaveable { mutableIntStateOf(0) }
     fun go(to: TabName) {
         tab = to
         page = null
@@ -214,33 +243,49 @@ private fun Opened(session: Session, account: Account, workouts: Workouts, calor
         asked = true
     }
 
-    // Nothing here yet, and no PT's invite to answer first. null: not known yet
+    // Nothing here yet, and no PT's invite to answer first. Home's: a new member who accepts one goes to the PT tab
+    // first. null: not known yet
     val isFirst = when {
-        isOver -> false
+        isOver || tab != TabName.Home -> false
         began -> true
         workouts.draft != null || workouts.stillToSend > 0 || workouts.refused != null || !workouts.invites.isNullOrEmpty() || hasSomething() -> false
         workouts.sync.isChecked && workouts.routines != null && workouts.history != null && workouts.invites != null && calories.hasProfile -> true
         else -> if (asked) false else null // it couldn't load: Home says so
     }
-    CompositionLocalProvider(LocalMember provides remember(account, workouts, calories, stats) { Member(workouts, calories, stats, settings, account, ::go) { page = it } }) {
+    CompositionLocalProvider(LocalMember provides remember(account, workouts, calories, stats) {
+        Member(workouts, calories, stats, coaching, settings, account, ::go, { page = it }) { id, workout ->
+            client = id
+            if (workout != null) clientWorkout = workout
+            page = if (workout == null) AppPage.Client else AppPage.ClientWorkout
+        }
+    }) {
         when (isFirst) {
             true -> {
                 LaunchedEffect(Unit) { began = true }
                 FirstDay(::endFirstVisit)
             }
-            // Two of Account's pages open over its Workouts page
-            false -> Tabs(session, account, calories, tab, page, { page = if (page == AppPage.MyExercises || page == AppPage.Importing) AppPage.WorkoutSettings else null }, ::go)
+            false -> Tabs(session, account, calories, tab, page, client, clientWorkout, { page = page?.over }, ::go)
             null -> Centred { Brand() } // not one that then turns into the other
         }
     }
 }
 
 enum class TabName(val icon: Int, val title: Int) {
-    Home(R.drawable.house, R.string.home), Workout(R.drawable.dumbbell, R.string.workout), Calories(R.drawable.utensils, R.string.calories), Account(R.drawable.person, R.string.account)
+    Home(R.drawable.house, R.string.home), Workout(R.drawable.dumbbell, R.string.workout), Calories(R.drawable.utensils, R.string.calories),
+    Clients(R.drawable.people, R.string.clients), Coach(R.drawable.person_tick, R.string.pt), Account(R.drawable.person, R.string.account)
 }
 
 // What opens over a tab's own page, and closes on leaving the tab
-enum class AppPage { Progress, Recipes, WorkoutSettings, FoodSettings, AppSettings, SignIn, YourData, Help, MyExercises, Importing }
+enum class AppPage {
+    Progress, Recipes, WorkoutSettings, FoodSettings, AppSettings, SignIn, YourData, Help, MyExercises, Importing, Coach, Client, ClientWorkout;
+
+    // Some open over another of them
+    val over get() = when (this) {
+        MyExercises, Importing -> WorkoutSettings
+        ClientWorkout -> Client
+        else -> null
+    }
+}
 
 // How much of a page's end is under the floating bar, to scroll clear of it. The same while typing, when the bar
 // is away, or the page would jump once the keyboard goes
@@ -248,7 +293,7 @@ val LocalBarSpace = compositionLocalOf { 0.dp }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Tabs(session: Session, account: Account, calories: Calories, tab: TabName, page: AppPage?, back: () -> Unit, go: (TabName) -> Unit) {
+private fun Tabs(session: Session, account: Account, calories: Calories, tab: TabName, page: AppPage?, client: Int, clientWorkout: Int, back: () -> Unit, go: (TabName) -> Unit) {
     val kept = rememberSaveableStateHolder() // where each tab was
     val typing = WindowInsets.isImeVisible // the bar goes, to leave room
     val under = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp
@@ -261,6 +306,8 @@ private fun Tabs(session: Session, account: Account, calories: Calories, tab: Ta
         when (it) {
             TabName.Workout -> settings.showsWorkout || LocalMember.current.workouts.current != null
             TabName.Calories -> settings.showsCalories
+            TabName.Clients -> account.isCoach
+            TabName.Coach -> !account.isCoach && (account.hasPt || account.pastPt) // a PT's own one is in Account
             else -> true
         }
     }
@@ -276,13 +323,17 @@ private fun Tabs(session: Session, account: Account, calories: Calories, tab: Ta
     }
     if (tab !in shown) LaunchedEffect(Unit) { go(TabName.Home) }
     KeepReminders()
+    val coaching = LocalMember.current.coaching
+    val chats = account.isCoach || account.hasPt || account.pastPt
+    val isOnScreen = isOnScreen()
+    LaunchedEffect(chats, isOnScreen) { if (chats && isOnScreen) coaching.listen() }
     Box(Modifier.fillMaxSize().background(colours.page)) {
         CompositionLocalProvider(LocalBarSpace provides under + barHeight + 8.dp) {
             Box(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
                 key(tab) {
                     AnimatedContent(page, transitionSpec = {
-                        val way = if (targetState == null || initialState == AppPage.MyExercises || initialState == AppPage.Importing) -1 else 1
-                        slideInHorizontally(tween(250)) { way * it / 6 } + fadeIn(tween(200)) togetherWith slideOutHorizontally(tween(250)) { -way * it / 6 } + fadeOut(tween(120))
+                        val way = if (targetState == initialState?.over) -1 else 1
+                        slideInHorizontally { way * it / 6 } + fadeIn() togetherWith slideOutHorizontally { -way * it / 6 } + fadeOut(tween(120))
                     }) { page ->
                         kept.SaveableStateProvider(page ?: tab) {
                             when (page) {
@@ -290,16 +341,21 @@ private fun Tabs(session: Session, account: Account, calories: Calories, tab: Ta
                                 AppPage.Recipes -> RecipesScreen(back)
                                 AppPage.WorkoutSettings -> WorkoutSettings(session.settings, back)
                                 AppPage.FoodSettings -> FoodSettings(session.settings, back)
-                                AppPage.AppSettings -> AppSettings(session.settings, back)
+                                AppPage.AppSettings -> AppSettings(session, back)
                                 AppPage.SignIn -> SignInSettings(session, account, back)
                                 AppPage.YourData -> DataSettings(session, account, back)
                                 AppPage.Help -> HelpSettings(session, account, back)
                                 AppPage.MyExercises -> MyExercises(back)
                                 AppPage.Importing -> ImportScreen(session, back)
+                                AppPage.Coach -> CoachScreen(back)
+                                AppPage.Client -> ClientPage(client, back)
+                                AppPage.ClientWorkout -> ClientWorkout(client, clientWorkout, back)
                                 null -> when (tab) {
                                     TabName.Home -> HomeScreen()
                                     TabName.Workout -> WorkoutScreen()
                                     TabName.Calories -> CaloriesScreen(calories, account, session.settings)
+                                    TabName.Clients -> ClientsScreen()
+                                    TabName.Coach -> CoachScreen()
                                     TabName.Account -> AccountScreen(session, account)
                                 }
                             }
@@ -308,22 +364,30 @@ private fun Tabs(session: Session, account: Account, calories: Calories, tab: Ta
                 }
             }
         }
-        if (!typing) FloatingBar(tab, shown, go, Modifier.align(Alignment.BottomCenter), under)
+        if (!typing) FloatingBar(tab, shown, {
+            when (it) {
+                TabName.Clients -> coaching.unread(asPt = true)
+                TabName.Coach -> coaching.unread(asPt = false)
+                TabName.Account -> if (account.isCoach) coaching.unread(asPt = false) else 0
+                else -> 0
+            }
+        }, go, Modifier.align(Alignment.BottomCenter), under)
     }
     LocalMember.current.workouts.sync.ask?.let { DraftAsk(it) }
     ExportSheet(session.exporting)
 }
 
 private val barHeight = 64.dp
-private val tabWidth = 84.dp
 
-// Over the page, as the iPhone's: the pill behind the open tab slides to the next, and the page fades out under it
+// Over the page, as the iPhone's: the pill behind the open tab slides to the next, and the page fades out under it.
+// unread: new messages behind a tab
 @Composable
-private fun FloatingBar(tab: TabName, shown: List<TabName>, onPick: (TabName) -> Unit, modifier: Modifier, under: Dp) = Box(
+private fun FloatingBar(tab: TabName, shown: List<TabName>, unread: (TabName) -> Int, onPick: (TabName) -> Unit, modifier: Modifier, under: Dp) = BoxWithConstraints(
     modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, colours.page))).padding(top = 16.dp, bottom = under),
     Alignment.Center,
 ) {
-    val at by animateDpAsState(tabWidth * shown.indexOf(tab).coerceAtLeast(0), spring(0.8f, Spring.StiffnessMediumLow))
+    val tabWidth = min(84.dp, (maxWidth - 32.dp) / shown.size)
+    val at by animateDpAsState(tabWidth * shown.indexOf(tab).coerceAtLeast(0), spring(stiffness = Spring.StiffnessMediumLow))
     Box(
         Modifier.shadow(12.dp, CircleShape).background(colours.bar, CircleShape).border(1.dp, colours.barEdge, CircleShape).padding(4.dp)
             .height(barHeight - 8.dp),
@@ -333,11 +397,16 @@ private fun FloatingBar(tab: TabName, shown: List<TabName>, onPick: (TabName) ->
             Row(Modifier.selectableGroup()) {
                 shown.forEach { choice ->
                     val colour = if (choice == tab) colours.ink else colours.quiet
+                    val new = unread(choice)
+                    val said = if (new > 0) stringResource(R.string.count_new, countText(new)) else ""
                     Column(
-                        Modifier.width(tabWidth).fillMaxHeight().clip(CircleShape).selectable(choice == tab, role = Role.Tab) { onPick(choice) },
+                        Modifier.width(tabWidth).fillMaxHeight().clip(CircleShape).selectable(choice == tab, role = Role.Tab) { onPick(choice) }.semantics { if (new > 0) stateDescription = said },
                         Arrangement.Center, Alignment.CenterHorizontally,
                     ) {
-                        Icon(painterResource(choice.icon), null, tint = colour)
+                        Box {
+                            Icon(painterResource(choice.icon), null, tint = colour)
+                            CountBadge(new, Modifier.align(Alignment.TopEnd).offset(12.dp, (-4).dp))
+                        }
                         Text(stringResource(choice.title), color = colour, maxLines = 1, style = archivo(12, 600))
                     }
                 }

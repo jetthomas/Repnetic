@@ -93,6 +93,7 @@ class Api(private val base: String = BuildConfig.API) {
             call.requestMethod = method
             call.connectTimeout = timeout
             call.readTimeout = timeout
+            call.setRequestProperty("X-Language", Words.language) // its messages come back in the app's language
             token?.let { call.setRequestProperty("Authorization", "Bearer $it") }
             cookie?.let { call.setRequestProperty("Cookie", "refresh=$it") }
             if (body != null) {

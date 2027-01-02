@@ -43,7 +43,7 @@ struct FoodSheet: View {
                 if entry == nil { servings }
                 box(.kcal, String(localized: "Calories"), .digits(6))
                 // Side by side, or under each other in the largest text sizes
-                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))) {
+                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .fieldBox, spacing: 12))) {
                     box(.protein, String(localized: "Protein (g)"), .decimal)
                     box(.carbs, String(localized: "Carbs (g)"), .decimal)
                     box(.fat, String(localized: "Fat (g)"), .decimal)
@@ -127,7 +127,7 @@ struct FoodSheet: View {
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading).group()
             }
         }
-        .animation(.easeOut(duration: 0.2), value: found.total == 0)
+        .animation(.move, value: found.total == 0)
     }
 
     private var trimmed: String { form.name.trimmingCharacters(in: .whitespaces) }
@@ -170,7 +170,7 @@ struct FoodSheet: View {
     }
 
     private func step(_ icon: String, _ label: LocalizedStringKey, by n: Int) -> some View {
-        Button { withAnimation(.easeOut(duration: 0.2)) { form.step(to: form.servings + n) } } label: {
+        Button { withAnimation(.move) { form.step(to: form.servings + n) } } label: {
             Image(systemName: icon).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.ink).frame(width: 44, height: 44)
                 .overlay { Circle().strokeBorder(Color.fieldEdge) }.contentShape(.circle)
         }

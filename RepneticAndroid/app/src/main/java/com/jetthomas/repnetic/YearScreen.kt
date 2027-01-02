@@ -164,7 +164,7 @@ private fun YearCard(year: Int, data: YearReview, unit: WeightUnit) = CapText(1f
         HorizontalDivider(Modifier.padding(vertical = 12.dp), color = colours.cardEdge)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             data.lifts.forEach { Line(it.name, colours.ink, "${whole(unit.fromKg(it.est1rmKg))} $unit") }
-            data.muscle?.let { Line(stringResource(R.string.most_trained), colours.quiet, it.capitalizedFirst) }
+            data.muscle?.let { Line(stringResource(R.string.most_trained), colours.quiet, named(it).capitalizedFirst) }
         }
         Spacer(Modifier.weight(1f))
         Row {

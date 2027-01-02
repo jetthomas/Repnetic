@@ -32,7 +32,7 @@ private struct StartScreen: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Workout").archivo(32, weight: 700, width: 75).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
                 HStack(spacing: 20) {
-                    Button { workouts.start() } label: { Label("Start workout", systemImage: "play.fill") }.buttonStyle(PillButton(look: .red))
+                    Button { workouts.start() } label: { Label("Start workout", systemImage: "play.fill") }.buttonStyle(PillButton(look: .red)).layoutPriority(1)
                     Button("Log a past workout") { workouts.logPast() }.buttonStyle(TextButton(quiet: true))
                 }
                 .disabled(starting != nil)
@@ -187,7 +187,6 @@ private struct ActiveWorkout: View {
                         Button("Finish") { finish() }.buttonStyle(MainButton())
                         ConfirmButton("Discard workout", title: "Discard this workout?", body: "Everything logged in it is deleted, on your other devices too.", yes: "Discard") {
                             workouts.discard()
-                            go(.home)
                         }
                         .buttonStyle(TextButton()).frame(maxWidth: .infinity)
                     }
@@ -283,7 +282,7 @@ private struct ActiveWorkout: View {
                     } land: { at in
                         openId = openNow
                         workouts.change { $0.exercises.land(exercise.id, at: at) }
-                        Task { withAnimation { scroll.scrollTo(exercise.id) } } // the rows open again, so it may be off the screen
+                        Task { withAnimation(.move) { scroll.scrollTo(exercise.id) } } // the rows open again, so it may be off the screen
                     }
                     .padding(.top, isDragging ? 2 : isOpen ? 16 : 12).padding(.trailing, 4)
                 }
@@ -315,6 +314,7 @@ private struct ActiveWorkout: View {
                 CleanField(value: draft.name, prompt: Text("Workout name")) { String($0.prefix(200)) } set: { name in workouts.change { $0.name = name } }
                     .accessibilityLabel("Workout name")
                     .archivo(24, weight: 700, width: 75).foregroundStyle(Color.ink).submitLabel(.done)
+                    .startsWithThePage()
                 if !draft.past {
                     TimelineView(.periodic(from: .now, by: 1)) { now in
                         Text(verbatim: clock(now.date.timeIntervalSince(draft.startedAt)))
@@ -390,7 +390,7 @@ private struct ActiveWorkout: View {
 
     private func show(_ id: UUID, _ scroll: ScrollViewProxy) {
         openId = id
-        Task { withAnimation { scroll.scrollTo(id) } } // once it's drawn open
+        Task { withAnimation(.move) { scroll.scrollTo(id) } } // once it's drawn open
     }
 
     private func tick(_ id: UUID, _ j: Int, _ scroll: ScrollViewProxy) {
@@ -407,7 +407,7 @@ private struct ActiveWorkout: View {
         change(id) { $0.sets[j] = set }
         if pr {
             records += 1
-            let what = set.exactKg(unit) == 0 ? String(localized: "\(set.reps) reps") : "\(exercise.isBodyweight ? "+" : "")\(set.weight) \(unit.rawValue) × \(set.reps)"
+            let what = set.exactKg(unit) == 0 ? String(localized: "\(Int(set.reps) ?? 0) reps") : "\(exercise.isBodyweight ? "+" : "")\(set.weight) \(unit.rawValue) × \(set.reps)"
             say(String(localized: "New PR: \(exercise.name) \(what)"))
         } else {
             ticks += 1
@@ -466,7 +466,7 @@ private struct RestBar: View {
             Circle().stroke(Color.onInk.opacity(0.12), lineWidth: 4)
                 .overlay {
                     Circle().trim(from: 0, to: min(1, left / rest.ends.timeIntervalSince(rest.from)))
-                        .stroke(Color.plateRed, style: .init(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
+                        .stroke(Color.plateRed, style: .init(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90)).environment(\.layoutDirection, .leftToRight)
                 }
                 .frame(width: 28, height: 28).accessibilityHidden(true)
             Text(verbatim: clock(left)).archivo(22, weight: 700, width: 75).monospacedDigit().foregroundStyle(Color.onInk).frame(minWidth: 64)

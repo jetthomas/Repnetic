@@ -187,7 +187,7 @@ async fn check_name_free(db: &mut Db, owner: i32, id: i32, name: &str) -> ApiRes
 async fn save_exercise(db: &mut Db, owner: i32, e: &NewExercise) -> ApiResult<StatusCode> {
     let name = check_exercise(e).map_err(bad_request)?;
     check_name_free(db, owner, 0, name).await?;
-    // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
+    // If anything fails before COMMIT, giving the connection back undoes it all
     batch(db, "BEGIN TRANSACTION").await?;
     let id = insert_id(
         db,
@@ -209,7 +209,7 @@ async fn replace_exercise(
 ) -> ApiResult<StatusCode> {
     let name = check_exercise(e).map_err(bad_request)?;
     check_name_free(db, owner, id, name).await?;
-    // Same as save: an early return closes the connection, which undoes the transaction
+    // Same as save: an early return gives the connection back, which undoes the transaction
     batch(db, "BEGIN TRANSACTION").await?;
     change_own(
         db,
@@ -297,7 +297,7 @@ pub async fn create_my_exercise(
     Member(user_id, plus, mut db): Member,
     Json(e): Json<NewExercise>,
 ) -> ApiResult<StatusCode> {
-    // An early return closes the connection, which undoes the transaction. save_exercise's own
+    // An early return gives the connection back, which undoes the transaction. save_exercise's own
     // BEGIN/COMMIT nest inside this one; the COMMIT below is the real one
     begin_alone(&mut db, user_id).await?;
     let count = count_rows(

@@ -62,8 +62,9 @@ const OLDEST = Date.UTC(1970, 0, 1);
 // The workout in progress: the exercise being done is open, one row per set; the others a row each.
 // With no draft it waits for Start, or starts one from a routine. `start` begins at once: true for
 // an empty workout (the dashboard's Start), or a draft already laid out ("Do this again").
-// `saved` opens a finished workout for editing instead; saving replaces it on the server
-export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
+// `saved` opens a finished workout for editing instead; saving replaces it on the server.
+// `stays`: the Workout tab, where discarding a workout leaves its start page on show
+export default function WorkoutScreen({ token, plus, start, saved, stays, onDone }) {
   const userId = userIdOf(token);
   const [draft, setDraft] = useState(() =>
     saved
@@ -763,7 +764,9 @@ export default function WorkoutScreen({ token, plus, start, saved, onDone }) {
           onConfirm={() => {
             cancelRestEnd();
             discardDraft(userId);
-            onDone();
+            if (!stays) return onDone();
+            setDiscarding(false);
+            setDraft(null);
           }}
           onCancel={() => setDiscarding(false)}
         />

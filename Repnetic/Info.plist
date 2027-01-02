@@ -15,6 +15,9 @@
 			</array>
 		</dict>
 	</array>
+	<!-- Language on the app's page in Settings, for a phone with only one language too -->
+	<key>UIPrefersShowingLanguageSettings</key>
+	<true/>
 	<!-- The email apps it can ask for (EmailApp in SignUp.swift) -->
 	<key>LSApplicationQueriesSchemes</key>
 	<array>

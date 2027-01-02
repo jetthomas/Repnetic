@@ -241,7 +241,7 @@ final class Calories {
         guard library == nil else { return }
         let read = await FoodLibrary.shared.value
         (library, swaps) = (read, Swaps(read))
-        readyRecipes = try! JSONDecoder().decode([Recipe].self, from: read.recipes)
+        readyRecipes = try! JSONDecoder().decode([Recipe].self, from: read.recipes).map(\.translated)
     }
 
     // `id`: the same again when it's a second try

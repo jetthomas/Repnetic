@@ -33,7 +33,7 @@ struct CaloriesPicture: View {
     var body: some View {
         let all = foods.map(\.food), eaten = all.total(\.kcal), left = target.map { Double($0.kcal) - eaten }
         let goal = target.map { [(String(localized: "Goal"), kcal(Double($0.kcal)))] } ?? []
-        let rest = left.map { [($0 < 0 ? String(localized: "Over") : String(localized: "Left"), kcal(abs($0)))] } ?? []
+        let rest = left.map { [($0 < 0 ? String(localized: "Over") : String(localized: "left-to-eat", defaultValue: "Left"), kcal(abs($0)))] } ?? []
         ShareCard(date: date, title: String(localized: "Calories"), stats: [(String(localized: "Eaten"), kcal(eaten))] + goal + rest) {
             MacroMeters(foods: all, target: target)
             ForEach(Meal.allCases.filter { meal in foods.contains { $0.meal == meal } }, id: \.self) { meal in

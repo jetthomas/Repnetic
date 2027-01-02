@@ -5,9 +5,9 @@ use axum::{
     extract::{Path, Query},
     http::StatusCode,
 };
-use chrono::NaiveDateTime;
 
 use crate::auth::member_row;
+use crate::dates::Moment;
 use crate::extractors::{AuthUser, CoachUser};
 use crate::models::{
     BodyWeight, ClientLink, CoachLink, DayQuery, FoodEntry, HealthProfile, Invite, LastMessage,
@@ -131,7 +131,7 @@ pub async fn list_clients(
                 name: (status == "active").then(|| name_of(r, &email)),
                 email,
                 status,
-                since: col::<NaiveDateTime>(r, "Since")?.and_utc(),
+                since: col::<Moment>(r, "Since")?,
             })
         })
         .collect::<ApiResult<Vec<_>>>()
@@ -167,13 +167,13 @@ pub async fn my_coach(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<MyC
         let link = CoachLink {
             id: col(r, "Id")?,
             name: name_of(r, col(r, "Email")?),
-            since: col::<NaiveDateTime>(r, "Since")?.and_utc(),
-            ended_at: r.get::<NaiveDateTime, _>("EndedAt").map(|t| t.and_utc()),
+            since: col::<Moment>(r, "Since")?,
+            ended_at: r.get::<Moment, _>("EndedAt"),
             last: match r.get::<&str, _>("Body") {
                 Some(text) => Some(LastMessage {
                     mine: !col::<bool>(r, "FromCoach")?,
                     text: text.to_string(),
-                    sent_at: col::<NaiveDateTime>(r, "SentAt")?.and_utc(),
+                    sent_at: col::<Moment>(r, "SentAt")?,
                 }),
                 None => None,
             },

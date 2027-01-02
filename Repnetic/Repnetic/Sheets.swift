@@ -84,6 +84,7 @@ struct Segmented<Value: Hashable>: View {
     let options: [(Value, String)]
     let picked: Value?
     let onPick: (Value) -> Void
+    @Namespace private var places
 
     var body: some View {
         HStack(spacing: 4) {
@@ -91,11 +92,14 @@ struct Segmented<Value: Hashable>: View {
                 let on = value == picked
                 Button { onPick(value) } label: {
                     Text(verbatim: name).archivo(14, weight: 600).foregroundStyle(on ? Color.onInk : Color.quiet).minimumScaleFactor(0.6)
-                        .padding(4).frame(maxWidth: .infinity, minHeight: 44).background(on ? Color.ink : Color.clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
+                        .padding(4).frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect).matchedGeometryEffect(id: value, in: places)
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        // One, sliding to the next picked
+        .background { if let picked { RoundedRectangle(cornerRadius: 8).fill(Color.ink).matchedGeometryEffect(id: picked, in: places, isSource: false) } }
+        .animation(.move, value: picked)
         .padding(4).group().dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
@@ -242,7 +246,7 @@ final class Reorder {
         let want = y - now.grab - now.pad, inside = min(max(want, 0), CGFloat(list.count - mine.count) * Self.row), over = want - inside
         now.y = inside + over * Self.row * 0.55 / (Self.row + 0.55 * abs(over)) // past the ends it follows less and less
         (now.at, now.above) = landing(now.y / Self.row, among: groups.indices.filter { $0 != from }.map { groups[$0].count })
-        if held == nil { withAnimation(.easeOut(duration: 0.2)) { held = now } } else { held = now }
+        if held == nil { withAnimation(.move) { held = now } } else { held = now }
     }
 }
 
@@ -291,7 +295,8 @@ extension View {
             .background {
                 if holds { RoundedRectangle(cornerRadius: 12).fill(Color.muted).shadow(color: .black.opacity(0.35), radius: 12, y: 6).padding(.horizontal, 8) }
             }
-            .offset(y: offset).animation(holds || reorder.held == nil ? nil : .easeOut(duration: 0.2), value: offset)
+            .scaleEffect(holds ? 1.03 : 1).bounces(!holds, 0.975, 1.005) // lifted, and a small bounce as it lands
+            .offset(y: offset).animation(holds || reorder.held == nil ? nil : .move, value: offset)
             .zIndex(holds ? 1 : 0)
     }
 }
@@ -326,7 +331,7 @@ struct DragHandle<Item: Linkable>: View where Item.ID == UUID {
 
     private func drop() {
         guard let at = reorder.held?.at else { return }
-        withAnimation(.easeOut(duration: 0.2)) {
+        withAnimation(.move) {
             reorder.held = nil
             land(at)
         }
@@ -390,7 +395,7 @@ extension MenuSheet where Facts == EmptyView {
 }
 
 // Asks first, for something that can't be undone
-private struct ConfirmSheet: View {
+struct ConfirmSheet: View {
     let title, message, yes: LocalizedStringKey
     let action: () -> Void
     @Environment(\.dismiss) private var dismiss

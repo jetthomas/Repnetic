@@ -1,8 +1,11 @@
 package com.jetthomas.repnetic
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +27,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -44,9 +52,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
 import kotlin.math.max
@@ -144,14 +154,22 @@ fun ClosedRow(name: String, tied: Boolean, modifier: Modifier = Modifier) = Row(
 fun Modifier.reorderable(i: Int, reorder: Reorder): Modifier {
     val holds = reorder.holds(i)
     val target = reorder.offset(i)
-    val away by animateFloatAsState(target, if (holds || reorder.held == null) snap() else tween(200))
+    val away by animateFloatAsState(target, if (holds || reorder.held == null) snap() else spring(stiffness = Spring.StiffnessMediumLow))
     val y = if (holds || reorder.held == null) target else away
-    val muted = colours.muted
+    val lift by animateFloatAsState(if (holds) 1.03f else 1f, tween(150))
     return zIndex(if (holds) 1f else 0f).offset { IntOffset(0, y.roundToInt()) }
         .then(if (reorder.held == null) Modifier else Modifier.height(closedRow))
-        .then(if (!holds) Modifier else Modifier.drawBehind {
-            drawRoundRect(muted, Offset(8.dp.toPx(), 0f), Size(size.width - 16.dp.toPx(), size.height), CornerRadius(12.dp.toPx()))
-        })
+        // Lifted, and a small bounce as it lands
+        .graphicsLayer {
+            scaleX = lift
+            scaleY = lift
+        }.bounces(!holds, 0.975f, 1.005f).then(if (!holds) Modifier else Modifier.shadow(12.dp, heldShape, clip = false).background(colours.muted, heldShape))
+}
+
+private val heldShape = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = with(density) {
+        Outline.Rounded(RoundRect(8.dp.toPx(), 0f, size.width - 8.dp.toPx(), size.height, CornerRadius(12.dp.toPx())))
+    }
 }
 
 // Three lines to drag a row by. change: the list, from what it is by then

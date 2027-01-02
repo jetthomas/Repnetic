@@ -8,6 +8,7 @@ import java.util.Base64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -218,6 +219,23 @@ class WorkoutsTest {
         assertEquals(0, open().stillToSend)
     }
 
+    @Test fun `today fills in once, for the day's first workout`() {
+        assertTrue(Kept(folder.root).write("days-1", listOf("2026-01-05")))
+        answer = { throw ApiError(null, null) } // no signal: it counts all the same
+        val workouts = open()
+        workouts.log()
+        assertTrue(workouts.fillsToday)
+        assertTrue(LocalDate.now() in workouts.days!!)
+        workouts.fillsToday = false
+        workouts.log()
+        assertFalse(workouts.fillsToday)
+        workouts.start()
+        workouts.change { it.copy(startedAt = it.startedAt - 3 * 86_400_000, exercises = listOf(exercise(done("80", "8")))) }
+        assertTrue(workouts.finish())
+        assertFalse(workouts.fillsToday) // another day's
+        assertEquals(workouts.days, open().days)
+    }
+
     @Test fun `a refused one is kept to fix or delete, and doesn't hold up the next`() {
         answer = { throw ApiError(400, "One of these exercises was deleted.") }
         val workouts = open()
@@ -253,6 +271,19 @@ class WorkoutsTest {
         workouts.change { it.copy(name = "typed as the screen closed") }
         assertNull(workouts.draft)
         assertNull(open().draft)
+    }
+
+    @Test fun `an edited workout opens as edited, though the lists won't load`() = runBlocking {
+        var saved = WorkoutDetail(5, "Push", "2026-12-28T10:00:00Z", sets = 1, exercises = listOf(WorkoutDetail.Exercise(1, "Bench", supersetWithNext = false, sets = listOf(SentSet(80.0, 8)))))
+        val workouts = Workouts(scope, Kept(folder.root), "1", null, { _, _ -> "" }) { method, path, body, _ ->
+            if (path != "/workouts/5") throw ApiError(null, null)
+            if (method == "PUT") saved = saved.copy(name = json.decodeFromString<SentWorkout>(body!!).name)
+            json.encodeToString(saved)
+        }
+        workouts.edit(workouts.detail(5), TabName.Home)
+        workouts.change { it.copy(name = "Heavy push") }
+        workouts.saveEdit()
+        assertEquals("Heavy push", workouts.detail(5).name)
     }
 
     @Test fun `half a file is no file`() {

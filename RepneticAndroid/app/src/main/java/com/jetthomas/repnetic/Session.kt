@@ -26,6 +26,10 @@ data class Account(
     val hasPassword: Boolean = true, // false: joined with Apple or Google and never set one
     val logins: List<String> = emptyList(), // "apple", "google"
     val marketing: Boolean? = null,
+    val language: String? = null, // "de". null: none picked yet
+    val isCoach: Boolean = false, // a PT
+    val hasPt: Boolean = false,
+    val pastPt: Boolean = false, // messages are left with one they had
 ) {
     val name get() = listOfNotNull(firstName, lastName).filter { it.isNotEmpty() }.joinToString(" ")
 
@@ -65,6 +69,8 @@ class Session(app: Application, private val kept: SavedStateHandle) : AndroidVie
     var stats by mutableStateOf<Stats?>(null)
         private set
     var calories by mutableStateOf<Calories?>(null)
+        private set
+    var coaching by mutableStateOf<Coaching?>(null)
         private set
     val settings = Settings(app)
     var appleProof by mutableStateOf<SocialProof?>(null) // until LoginScreen sends it
@@ -150,14 +156,16 @@ class Session(app: Application, private val kept: SavedStateHandle) : AndroidVie
         workouts?.send()
         calories?.send()
         accountError = null
+        val who = userId
         viewModelScope.launch {
             try {
                 val had = photoIsNew
                 val now = readAnswer<Account>(call("GET", if (had) "/account?photo=false" else "/account"))
+                if (userId != who) return@launch // logged out meanwhile: it isn't the next member's
                 keep(if (had || photoIsNew) now.copy(avatar = account?.avatar) else now) // one picked meanwhile is newer
                 photoIsNew = true
             } catch (e: ApiError) {
-                accountError = e // only shown while there's no account to show
+                if (userId == who) accountError = e // only shown while there's no account to show
             }
         }
     }
@@ -199,6 +207,11 @@ class Session(app: Application, private val kept: SavedStateHandle) : AndroidVie
             change { it.copy(marketing = !on) }
             throw e
         }
+    }
+
+    suspend fun saveLanguage(code: String) {
+        call("PUT", "/account/language", JSONObject().put("language", code).toString())
+        change { it.copy(language = code) }
     }
 
     suspend fun changeEmail(to: String, proof: JSONObject) {
@@ -301,9 +314,12 @@ class Session(app: Application, private val kept: SavedStateHandle) : AndroidVie
             if (userId != id) throw ApiError(401, null) // someone else has logged in
             call(method, path, body, timeout)
         }
-        workouts = Workouts(viewModelScope, files, id, settings, { text, args -> getApplication<Application>().getString(text, *args) }, call).also { it.onRest = { ends -> Alerts.rest(getApplication(), settings, ends) } }
+        workouts = Workouts(viewModelScope, files, id, settings, { text, args -> Words.context(getApplication()).getString(text, *args) }, call).also { it.onRest = { ends -> Alerts.rest(getApplication(), settings, ends) } }
         calories = Calories(viewModelScope, files, id, call)
         stats = Stats(call)
+        coaching = Coaching(viewModelScope, call) { hasPt, pastPt ->
+            viewModelScope.launch { change { it.copy(hasPt = hasPt, pastPt = pastPt ?: it.pastPt) } }
+        }
     }
 
     // The token lasts an hour. A 401 comes before the API does anything, so sending it again is safe
@@ -348,6 +364,7 @@ class Session(app: Application, private val kept: SavedStateHandle) : AndroidVie
         workouts = null
         calories = null
         stats = null
+        coaching = null
         appleProof = null
         phase = Phase.LoggedOut
     }

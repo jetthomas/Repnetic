@@ -89,9 +89,9 @@ val List<Food>.mealName: String
     }
 
 // Whole calories with the phone's own thousands mark; grams to one place
-fun whole(n: Double): String = NumberFormat.getIntegerInstance().format(n.roundToLong())
-fun whole(n: Int): String = NumberFormat.getIntegerInstance().format(n)
-fun grams(n: Double): String = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }.format(round(n * 10) / 10)
+fun whole(n: Double): String = NumberFormat.getIntegerInstance(Words.locale).format(n.roundToLong())
+fun whole(n: Int): String = NumberFormat.getIntegerInstance(Words.locale).format(n)
+fun grams(n: Double): String = NumberFormat.getNumberInstance(Words.locale).apply { maximumFractionDigits = 1 }.format(round(n * 10) / 10)
 
 // The foods to pick from, copied from the website by gym-web/src/appFoods.test.jsx: about 100 popular ones, each
 // with a usual portion, and 11,000 more. All per 100 g. With them, better foods for some of what was logged, and
@@ -109,17 +109,19 @@ class FoodLibrary(text: String) {
         val swaps: List<Rule>, val ideas: List<Idea>, val recipes: List<Recipe>,
     )
 
+    val language = Words.language // its foods are named in
     private val file = json.decodeFromString<File>(text)
-    private val popular = file.popular.map(::item)
-    private val library = file.library.map(::item)
-    private val rules = file.swaps.map { Regex(it.pattern, RegexOption.IGNORE_CASE) to it.food }
-    val ideas get() = file.ideas
-    val recipes get() = file.recipes // the ready-made ones
+    private val popular = file.popular.map { item(it, ::named) }
+    private val library = file.library.map { item(it) }
+    private val rules = file.swaps.map { Regex(it.pattern, RegexOption.IGNORE_CASE) to it.food.translated }
+    val ideas = file.ideas.map { Idea(named(it.name), it.meal, it.foods.map { food -> food.translated }) }
+    val recipes = file.recipes.map { it.translated } // the ready-made ones
 
-    private fun item(row: JsonArray): Item {
-        val name = row[0].jsonPrimitive.content
+    private fun item(row: JsonArray, named: (String) -> String = { it }): Item {
+        val english = row[0].jsonPrimitive.content
+        val name = named(english)
         val n = row.drop(1).map { it.jsonPrimitive.double }
-        return Item(Food(name, n[0], n[1], n[2], n[3]), n.getOrNull(4)?.roundToInt() ?: 100, name.lowercase(), words(name.lowercase()))
+        return Item(Food(name, n[0], n[1], n[2], n[3]), n.getOrNull(4)?.roundToInt() ?: 100, name.lowercase(), words(if (name == english) name.lowercase() else "$name $english".lowercase())) // found by its English name too
     }
 
     private fun words(text: String) = text.split(between).filter { it.isNotEmpty() }

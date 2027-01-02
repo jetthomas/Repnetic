@@ -1,7 +1,11 @@
 use std::{
     collections::BTreeMap,
     net::{IpAddr, SocketAddr},
-    sync::{Arc, Mutex, PoisonError},
+    ops::{Deref, DerefMut},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicI64, Ordering},
+    },
     time::Duration,
 };
 
@@ -12,14 +16,14 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
-use chrono::{DateTime, NaiveDateTime, Utc};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor, message::Mailbox};
 use ring::aead::LessSafeKey;
 use tiberius::{Client, Config, Row, ToSql};
-use tokio::{net::TcpStream, sync::Semaphore};
+use tokio::{net::TcpStream, runtime::Handle, sync::Semaphore};
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 
 use crate::captcha::Turnstile;
+use crate::dates::Moment;
 use crate::missed_mail;
 use crate::models::ClientError;
 use crate::social::{Apple, Provider};
@@ -28,6 +32,7 @@ use crate::tokens::make_verify_token;
 
 pub struct AppState {
     pub db_config: Config,
+    pub idle: Idle,
     pub jwt_secret: String,
     // Seals 2FA secrets and Apple's refresh tokens in the database (passwords::seal_secret)
     pub totp_key: LessSafeKey,
@@ -145,7 +150,7 @@ pub static IN_FLIGHT: Semaphore = Semaphore::const_new(100);
 
 // The longest a request may hold its slot. Without it, a client sending its body a byte at a time
 // would keep the slot as long as it liked, and 100 of them would turn every member away.
-// A transaction cut off here is undone, because its connection closes. 503, so the outbox tries again
+// A transaction cut off here is undone, as its connection is wiped or closed (Db). 503, so the outbox tries again
 pub const TIME_LIMIT: Duration = Duration::from_secs(30);
 
 // Requests one client (an IP, as the rate limits see it) may have in flight at once. Without it one
@@ -156,8 +161,9 @@ pub struct PerClient {
     open: Mutex<BTreeMap<IpAddr, u32>>,
 }
 
-// 20 is plenty for a whole gym on one Wi-Fi: a request takes milliseconds
-pub static PER_CLIENT: PerClient = PerClient::new(20);
+// Half of IN_FLIGHT: a gym's members share one Wi-Fi address, and each app asks for several things at
+// once as it opens. At 20, 30 members were refused
+pub static PER_CLIENT: PerClient = PerClient::new(50);
 
 impl PerClient {
     pub const fn new(max: u32) -> PerClient {
@@ -246,39 +252,122 @@ pub fn client_ip(peer: IpAddr, headers: &HeaderMap) -> IpAddr {
     }
 }
 
-pub type Db = Client<Compat<TcpStream>>;
+type Connection = Client<Compat<TcpStream>>;
+
+// Open connections nobody is using, wiped, for the next request. Opening one takes SQL Server 2025 60 ms
+// or more (it hashes the password 100,000 times); a query takes under 1 ms
+pub type Idle = Arc<Mutex<Vec<Connection>>>;
+
+// The most kept open while nobody uses them
+const IDLE_MAX: usize = 50;
+
+// A connection to the database, lent to one request. However the request ends, dropping this wipes the
+// connection and keeps it for the next one, or closes it when it can't be wiped
+pub struct Db {
+    connection: Option<Connection>, // None only once dropped
+    idle: Idle,
+}
+
+impl Deref for Db {
+    type Target = Connection;
+    fn deref(&self) -> &Connection {
+        self.connection.as_ref().expect("only drop takes it")
+    }
+}
+
+impl DerefMut for Db {
+    fn deref_mut(&mut self) -> &mut Connection {
+        self.connection.as_mut().expect("only drop takes it")
+    }
+}
+
+impl Drop for Db {
+    fn drop(&mut self) {
+        // No runtime: the program is ending, so it just closes
+        let (Some(mut connection), Ok(runtime)) = (self.connection.take(), Handle::try_current())
+        else {
+            return;
+        };
+        let idle = self.idle.clone();
+        runtime.spawn(async move {
+            if wipe(&mut connection).await {
+                let mut idle = idle.lock().unwrap_or_else(PoisonError::into_inner);
+                if idle.len() < IDLE_MAX {
+                    idle.push(connection);
+                }
+            }
+        });
+    }
+}
+
+// Undoes an unfinished transaction and takes the member's tag off, so the next member can't see or save
+// anything of theirs. True only when the database answers with this wipe's own number: a request cut off
+// halfway can leave its answer unread, and that must never be taken for the next one's
+async fn wipe(connection: &mut Connection) -> bool {
+    static WIPES: AtomicI64 = AtomicI64::new(0);
+    let n = WIPES.fetch_add(1, Ordering::Relaxed);
+    let sql = format!(
+        "IF @@TRANCOUNT > 0 ROLLBACK;
+         EXEC sp_set_session_context @key = N'UserId', @value = NULL;
+         SELECT CAST({n} AS BIGINT) AS Wiped"
+    );
+    let answer = async { connection.simple_query(sql).await?.into_row().await };
+    match tokio::time::timeout(Duration::from_secs(2), answer).await {
+        Ok(Ok(Some(row))) => matches!(row.try_get::<i64, _>("Wiped"), Ok(Some(got)) if got == n),
+        _ => false,
+    }
+}
 
 // The gym's time zone, as SQL Server names it: the admin charts count the gym's days, not UTC's
 pub const GYM_TZ: &str = "AUS Eastern Standard Time";
 
 pub type ApiResult<T> = Result<T, (StatusCode, String)>;
 
-// shortcut: one new connection per request, because RLS tags each connection read-only;
-// move to a pool that resets connections (sp_reset_connection) if requests get slow under load
+// An idle connection, or a new one when there's none
 pub async fn connect(state: &AppState) -> Result<Db, tiberius::error::Error> {
+    let db = |connection| Db {
+        connection: Some(connection),
+        idle: state.idle.clone(),
+    };
+    let idle = || state.idle.lock().unwrap_or_else(PoisonError::into_inner);
+    let kept = idle().pop();
+    if let Some(mut connection) = kept {
+        // Wiped once more, which also shows the database is still at the other end
+        if wipe(&mut connection).await {
+            return Ok(db(connection));
+        }
+        // It isn't (it restarted, say), so the others are most likely dead too
+        idle().clear();
+    }
+    open(&state.db_config).await.map(db)
+}
+
+async fn open(config: &Config) -> Result<Connection, tiberius::error::Error> {
     // Fail after 5 s instead of waiting out the OS timeout when the database host doesn't answer
     let tcp = tokio::time::timeout(
         Duration::from_secs(5),
-        TcpStream::connect(state.db_config.get_addr()),
+        TcpStream::connect(config.get_addr()),
     )
     .await
     .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))??;
     tcp.set_nodelay(true)?;
-    Client::connect(state.db_config.clone(), tcp.compat_write()).await
+    Client::connect(config.clone(), tcp.compat_write()).await
 }
 
 // A connection for the database tests, set up from gym-api/.env as the API's own is
 #[cfg(test)]
 pub async fn test_db() -> Db {
     let _ = dotenvy::dotenv();
-    let config = crate::db_config();
-    let tcp = TcpStream::connect(config.get_addr()).await.unwrap();
-    Client::connect(config, tcp.compat_write()).await.unwrap()
+    Db {
+        connection: Some(open(&crate::db_config()).await.unwrap()),
+        idle: Idle::default(),
+    }
 }
 
-// Tags the connection as member @P1, so row-level security knows whose rows it may see. read_only: a
-// connection takes one tag for good, and a second one is an error
-pub const TAG: &str = "EXEC sp_set_session_context @key = N'UserId', @value = @P1, @read_only = 1";
+// Tags the connection as member @P1, so row-level security knows whose rows it may see. One tag for as
+// long as it's lent: a second one is an error, and only wipe takes it off
+pub const TAG: &str = "IF SESSION_CONTEXT(N'UserId') IS NOT NULL THROW 50000, 'already tagged', 1;
+    EXEC sp_set_session_context @key = N'UserId', @value = @P1";
 
 // For a connection that didn't come from authenticate(), which tags a member's own
 pub async fn set_user(db: &mut Db, user_id: i32) -> Result<(), tiberius::error::Error> {
@@ -301,7 +390,7 @@ pub async fn record(db: &mut Db, user_id: i32, kind: &str) -> ApiResult<()> {
 }
 
 // The previous sign-in, and how many wrong passwords were tried since then
-pub async fn last_visit(db: &mut Db, id: i32) -> ApiResult<(Option<DateTime<Utc>>, i32)> {
+pub async fn last_visit(db: &mut Db, id: i32) -> ApiResult<(Option<Moment>, i32)> {
     let row = one_row(
         db,
         "SELECT l.LastLogin,
@@ -315,7 +404,7 @@ pub async fn last_visit(db: &mut Db, id: i32) -> ApiResult<(Option<DateTime<Utc>
     .await?;
     Ok(match row {
         Some(r) => (
-            r.get::<NaiveDateTime, _>("LastLogin").map(|t| t.and_utc()),
+            r.get::<Moment, _>("LastLogin"),
             r.get("FailedSince").unwrap_or(0),
         ),
         None => (None, 0),

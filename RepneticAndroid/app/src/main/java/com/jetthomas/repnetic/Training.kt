@@ -52,7 +52,7 @@ class Training(
         val plan = plans.find { it.split == split && it.equipment == equipment } ?: return emptyList()
         val byName = library.filter { !it.mine }.associateBy { it.name }
         return plan.routines.map { routine ->
-            PlannedRoutine(routine.name, routine.exercises.mapIndexedNotNull { i, names ->
+            PlannedRoutine(named(routine.name), routine.exercises.mapIndexedNotNull { i, names ->
                 val options = names.mapNotNull(byName::get)
                 val (sets, reps) = if (i < 2) numbers.main else numbers.other
                 options.firstOrNull()?.let { RoutineRow(it.id, it.name, "$sets", "$reps", options = options) }
@@ -236,7 +236,7 @@ object Suggestions {
             val pick = part.classics.firstNotNullOfOrNull { name -> library.findLast { it.name == name && it.id !in taken } }
                 ?: library.filter { part.fits(it) && it.id !in taken }.minWithOrNull(compareBy({ it.name.length }, { it.name })) ?: continue
             taken += pick.id
-            found += Suggestion(pick, part.why)
+            found += Suggestion(pick, named(part.why))
         }
         return day to found
     }

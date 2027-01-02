@@ -445,7 +445,7 @@ Set both or neither: with only the secret, every log in, sign-up, reset and reac
 
 ## The Swift and Kotlin apps
 
-They'll replace the Capacitor ones, in English only for now. So far they:
+They'll replace the Capacitor ones, in the website's 10 languages. So far they:
 
 - introduce themselves the first time they open, then make an account, reset a forgotten password or reactivate an account. The links in the emails still open the website, which on a phone offers "Open the app" (`repnetic://open`) to go back
 - log in and out, with two-factor codes, "Stay logged in", and Apple or Google once those are set up (below)
@@ -453,10 +453,11 @@ They'll replace the Capacitor ones, in English only for now. So far they:
 - show Home: the week and streak, the next routine, today's calories, the muscles trained in the last 7 days, and History with its calendar. A new member picks a goal and gets a ready-made plan and a calorie target, their own number or none
 - log a workout as the website does: supersets, plates, warm-ups, RIR, unilateral sets, swaps, notes and drag to reorder, with or without signal. The one in progress is kept on the phone and follows the member to their other devices; a finished one waits until it can upload
 - open, edit, repeat or delete a past workout, log one from another day, and make routines or add a ready-made plan
-- count calories: set a daily target, log foods from the same list as the website's, save meals, see better swaps, and track water. Foods logged with no signal wait on the phone. Plus members can scan a barcode
+- count calories: set a daily target, log foods from the same list as the website's, save meals, see better swaps, and track water. Foods logged with no signal wait on the phone. Swipe a food to delete it, with Undo for a few seconds. Plus members can scan a barcode
 - show Progress: your lifts, records, what's working and the muscles trained, with the year as a picture to share. Weight and body measurements open from Account
 - keep recipes (Plus): the member's own and the ready-made ones, logged a serving at a time
-- have all of Account but languages: the profile photo, name, email, password and two-factor, the member's own exercises, import and export, what's coming up, messages to support, and deactivating or deleting it
+- have all of Account: the profile photo, language, name, email, password and two-factor, the member's own exercises, import and export, what's coming up, messages to support, and deactivating or deleting it
+- have the PT pages. A client accepts or declines a PT, writes to them and ends it; a PT invites clients, sees their workouts, food and weight, and changes their routines and calorie targets. New messages show as a count while the app is open, with no notification from the phone yet
 - remind the member to train and to weigh in, and say when a rest is over, each off until turned on. The phone sets these itself, apart from the website's. An iPhone sets four weeks of reminders each time the app opens
 
 Plus can't be bought in the apps yet.
@@ -527,7 +528,7 @@ Loading your workout history (`GET /workouts`) shows the path almost every reque
 1. **`HomeScreen.jsx`** calls `getWorkouts(token)` in `api.js`.
 2. **`request()`** adds `Authorization: Bearer <token>` and calls `fetch('/api/workouts')`.
 3. **axum** matches `.route("/workouts", get(list_workouts)...)` in `main.rs`.
-4. **The `AuthUser` extractor** runs before the handler. `authenticate()` checks the token's signature and expiry, opens a database connection, and checks the account is active and the token's session version is current. Any failure answers 401 and the handler never runs. In the same query it tags the connection with the member's id (`sp_set_session_context`), which row-level security uses to filter `dbo.Workouts`, so no handler has to.
+4. **The `AuthUser` extractor** runs before the handler. `authenticate()` checks the token's signature and expiry, takes a database connection, and checks the account is active and the token's session version is current. Any failure answers 401 and the handler never runs. In the same query it tags the connection with the member's id (`sp_set_session_context`), which row-level security uses to filter `dbo.Workouts`, so no handler has to.
 5. **The handler** queries the newest 200 workouts and returns them as JSON (camelCase field names).
 6. **Back in `request()`**, success returns the parsed JSON. An error throws with the server's message and `.status`. A 401 first tries to renew the session with the refresh cookie.
 
@@ -651,7 +652,7 @@ The API works on at most 100 requests at once, and at most 20 from one client IP
 **Database**
 
 - The API connects as `gym_app`, which can't change table structure, and can delete a member only through `dbo.DeleteMember`, which takes only the one the connection is tagged with.
-- Row-level security covers workouts, the one in progress, routines, food, saved meals, water, weigh-ins, measurements and the health profile. Every query on them is filtered to the member the connection is tagged with, so a missing `WHERE` clause still can't leak another member's. `authenticate()` sets the tag; a PT's connection is tagged as their client, once the link between them is checked. Because that tag is read-only for the connection's life, the API opens a new connection per request rather than pooling.
+- Row-level security covers workouts, the one in progress, routines, food, saved meals, water, weigh-ins, measurements and the health profile. Every query on them is filtered to the member the connection is tagged with, so a missing `WHERE` clause still can't leak another member's. `authenticate()` sets the tag; a PT's connection is tagged as their client, once the link between them is checked. Connections are used again, as opening one is slow: when a request ends, however it ends, `wipe()` in `state.rs` undoes anything unfinished and takes the tag off, and a connection that can't prove it's clean is closed. `schema.sql` also limits each query to one processor core (`MAXDOP = 1`), because SQL Server can read the tag wrong on a reused connection when it splits a query; the API won't start without it.
 - All SQL uses parameters (`@P1`, `@P2`), never values pasted into strings.
 
 ### Data model
@@ -733,6 +734,7 @@ The language a member picks is kept on the phone, so the app opens in it with no
 - **To change a text**, edit it in the language's file. **To add one**, put it in `en.json` and in every other language's file: the tests fail until each has it with the same gaps. Texts only admins see go in `en.json` alone.
 - **To add a language**, copy `en.json` in both folders, translate it, and add its line to `LANGUAGES` in `gym-web/src/text.js` and to `FILES` in `gym-api/src/text.rs`.
 - **Dates and numbers** come from the browser, for the language and the phone's region (`dateOf` and `num` in `text.js`). Few browsers know Māori dates, so those names are in `text.js`.
+- **In the Swift and Kotlin apps** the texts are in `Repnetic/Repnetic/Localizable.xcstrings` (open it in Xcode) and in `strings.xml` in each `RepneticAndroid/app/src/main/res/values…` folder. Names the code has in English (muscles, foods, ready-made plans) are in `Names.xcstrings` and in `names.json` in each `raw…` folder. `WordsTests` fails if the iPhone app lacks a text in a language, and an Android release build does for its own. The iPhone app's language is picked in the phone's Settings, which the Language row opens; the Android app has its own list.
 - **Still English everywhere**: the Admin and discount-code screens, the privacy policy and terms (the English is the one that counts), exercise names and steps, the food library, and the log export, so a file from one language can be read back in another.
 
 The translations haven't been checked by native speakers yet.
@@ -810,6 +812,7 @@ Repnetic/
 │       ├── main.rs            Settings, start-up checks, routes
 │       ├── text.rs            Gives those sentences in the member's language
 │       ├── state.rs           Shared state, DB connection and query helpers, rate limits, email
+│       ├── dates.rs           Days and moments, as the database and the apps store and send them
 │       ├── extractors.rs      Who may call a route (AuthUser, AdminUser…), password check and lockout
 │       ├── tokens.rs          JWTs and the refresh cookie
 │       ├── passwords.rs       Argon2, password rules, TOTP, recovery codes
@@ -865,7 +868,6 @@ Repnetic/
 
 ## Known limitations
 
-- A new database connection per request (no pool), because of the row-level security tag.
 - The exercise picker shows the first 50 matches.
 
 Smaller ones are marked in the code with a `shortcut:` comment that says when to change them.

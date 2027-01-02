@@ -83,7 +83,7 @@ struct Targets: Equatable {
 
 // A day as YYYY-MM-DD, which is how the API files food, in the phone's own time zone
 nonisolated enum Day {
-    private static let calendar = Calendar(identifier: .gregorian)
+    private static var calendar: Calendar { Calendar(identifier: .gregorian) } // a kept one stays in the time zone it was made in
 
     static var today: String { of(.now) }
 

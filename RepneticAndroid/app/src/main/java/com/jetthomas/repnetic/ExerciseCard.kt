@@ -342,7 +342,7 @@ private fun SetRow(
             last ?: "–", Modifier.width(if (rir) 52.dp else 60.dp).clearAndSetSemantics { contentDescription = spoken }, colours.quiet, textAlign = TextAlign.Center,
             maxLines = 1, softWrap = false, style = archivo(if ((last?.length ?: 0) > if (rir) 7 else 8) 12 else 14, width = 75f),
         )
-        val mark = remember { DecimalFormatSymbols.getInstance().decimalSeparator.toString() }
+        val mark = remember { DecimalFormatSymbols.getInstance(Words.locale).decimalSeparator.toString() }
         Number(set.weight.replace(".", mark), ready.weight.replace(".", mark), stringResource(R.string.set_weight, label, unit.name), KeyboardType.Decimal, set.done, ::cleanWeight, {
             // Leaving the box drops a decimal point with nothing after it
             if (!it && set.weight.endsWith('.')) change { now -> now.copy(weight = now.weight.trimEnd('.')) }
@@ -356,7 +356,7 @@ private fun SetRow(
         val doneLabel = stringResource(R.string.set_done, label)
         val box = RoundedCornerShape(10.dp)
         Box(
-            Modifier.size(44.dp).alpha(if (canTick) 1f else 0.4f).clip(box).background(if (set.done) plateRed else Color.Transparent)
+            Modifier.size(44.dp).bounces(set.done).alpha(if (canTick) 1f else 0.4f).clip(box).background(if (set.done) plateRed else Color.Transparent)
                 .border(1.dp, if (set.done) plateRed else colours.fieldEdge, box)
                 .toggleable(set.done, canTick, Role.Checkbox) { tick() }.semantics { contentDescription = doneLabel },
             Alignment.Center,

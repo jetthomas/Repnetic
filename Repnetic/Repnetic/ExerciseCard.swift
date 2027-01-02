@@ -23,9 +23,9 @@ struct ExerciseRow: View {
                         if done == exercise.sets.count {
                             Text("Done")
                         } else if let last = lastTime(exercise.bests.previous.first { $0.type != .warmup && $0.reps != nil }, exercise, unit) {
-                            Text("^[\(exercise.sets.count) set](inflect: true), last \(last)")
+                            Text(exercise.sets.count == 1 ? "1 set, last \(last)" : "\(exercise.sets.count) sets, last \(last)")
                         } else {
-                            Text("^[\(exercise.sets.count) set](inflect: true)")
+                            Text(exercise.sets.count == 1 ? "1 set" : "\(exercise.sets.count) sets")
                         }
                     }
                     .archivo(13).foregroundStyle(Color.quiet)
@@ -331,7 +331,7 @@ private struct SetRow: View {
                     .frame(width: 44, height: 44)
                     .background(set.done ? Color.plateRed : Color.clear, in: .rect(cornerRadius: 10))
                     .overlay { if !set.done { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.fieldEdge) } }
-                    .contentShape(.rect)
+                    .animation(nil, value: set.done).bounces(set.done).contentShape(.rect)
             }
             .buttonStyle(.plain)
             // Nothing to log until there's a weight and at least 1 rep

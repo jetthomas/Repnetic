@@ -6,6 +6,7 @@ struct ExercisePicker: View {
     let title: String
     let add: LocalizedStringKey
     var swapping: Int? // the exercise being swapped: its muscle is shown first, without it
+    var sharedOnly = false // for a client, who can't see this member's own exercises
     let onPick: (LibraryExercise) -> Void
     @Environment(Workouts.self) private var workouts
     @Environment(\.dismiss) private var dismiss
@@ -23,7 +24,7 @@ struct ExercisePicker: View {
             return name == words ? 0 : name.hasPrefix(words) ? 1 : 2
         }
         var found = workouts.library.filter {
-            $0.id != swapping && (words.isEmpty || $0.name.lowercased().contains(words)) && (muscle.isEmpty || ($0.primaryMuscles + $0.secondaryMuscles).contains(muscle))
+            $0.id != swapping && !(sharedOnly && $0.mine == true) && (words.isEmpty || $0.name.lowercased().contains(words)) && (muscle.isEmpty || ($0.primaryMuscles + $0.secondaryMuscles).contains(muscle))
         }
         // For a swap, the ones mainly for the muscle come first: an ab roller works the shoulders too
         if swapping != nil { found = found.filter { $0.primaryMuscles.contains(muscle) } + found.filter { !$0.primaryMuscles.contains(muscle) } }
@@ -45,14 +46,14 @@ struct ExercisePicker: View {
                     .padding(.horizontal, 12).frame(minHeight: 44).box(wrong: false, focused: false).accessibilityLabel("Search exercises")
                 PickButton(
                     label: String(localized: "Muscle"),
-                    options: [("", String(localized: "All muscles"))] + Set(workouts.library.flatMap(\.primaryMuscles)).sorted().map { ($0, $0.capitalized) },
+                    options: [("", String(localized: "All muscles"))] + Set(workouts.library.flatMap(\.primaryMuscles)).sorted().map { ($0, named($0).capitalizedFirst) },
                     picked: muscle) { muscle = $0 }
             }
             .padding(.bottom, 12)
             if !message.isEmpty { Text(message).archivo(14).foregroundStyle(Color.wrong).padding(.bottom, 12) }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    let recent = search.isEmpty && muscle.isEmpty ? recentIds.compactMap { id in workouts.library.first { $0.id == id && id != swapping } } : []
+                    let recent = search.isEmpty && muscle.isEmpty ? recentIds.compactMap { id in workouts.library.first { $0.id == id && id != swapping && !(sharedOnly && $0.mine == true) } } : []
                     if !recent.isEmpty {
                         group("Recent")
                         ForEach(recent) { row($0) }
@@ -102,7 +103,7 @@ struct ExercisePicker: View {
             Button { onPick(exercise) } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: exercise.name).archivo(16).foregroundStyle(Color.ink)
-                    Text(verbatim: (exercise.primaryMuscles + [exercise.equipment].compactMap { $0 }).joined(separator: ", "))
+                    Text(verbatim: (exercise.primaryMuscles + [exercise.equipment].compactMap { $0 }).map(named).joined(separator: ", "))
                         .archivo(13).foregroundStyle(Color.quiet)
                 }
                 .padding(.vertical, 8).multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 60, alignment: .leading).contentShape(.rect)

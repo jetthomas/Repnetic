@@ -9,7 +9,7 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use chrono::Utc;
+use jiff::Timestamp;
 use serde_json::Value;
 
 use crate::extractors::AdminUser;
@@ -109,7 +109,7 @@ pub async fn create_discount(
     AdminUser(admin_id, mut db): AdminUser,
     Json(body): Json<NewDiscount>, // Json must be the last argument
 ) -> ApiResult<(StatusCode, Json<DiscountCode>)> {
-    let code = check_discount(&body, Utc::now().timestamp()).map_err(bad_request)?;
+    let code = check_discount(&body, Timestamp::now().as_second()).map_err(bad_request)?;
     discount_limit(&mut db, admin_id).await?;
     // Stripe refuses a second active code with the same word, but only with an error the admin can't
     // be shown, and only after the coupon is made. Asking first keeps both from happening

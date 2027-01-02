@@ -81,7 +81,7 @@ struct AboutBoxes: View {
     var asksAge = true // not on the first visit, straight after signing up with it
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .fieldBox, spacing: 12) {
             FormBox(label: String(localized: "Weight (\(answers.unit.rawValue))"), value: answers.weight, kind: .decimal, check: answers.weightCheck) { answers.weight = $0 }
             FormBox(label: String(localized: "Height (cm)"), value: answers.height, kind: .decimal, check: answers.heightCheck) { answers.height = $0 }
         }
@@ -146,7 +146,7 @@ struct TargetSteps: View {
             if !message.isEmpty { Text(verbatim: message).archivo(14).foregroundStyle(Color.wrong) }
             HStack(spacing: 8) {
                 if step > 1 { Button("Back") { go(to: step - 1) }.buttonStyle(MainButton(outline: true)) }
-                Button(step < 4 ? "Next" : saving ? "Saving…" : "Save") { step < 4 ? go(to: step + 1) : save() }
+                Button(step < 4 ? Words.nextStep : saving ? "Saving…" : "Save") { step < 4 ? go(to: step + 1) : save() }
                     .buttonStyle(MainButton()).disabled(saving || !canGoOn(step))
             }
         }
@@ -170,7 +170,7 @@ struct TargetSteps: View {
 
     private func go(to next: Int) {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        withAnimation(.easeOut(duration: 0.2)) { step = next }
+        withAnimation(.move) { step = next }
         AccessibilityNotification.ScreenChanged().post()
     }
 
@@ -262,7 +262,7 @@ private struct OwnTarget: View {
             VStack(alignment: .leading, spacing: 16) {
                 SheetTitle(text: String(localized: "Set my own target"), about: "Type your calories, or all three macros and we add them up.")
                 FormBox(label: String(localized: "Daily calories"), value: kcal, kind: .digits(5), check: kcalCheck) { kcal = $0 }
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .fieldBox, spacing: 12) {
                     FormBox(label: String(localized: "Protein (g)"), value: protein, kind: .digits(4), check: TargetAnswers.gramsCheck(protein)) { protein = $0 }
                     FormBox(label: String(localized: "Carbs (g)"), value: carbs, kind: .digits(4), check: TargetAnswers.gramsCheck(carbs)) { carbs = $0 }
                     FormBox(label: String(localized: "Fat (g)"), value: fat, kind: .digits(4), check: TargetAnswers.gramsCheck(fat)) { fat = $0 }
@@ -318,7 +318,7 @@ struct TargetNumbers: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: whole(Double(target.kcal))).archivo(40, weight: 800).monospacedDigit().foregroundStyle(Color.ink)
+                Text(verbatim: whole(Double(target.kcal))).archivo(40, weight: 800).monospacedDigit().tracking(-1).foregroundStyle(Color.ink)
                     .lineLimit(1).minimumScaleFactor(0.5).layoutPriority(1)
                     .contentTransition(.numericText(value: Double(target.kcal)))
                 Text("kcal a day").archivo(16).foregroundStyle(Color.quiet)
@@ -329,7 +329,7 @@ struct TargetNumbers: View {
                 macro("Fat", target.fatG, .plateGreen)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: target)
+        .animation(.move, value: target)
     }
 
     private func macro(_ name: LocalizedStringKey, _ grams: Int, _ colour: Color) -> some View {
@@ -396,7 +396,7 @@ struct TargetForm: View {
                 }
                 FormBox(label: String(localized: "Or set your own daily calories"), value: answers.kcal, kind: .digits(5), check: answers.kcalCheck) { answers.kcal = $0 }
                 labelled("Or set your own macros") {
-                    (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))) {
+                    (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .fieldBox, spacing: 12))) {
                         grams("Protein (g)", \.protein)
                         grams("Carbs (g)", \.carbs)
                         grams("Fat (g)", \.fat)

@@ -2,7 +2,6 @@ package com.jetthomas.repnetic
 
 import android.text.format.DateFormat
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,18 +51,18 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 // A day as the phone writes it. skeleton: what of it, like "EEEdMMM"
-fun LocalDate.text(skeleton: String): String = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton)).format(this)
+fun LocalDate.text(skeleton: String): String = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Words.locale, skeleton), Words.locale).format(this)
 
 // "52 min", "1 h 5 min"
 @Composable
@@ -210,7 +209,7 @@ private fun ColumnScope.Done(workout: WorkoutDetail) {
     }
     workout.exercises.forEachIndexed { i, exercise ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.group().animateContentSize(tween(200)).padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.group().animateContentSize().padding(horizontal = 16.dp, vertical = 14.dp), Arrangement.spacedBy(6.dp)) {
                 val isCharted = charted == exercise.exerciseId
                 Row(Modifier.padding(bottom = 2.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Heading(exercise.name, 18, Modifier.weight(1f))
@@ -225,7 +224,7 @@ private fun ColumnScope.Done(workout: WorkoutDetail) {
                     ExerciseProgress(exercise.exerciseId, unit)
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colours.cardEdge)
                 }
-                exercise.sets.forEachIndexed { j, set -> DoneSet(j + 1, set, unit) }
+                exercise.sets.forEachIndexed { j, set -> PastSet("${j + 1}.", set, unit) }
                 if (!exercise.notes.isNullOrEmpty()) Text(exercise.notes, color = colours.quiet, style = archivo(14))
             }
             if (exercise.supersetWithNext && i + 1 < workout.exercises.size) {
@@ -251,11 +250,12 @@ private fun ExerciseProgress(exerciseId: Int, unit: WeightUnit) {
     } else if (failed) LoadFailed(R.string.chart_failed, ::load) else Grey(238.dp, radius = 12.dp)
 }
 
-// A bodyweight set's load is the body weight plus what was added
+// One set of a past workout. mark: its number, in `room` for the widest of them
 @Composable
-private fun DoneSet(number: Int, set: SentSet, unit: WeightUnit) = Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(10.dp)) {
+fun PastSet(mark: String, set: SentSet, unit: WeightUnit, modifier: Modifier = Modifier, room: Dp = 18.dp) = Row(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(10.dp)) {
+    // A bodyweight set's load is the body weight plus what was added
     val kg = set.weightKg + (set.bodyWeightKg ?: 0.0)
-    Text("$number.", Modifier.alignByBaseline().widthIn(min = 18.dp), colours.quiet, style = archivo(16).figures())
+    Text(mark, Modifier.alignByBaseline().widthIn(min = room), colours.quiet, style = archivo(16).figures())
     Text(
         if (kg > 0) "${plain(unit.fromKg(kg))} $unit × ${set.reps}" else pluralStringResource(R.plurals.reps_done, set.reps, set.reps),
         Modifier.alignByBaseline(), colours.ink, style = archivo(16).figures(),

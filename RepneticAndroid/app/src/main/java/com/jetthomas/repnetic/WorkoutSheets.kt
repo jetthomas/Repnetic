@@ -61,7 +61,7 @@ fun PlateSheet(weight: String, onBar: List<Double>, unit: WeightUnit, onClose: (
     FittedSheet(onClose) { close ->
         SheetTitle(stringResource(R.string.plates))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FormBox(stringResource(R.string.weight_in, unit.name), target, BoxKind.Decimal, null, Modifier.weight(1f)) {
+            FormBox(stringResource(R.string.lifted_weight_in, unit.name), target, BoxKind.Decimal, null, Modifier.weight(1f)) {
                 target = it
                 side = fewest(it)
             }
@@ -144,8 +144,8 @@ fun HowToSteps(exercise: LibraryExercise) {
     }
     val and = stringResource(R.string.and)
     fun list(names: List<String>) = if (names.size < 2) names.joinToString() else "${names.dropLast(1).joinToString()} $and ${names.last()}"
-    val main = list(exercise.primaryMuscles)
-    val line = if (exercise.secondaryMuscles.isEmpty()) stringResource(R.string.works, main) else stringResource(R.string.works_also, main, list(exercise.secondaryMuscles))
+    val main = list(exercise.primaryMuscles.map(::named))
+    val line = if (exercise.secondaryMuscles.isEmpty()) stringResource(R.string.works, main) else stringResource(R.string.works_also, main, list(exercise.secondaryMuscles.map(::named)))
     Text(buildAnnotatedString {
         append(line)
         val at = line.indexOf(main)

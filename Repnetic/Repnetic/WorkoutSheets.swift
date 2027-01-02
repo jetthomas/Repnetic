@@ -29,7 +29,7 @@ struct PlateSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 SheetTitle(text: String(localized: "Plates"))
                 HStack(alignment: .bottom, spacing: 12) {
-                    FormBox(label: String(localized: "Weight (\(unit.rawValue))"), value: target, kind: .decimal) { text in
+                    FormBox(label: String(localized: "lifted-weight", defaultValue: "Weight (\(unit.rawValue))"), value: target, kind: .decimal) { text in
                         guard text != target else { return }
                         target = text
                         side = fewest(text, top)
@@ -105,7 +105,7 @@ struct HowToSteps: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            let main = exercise.primaryMuscles.formatted(.list(type: .and)), others = exercise.secondaryMuscles.formatted(.list(type: .and))
+            let main = exercise.primaryMuscles.map(named).formatted(.list(type: .and)), others = exercise.secondaryMuscles.map(named).formatted(.list(type: .and))
             Text(others.isEmpty ? "Works **\(main)**" : "Works **\(main)**, and also \(others)").archivo(15).foregroundStyle(Color.ink)
             if let steps {
                 ForEach(steps.indices, id: \.self) { i in

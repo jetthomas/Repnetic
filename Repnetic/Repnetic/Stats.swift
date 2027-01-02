@@ -40,11 +40,11 @@ struct Insights: Decodable {
         if w.foodDays == 0, w.workouts == 0 { return String(localized: "This week counts once it has food on \(Self.foodDays) days and a workout.") }
         let short = Self.foodDays - w.foodDays
         let has = [
-            w.foodDays > 0 ? String(localized: w.foodDays == 1 ? "food on 1 day" : "food on \(w.foodDays) days") : nil,
-            w.workouts > 0 ? String(localized: w.workouts == 1 ? "1 workout" : "\(w.workouts) workouts") : nil,
+            w.foodDays > 0 ? w.foodDays == 1 ? String(localized: "food on 1 day") : String(localized: "food on \(w.foodDays) days") : nil,
+            w.workouts > 0 ? w.workouts == 1 ? String(localized: "1 workout") : String(localized: "\(w.workouts) workouts") : nil,
         ].compactMap { $0 }
         let needs = [
-            short > 0 ? String(localized: short == 1 ? "1 more day of food" : "\(short) more days of food") : nil,
+            short > 0 ? short == 1 ? String(localized: "1 more day of food") : String(localized: "\(short) more days of food") : nil,
             w.workouts == 0 ? String(localized: "one workout") : nil,
         ].compactMap { $0 }
         let need = needs.formatted(.list(type: .and))
@@ -97,7 +97,7 @@ struct Insights: Decodable {
             guard let sides = Self.compare(good.map(\.element), isMore, { $0.sets ?? 0 })?.map({ (weeks: $0.weeks, value: $0.value.rounded()) }),
                 sides[0].value > sides[1].value * 1.05 else { return }
             add(title, String(localized: "Working sets, average a week"), labels, sides) { n in
-                Int(n) == 1 ? "1\u{a0}set" : String(localized: "\(Int(n))\u{a0}sets")
+                Int(n) == 1 ? String(localized: "1\u{a0}set") : String(localized: "\(Int(n))\u{a0}sets")
             }
         }
         let kcal = Self.middle(good.map { $0.element.avgKcal ?? 0 }, 50), kcalText = kcal.formatted(), days = Self.foodDays

@@ -12,10 +12,12 @@ use axum::{
     },
     response::{IntoResponse, Response},
 };
+use jiff::ToSpan;
 use jsonwebtoken::dangerous::insecure_decode_claims;
 
 use crate::billing::{can_join, current_status};
 use crate::captcha::check_captcha;
+use crate::dates::{Day, Moment};
 use crate::extractors::{Account, AuthUser, has_plus, verify_credentials};
 use crate::models::{
     BirthDateAnswer, Claims, Confirmation, Credentials, EmailChangeRequest, ForgotRequest,
@@ -102,12 +104,12 @@ pub async fn register(
 
 // Repnetic is for people aged 16 and over (the privacy policy's Age section). A day's leeway on
 // today, for members whose date is ahead of UTC's
-pub fn check_age(birth_date: chrono::NaiveDate) -> Result<(), &'static str> {
-    let today = chrono::Utc::now().date_naive() + chrono::Duration::days(1);
+pub fn check_age(birth_date: Day) -> Result<(), &'static str> {
+    let today = Day::today().plus(1);
     if !sane(birth_date) || birth_date > today {
         return Err(t("account.badBirthDate"));
     }
-    if birth_date + chrono::Months::new(16 * 12) > today {
+    if birth_date.0 + 16.years() > today.0 {
         return Err(t("account.tooYoung"));
     }
     Ok(())
@@ -334,7 +336,7 @@ pub async fn verify_email(
     // confirmation: an account already confirmed some other way (a reset by an older API, which left
     // the date behind) never takes it. An error drops the connection, which rolls it back
     batch(&mut db, "BEGIN TRANSACTION").await?;
-    let pending: Option<chrono::NaiveDate> = one_row(
+    let pending: Option<Day> = one_row(
         &mut db,
         "UPDATE dbo.Users SET EmailVerified = 1, PendingBirthDate = NULL
          OUTPUT IIF(DELETED.EmailVerified = 0, DELETED.PendingBirthDate, NULL) WHERE Id = @P1",
@@ -422,9 +424,7 @@ pub async fn get_profile(
         email: col::<&str>(&row, "Email")?.to_string(),
         plus: has_plus(&row),
         membership_status: row.get::<&str, _>("MembershipStatus").map(str::to_string),
-        membership_ends_at: row
-            .get::<chrono::NaiveDateTime, _>("MembershipEndsAt")
-            .map(|t| t.and_utc()),
+        membership_ends_at: row.get::<Moment, _>("MembershipEndsAt"),
         avatar: row.get::<&str, _>("Avatar").map(str::to_string),
         has_password: col(&row, "HasPassword")?,
         logins: row
@@ -481,7 +481,7 @@ pub async fn put_birth_date(
     Json(b): Json<BirthDateAnswer>,
 ) -> ApiResult<StatusCode> {
     check_age(b.birth_date).map_err(bad_request)?;
-    // An early return closes the connection, which undoes the transaction
+    // An early return gives the connection back, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     db.execute(
         "UPDATE dbo.Profiles WITH (UPDLOCK, HOLDLOCK) SET BirthDate = @P2 WHERE UserId = @P1;
@@ -655,7 +655,7 @@ pub async fn accept_privacy(
 }
 
 // Which policy they accepted, and when: the record to show if anyone asks
-async fn save_privacy(db: &mut Db, user_id: i32, version: chrono::NaiveDate) -> ApiResult<()> {
+async fn save_privacy(db: &mut Db, user_id: i32, version: Day) -> ApiResult<()> {
     db.execute(
         "UPDATE dbo.Users SET PrivacyAccepted = @P2, PrivacyAcceptedAt = SYSUTCDATETIME()
          WHERE Id = @P1",
@@ -1023,6 +1023,7 @@ pub async fn logout(AuthUser(user_id, mut db): AuthUser) -> ApiResult<impl IntoR
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jiff::civil;
 
     #[test]
     fn a_members_own_reset_link_never_counts_as_an_admins() {
@@ -1141,7 +1142,7 @@ mod tests {
         .unwrap()
         .and_then(|r| r.get(0))
         .unwrap();
-        let version = chrono::NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+        let version = Day(civil::date(2026, 12, 9));
         save_privacy(&mut db, id, version).await.unwrap();
         let row = one_row(
             &mut db,
@@ -1151,33 +1152,21 @@ mod tests {
         .await
         .unwrap()
         .unwrap();
-        assert_eq!(
-            row.get::<chrono::NaiveDate, _>("PrivacyAccepted"),
-            Some(version)
-        );
-        assert!(
-            row.get::<chrono::NaiveDateTime, _>("PrivacyAcceptedAt")
-                .is_some()
-        );
+        assert_eq!(row.get::<Day, _>("PrivacyAccepted"), Some(version));
+        assert!(row.get::<Moment, _>("PrivacyAcceptedAt").is_some());
         crate::state::batch(&mut db, "ROLLBACK").await.unwrap();
     }
 
     #[test]
     fn only_people_aged_16_and_over_may_sign_up() {
-        let today = chrono::Utc::now().date_naive();
-        let years_ago = |y: u32| today - chrono::Months::new(y * 12);
+        let today = Day::today();
+        let years_ago = |y: i64| Day(today.0 - y.years());
         assert!(check_age(years_ago(16)).is_ok(), "16 today");
         assert!(check_age(years_ago(40)).is_ok());
-        assert!(
-            check_age(years_ago(16) + chrono::Duration::days(2)).is_err(),
-            "16 in two days"
-        );
+        assert!(check_age(years_ago(16).plus(2)).is_err(), "16 in two days");
         assert!(check_age(years_ago(10)).is_err());
-        assert!(
-            check_age(today + chrono::Duration::days(30)).is_err(),
-            "not born yet"
-        );
-        assert!(check_age(chrono::NaiveDate::from_ymd_opt(1850, 1, 1).unwrap()).is_err());
+        assert!(check_age(today.plus(30)).is_err(), "not born yet");
+        assert!(check_age(Day(civil::date(1850, 1, 1))).is_err());
     }
 
     #[test]

@@ -2,6 +2,10 @@ package com.jetthomas.repnetic
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +46,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,6 +57,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -70,6 +77,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.text.DecimalFormatSymbols
 import java.time.Instant
@@ -135,15 +143,31 @@ fun SideBySide(left: @Composable () -> Unit, right: @Composable () -> Unit) = Ro
 
 // One of a few, side by side
 @Composable
-fun <T> Segmented(options: List<Pair<T, String>>, picked: T?, onPick: (T) -> Unit) = Row(Modifier.group().padding(4.dp).selectableGroup(), Arrangement.spacedBy(4.dp)) {
-    CapText(1.1f) {
-        options.forEach { (value, name) ->
-            val on = value == picked
-            Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (on) colours.ink else Color.Transparent)
-                    .selectable(on, role = Role.RadioButton) { onPick(value) }.heightIn(min = 48.dp).padding(horizontal = 2.dp),
-                Alignment.Center,
-            ) { Text(name, color = if (on) colours.onInk else colours.quiet, textAlign = TextAlign.Center, style = archivo(13, 600)) }
+fun <T> Segmented(options: List<Pair<T, String>>, picked: T?, onPick: (T) -> Unit) {
+    val i = options.indexOfFirst { it.first == picked }
+    // What's behind the one picked slides to the next
+    val at by key(i < 0) { animateFloatAsState(i.toFloat(), spring(stiffness = Spring.StiffnessMediumLow)) }
+    val ink = colours.ink
+    Row(
+        Modifier.group().padding(4.dp).selectableGroup().drawBehind {
+            if (i < 0) return@drawBehind
+            val wide = (size.width - 4.dp.toPx() * (options.size - 1)) / options.size
+            val x = at * (wide + 4.dp.toPx())
+            drawRoundRect(ink, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - wide - x else x, 0f), Size(wide, size.height), CornerRadius(8.dp.toPx()))
+        },
+        Arrangement.spacedBy(4.dp),
+    ) {
+        CapText(1.1f) {
+            options.forEach { (value, name) ->
+                val on = value == picked
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).selectable(on, role = Role.RadioButton) { onPick(value) }.heightIn(min = 48.dp).padding(horizontal = 2.dp),
+                    Alignment.Center,
+                ) {
+                    val words by animateColorAsState(if (on) colours.onInk else colours.quiet)
+                    Text(name, color = words, textAlign = TextAlign.Center, style = archivo(13, 600))
+                }
+            }
         }
     }
 }
@@ -181,7 +205,7 @@ fun StepBar(step: Int) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)
 // A narrow box for a number in a row of them. What's wrong with it goes under the row
 @Composable
 fun NumberBox(label: String, value: String, modifier: Modifier = Modifier, hint: String = "", decimal: Boolean = false, most: Int = 4, wrong: Boolean = false, set: (String) -> Unit) {
-    val mark = remember { DecimalFormatSymbols.getInstance().decimalSeparator.toString() }
+    val mark = remember { DecimalFormatSymbols.getInstance(Words.locale).decimalSeparator.toString() }
     TextBox(
         if (decimal) value.replace(".", mark) else value, label, { if (decimal) cleanWeight(it) else cleanReps(it)?.takeIf { text -> text.length <= most } }, set, modifier, hint,
         archivo(16).copy(textAlign = TextAlign.Center), KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number, imeAction = ImeAction.Done), wrong = wrong,
@@ -321,7 +345,7 @@ sealed interface BoxKind {
 // form was sent, so say it at once
 @Composable
 fun FormBox(
-    label: String, value: String, kind: BoxKind, check: Check?, modifier: Modifier = Modifier, box: Modifier = Modifier, hint: String = "",
+    label: String, value: String, kind: BoxKind, check: Check?, modifier: Modifier = Modifier, box: Modifier = Modifier.boxMiddle(), hint: String = "",
     tried: Boolean = false, onChange: (String) -> Unit,
 ) = Column(modifier, Arrangement.spacedBy(8.dp)) {
     var touched by remember { mutableStateOf(false) }
@@ -338,7 +362,7 @@ fun FormBox(
     }
     // A decimal is kept with a point, and shown as the phone writes it
     val isDecimal = kind == BoxKind.Decimal || kind is BoxKind.Places
-    val mark = if (isDecimal) DecimalFormatSymbols.getInstance().decimalSeparator.toString() else "."
+    val mark = if (isDecimal) DecimalFormatSymbols.getInstance(Words.locale).decimalSeparator.toString() else "."
     TextBox(
         value.let { if (isDecimal) it.replace(".", mark) else it }, label,
         { text ->

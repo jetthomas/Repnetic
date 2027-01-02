@@ -112,9 +112,9 @@ nonisolated struct FoodLibrary: Sendable {
         let all = try! JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
         func items(_ key: String) -> [Item] {
             (all[key] as! [[Any]]).map { row in
-                let name = row[0] as! String, n = row.dropFirst().map { ($0 as! NSNumber).doubleValue }
+                let english = row[0] as! String, name = key == "popular" ? named(english) : english, n = row.dropFirst().map { ($0 as! NSNumber).doubleValue }
                 let lower = name.lowercased()
-                return Item(name: name, numbers: Array(n.prefix(4)), grams: n.count > 4 ? Int(n[4]) : 100, lower: lower, words: words(lower).map { Array($0.utf8) })
+                return Item(name: name, numbers: Array(n.prefix(4)), grams: n.count > 4 ? Int(n[4]) : 100, lower: lower, words: words(name == english ? lower : "\(lower) \(english.lowercased())").map { Array($0.utf8) })
             }
         }
         return FoodLibrary(
@@ -159,14 +159,14 @@ struct Swaps {
     private let rules: [Rule]
 
     init(_ library: FoodLibrary) {
-        ideas = try! JSONDecoder().decode([Idea].self, from: library.ideas)
+        ideas = try! JSONDecoder().decode([Idea].self, from: library.ideas).map { Idea(name: named($0.name), meal: $0.meal, foods: $0.foods.map(\.translated)) }
         rules = try! JSONDecoder().decode([Rule].self, from: library.swaps)
     }
 
     // The first rule that fits its name wins, so "cream cheese" is a cheese
     func instead(of food: Food) -> Food? {
         guard food.isWorthSwapping else { return nil }
-        return rules.first { food.name.range(of: $0.pattern, options: [.regularExpression, .caseInsensitive]) != nil }?.food
+        return rules.first { food.name.range(of: $0.pattern, options: [.regularExpression, .caseInsensitive]) != nil }?.food.translated
     }
 }
 

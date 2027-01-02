@@ -78,7 +78,7 @@ struct FirstDay: View {
                 if !message.isEmpty { Text(verbatim: message).archivo(14).foregroundStyle(Color.wrong) }
                 HStack(spacing: 8) {
                     if step > 1 { Button("Back") { go(to: step - 1) }.buttonStyle(MainButton(outline: true)).frame(maxWidth: 96).disabled(saving) }
-                    Button(step < 4 ? "Next" : saving ? "Saving…" : "Start with this plan") {
+                    Button(step < 4 ? Words.nextStep : saving ? "Saving…" : "Start with this plan") {
                         if step == 3 { food = .answers }
                         step < 4 ? go(to: step + 1) : save()
                     }
@@ -118,9 +118,9 @@ struct FirstDay: View {
     @ViewBuilder private var training_: some View {
         title("How do you train?")
         labelled("Days a week") { Segmented(options: training.days.map { ($0.id, $0.id.replacingOccurrences(of: "-", with: "–")) }, picked: days) { days = $0 } }
-        labelled("Where") { Segmented(options: training.equipment.map { ($0.id, $0.name) }, picked: equipment) { equipment = $0 } }
+        labelled("Where") { Segmented(options: training.equipment.map { ($0.id, named($0.name)) }, picked: equipment) { equipment = $0 } }
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: split.name).archivo(22, weight: 700, width: 75).foregroundStyle(Color.ink)
+            Text(verbatim: named(split.name)).archivo(22, weight: 700, width: 75).foregroundStyle(Color.ink)
             Text(verbatim: plan.map(\.name).joined(separator: ", ")).archivo(14).foregroundStyle(Color.quiet)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(20).panel()
@@ -138,7 +138,7 @@ struct FirstDay: View {
         title("Your plan is ready")
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: split.name).archivo(22, weight: 700, width: 75).foregroundStyle(Color.ink)
+                Text(verbatim: named(split.name)).archivo(22, weight: 700, width: 75).foregroundStyle(Color.ink)
                 Text("\(week.name) a week, \(range(0)) sets of \(range(1))").archivo(14).foregroundStyle(Color.quiet)
             }
             ForEach(plan) { routine in
@@ -174,7 +174,7 @@ struct FirstDay: View {
     private func go(to next: Int) {
         message = ""
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        withAnimation(.easeOut(duration: 0.2)) { step = next }
+        withAnimation(.move) { step = next }
         AccessibilityNotification.ScreenChanged().post()
     }
 

@@ -9,10 +9,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 import java.time.LocalDate
 import java.time.format.TextStyle
-import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.reflect.KProperty
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,8 @@ inline fun <reified T> readAnswer(text: String): T = try {
     throw ApiError(200, null)
 }
 
+private val disk = Executors.newSingleThreadExecutor()
+
 // Small files kept on this phone, so a dead battery or no signal loses nothing
 class Kept(val dir: File) {
     inline fun <reified T> read(name: String): T? = try {
@@ -50,11 +53,20 @@ class Kept(val dir: File) {
 
     inline fun <reified T> write(name: String, value: T): Boolean = writeText(name, json.encodeToString(value))
 
-    // False when the phone is full. Written beside it, then swapped in, so it's never half a file
+    // False when the phone is full. Written beside it, then swapped in, so it's never half a file. Android may hold both
+    // in memory for a while, so it's told to put the text on the disk now: on its own thread, as typing in a box saves too
     fun writeText(name: String, text: String): Boolean = try {
         val new = File(dir, "$name.new")
+        val file = File(dir, "$name.json")
         new.writeText(text)
-        new.renameTo(File(dir, "$name.json"))
+        new.renameTo(file).also {
+            disk.execute {
+                try {
+                    FileInputStream(file).use { it.fd.sync() }
+                } catch (_: IOException) { // removed since
+                }
+            }
+        }
     } catch (_: IOException) {
         false
     }
@@ -173,6 +185,7 @@ class Workouts(
     var hasMore by mutableStateOf(false) // there may be older ones
         private set
     private var trained by mutableStateOf(kept.read<List<String>>("days-$userId"))
+    var fillsToday by mutableStateOf(false) // the first of today was just finished, which Home is yet to show
     var muscles by mutableStateOf(kept.read<List<MuscleSets>>("muscles-$userId")) // the last 7 days
         private set
     var invites by mutableStateOf<List<Invite>?>(null)
@@ -207,7 +220,8 @@ class Workouts(
     // Every day with a workout, not only the loaded ones
     val days get() = trained?.map(LocalDate::parse)?.toSet()
 
-    suspend fun loadLists() = coroutineScope {
+    suspend fun loadLists(): Unit = coroutineScope {
+        val unsent = outbox.waiting.map { "${dayOf(it.workout.date)}" } // the server may answer without them
         val started = async { maybe<List<String>>("/me/workout-days") }
         val worked = async { maybe<List<MuscleSets>>("/me/muscles?days=7") }
         val routinesNow = async { get<List<Routine>>("/routines") }
@@ -220,7 +234,7 @@ class Workouts(
             hasMore = page.size == 200
         }
         details.clear() // changed on another device, maybe
-        started.await()?.let { all -> trained = all.map { "${dayOf(it)}" }.distinct() }
+        started.await()?.let { all -> trained = (all.map { "${dayOf(it)}" } + unsent).distinct() }
         worked.await()?.let { muscles = it }
         kept.write("routines-$userId", routines)
         kept.write("history-$userId", page)
@@ -322,6 +336,7 @@ class Workouts(
     suspend fun saveEdit() {
         val now = editing ?: return
         val _ = call("PUT", "/workouts/${now.editingId}", json.encodeToString(now.toSend(say(R.string.workout))), 20_000)
+        details.remove(now.editingId)
         editing = null
         reload()
     }
@@ -331,7 +346,7 @@ class Workouts(
     val current get() = editing ?: draft
 
     // "Tuesday workout", so the history isn't a list of the same name
-    private fun named(at: Long) = say(R.string.named_workout, dayOf(at).dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()))
+    private fun named(at: Long) = say(R.string.named_workout, dayOf(at).dayOfWeek.getDisplayName(TextStyle.FULL, Words.locale))
 
     fun start() = begin(Draft(name = named(System.currentTimeMillis()), unit = unit))
     fun logPast() = begin(Draft.newPast(unit, named = ::named))
@@ -452,7 +467,12 @@ class Workouts(
 
     // Into the queue before the draft goes, so it's never only in memory. False when the phone is full
     fun finish(): Boolean {
-        if (!queue(draft ?: return false)) return false
+        val done = draft ?: return false
+        if (!queue(done)) return false
+        val day = dayOf(done.startedAt)
+        fillsToday = day == LocalDate.now() && days?.contains(day) == false
+        trained = trained?.plus("$day")?.distinct()
+        kept.write("days-$userId", trained)
         replaceDraft(null)
         sync.ended()
         return true
@@ -521,6 +541,7 @@ class Settings(context: Context) {
     }
 
     var look by Followed("theme", "") // "dark" or "light" once they pick one: until then, the phone's
+    var language by Followed("language", "") // "de" once they pick one: until then, the phone's
     var showsWorkout by Followed("show-workout", true) // the tabs
     var showsCalories by Followed("show-calories", true)
     var isKnown by Followed("has-account", false) // someone has had an account here, so the app opens on Log in

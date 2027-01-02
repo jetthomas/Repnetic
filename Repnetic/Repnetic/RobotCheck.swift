@@ -15,12 +15,12 @@ final class RobotCheck: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     func take() throws -> String {
         if failed {
             load()
-            throw ApiError(message: "Couldn't connect. Check your internet and try again.")
+            throw ApiError(message: String(localized: "Couldn't connect. Check your internet and try again."))
         }
         guard !token.isEmpty else {
             throw ApiError(message: asking
-                ? "Tick the box below to show you're not a robot."
-                : "Checking you're not a robot. Try again in a moment.")
+                ? String(localized: "Tick the box below to show you're not a robot.")
+                : String(localized: "Checking you're not a robot. Try again in a moment."))
         }
         defer {
             token = ""

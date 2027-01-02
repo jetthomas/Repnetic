@@ -1,0 +1,71 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSCameraUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repnetic uses the camera to scan food barcodes."
+          }
+        },
+        "mi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ka whakamahi a Repnetic i te kāmera hei matawai waehere pae kai."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repnetic usa la cámara para escanear códigos de barras de alimentos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repnetic utilise l’appareil photo pour scanner les codes-barres des aliments."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repnetic nutzt die Kamera, um Barcodes von Lebensmitteln zu scannen."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Repnetic usa a câmera para escanear códigos de barras de alimentos."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repnetic 使用相机扫描食物条码。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repneticは食品のバーコードを読み取るためにカメラを使います。"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repnetic खाने के बारकोड स्कैन करने के लिए कैमरा इस्तेमाल करता है।"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم Repnetic الكاميرا لمسح باركود الأطعمة."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

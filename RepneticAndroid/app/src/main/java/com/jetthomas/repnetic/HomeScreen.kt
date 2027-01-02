@@ -1,5 +1,12 @@
 package com.jetthomas.repnetic
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +60,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -68,6 +76,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -76,7 +85,9 @@ import java.time.LocalTime
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private sealed interface HomeSheet {
@@ -183,15 +194,21 @@ fun HomeScreen() {
 @Composable
 private fun WeekRow() {
     val workouts = LocalMember.current.workouts
-    val trained = workouts.days ?: workouts.history?.map { dayOf(it.date) }?.toSet()
     val today = LocalDate.now()
+    val all = workouts.days ?: workouts.history?.map { dayOf(it.date) }?.toSet()
+    val trained = if (workouts.fillsToday) all?.minus(today) else all // as it was, for a moment
+    LaunchedEffect(workouts.fillsToday) {
+        if (!workouts.fillsToday) return@LaunchedEffect
+        if (coroutineContext[MotionDurationScale]?.scaleFactor != 0f) delay(450) // once Home is on screen
+        workouts.fillsToday = false
+    }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(today.text("EEEEdMMMM"), Modifier.weight(1f), colours.quiet, style = archivo(14))
             if (trained == null) Grey(17.dp, Modifier.width(92.dp)) else {
                 val weeks = Week.streak(trained)
-                Text(
-                    if (trained.isEmpty()) stringResource(R.string.no_streak) else if (weeks == 0) stringResource(R.string.new_streak) else stringResource(R.string.week_streak, weeks),
+                if (weeks > 0) Streak(weeks) else Text(
+                    stringResource(if (trained.isEmpty()) R.string.no_streak else R.string.new_streak),
                     color = if (trained.isEmpty()) colours.quiet else colours.ink, style = archivo(14, if (trained.isEmpty()) 400 else 700),
                 )
             }
@@ -206,12 +223,12 @@ private fun WeekRow() {
                     val name = day.text("EEEE")
                     Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "$name, $said" }, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                         Text(
-                            if (isToday) stringResource(R.string.today) else day.text("EEE"), color = if (isToday) colours.ink else colours.quiet, maxLines = 1, softWrap = false,
+                            if (isToday) stringResource(R.string.today_short) else day.text("EEE"), color = if (isToday) colours.ink else colours.quiet, maxLines = 1, softWrap = false,
                             style = archivo(13, if (isToday) 700 else 400),
                         )
                         val back = if (trained == null) colours.muted else if (did) plateRed else if (isToday) colours.ink else if (ahead) Color.Transparent else colours.muted
                         Box(
-                            Modifier.size(36.dp).background(back, CircleShape).then(if (trained != null && ahead) Modifier.border(1.dp, colours.cardEdge, CircleShape) else Modifier),
+                            Modifier.size(36.dp).bounces(!isToday || !workouts.fillsToday).background(back, CircleShape).then(if (trained != null && ahead) Modifier.border(1.dp, colours.cardEdge, CircleShape) else Modifier),
                             Alignment.Center,
                         ) {
                             if (did) Icon(painterResource(R.drawable.tick), null, Modifier.size(18.dp), Color.White)
@@ -221,6 +238,24 @@ private fun WeekRow() {
                 }
             }
         }
+    }
+}
+
+// The number rolls up to the next one
+@Composable
+private fun Streak(weeks: Int) {
+    val line = stringResource(R.string.week_streak, weeks)
+    val at = Regex("\\p{Nd}+").find(line)!!.range
+    var base by remember { mutableIntStateOf(0) } // the number's baseline, which AnimatedContent doesn't pass on
+    @Composable
+    fun part(text: String, modifier: Modifier = Modifier, onLayout: (TextLayoutResult) -> Unit = {}) =
+        Text(text, modifier, colours.ink, maxLines = 1, onTextLayout = onLayout, style = archivo(14, 700))
+    Row(Modifier.clearAndSetSemantics { contentDescription = line }) {
+        part(line.take(at.first), Modifier.alignByBaseline())
+        AnimatedContent(line.substring(at), Modifier.alignBy { base }, transitionSpec = {
+            slideInVertically(tween(450)) { it } + fadeIn(tween(450)) togetherWith slideOutVertically(tween(450)) { -it } + fadeOut(tween(450))
+        }) { text -> part(text) { base = it.firstBaseline.roundToInt() } }
+        part(line.drop(at.last + 1), Modifier.alignByBaseline())
     }
 }
 
@@ -337,7 +372,8 @@ private fun NextUpWaiting() {
 
 @Composable
 private fun InviteCard(invite: Invite) {
-    val workouts = LocalMember.current.workouts
+    val member = LocalMember.current
+    val workouts = member.workouts
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<ApiError?>(null) }
     fun answer(yes: Boolean) {
@@ -346,6 +382,10 @@ private fun InviteCard(invite: Invite) {
         workouts.launch({ error = it }) {
             try {
                 workouts.answer(invite, yes)
+                if (yes) {
+                    member.coaching.joined()
+                    if (!member.account.isCoach) member.go(TabName.Coach) // a PT's own PT is in Account
+                }
             } finally {
                 saving = false
             }
@@ -353,7 +393,7 @@ private fun InviteCard(invite: Invite) {
     }
     Column(Modifier.panel().padding(20.dp), Arrangement.spacedBy(12.dp)) {
         Heading(stringResource(R.string.wants_to_be_pt, invite.name), 22)
-        Text(stringResource(R.string.pt_sees), color = colours.quiet, style = archivo(14))
+        Text(stringResource(if (member.account.isCoach) R.string.pt_sees else R.string.pt_sees_tab), color = colours.quiet, style = archivo(14))
         error?.let { WrongText(it.text(), 14) }
         SideBySide({ MainButton(stringResource(R.string.decline), !saving, { answer(false) }, outline = true) }) { MainButton(stringResource(R.string.accept), !saving, { answer(true) }) }
     }
@@ -419,7 +459,7 @@ private fun CaloriesCard(add: (Meal) -> Unit) {
             Text(stringResource(R.string.set_a_goal), Modifier.offset(y = (-10).dp), colours.quiet, style = archivo(14))
             MainButton(stringResource(R.string.set_up_calories), true, { member.go(TabName.Calories) }, outline = true)
         } else if (calories.hasProfile && (calories.isLoaded(today) || foods.isNotEmpty())) {
-            Numbers(foods, calories.target)
+            FillsOnce(TabName.Home, foods.isNotEmpty()) { KcalNumbers(foods, calories.target) }
             val meal = Meal.now(LocalTime.now().hour)
             MainButton(stringResource(R.string.add_food_to, stringResource(meal.title)), true, { add(meal) }, outline = true)
             if (calories.target == null) QuietButton(stringResource(R.string.set_target), Modifier.align(Alignment.CenterHorizontally), quiet = true) {
@@ -445,8 +485,9 @@ private fun CaloriesCard(add: (Meal) -> Unit) {
 
 class Macro(val name: Int, val have: Double, val goal: Int, val colour: Color)
 
+// What was eaten, or is left to eat, with the macros
 @Composable
-private fun Numbers(foods: List<Food>, target: Targets?) {
+fun KcalNumbers(foods: List<Food>, target: Targets?) {
     val eaten = foods.total { it.kcal }
     val left = target?.let { it.kcal - eaten }
     val macros = listOf(
@@ -504,6 +545,7 @@ fun MacroLine(macro: Macro) = Row(Modifier.fillMaxWidth().semantics(mergeDescend
 @Composable
 fun Rings(macros: List<Macro>, width: Dp = 124.dp) {
     val track = colours.muted
+    val filled = LocalFilled.current
     Canvas(Modifier.size(width)) {
         val dp = size.width / 124 // drawn 124 wide
         val line = 9 * dp
@@ -513,7 +555,7 @@ fun Rings(macros: List<Macro>, width: Dp = 124.dp) {
             val box = Size(size.width - 2 * inset, size.height - 2 * inset)
             val part = if (macro.goal == 0) 0f else min(1f, (macro.have / macro.goal).toFloat())
             drawArc(track, 0f, 360f, false, at, box, style = Stroke(line))
-            if (part > 0) drawArc(macro.colour, -90f, 360 * part, false, at, box, style = Stroke(line, cap = StrokeCap.Round))
+            if (part > 0) drawArc(macro.colour, -90f, 360 * part * filled(), false, at, box, style = Stroke(line, cap = StrokeCap.Round))
         }
     }
 }
@@ -532,17 +574,19 @@ private fun WeekCard() {
             Text(stringResource(if (week.workouts == 0) R.string.no_workouts_7_days else R.string.redder), color = colours.quiet, style = archivo(13))
         }
         if (week.workouts > 0) {
-            val said = stringResource(R.string.sets_for_muscles, trained.joinToString { "${it.muscle} ${plain(it.sets)}" })
+            val said = stringResource(R.string.sets_for_muscles, trained.joinToString { "${named(it.muscle)} ${plain(it.sets)}" })
             BodyMap(trained.associate { it.muscle to Week.shade(it.sets) }, Modifier.semantics { contentDescription = said })
             HorizontalDivider(color = colours.cardEdge)
-            Figures(listOf(
-                stringResource(R.string.workouts) to "${week.workouts}", stringResource(R.string.sets_label) to "${week.sets}",
-                stringResource(R.string.time) to if (week.seconds > 0) length(week.seconds) else "–",
-            ))
+            Figures(week.figures())
         }
         MainButton(stringResource(R.string.see_progress), true, { member.open(AppPage.Progress) }, outline = true)
     }
 }
+
+@Composable
+fun Week.Totals.figures() = listOf(
+    stringResource(R.string.workouts) to "$workouts", stringResource(R.string.sets_label) to "$sets", stringResource(R.string.time_taken) to if (seconds > 0) length(seconds) else "–",
+)
 
 // Front and back, each muscle as red as `shades` says (0 to 1). The website's outlines (gym-web/src/musclemap.jsx):
 // one half of each, drawn again mirrored. height: of the figures with the names under them. cut: the lines between them,

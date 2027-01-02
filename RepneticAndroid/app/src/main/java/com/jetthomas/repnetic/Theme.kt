@@ -1,5 +1,7 @@
 package com.jetthomas.repnetic
 
+import android.app.UiModeManager
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,6 +41,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -57,7 +60,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.min
 
 // The website's colours (gym-web/src/index.css), light and dark. They follow the phone until one is picked in Account
-class Colours(
+data class Colours(
     val page: Color, val card: Color, val inset: Color, val ink: Color, val onInk: Color, val quiet: Color,
     val cardEdge: Color, val fieldEdge: Color, val wrong: Color, val right: Color, val plates: List<Color>,
     val isDark: Boolean, val muted: Color, val redText: Color, val hero: Color, val heroEdge: Color, val bar: Color, val barEdge: Color, val barPicked: Color,
@@ -84,7 +87,11 @@ val colours: Colours @Composable get() = LocalColours.current
 @Composable
 fun RepneticTheme(look: String, content: @Composable () -> Unit) {
     val isDark = if (look.isEmpty()) isSystemInDarkTheme() else look == "dark"
-    val c = if (isDark) dark else light
+    // As on the website while the phone's contrast is turned up
+    val strong = Build.VERSION.SDK_INT >= 34 && LocalContext.current.getSystemService(UiModeManager::class.java).contrast >= 0.5f
+    val c = (if (isDark) dark else light).let {
+        if (!strong) it else if (isDark) it.copy(quiet = Color(0xFFC9C8C2), cardEdge = Color(0x4DFFFFFF)) else it.copy(quiet = Color(0xFF4A4945), cardEdge = Color(0x4D000000))
+    }
     // Material's own parts: the cursor, the ripple, the tick box
     val scheme = (if (isDark) darkColorScheme() else lightColorScheme()).copy(
         primary = c.ink, onPrimary = c.onInk, background = c.page, surface = c.card, onSurface = c.ink, onSurfaceVariant = c.quiet,
@@ -117,11 +124,11 @@ fun Brand() {
 }
 
 // The main button of a form, or an outline of the same size for one beside it. red: starts a workout, or does what
-// can't be undone
+// can't be undone. Both: an outline with red words
 @Composable
 fun MainButton(text: String, enabled: Boolean, onClick: () -> Unit, outline: Boolean = false, red: Boolean = false, icon: @Composable () -> Unit = {}) {
-    val back = if (red) plateRed else if (outline) Color.Transparent else colours.ink
-    val front = if (red) Color.White else if (outline) colours.ink else colours.onInk
+    val back = if (outline) Color.Transparent else if (red) plateRed else colours.ink
+    val front = if (outline) (if (red) colours.wrong else colours.ink) else if (red) Color.White else colours.onInk
     Button(
         onClick,
         Modifier.fillMaxWidth().heightIn(min = 52.dp),
@@ -133,6 +140,7 @@ fun MainButton(text: String, enabled: Boolean, onClick: () -> Unit, outline: Boo
             disabledContentColor = if (outline) front.copy(alpha = 0.5f) else front,
         ),
         border = if (outline) BorderStroke(1.dp, colours.fieldEdge) else null,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
         icon()
         Text(text, textAlign = TextAlign.Center, style = archivo(16, 600))
@@ -169,22 +177,25 @@ fun Modifier.hero(): Modifier {
 // Figures of one width, so a number doesn't jump about as it counts
 fun TextStyle.figures() = copy(fontFeatureSettings = "tnum")
 
-// A smaller button beside or inside something: red for starting, tinted in a list, else an outline
-enum class Pill { Red, Tint, Outline }
+// A smaller button beside or inside something: red for starting, tinted in a list, filled for what its row is for, else an
+// outline. end: after its words
+enum class Pill { Red, Tint, Filled, Outline }
 
 @Composable
 fun PillButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier, look: Pill = Pill.Outline, enabled: Boolean = true,
-    icon: @Composable () -> Unit = {},
+    icon: @Composable () -> Unit = {}, end: @Composable () -> Unit = {},
 ) {
     val back = when (look) {
         Pill.Red -> plateRed
         Pill.Tint -> plateRed.copy(alpha = 0.16f)
+        Pill.Filled -> colours.ink
         Pill.Outline -> Color.Transparent
     }
     val front = when (look) {
         Pill.Red -> Color.White
         Pill.Tint -> colours.redText
+        Pill.Filled -> colours.onInk
         Pill.Outline -> colours.ink
     }
     Button(
@@ -195,6 +206,7 @@ fun PillButton(
     ) {
         icon()
         Text(text, style = archivo(15, 600))
+        end()
     }
 }
 

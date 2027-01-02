@@ -415,10 +415,7 @@ private fun ActiveWorkout(draft: Draft) {
         stringResource(R.string.unticked_title), pluralStringResource(R.plurals.unticked_body, draft.unticked, draft.unticked),
         stringResource(R.string.finish_anyway), { finish(checked = true) },
     ) { asking = false }
-    if (discarding) Confirm(stringResource(R.string.discard_title), stringResource(R.string.discard_body), stringResource(R.string.discard), {
-        workouts.discard()
-        member.go(TabName.Home)
-    }) { discarding = false }
+    if (discarding) Confirm(stringResource(R.string.discard_title), stringResource(R.string.discard_body), stringResource(R.string.discard), workouts::discard) { discarding = false }
     removing?.let { now ->
         Confirm(
             stringResource(R.string.remove_named, now.exercise.name), stringResource(if (now.lastSet) R.string.remove_last_body else R.string.remove_body),
@@ -447,7 +444,7 @@ private fun When(draft: Draft) = Row(horizontalArrangement = Arrangement.spacedB
         }
     }
     box(R.string.date, at.toLocalDate().text(if (at.year == LocalDate.now().year) "EEEdMMM" else "dMMMy"), Modifier.weight(1.4f))
-    box(R.string.time, DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(at), Modifier.weight(1f))
+    box(R.string.time, DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Words.locale).format(at), Modifier.weight(1f))
     FormBox(stringResource(R.string.minutes_label), draft.minutes, BoxKind.Digits(4), null, Modifier.weight(0.9f)) { text -> workouts.change { it.copy(minutes = text) } }
     when (picking) {
         R.string.date -> DateSheet(at.toLocalDate(), LocalDate.now(), { picking = null }) { move(it, at.toLocalTime()) }

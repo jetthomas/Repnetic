@@ -41,7 +41,7 @@ private struct NoAnswer: View {
     }
 }
 
-enum AppTab { case home, workout, calories, account }
+enum AppTab { case home, workout, calories, clients, coach, account }
 
 // The tab on show. `go(.workout)` opens another
 @Observable
@@ -57,6 +57,7 @@ private struct MemberScreen: View {
     @State private var workouts: Workouts?
     @State private var calories: Calories?
     @State private var stats: Stats?
+    @State private var coaching: Coaching?
     @State private var error: String?
     @State private var tabs = Tabs()
     @State private var exporting = Exporting()
@@ -72,15 +73,15 @@ private struct MemberScreen: View {
                     AgeGate()
                 } else if Policy.isDue(account.privacyAccepted) {
                     PrivacyGate(changed: account.privacyAccepted != nil)
-                } else if let workouts, let calories, let stats {
+                } else if let workouts, let calories, let stats, let coaching {
                     Group {
                         switch firstVisit(workouts, calories) {
                         case true?: FirstDay(profile: calories.profile, done: endFirstVisit).onAppear { began = true }
-                        case false?: pages(account, workouts)
+                        case false?: pages(account, workouts, coaching)
                         case nil: logo // not one that then turns into the other
                         }
                     }
-                    .environment(workouts).environment(calories).environment(stats)
+                    .environment(workouts).environment(calories).environment(stats).environment(coaching)
                     .task { await askFirst(workouts, calories) }
                 } else {
                     logo // never nothing: the task below only runs on something
@@ -97,7 +98,7 @@ private struct MemberScreen: View {
                 if scenePhase == .background { workouts?.sync.sendNow() }
                 return
             }
-            if workouts == nil { (workouts, calories, stats) = (Workouts(session), Calories(session), Stats(session)) }
+            if workouts == nil { (workouts, calories, stats, coaching) = (Workouts(session), Calories(session), Stats(session), Coaching(session)) }
             workouts?.sync.fetch()
             workouts?.send()
             calories?.send()
@@ -125,7 +126,8 @@ private struct MemberScreen: View {
     // Nothing here yet, and no PT's invite to answer first. nil: not known yet
     private func firstVisit(_ workouts: Workouts, _ calories: Calories) -> Bool? {
         _ = asked
-        if UserDefaults.standard.bool(forKey: firstKey) { return false }
+        // It's Home's: a new member who accepts a PT's invite goes to the PT tab first
+        if UserDefaults.standard.bool(forKey: firstKey) || tabs.now != .home { return false }
         if began { return true }
         if workouts.draft != nil || workouts.stillToSend > 0 || workouts.refused != nil
             || workouts.invites?.isEmpty == false || hasSomething(workouts, calories) { return false }
@@ -150,17 +152,31 @@ private struct MemberScreen: View {
         asked = true
     }
 
-    private func pages(_ account: Account, _ workouts: Workouts) -> some View {
-        TabView(selection: $tabs.now) {
+    private func pages(_ account: Account, _ workouts: Workouts, _ coaching: Coaching) -> some View {
+        let isCoach = account.isCoach == true, hasCoach = account.hasPt == true || account.pastPt == true
+        func count(_ n: Int) -> Text? { n > 0 ? Text(verbatim: CountBadge.text(n)) : nil }
+        return TabView(selection: $tabs.now) {
             Tab("Home", systemImage: "house", value: AppTab.home) { Pages { HomeScreen() } }
             // Switched off in Account. A workout still needs its page while one is open
             if showsWorkout || workouts.current != nil { Tab("Workout", systemImage: "dumbbell", value: AppTab.workout) { WorkoutScreen() } }
             if showsCalories { Tab("Calories", systemImage: "fork.knife", value: AppTab.calories) { Pages { CaloriesScreen() } } }
+            // A PT with one of their own finds them in Account: a sixth tab would put two behind "More"
+            if isCoach {
+                Tab("Clients", systemImage: "person.2", value: AppTab.clients) { Pages { ClientsScreen() } }.badge(count(coaching.unread(asPt: true)))
+            } else if hasCoach {
+                Tab("PT", systemImage: "person.fill.checkmark", value: AppTab.coach) { Pages { CoachScreen() } }.badge(count(coaching.unread(asPt: false)))
+            }
             Tab("Account", systemImage: "person.crop.circle", value: AppTab.account) { Pages { AccountScreen(account: account) } }
+                .badge(isCoach ? count(coaching.unread(asPt: false)) : nil)
         }
         .tint(Color.ink)
         .environment(tabs)
         .modifier(KeepReminders())
+        // The Workout tab is switched off, and its workout was just discarded
+        .onChange(of: workouts.current == nil) { if $1, !showsWorkout, tabs.now == .workout { tabs(.home) } }
+        // So did the PT's tab, with the last messages in it
+        .onChange(of: [isCoach, hasCoach]) { if !isCoach && tabs.now == .clients || (isCoach || !hasCoach) && tabs.now == .coach { tabs(.home) } }
+        .task(id: scenePhase == .active && (isCoach || hasCoach)) { if scenePhase == .active, isCoach || hasCoach { await coaching.listen() } }
         .onChange(of: Alerts.shared.tapped, initial: true) {
             switch Alerts.shared.tapped {
             case .train, .rest: tabs(showsWorkout || workouts.current != nil ? .workout : .home)
@@ -178,7 +194,7 @@ private struct MemberScreen: View {
 }
 
 // What opens over a tab's own page, from a NavigationLink to it
-enum AppPage: Hashable { case progress(from: AppTab), recipes, settings(SettingsPage) }
+enum AppPage: Hashable { case progress(from: AppTab), recipes, settings(SettingsPage), client(Int), clientWorkout(client: Int, id: Int), coach }
 
 // A tab's page and what's open over it, which closes on leaving the tab. The words "Back to …" take the place of the
 // phone's own bar and its arrow
@@ -195,6 +211,9 @@ private struct Pages<Root: View>: View {
                     case .progress(let tab): ProgressScreen(from: tab)
                     case .recipes: RecipesScreen()
                     case .settings(let page): page.screen
+                    case .client(let id): ClientPage(id: id)
+                    case .clientWorkout(let client, let id): ClientWorkout(client: client, id: id)
+                    case .coach: CoachScreen(inAccount: true)
                     }
                 }
                 .toolbar(.hidden, for: .navigationBar).background { SwipeBack() }

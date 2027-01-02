@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 // The boxes of the set-up steps and of the form that changes the target
@@ -74,8 +75,8 @@ fun bodyWeightCheck(text: String, unit: WeightUnit): Check {
 @Composable
 fun AboutBoxes(answers: TargetAnswers, asksAge: Boolean = true, onChange: (TargetAnswers) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        FormBox(stringResource(R.string.weight_in, answers.unit.name), answers.weight, BoxKind.Decimal, answers.weightCheck, Modifier.weight(1f)) { onChange(answers.copy(weight = it)) }
-        FormBox(stringResource(R.string.height_cm), answers.height, BoxKind.Decimal, answers.heightCheck, Modifier.weight(1f)) { onChange(answers.copy(height = it)) }
+        FormBox(stringResource(R.string.weight_in, answers.unit.name), answers.weight, BoxKind.Decimal, answers.weightCheck, Modifier.weight(1f).alignBoxes(this)) { onChange(answers.copy(weight = it)) }
+        FormBox(stringResource(R.string.height_cm), answers.height, BoxKind.Decimal, answers.heightCheck, Modifier.weight(1f).alignBoxes(this)) { onChange(answers.copy(height = it)) }
     }
     val same = answers.birth.date != null && "${answers.birth.date}" == answers.opened?.birthDate
     if (asksAge) BirthDateField(answers.birth, if (same) stringResource(R.string.from_sign_up) else null, optional = true) { onChange(answers.copy(birth = it)) }
@@ -150,7 +151,7 @@ fun TargetSteps(calories: Calories, settings: Settings) {
         error?.let { WrongText(it.text(), 14) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (step > 1) Box(Modifier.weight(1f)) { MainButton(stringResource(R.string.back), true, { go(step - 1) }, outline = true) }
-            val text = stringResource(if (step < 4) R.string.next else if (saving) R.string.saving else R.string.save)
+            val text = stringResource(if (step < 4) R.string.next_step else if (saving) R.string.saving else R.string.save)
             Box(Modifier.weight(1f)) { MainButton(text, !saving && canGoOn(step), { if (step < 4) go(step + 1) else save() }) }
         }
     }
@@ -210,7 +211,7 @@ private fun OwnTarget(profile: Profile, save: suspend (Profile) -> Unit, onClose
             FormBox(stringResource(R.string.daily_calories), kcal, BoxKind.Digits(5), kcalCheck) { kcal = it }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(R.string.protein_g, R.string.carbs_g, R.string.fat_g).forEachIndexed { i, label ->
-                    FormBox(stringResource(label), grams[i], BoxKind.Digits(4), TargetAnswers.gramsCheck(grams[i]), Modifier.weight(1f)) { text ->
+                    FormBox(stringResource(label), grams[i], BoxKind.Digits(4), TargetAnswers.gramsCheck(grams[i]), Modifier.weight(1f).alignBoxes(this@Row)) { text ->
                         grams = grams.mapIndexed { k, old -> if (k == i) text else old }
                     }
                 }
@@ -249,7 +250,7 @@ private fun StepTitle(text: Int) = Text(stringResource(text), Modifier.semantics
 @Composable
 fun TargetNumbers(target: Targets) = Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
     Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp)) {
-        CapText(1.3f) { Text(whole(target.kcal), Modifier.alignByBaseline(), colours.ink, maxLines = 1, softWrap = false, style = archivo(40, 800)) }
+        CapText(1.3f) { Text(whole(target.kcal), Modifier.alignByBaseline(), colours.ink, maxLines = 1, softWrap = false, style = archivo(40, 800).copy(letterSpacing = (-1).sp)) }
         Text(stringResource(R.string.kcal_a_day), Modifier.alignByBaseline(), colours.quiet, style = archivo(16))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -357,7 +358,7 @@ fun TargetForm(calories: Calories, profile: Profile, settings: Settings, onClose
                 box(R.string.carbs_g, answers.carbs, modifier) { answers.copy(carbs = it) }
                 box(R.string.fat_g, answers.fat, modifier) { answers.copy(fat = it) }
             }
-            if (LocalDensity.current.fontScale > 1.4f) boxes(Modifier) else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { boxes(Modifier.weight(1f)) }
+            if (LocalDensity.current.fontScale > 1.4f) boxes(Modifier) else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { boxes(Modifier.weight(1f).alignBoxes(this)) }
         }
         DeleteHealthData(calories) { close {} }
     }

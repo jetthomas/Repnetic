@@ -160,6 +160,7 @@ final class Workouts {
     private(set) var history: [PastWorkout]? // newest first, a page of 200 at a time
     private(set) var hasMore = false // there may be older ones
     private(set) var days: Set<String>? // every day with a workout, not only the loaded ones
+    var fillsToday = false // the first of today was just finished, which Home is yet to show
     private(set) var muscles: [MuscleSets]? // the last 7 days
     private(set) var invites: [Invite]?
     private(set) var library: [LibraryExercise]
@@ -192,6 +193,7 @@ final class Workouts {
 
     // Each keeps what it had when there's no signal
     func loadLists() async throws {
+        let unsent = outbox.waiting.map { Day.of($0.workout.date) } // the server may answer without them
         async let routines: [Routine] = session.get("/routines")
         async let page: [PastWorkout] = session.get("/workouts")
         async let started: [Date]? = try? session.get("/me/workout-days")
@@ -203,7 +205,7 @@ final class Workouts {
             (history, hasMore) = (gotPage, gotPage.count == 200)
         }
         details = [:] // changed on another device, maybe
-        if let started = await started { days = Set(started.map(Day.of)) }
+        if let started = await started { days = Set(started.map(Day.of) + unsent) }
         if let muscles = await muscles { self.muscles = muscles }
         Kept.write(gotRoutines, "routines-\(userId)")
         Kept.write(gotPage, "history-\(userId)")
@@ -416,6 +418,10 @@ final class Workouts {
     // Into the queue before the draft goes, so it's never only in memory
     func finish() -> Bool {
         guard let draft, queue(draft) else { return false }
+        let day = Day.of(draft.startedAt)
+        fillsToday = day == Day.today && days?.contains(day) == false
+        days?.insert(day)
+        Kept.write(days, "days-\(userId)")
         replaceDraft(nil)
         sync.ended()
         return true

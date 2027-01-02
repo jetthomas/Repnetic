@@ -5,11 +5,11 @@ use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
 };
-use chrono::{Datelike, NaiveDate};
 use serde_json::{Value, json};
 
 use crate::auth::check_age;
 use crate::coaching::duplicate;
+use crate::dates::{Day, OrNull};
 use crate::extractors::{AuthUser, PlusUser};
 use crate::models::{
     BodyWeight, DayQuery, Food, FoodEntry, GoalWeight, HealthProfile, Measurement, NewFood,
@@ -48,16 +48,16 @@ const MAX_RECIPES: i32 = 100;
 const MEAL_FOODS: usize = 30; // foods sent at once, or kept in one saved meal
 
 // Keeps dates sensible: no member was born in 1850
-pub fn sane(d: NaiveDate) -> bool {
-    (1900..=2100).contains(&d.year())
+pub fn sane(d: Day) -> bool {
+    (1900..=2100).contains(&d.0.year())
 }
 
 // Foods and weigh-ins go back ten years, so importing an export brings back an old log (newLog in
 // importCsv.js has the same limit). Any year would get round DAY_LIMIT: 100 foods on each of 70,000
 // days. A day ahead too, for members whose date is ahead of UTC's
-fn recent(d: NaiveDate) -> bool {
-    let today = chrono::Utc::now().date_naive();
-    (today - chrono::Duration::days(3653)..=today + chrono::Duration::days(1)).contains(&d)
+fn recent(d: Day) -> bool {
+    let today = Day::today();
+    (today.plus(-3653)..=today.plus(1)).contains(&d)
 }
 const NOT_RECENT: &str = "nutrition.notRecent";
 
@@ -278,7 +278,7 @@ pub async fn put_health(
     Json(mut p): Json<HealthProfile>,
 ) -> ApiResult<StatusCode> {
     check_profile(&p).map_err(bad_request)?;
-    // An early return closes the connection, which undoes the transaction
+    // An early return gives the connection back, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     if let Some(was) = p.was.take() {
         keep_newer_targets(&mut db, user_id, &was, &mut p).await?;
@@ -297,7 +297,7 @@ pub async fn put_health(
         &[
             &user_id,
             &p.goal,
-            &p.birth_date,
+            &OrNull(p.birth_date),
             &p.sex,
             &p.height_cm,
             &p.activity,
@@ -361,7 +361,7 @@ async fn keep_newer_targets(
 
 // A weight is one row per day in the weight log: a second weigh-in that day replaces the first.
 // Locked the same way as the profile in put_health
-async fn log_weight(db: &mut Db, user_id: i32, day: NaiveDate, kg: f64) -> ApiResult<()> {
+async fn log_weight(db: &mut Db, user_id: i32, day: Day, kg: f64) -> ApiResult<()> {
     db.execute(
         "BEGIN TRANSACTION;
          UPDATE dbo.BodyWeights WITH (UPDLOCK, HOLDLOCK) SET Kg = @P3
@@ -466,7 +466,7 @@ pub async fn change_water(
         return Err(bad_request(t(NOT_RECENT)));
     }
     check_client_id(w.client_id.as_deref())?;
-    // An early return closes the connection, which undoes the transaction
+    // An early return gives the connection back, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     let bad = || bad_request(t("nutrition.badWater"));
     if !WATER_ML.contains(&w.ml.checked_abs().ok_or_else(bad)?) {
@@ -543,7 +543,7 @@ pub async fn put_weight(
 // A weigh-in typed wrong, or one the member doesn't want kept
 pub async fn delete_weight(
     AuthUser(user_id, mut db): AuthUser,
-    Path(date): Path<NaiveDate>,
+    Path(date): Path<Day>,
 ) -> ApiResult<StatusCode> {
     if !sane(date) {
         return Err(bad_request(t(BAD_DATE)));
@@ -620,7 +620,7 @@ pub async fn put_measurement(
 
 pub async fn delete_measurement(
     AuthUser(user_id, mut db): AuthUser,
-    Path((date, part)): Path<(NaiveDate, String)>,
+    Path((date, part)): Path<(Day, String)>,
 ) -> ApiResult<StatusCode> {
     if !sane(date) {
         return Err(bad_request(t(BAD_DATE)));
@@ -658,7 +658,7 @@ pub async fn list_food(
     food_of(&mut db, user_id, q.date).await.map(Json)
 }
 
-pub async fn food_of(db: &mut Db, user_id: i32, date: NaiveDate) -> ApiResult<Vec<FoodEntry>> {
+pub async fn food_of(db: &mut Db, user_id: i32, date: Day) -> ApiResult<Vec<FoodEntry>> {
     if !sane(date) {
         return Err(bad_request(t(BAD_DATE)));
     }
@@ -737,7 +737,7 @@ pub async fn add_food(
 async fn insert_food(
     db: &mut Db,
     user_id: i32,
-    day: NaiveDate,
+    day: Day,
     meal: &str,
     name: &str,
     kcal: i32,
@@ -771,7 +771,7 @@ async fn logged_already(db: &mut Db, user_id: i32, client_id: Option<&str>) -> A
 }
 
 // How many foods the member has logged on `day`, for the per-day cap
-async fn day_count(db: &mut Db, user_id: i32, day: NaiveDate) -> ApiResult<i32> {
+async fn day_count(db: &mut Db, user_id: i32, day: Day) -> ApiResult<i32> {
     count_rows(
         db,
         "SELECT COUNT(*) FROM dbo.FoodEntries WHERE UserId = @P1 AND [Date] = @P2",
@@ -911,7 +911,7 @@ pub async fn create_saved_meal(
 ) -> ApiResult<StatusCode> {
     let (name, names) = check_saved_meal(&m).map_err(bad_request)?;
     check_client_id(m.client_id.as_deref())?;
-    // An early return closes the connection, which undoes the transaction
+    // An early return gives the connection back, which undoes the transaction
     begin_alone(&mut db, user_id).await?;
     let sql = "SELECT COUNT(*) AS Total, COUNT(CASE WHEN ClientId = @P2 THEN 1 END) AS Same
                FROM dbo.SavedMeals WITH (FORCESEEK) WHERE UserId = @P1 AND Servings IS NULL";
@@ -975,7 +975,7 @@ pub async fn create_recipe(
 ) -> ApiResult<StatusCode> {
     let (name, method, names) = check_recipe(&r).map_err(bad_request)?;
     check_client_id(r.client_id.as_deref())?;
-    // An early return closes the connection, which undoes the transaction
+    // An early return gives the connection back, which undoes the transaction
     begin_alone(&mut db, user_id).await?;
     // FORCESEEK: on a small table SQL Server otherwise scans it and waits on other members' saves
     let sql = "SELECT COUNT(*) AS Total, COUNT(CASE WHEN ClientId = @P2 THEN 1 END) AS Same
@@ -1005,7 +1005,7 @@ pub async fn update_recipe(
     Json(r): Json<NewRecipe>, // Json must be the last argument
 ) -> ApiResult<StatusCode> {
     let (name, method, names) = check_recipe(&r).map_err(bad_request)?;
-    // Same as update_routine: an early return closes the connection, which undoes the transaction
+    // Same as update_routine: an early return gives the connection back, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Only the member's own, and only a recipe: a plain saved meal can't be turned into one here
     change_own(
@@ -1195,7 +1195,7 @@ mod tests {
 
     fn food(name: &str, meal: &str, kcal: i32, protein_g: f64) -> NewFood {
         NewFood {
-            date: NaiveDate::from_ymd_opt(2026, 11, 17).unwrap(),
+            date: Day(jiff::civil::date(2026, 11, 17)),
             meal: meal.into(),
             name: name.into(),
             kcal,
@@ -1245,8 +1245,8 @@ mod tests {
 
     #[test]
     fn food_and_weigh_ins_are_for_the_last_ten_years() {
-        let today = chrono::Utc::now().date_naive();
-        let day = |n: i64| today + chrono::Duration::days(n);
+        let today = Day::today();
+        let day = |n: i64| today.plus(n);
         assert!(
             recent(today) && recent(day(-3653)),
             "today, and ten years back"

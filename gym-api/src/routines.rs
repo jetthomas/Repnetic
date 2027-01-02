@@ -144,7 +144,7 @@ pub async fn add_routine(
     let name = check_routine(r).map_err(bad_request)?;
     check_client_id(r.client_id.as_deref())?;
     check_exercises(db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
-    // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
+    // If anything fails before COMMIT, giving the connection back undoes it all
     begin_alone(db, user_id).await?;
     // FORCESEEK as in create_recipe
     let counts = one_row(
@@ -192,7 +192,7 @@ pub async fn update_routine(
 pub async fn edit_routine(db: &mut Db, user_id: i32, id: i32, r: &NewRoutine) -> ApiResult<()> {
     let name = check_routine(r).map_err(bad_request)?;
     check_exercises(db, user_id, r.exercises.iter().map(|e| e.exercise_id)).await?;
-    // Same as add_routine: an early return closes the connection, which undoes the transaction
+    // Same as add_routine: an early return gives the connection back, which undoes the transaction
     batch(db, "BEGIN TRANSACTION").await?;
     change_own(
         db,

@@ -48,7 +48,7 @@ struct Training: Decodable {
             let plan = shared.plans.first(where: { $0.split == split && $0.equipment == equipment }) else { return [] }
         let byName = Dictionary(library.filter { $0.mine != true }.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
         return plan.routines.map { routine in
-            PlannedRoutine(name: routine.name, rows: routine.exercises.enumerated().compactMap { i, names in
+            PlannedRoutine(name: named(routine.name), rows: routine.exercises.enumerated().compactMap { i, names in
                 let options = names.compactMap { byName[$0] }
                 guard let first = options.first else { return nil }
                 let numbers = i < 2 ? goal.main : goal.other
@@ -294,6 +294,14 @@ enum Week {
         let to = Day.of(today), from = Day.add(-6, to: to)
         let recent = workouts.filter { (from...to).contains(Day.of($0.date)) }
         return (recent.count, recent.reduce(0) { $0 + $1.sets }, recent.reduce(0) { $0 + ($1.durationSec ?? 0) })
+    }
+
+    static func figures(_ workouts: [PastWorkout]) -> [(name: String, value: String)] {
+        let week = totals(workouts)
+        return [
+            (String(localized: "Workouts"), String(week.workouts)), (String(localized: "Sets"), String(week.sets)),
+            (String(localized: "time-taken", defaultValue: "Time"), week.seconds > 0 ? length(week.seconds) : "–"),
+        ]
     }
 
     // How strongly the body map fills a muscle in: 10 sets a week or more is the reddest

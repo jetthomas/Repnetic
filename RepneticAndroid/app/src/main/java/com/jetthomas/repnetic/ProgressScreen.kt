@@ -1,7 +1,6 @@
 package com.jetthomas.repnetic
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -138,10 +137,13 @@ fun BackTitle(back: Int, title: Int, onBack: () -> Unit) = Column {
 private fun CardTop(title: Int, about: String? = null) = SheetTitle(stringResource(title), about)
 
 @Composable
-fun LoadFailed(what: Int, retry: suspend () -> Unit) {
+fun LoadFailed(what: Int, retry: suspend () -> Unit) = LoadFailed(stringResource(what), retry)
+
+@Composable
+fun LoadFailed(what: String, retry: suspend () -> Unit) {
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(what), color = colours.ink, style = archivo(14))
+        Text(what, color = colours.ink, style = archivo(14))
         PillButton(stringResource(R.string.try_again), { scope.launch { retry() } })
     }
 }
@@ -295,7 +297,7 @@ private fun RecordsCard(failed: Boolean, retry: suspend () -> Unit) {
     val records = member.stats.records
     var all by rememberSaveable { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf<Int?>(null) }
-    Column(Modifier.panel().animateContentSize(tween(200)).padding(20.dp), Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.panel().animateContentSize().padding(20.dp), Arrangement.spacedBy(16.dp)) {
         CardTop(R.string.records, if (records == null && failed) null else stringResource(if (records?.isEmpty() == true) R.string.records_none else R.string.records_about))
         if (records == null) {
             if (failed) LoadFailed(R.string.records_failed, retry) else RowsWaiting()
@@ -459,7 +461,7 @@ private fun MusclesCard() {
                 }
                 val n = (if (plus) aWeek else counts)[muscle] ?: 0.0
                 val ink = SpanStyle(colours.ink)
-                val name = muscle?.capitalizedFirst
+                val name = muscle?.let(::named)?.capitalizedFirst
                 val line = when {
                     n == 0.0 -> stringResource(R.string.not_trained_word)
                     averaged -> if (n == 1.0) stringResource(R.string.set_a_week) else stringResource(R.string.sets_a_week, plain(n))
@@ -477,7 +479,7 @@ private fun MusclesCard() {
                 val dashes = colours.quiet
                 weekly.forEach { r ->
                     BarRow(
-                        r.muscle.capitalizedFirst, Muscle.note(r.sets, say), plain(r.sets),
+                        named(r.muscle).capitalizedFirst, Muscle.note(r.sets, say), plain(r.sets),
                         if (r.sets < Muscle.target.start) colours.quiet else if (r.sets > Muscle.target.endInclusive) colours.redText else colours.right,
                     ) {
                         // The bar runs to a quarter past the target, so between the dashed lines is 10 to 20
@@ -503,7 +505,7 @@ private fun Counted(counts: Map<String, Double>, days: Int) {
             trained.sortedByDescending { counts[it] }.forEach { muscle ->
                 HorizontalDivider(color = colours.cardEdge)
                 Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                    Text(muscle.capitalizedFirst, Modifier.weight(1f), colours.ink, style = archivo(15))
+                    Text(named(muscle).capitalizedFirst, Modifier.weight(1f), colours.ink, style = archivo(15))
                     Text(plain(counts.getValue(muscle)), color = colours.ink, style = archivo(15, 600).figures())
                 }
             }

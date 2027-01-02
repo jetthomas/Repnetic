@@ -240,7 +240,7 @@ class Calories(
     }
 
     suspend fun loadLibrary(context: Context) {
-        if (library == null) library = withContext(Dispatchers.Default) { FoodLibrary.read(context) }
+        if (library?.language != Words.language) library = withContext(Dispatchers.Default) { FoodLibrary.read(context) }
     }
 
     // id: the same again when it's a second try

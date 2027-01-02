@@ -95,9 +95,28 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # After a push to main: test the Android app, build its APK and attach it to a new release. The newest is
-  # always at /releases/latest/download/Repnetic.apk
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: RepneticAndroid
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - run: ./gradlew testDebugUnitTest lintDebug
+
+  iphone:
+    runs-on: xcode-27 # GitHub's name for its Mac with Xcode 27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app # the version the project was last saved with
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: xcodebuild test -project Repnetic/Repnetic.xcodeproj -scheme Repnetic -destination 'platform=iOS Simulator,name=iPhone 17e'
+
+  # After a push to main, once the Android app's checks pass: build its APK and attach it to a new release. The
+  # newest is always at /releases/latest/download/Repnetic.apk
   android-apk:
+    needs: android
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -116,7 +135,7 @@ jobs:
           mkdir -p ~/.android
           echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-      - run: ./gradlew testDebugUnitTest assembleRelease
+      - run: ./gradlew assembleRelease
       - name: Release the APK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

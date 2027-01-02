@@ -8,6 +8,9 @@ android {
     namespace = "com.jetthomas.repnetic"
     compileSdk = 37
 
+    // Every language goes to every phone: the member picks one in Account, whatever the phone is set to
+    bundle { language { enableSplit = false } }
+
     defaultConfig {
         // Not the older app's com.barmetric.app, so the two can be on one phone
         applicationId = "com.jetthomas.repnetic"

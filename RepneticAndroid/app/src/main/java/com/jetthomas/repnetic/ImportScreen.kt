@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -132,6 +133,7 @@ private data class Progress(val done: Int = 0, val sending: Int = 0, val total: 
 @Composable
 fun ImportScreen(session: Session, back: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val member = LocalMember.current
     val scope = rememberCoroutineScope()
     var file by remember { mutableStateOf<CsvFile?>(null) }
@@ -152,19 +154,19 @@ fun ImportScreen(session: Session, back: () -> Unit) {
                 if (found.workouts.isEmpty() && found.log?.isEmpty != false) throw CsvError(R.string.csv_empty)
                 member.workouts.loadLibrary()
                 choices = withContext(Dispatchers.Default) {
-                    val ours = context.resources.openRawResource(R.raw.import_names).use { json.decodeFromString<Map<String, String>>(it.readBytes().decodeToString()) }
+                    val ours = resources.openRawResource(R.raw.import_names).use { json.decodeFromString<Map<String, String>>(it.readBytes().decodeToString()) }
                     matchExercises(found.names.keys, member.workouts.library, ours)
                 }
                 unit = found.unit ?: member.settings.unit
                 file = found
             } catch (e: CsvError) {
-                problem = context.getString(e.text, *e.args)
+                problem = resources.getString(e.text, *e.args)
             } catch (e: ApiError) {
                 problem = e.say(context)
             } catch (_: IOException) {
-                problem = context.getString(R.string.csv_unreadable)
+                problem = resources.getString(R.string.csv_unreadable)
             } catch (_: SecurityException) {
-                problem = context.getString(R.string.csv_unreadable)
+                problem = resources.getString(R.string.csv_unreadable)
             }
         }
     }
@@ -184,7 +186,7 @@ fun ImportScreen(session: Session, back: () -> Unit) {
             val log = if (there == null || chosen.log == null) null else NewLog(chosen.log, there)
             val ids = choices.mapValues { it.value.id }
             val now = System.currentTimeMillis()
-            val todo = fresh.filter { it.start <= now }.mapNotNull { it.toSend(unit, ids, context.getString(R.string.imported_workout)) } // the API refuses one in the future
+            val todo = fresh.filter { it.start <= now }.mapNotNull { it.toSend(unit, ids, resources.getString(R.string.imported_workout)) } // the API refuses one in the future
             // A request each, and how many it saves. Workouts go 25 at a time, which is the API's limit
             val jobs = mutableListOf<Pair<Int, suspend () -> Unit>>()
             todo.chunked(25).forEach { batch -> jobs += batch.size to { session.send("POST", "/workouts/import", json.encodeToString(Batch(batch))) } }
@@ -203,17 +205,17 @@ fun ImportScreen(session: Session, back: () -> Unit) {
             }
             shown = 100f
             delay(300) // so the bar is seen to finish
-            notice = if (log == null) context.resources.getQuantityString(R.plurals.import_done, todo.size, todo.size) else {
+            notice = if (log == null) resources.getQuantityString(R.plurals.import_done, todo.size, todo.size) else {
                 val added = counted(context, todo.size, log.food.sumOf { it.foods.size }, log.bodyWeights.size, log.water.size, log.measurements.size)
                 val same = log.there + chosen.workouts.size - fresh.size
                 listOfNotNull(
-                    if (added.isEmpty()) context.getString(R.string.nothing_new) else context.getString(R.string.import_added, added),
-                    if (same == 0) null else context.getString(R.string.import_same, same), if (log.old == 0) null else context.getString(R.string.import_old, log.old),
+                    if (added.isEmpty()) resources.getString(R.string.nothing_new) else resources.getString(R.string.import_added, added),
+                    if (same == 0) null else resources.getString(R.string.import_same, same), if (log.old == 0) null else resources.getString(R.string.import_old, log.old),
                 ).joinToString(" ")
             }
             file = null
         } catch (e: ApiError) {
-            problem = e.say(context).let { if (total == 0) it else context.getString(R.string.import_stopped, done, total, it) }
+            problem = e.say(context).let { if (total == 0) it else resources.getString(R.string.import_stopped, done, total, it) }
         } finally {
             progress = null
         }
@@ -250,7 +252,7 @@ fun ImportScreen(session: Session, back: () -> Unit) {
                     try {
                         picker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) // file apps don't agree on what a CSV is
                     } catch (_: ActivityNotFoundException) {
-                        problem = context.getString(R.string.no_file_app)
+                        problem = resources.getString(R.string.no_file_app)
                     }
                 })
             }

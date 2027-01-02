@@ -83,7 +83,7 @@ data class Insights(val weeks: List<Week>, val lifts: List<Lift>? = null, val pr
             if (sides[0].value <= 0 || sides[0].value - sides[1].value < 0.25) continue
             add(say(R.string.pattern_lift, lift.name, protein), say(R.string.pattern_lift_measure), listOf(say(R.string.g_or_more, protein), say(R.string.under_g, protein)), sides) { kg ->
                 val change = tenth(unit.fromKg(kg))
-                "${if (change > 0) "+" else if (change < 0) "−" else ""}${"%.1f".format(abs(change))}\u00a0$unit"
+                "${if (change > 0) "+" else if (change < 0) "−" else ""}${"%.1f".format(Words.locale, abs(change))}\u00a0$unit"
             }
             break // the one they do most is enough
         }

@@ -13,6 +13,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{Redirect, Response},
 };
+use jiff::Timestamp;
 use jsonwebtoken::{
     Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, decode_header, encode,
     jwk::JwkSet,
@@ -127,7 +128,7 @@ fn check_id_token(token: &str, keys: &JwkSet, p: &Provider) -> Option<IdClaims> 
     decode::<IdClaims>(token, &key, &rules)
         .ok()
         .map(|t| t.claims)
-        .filter(|c| chrono::Utc::now().timestamp() - c.iat <= ID_TOKEN_MAX_AGE_SECS)
+        .filter(|c| Timestamp::now().as_second() - c.iat <= ID_TOKEN_MAX_AGE_SECS)
 }
 
 async fn verify(state: &AppState, p: &Provider, token: &str) -> ApiResult<IdClaims> {
@@ -277,7 +278,7 @@ async fn account(db: &mut Db, id: i32) -> ApiResult<Account> {
 
 // The short-lived secret Apple asks for in place of a password: a JWT signed with our Apple key
 fn apple_client_secret(a: &Apple, client_id: &str) -> Result<String, jsonwebtoken::errors::Error> {
-    let now = chrono::Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let mut header = Header::new(Algorithm::ES256);
     header.kid = Some(a.key_id.clone());
     let claims = serde_json::json!({
@@ -522,7 +523,7 @@ pub mod tests {
 
     // An ID token signed with the test key; `claims` are added to (or override) a valid token's
     pub fn id_token(iss: &str, aud: &str, sub: &str, claims: Value) -> String {
-        let now = chrono::Utc::now().timestamp();
+        let now = Timestamp::now().as_second();
         let mut body = json!({
             "iss": iss,
             "aud": aud,
@@ -580,7 +581,7 @@ pub mod tests {
                     iss,
                     "our-web-id",
                     "g-1",
-                    json!({ "iat": chrono::Utc::now().timestamp() - 3600 }),
+                    json!({ "iat": Timestamp::now().as_second() - 3600 }),
                 ),
             ),
             (
@@ -598,7 +599,7 @@ pub mod tests {
         // A key that isn't in the published set
         let mut header = Header::new(Algorithm::RS256);
         header.kid = Some("unknown".into());
-        let claims = json!({ "iss": iss, "aud": "our-web-id", "sub": "g-1", "exp": chrono::Utc::now().timestamp() + 600 });
+        let claims = json!({ "iss": iss, "aud": "our-web-id", "sub": "g-1", "exp": Timestamp::now().as_second() + 600 });
         let rsa = EncodingKey::from_rsa_pem(RSA_KEY.as_bytes()).unwrap();
         let unknown_kid = encode(&header, &claims, &rsa).unwrap();
         assert!(check_id_token(&unknown_kid, &keys(), &google()).is_none());

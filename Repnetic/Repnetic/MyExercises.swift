@@ -19,7 +19,7 @@ struct MyExercises: View {
         SubPage(title: "My exercises", back: "Back to Workouts") {
             Text("Add one the library is missing, with the muscles it works. Only you see it.").archivo(14).foregroundStyle(Color.quiet)
             if !mine.isEmpty {
-                SettingsGroup { ForEach(mine) { e in OpenRow(verbatim: e.name, ([e.equipment].compactMap { $0 } + e.primaryMuscles).joined(separator: ", ").capitalizedFirst) { open = .edit(e) } } }
+                SettingsGroup { ForEach(mine) { e in OpenRow(verbatim: e.name, ([e.equipment].compactMap { $0 } + e.primaryMuscles).map(named).joined(separator: ", ").capitalizedFirst) { open = .edit(e) } } }
             } else if loading {
                 Grey(height: 62, radius: 16).accessibilityLabel("Loading")
             } else if message.isEmpty {
@@ -72,7 +72,7 @@ private struct ExerciseForm: View {
                 label: String(localized: "Name"), value: name, check: Check(error: blank ? String(localized: "Enter a name for the exercise.") : nil), tried: tried) { name = $0 }
             labelled("Equipment") {
                 PickButton(
-                    label: String(localized: "Equipment"), options: [("", String(localized: "None"))] + Self.equipment.map { ($0, $0.capitalizedFirst) }, picked: equipment, boxed: true) { equipment = $0 }
+                    label: String(localized: "Equipment"), options: [("", String(localized: "None"))] + Self.equipment.map { ($0, named($0).capitalizedFirst) }, picked: equipment, boxed: true) { equipment = $0 }
             }
             muscles("Main muscles", main, .main)
             muscles("Secondary muscles", also, .also)
@@ -104,7 +104,7 @@ private struct ExerciseForm: View {
     }
 
     private func muscles(_ label: LocalizedStringKey, _ picked: [String], _ which: Picking) -> some View {
-        let words = picked.isEmpty ? String(localized: "None") : picked.joined(separator: ", ").capitalizedFirst
+        let words = picked.isEmpty ? String(localized: "None") : picked.map(named).joined(separator: ", ").capitalizedFirst
         return labelled(label) {
             Button { picking = which } label: {
                 HStack(spacing: 8) {
@@ -150,7 +150,7 @@ private struct MuscleSheet: View {
                     let on = picked.contains(muscle), isTaken = taken.contains(muscle)
                     Button { if on { picked.removeAll { $0 == muscle } } else { picked.append(muscle) } } label: {
                         HStack(spacing: 12) {
-                            Text(verbatim: muscle.capitalizedFirst).archivo(16, weight: 500).foregroundStyle(Color.ink)
+                            Text(verbatim: named(muscle).capitalizedFirst).archivo(16, weight: 500).foregroundStyle(Color.ink)
                             Spacer(minLength: 0)
                             if isTaken { Text(takenBy).archivo(14).foregroundStyle(Color.quiet) }
                             if on { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.ink) }

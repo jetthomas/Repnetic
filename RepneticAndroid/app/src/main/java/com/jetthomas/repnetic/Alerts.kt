@@ -86,7 +86,8 @@ object Alerts {
 
 // An alarm went off, or the phone restarted or changed its clock, which drops or moves them
 class AlertReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(base: Context, intent: Intent) {
+        val context = Words.context(base)
         val settings = Settings(context)
         val today = "${LocalDate.now()}"
         when (intent.getStringExtra(Alerts.KIND)?.let(Alerts.Kind::valueOf)) {

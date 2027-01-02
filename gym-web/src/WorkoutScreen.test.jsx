@@ -115,6 +115,25 @@ test('a set beating the best before shows a PR', () => {
   expect(document.querySelector('.pr-toast').textContent).toBe('New PR · Bench press 85 kg × 8');
 });
 
+test('Discard goes back to the dashboard, or on the Workout tab to its start page', () => {
+  const onDone = open();
+  const discard = () => {
+    tap('Discard workout');
+    tap('Discard');
+  };
+  discard();
+  expect(onDone).toHaveBeenCalled();
+
+  cleanup();
+  localStorage.setItem('workout-draft-7', JSON.stringify(draft([set()])));
+  const left = vi.fn();
+  render(<WorkoutScreen token={token} stays onDone={left} />);
+  discard();
+  expect(left).not.toHaveBeenCalled();
+  expect(localStorage.getItem('workout-draft-7')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Start workout' })).toBeTruthy();
+});
+
 test('Finish sends the ticked sets, timed to the last tick, and leaves the workout screen', async () => {
   const onDone = open();
   tap('Set 1 done');

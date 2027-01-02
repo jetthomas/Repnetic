@@ -97,7 +97,7 @@ private struct YearCard: View {
             Color.cardEdge.frame(height: 1)
             VStack(spacing: 8) {
                 ForEach(data.lifts, id: \.name) { lift in line(Text(verbatim: lift.name), "\(whole(unit.from(kg: lift.est1rmKg))) \(unit.rawValue)") }
-                if let muscle = data.muscle { line(Text("Most trained").foregroundStyle(Color.quiet), muscle.capitalizedFirst) }
+                if let muscle = data.muscle { line(Text("Most trained").foregroundStyle(Color.quiet), named(muscle).capitalizedFirst) }
             }
             .padding(.top, 12)
             Spacer(minLength: 0)

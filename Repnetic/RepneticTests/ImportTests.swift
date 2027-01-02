@@ -77,6 +77,17 @@ private let cases = Cases.all
     #expect(new.there == want.there && new.old == want.old)
 }
 
+// Int(_:) closes the app on a number past 64 bits
+@Test func aNumberTooBigDoesntCloseTheApp() throws {
+    let sets = "Workouts\nDate,Start time,Workout,Exercise,Set,Reps,RIR\n2026-05-11,18:30,Push,Bench Press,1,8,1e30"
+    #expect(try CsvFile(sets).workouts[0].exercises[0].sets[0].rir == nil)
+    for rows in ["Water\nDate,Water (ml)\n2026-05-11,1e30", "Calories\nDate,Meal,Food,kcal,Protein (g),Carbs (g),Fat (g)\n2026-05-11,Lunch,Egg,1e30,6,0,5"] {
+        #expect(throws: ApiError.self) { try CsvFile("\(sets)\n\(rows)") }
+    }
+    let long = CsvFile.Workout(name: "Push", start: .now, durationSec: 1e30, notes: "", exercises: [.init(name: "Bench", superset: "", notes: nil, sets: [.init(weight: 80, reps: 8)])])
+    #expect(long.toSend(.kg, ["Bench": 1])?.durationSec == 86400)
+}
+
 @Test func theExportIsTheWebsites() { #expect(cases.account.csv == cases.exported) }
 
 @Test func yearsOfTrainingReadQuickly() throws {

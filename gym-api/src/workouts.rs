@@ -6,12 +6,13 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Utc};
+use jiff::{Timestamp, tz::TimeZone};
 use serde_json::{Value, json};
 use tiberius::Row;
 use tokio::sync::Semaphore;
 
 use crate::coaching::duplicate;
+use crate::dates::{Day, Moment, OrNull};
 use crate::extractors::{AuthUser, Member, PlusUser};
 use crate::models::{
     BestLift, BestQuery, BodyWeight, DatedFood, DaysQuery, Export, ExportQuery, HeaviestSet,
@@ -59,10 +60,7 @@ fn to_workout(r: &Row) -> Workout {
     Workout {
         id: r.get("Id").unwrap_or_default(),
         name: r.get::<&str, _>("Name").unwrap_or_default().to_string(),
-        date: r
-            .get::<NaiveDateTime, _>("Date")
-            .unwrap_or_default()
-            .and_utc(),
+        date: r.get::<Moment, _>("Date").unwrap_or_default(),
         notes: r.get::<&str, _>("Notes").map(|s| s.to_string()),
         duration_sec: r.get("DurationSec"),
         sets: r.get("Sets").unwrap_or_default(),
@@ -116,11 +114,11 @@ pub fn check_workout(w: &NewWorkout) -> Result<&str, String> {
     // SQL Server's datetime2 only holds years 1 to 9999, and one before 1970 is a typo (0202 for
     // 2026, or a CSV's "26" read as 1926) that would sink to the bottom of History. The website's
     // When box has the same floor (OLDEST in WorkoutScreen.jsx)
-    if !(1970..=9999).contains(&w.date.year()) {
+    if w.date.0 < Timestamp::UNIX_EPOCH {
         return Err(t("workouts.tooOld").into());
     }
     // A future workout would stay at the top of History. An hour's leeway for a phone clock running fast
-    if w.date > Utc::now() + chrono::Duration::hours(1) {
+    if w.date > Moment::now().plus_minutes(60) {
         return Err(t("workouts.future").into());
     }
     if w.client_id.as_deref().is_some_and(|c| !is_client_id(c)) {
@@ -205,9 +203,7 @@ pub async fn workouts_of(
 
 // When every one of the member's workouts started, for the streak and the week strip: all of them,
 // not History's first page. At most 5000 (create_workout's cap)
-pub async fn workout_days(
-    AuthUser(user_id, mut db): AuthUser,
-) -> ApiResult<Json<Vec<DateTime<Utc>>>> {
+pub async fn workout_days(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<Moment>>> {
     let rows = all_rows(
         &mut db,
         "SELECT [Date] FROM dbo.Workouts WHERE UserId = @P1",
@@ -216,7 +212,7 @@ pub async fn workout_days(
     .await?;
     Ok(Json(
         rows.iter()
-            .map(|r| col::<NaiveDateTime>(r, "Date").map(|d| d.and_utc()))
+            .map(|r| col::<Moment>(r, "Date"))
             .collect::<ApiResult<_>>()?,
     ))
 }
@@ -367,7 +363,7 @@ async fn add_missing_sets(
         duration_sec: saved.duration_sec,
         exercises,
     };
-    // An early return closes the connection, which undoes the transaction
+    // An early return gives the connection back, which undoes the transaction
     check_workout(&both).map_err(bad_request)?;
     check_exercises(db, user_id, both.exercises.iter().map(|e| e.exercise_id)).await?;
     // The old sets go with their exercises (ON DELETE CASCADE)
@@ -489,9 +485,9 @@ async fn save_workout(
         ));
     }
 
-    // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
+    // If anything fails before COMMIT, giving the connection back undoes it all
     batch(db, "BEGIN TRANSACTION").await?;
-    let date = w.date.naive_utc();
+    let date = w.date;
     // The error for a second copy can surface from either await, so both feed one match
     let inserted = match db
         .query(
@@ -548,7 +544,7 @@ pub async fn update_workout(
 ) -> ApiResult<Json<Workout>> {
     let name = check_workout(&w).map_err(bad_request)?;
     check_exercises(&mut db, user_id, w.exercises.iter().map(|e| e.exercise_id)).await?;
-    // Same as create: an early return closes the connection, which undoes the transaction
+    // Same as create: an early return gives the connection back, which undoes the transaction
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // No notes sent = an app from before notes, so the saved ones stay; "" clears them
     change_own(
@@ -556,14 +552,7 @@ pub async fn update_workout(
         "UPDATE dbo.Workouts SET [Date] = @P3, Name = @P4,
             Notes = CASE WHEN @P5 IS NULL THEN Notes ELSE NULLIF(@P5, N'') END, DurationSec = @P6
          WHERE Id = @P1 AND UserId = @P2",
-        &[
-            &id,
-            &user_id,
-            &w.date.naive_utc(),
-            &name,
-            &w.notes,
-            &w.duration_sec,
-        ],
+        &[&id, &user_id, &w.date, &name, &w.notes, &w.duration_sec],
         t(NO_WORKOUT),
     )
     .await?;
@@ -590,7 +579,7 @@ pub async fn delete_workout(
     AuthUser(user_id, mut db): AuthUser,
     Path(id): Path<i32>,
 ) -> ApiResult<StatusCode> {
-    // If anything fails before COMMIT, the connection closes and SQL Server undoes it all
+    // If anything fails before COMMIT, giving the connection back undoes it all
     batch(&mut db, "BEGIN TRANSACTION").await?;
     // Its exercises and sets cascade
     change_own(
@@ -952,7 +941,7 @@ pub async fn muscle_sets(
 ) -> ApiResult<Json<Vec<MuscleSets>>> {
     // Free members can look back 30 days, Plus a year (musclemap.jsx offers the same)
     let days = q.days.unwrap_or(30).clamp(1, if plus { 365 } else { 30 });
-    let since = Utc::now().naive_utc() - Duration::days(days.into());
+    let since = Moment::now().plus_minutes(-i64::from(days) * 24 * 60);
     sets_by_muscle(&mut db, user_id, since, None)
         .await
         .map(Json)
@@ -962,8 +951,8 @@ pub async fn muscle_sets(
 async fn sets_by_muscle(
     db: &mut Db,
     user_id: i32,
-    from: NaiveDateTime,
-    to: Option<NaiveDateTime>,
+    from: Moment,
+    to: Option<Moment>,
 ) -> ApiResult<Vec<MuscleSets>> {
     let rows = all_rows(
         db,
@@ -981,7 +970,7 @@ async fn sets_by_muscle(
          GROUP BY m.Muscle
          ORDER BY Sets DESC, m.Muscle"
         ),
-        &[&user_id, &from, &to],
+        &[&user_id, &from, &OrNull(to)],
     )
     .await?;
     rows.iter()
@@ -1007,13 +996,13 @@ pub async fn insights(
     // shortcut: today's offset for all 16 weeks, so a workout within an hour of a Sunday's midnight can
     // land a week out across a clock change; send the time zone's name if that ever matters
     let offset = q.offset.unwrap_or(0).clamp(-14 * 60, 14 * 60);
-    let today = (Utc::now().naive_utc() + Duration::minutes(offset.into())).date();
-    let monday = today - Duration::days(today.weekday().num_days_from_monday().into());
-    let start = monday - Duration::weeks((INSIGHT_WEEKS - 1).into());
-    let end = monday + Duration::weeks(1);
+    let today = Moment::now().plus_minutes(offset.into()).day();
+    let monday = today.plus(-i64::from(today.0.weekday().to_monday_zero_offset()));
+    let start = monday.plus(-7 * i64::from(INSIGHT_WEEKS - 1));
+    let end = monday.plus(7);
     let mut weeks: Vec<WeekInsight> = (0..INSIGHT_WEEKS)
         .map(|i| WeekInsight {
-            week: start + Duration::weeks(i.into()),
+            week: start.plus(7 * i64::from(i)),
             food_days: 0,
             workouts: 0,
             avg_kcal: None,
@@ -1043,8 +1032,11 @@ pub async fn insights(
     }
 
     // When the first week starts and the last one ends, in UTC like Workouts.[Date]
-    let utc = |day: NaiveDate| day.and_time(NaiveTime::MIN) - Duration::minutes(offset.into());
-    let (from, to) = (utc(start), utc(end));
+    let utc = |day: Day| {
+        let midnight = day.0.to_zoned(TimeZone::UTC).map_err(internal)?;
+        Ok(Moment(midnight.timestamp()).plus_minutes(-i64::from(offset)))
+    };
+    let (from, to) = (utc(start)?, utc(end)?);
     let trained = all_rows(
         &mut db,
         // One side of a unilateral set is half a set, as on the muscle map
@@ -1151,7 +1143,7 @@ pub async fn exercise_progress(
     let mut out = Vec::new();
     for r in rows.iter().rev() {
         out.push(ProgressPoint {
-            at: col::<NaiveDateTime>(r, "At")?.and_utc(),
+            at: col::<Moment>(r, "At")?,
             est_1rm_kg: col(r, "Est1rm")?,
             reps: r.get("Reps"),
         });
@@ -1199,12 +1191,11 @@ pub async fn records(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<
         &[&user_id],
     )
     .await?;
-    let at = |r: &Row, name: &str| Ok(col::<NaiveDateTime>(r, name)?.and_utc());
     let mut out = Vec::new();
     for r in &rows {
         // The best set was the member alone: its record is its reps
         let by_reps = col::<f64>(r, "BestKg")? == 0.0;
-        let record_at = at(r, if by_reps { "RepsAt" } else { "BestAt" })?;
+        let record_at: Moment = col(r, if by_reps { "RepsAt" } else { "BestAt" })?;
         let weight_kg: f64 = col(r, "HeavyKg")?;
         out.push(Record {
             exercise_id: col(r, "ExerciseId")?,
@@ -1221,12 +1212,12 @@ pub async fn records(AuthUser(user_id, mut db): AuthUser) -> ApiResult<Json<Vec<
             } else {
                 None
             },
-            beat_earlier: at(r, "FirstAt")? < record_at,
+            beat_earlier: col::<Moment>(r, "FirstAt")? < record_at,
             heaviest: if weight_kg > 0.0 {
                 Some(HeaviestSet {
                     weight_kg,
                     reps: col(r, "HeavyReps")?,
-                    at: at(r, "HeavyAt")?,
+                    at: col(r, "HeavyAt")?,
                 })
             } else {
                 None
@@ -1245,14 +1236,14 @@ pub async fn year_review(
     Query(q): Query<YearQuery>,
 ) -> ApiResult<Json<YearReview>> {
     // A leap year, and a day for the clocks
-    if !sane(q.from.date_naive())
-        || !sane(q.to.date_naive())
+    if !sane(q.from.day())
+        || !sane(q.to.day())
         || q.to <= q.from
-        || q.to - q.from > Duration::days(367)
+        || q.to > q.from.plus_minutes(367 * 24 * 60)
     {
         return Err(bad_request(t("workouts.oneYear")));
     }
-    let (from, to) = (q.from.naive_utc(), q.to.naive_utc());
+    let (from, to) = (q.from, q.to);
     let workouts = all_rows(
         &mut db,
         "SELECT [Date], DurationSec FROM dbo.Workouts
@@ -1325,7 +1316,7 @@ pub async fn year_review(
     let muscles = sets_by_muscle(&mut db, user_id, from, Some(to)).await?;
     let times = |rows: &[Row], name: &str| {
         rows.iter()
-            .map(|r| Ok(col::<NaiveDateTime>(r, name)?.and_utc()))
+            .map(|r| col::<Moment>(r, name))
             .collect::<ApiResult<Vec<_>>>()
     };
     Ok(Json(YearReview {
@@ -1358,7 +1349,7 @@ mod tests {
     fn workout(weight_kg: f64, reps: i32, client_id: Option<&str>) -> NewWorkout {
         NewWorkout {
             name: " Push day ".into(),
-            date: chrono::Utc::now(),
+            date: Moment::now(),
             notes: None,
             client_id: client_id.map(String::from),
             save_id: None,
@@ -1471,14 +1462,14 @@ mod tests {
         pull_up.exercises[0].sets[0].body_weight_kg = Some(f64::NAN);
         assert!(check_workout(&pull_up).is_err(), "NaN body weight");
         let mut later = workout(40.0, 10, None);
-        later.date = chrono::Utc::now() + chrono::Duration::minutes(30);
+        later.date = Moment::now().plus_minutes(30);
         assert!(check_workout(&later).is_ok(), "a phone clock a little fast");
-        later.date = chrono::Utc::now() + chrono::Duration::days(2);
+        later.date = Moment::now().plus_minutes(2 * 24 * 60);
         assert!(check_workout(&later).is_err(), "in the future");
         let mut old = workout(40.0, 10, None);
-        old.date = "1970-01-01T00:00:00Z".parse().unwrap();
+        old.date = Moment("1970-01-01T00:00:00Z".parse().unwrap());
         assert!(check_workout(&old).is_ok(), "the first day of 1970");
-        old.date = "1969-12-31T23:59:59Z".parse().unwrap();
+        old.date = Moment("1969-12-31T23:59:59Z".parse().unwrap());
         assert_eq!(
             check_workout(&old),
             Err("a workout can't be before 1970".into()),

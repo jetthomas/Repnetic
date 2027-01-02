@@ -43,12 +43,13 @@ fun search(library: List<LibraryExercise>, text: String, muscle: String, swappin
 }
 
 // The exercise library, to pick one from. Searched on the phone, so it works with no signal. With Plus, how to do one
-// can be read first, and `add` is the button under its steps. swapping: its muscle is shown first, without it
+// can be read first, and `add` is the button under its steps. swapping: its muscle is shown first, without it.
+// sharedOnly: for a client, who can't see this member's own exercises
 @Composable
-fun ExercisePicker(title: String, add: String, onClose: () -> Unit, swapping: Int? = null, onPick: (LibraryExercise) -> Unit) {
+fun ExercisePicker(title: String, add: String, onClose: () -> Unit, swapping: Int? = null, sharedOnly: Boolean = false, onPick: (LibraryExercise) -> Unit) {
     val member = LocalMember.current
     val workouts = member.workouts
-    val library = workouts.library
+    val library = remember(workouts.library, sharedOnly) { workouts.library.filter { !sharedOnly || !it.mine } }
     var text by rememberSaveable { mutableStateOf("") }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val muscle = picked ?: library.find { it.id == swapping }?.primaryMuscles?.firstOrNull().orEmpty()
@@ -78,7 +79,7 @@ fun ExercisePicker(title: String, add: String, onClose: () -> Unit, swapping: In
                 PickButton(
                     stringResource(R.string.muscle),
                     listOf("" to stringResource(R.string.all_muscles)) +
-                        library.flatMap { it.primaryMuscles }.distinct().sorted().map { it to it.replaceFirstChar(Char::uppercase) },
+                        library.flatMap { it.primaryMuscles }.distinct().sorted().map { it to named(it).capitalizedFirst },
                     muscle,
                 ) { picked = it }
             }
@@ -120,7 +121,7 @@ private fun ExerciseChoice(exercise: LibraryExercise, plus: Boolean, read: (Libr
             Modifier.weight(1f).clickable(role = Role.Button) { onPick(exercise) }.heightIn(min = 64.dp).padding(vertical = 8.dp), Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
             Text(exercise.name, color = colours.ink, style = archivo(16))
-            Text((exercise.primaryMuscles + listOfNotNull(exercise.equipment)).joinToString(), color = colours.quiet, style = archivo(13))
+            Text((exercise.primaryMuscles + listOfNotNull(exercise.equipment)).joinToString(transform = ::named), color = colours.quiet, style = archivo(13))
         }
         if (plus && exercise.howTo) {
             val label = stringResource(R.string.how_to_do, exercise.name)

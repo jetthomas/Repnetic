@@ -193,11 +193,11 @@ struct ImportScreen: View {
 
     // "85 foods, 1 weigh-in": without the ones there are none of
     private func counted(workouts: Int = 0, _ log: (food: Int, weights: Int, water: Int, tapes: Int)) -> String {
-        func count(_ n: Int, _ one: String, _ more: String) -> String? { n == 0 ? nil : n == 1 ? one : "\(n.formatted()) \(more)" }
+        func count(_ n: Int, _ one: String, _ more: String) -> String? { n == 0 ? nil : n == 1 ? one : more }
         return [
-            count(workouts, String(localized: "1 workout"), String(localized: "workouts")), count(log.food, String(localized: "1 food"), String(localized: "foods")),
-            count(log.weights, String(localized: "1 weigh-in"), String(localized: "weigh-ins")), count(log.water, String(localized: "1 day of water"), String(localized: "days of water")),
-            count(log.tapes, String(localized: "1 measurement"), String(localized: "measurements")),
+            count(workouts, String(localized: "1 workout"), String(localized: "\(workouts) workouts")), count(log.food, String(localized: "1 food"), String(localized: "\(log.food) foods")),
+            count(log.weights, String(localized: "1 weigh-in"), String(localized: "\(log.weights) weigh-ins")), count(log.water, String(localized: "1 day of water"), String(localized: "\(log.water) days of water")),
+            count(log.tapes, String(localized: "1 measurement"), String(localized: "\(log.tapes) measurements")),
         ].compactMap { $0 }.joined(separator: ", ")
     }
 

@@ -6,7 +6,7 @@ struct ApiError: LocalizedError {
     var errorDescription: String? { message }
 
     // The API answered, but not with what it should have
-    static let unreadable = ApiError(message: "Something went wrong. Try again.")
+    static let unreadable = ApiError(message: String(localized: "Something went wrong. Try again."))
 }
 
 struct LoginAnswer: Decodable {
@@ -28,6 +28,8 @@ struct Account: Codable, Equatable {
     var hasPassword: Bool? // false: joined with Apple or Google and never set one
     var logins: [String]? // "apple", "google"
     var marketing: Bool?
+    var language: String? // "de". nil: none picked yet
+    var isCoach, hasPt, pastPt: Bool? // a PT, has one now, and had one whose messages are still here
 
     var name: String { [firstName, lastName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ") }
 }
@@ -133,13 +135,15 @@ struct Api {
     private func request(_ method: String, _ path: String, token: String? = nil) -> URLRequest {
         var request = URLRequest(url: URL(string: Config.api.absoluteString + path)!)
         request.httpMethod = method
+        // Its messages come back in the app's language
+        request.setValue(Words.language, forHTTPHeaderField: "X-Language")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         return request
     }
 
     private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         guard let (data, response) = try? await urlSession.data(for: request), let http = response as? HTTPURLResponse else {
-            throw ApiError(message: "Couldn't connect. Check your internet and try again.")
+            throw ApiError(message: String(localized: "Couldn't connect. Check your internet and try again."))
         }
         guard (200..<300).contains(http.statusCode) else { throw Self.error(data, http) }
         return (data, http)
@@ -151,7 +155,7 @@ struct Api {
         let isOurs = response.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("text/plain") == true
         let text = String(decoding: data, as: UTF8.self)
         let message = isOurs && !text.isEmpty ? text
-            : response.statusCode >= 500 ? "Repnetic's server isn't answering. Try again in a minute."
+            : response.statusCode >= 500 ? String(localized: "Repnetic's server isn't answering. Try again in a minute.")
             : ApiError.unreadable.message
         return ApiError(status: response.statusCode, message: message)
     }

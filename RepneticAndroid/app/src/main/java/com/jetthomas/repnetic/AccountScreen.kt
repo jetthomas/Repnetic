@@ -81,7 +81,6 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
-import java.util.Locale
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -109,6 +108,11 @@ fun AccountScreen(session: Session, account: Account) {
         Heading(stringResource(R.string.account), 32)
         ProfileCard(session, account)
         PlusCard(session, account) { sheet = AccountSheet.Plus }
+        // A PT's own one: a member who isn't a PT has a tab for theirs
+        if (account.isCoach && (account.hasPt || account.pastPt)) Group(null, {
+            val new = member.coaching.unread(asPt = false)
+            OpenRow(stringResource(R.string.your_pt), if (new > 0) stringResource(R.string.count_new, countText(new)) else stringResource(R.string.your_pt_about)) { open(AppPage.Coach) }
+        })
         Group(
             R.string.progress_and_measurements,
             { OpenRow(R.string.progress, R.string.progress_about) { open(AppPage.Progress) } },
@@ -421,7 +425,9 @@ fun FoodSettings(settings: Settings, back: () -> Unit) {
 }
 
 @Composable
-fun AppSettings(settings: Settings, back: () -> Unit) {
+fun AppSettings(session: Session, back: () -> Unit) {
+    val settings = session.settings
+    val saving = rememberSaving()
     val context = LocalContext.current
     var canNotify by remember { mutableStateOf(Alerts.canNotify(context)) }
     var wanted by remember { mutableStateOf<((Boolean) -> Unit)?>(null) } // the switch waiting for an answer
@@ -469,6 +475,12 @@ fun AppSettings(settings: Settings, back: () -> Unit) {
         Group(R.string.in_a_workout, { alertRow(R.string.tell_rest, R.string.tell_rest_about, settings.tellsRest) { if (it) tellRest() else settings.tellsRest = false } })
         val isDark = colours.isDark
         Group(R.string.look, { SwitchRow(R.string.dark_mode, R.string.dark_mode_about, isDark) { settings.look = if (it) "dark" else "light" } })
+        Group(null, {
+            ControlRow(stringResource(R.string.language), if (Words.language == "en") null else stringResource(R.string.language_not_checked)) {
+                PickButton(stringResource(R.string.language), Words.languages.map { it.code to it.name }, Words.language) { saving.run { session.saveLanguage(it) } } // MainActivity opens the app again in it
+            }
+        })
+        saving.error?.let { WrongText(it.text(), 14) }
     }
     // Android lets an app sound to the second only once the member allows it on a page of its own
     if (asksExact) FittedSheet({ asksExact = false }) { close ->
@@ -496,7 +508,7 @@ private fun DayPicks(settings: Settings) {
             Week.days().forEach { date ->
                 val day = "${date.dayOfWeek.value}"
                 val on = day in days
-                val full = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
+                val full = date.dayOfWeek.getDisplayName(TextStyle.FULL, Words.locale)
                 Box(
                     Modifier.weight(1f).clip(CircleShape).background(if (on) colours.ink else Color.Transparent).border(1.dp, if (on) colours.ink else colours.fieldEdge, CircleShape)
                         .toggleable(on, role = Role.Checkbox) {
@@ -507,7 +519,7 @@ private fun DayPicks(settings: Settings) {
                     Alignment.Center,
                 ) {
                     Text(
-                        date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()), Modifier.semantics { hideFromAccessibility() }, if (on) colours.onInk else colours.ink,
+                        date.dayOfWeek.getDisplayName(TextStyle.SHORT, Words.locale), Modifier.semantics { hideFromAccessibility() }, if (on) colours.onInk else colours.ink,
                         maxLines = 1, textAlign = TextAlign.Center, style = archivo(13, 600),
                     )
                 }
@@ -521,7 +533,7 @@ private fun DayPicks(settings: Settings) {
 @Composable
 private fun TimeRow(spoken: Int, minutes: Int, set: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val now = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(LocalTime.of(minutes / 60, minutes % 60))
+    val now = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Words.locale).format(LocalTime.of(minutes / 60, minutes % 60))
     val label = stringResource(spoken)
     ControlRow(stringResource(R.string.time)) { PillButton(now, { open = true }, Modifier.semantics { contentDescription = "$label, $now" }) }
     if (open) FittedSheet({ open = false }) { close ->

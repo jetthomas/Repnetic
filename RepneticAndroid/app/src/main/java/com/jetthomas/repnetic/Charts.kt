@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -40,8 +42,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import kotlin.math.abs
@@ -87,9 +91,15 @@ private fun through(spots: List<Offset>) = Path().apply { spots.forEachIndexed {
 
 // What's at the ends of a chart, and in its middle
 @Composable
-fun ChartDates(vararg dates: String, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().clearAndSetSemantics {}, Arrangement.SpaceBetween) {
-    dates.forEach { Text(it, color = colours.quiet, style = archivo(12)) }
+fun ChartDates(vararg dates: String, modifier: Modifier = Modifier) = OldestLeft {
+    Row(modifier.fillMaxWidth().clearAndSetSemantics {}, Arrangement.SpaceBetween) {
+        dates.forEach { Text(it, color = colours.quiet, style = archivo(12).copy(textDirection = TextDirection.Content)) }
+    }
 }
+
+// The lines are drawn from left to right in every language, so what's beside them is too
+@Composable
+private fun OldestLeft(content: @Composable () -> Unit) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)
 
 // An exercise's best estimated one-rep max in each workout that had it, oldest first
 @Composable
@@ -110,14 +120,16 @@ fun BestBars(list: List<Best>, unit: WeightUnit) {
         }
         Column {
             CapText(1f) {
-                Row(Modifier.fillMaxWidth().height(120.dp), Arrangement.spacedBy(if (list.size > 16) 2.dp else 6.dp), Alignment.Bottom) {
-                    values.forEachIndexed { i, value ->
-                        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-                            // Over a dozen, the numbers would run into each other: only the best one's
-                            if (list.size <= 12 || i == values.indexOf(best)) {
-                                Text("$value", Modifier.wrapContentWidth(unbounded = true), colours.quiet, maxLines = 1, softWrap = false, style = archivo(11).figures())
+                OldestLeft {
+                    Row(Modifier.fillMaxWidth().height(120.dp), Arrangement.spacedBy(if (list.size > 16) 2.dp else 6.dp), Alignment.Bottom) {
+                        values.forEachIndexed { i, value ->
+                            Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+                                // Over a dozen, the numbers would run into each other: only the best one's
+                                if (list.size <= 12 || i == values.indexOf(best)) {
+                                    Text("$value", Modifier.wrapContentWidth(unbounded = true), colours.quiet, maxLines = 1, softWrap = false, style = archivo(11).figures())
+                                }
+                                Box(Modifier.fillMaxWidth().height(96.dp * (value / top)).background(colours.ink, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
                             }
-                            Box(Modifier.fillMaxWidth().height(96.dp * (value / top)).background(colours.ink, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
                         }
                     }
                 }

@@ -717,7 +717,7 @@ export default function App() {
         break;
       case 'workout':
         if (tabs.workout)
-          return <WorkoutScreen token={token} plus={plus} onDone={() => go('home')} />;
+          return <WorkoutScreen token={token} plus={plus} stays onDone={() => go('home')} />;
         break;
       // From the profile, so a page left in history by another account, or a link that ended, shows
       // the dashboard

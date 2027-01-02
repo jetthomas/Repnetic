@@ -1,16 +1,17 @@
 // Emails that didn't go, and the owner's email about them each morning (ERROR_MAIL_TO)
-use chrono::{DateTime, NaiveDateTime, Timelike, Utc};
-use chrono_tz::Australia::Sydney; // GYM_TZ, as chrono names it
 use lettre::{Message, message::header};
 
+use crate::dates::Moment;
 use crate::state::{
     ApiResult, AppState, Db, all_rows, allow, col, connect, insert_id, internal, one_row,
     send_mail_reply_to,
 };
 use crate::text::{ENGLISH, fill, speaking, t};
 
-// Sydney time. The hourly job sends it, so it comes between 7 and 8
-const HOUR: u32 = 7;
+// GYM_TZ, as jiff names it
+const GYM_ZONE: &str = "Australia/Sydney";
+// In that zone. The hourly job sends it, so it comes between 7 and 8
+const HOUR: i8 = 7;
 const LISTED: i32 = 50;
 // Ones the report may name: not those a retry may still get through (MAIL_RETRIES), and of the held back
 // ones only members', as anyone may type any address into "Forgot password?"
@@ -64,7 +65,7 @@ pub async fn note_held(db: &mut Db, kind: &str, email: &str, why: &'static str) 
 
 // Once a day from HOUR, even with nothing to say: a wrong mail password stops this email too, so a
 // morning without one is the warning. If it can't be sent, the next hour (or restart) tries again
-pub async fn morning_report(state: &AppState, now: DateTime<Utc>) -> ApiResult<()> {
+pub async fn morning_report(state: &AppState, now: Moment) -> ApiResult<()> {
     let mut db = connect(state).await.map_err(internal)?;
     db.execute(
         "DELETE FROM dbo.MissedMail WHERE At < DATEADD(DAY, -7, SYSUTCDATETIME())",
@@ -72,11 +73,11 @@ pub async fn morning_report(state: &AppState, now: DateTime<Utc>) -> ApiResult<(
     )
     .await
     .map_err(internal)?;
-    let local = now.with_timezone(&Sydney);
+    let local = now.0.in_tz(GYM_ZONE).map_err(internal)?;
     let Some(to) = &state.error_mail_to else {
         return Ok(());
     };
-    let today = format!("mail-report:{}", local.date_naive());
+    let today = format!("mail-report:{}", local.date());
     if local.hour() < HOUR || !allow(&mut db, &today, 86_400, 1).await? {
         return Ok(());
     }
@@ -111,7 +112,7 @@ async fn send_report(state: &AppState, db: &mut Db, to: &str) -> ApiResult<()> {
     let mut list = Vec::new();
     let mut shown = 0;
     for r in &rows {
-        let at = col::<NaiveDateTime>(r, "LastAt")?.and_utc();
+        let at = col::<Moment>(r, "LastAt")?;
         let times: i32 = col(r, "Times")?;
         shown += times;
         list.push(fill(
@@ -121,7 +122,10 @@ async fn send_report(state: &AppState, db: &mut Db, to: &str) -> ApiResult<()> {
                 ("subject", &col::<&str>(r, "Subject")?),
                 (
                     "at",
-                    &at.with_timezone(&Sydney).format("%a %-d %b, %-I:%M %P"),
+                    &at.0
+                        .in_tz(GYM_ZONE)
+                        .map_err(internal)?
+                        .strftime("%a %-d %b, %-I:%M %P"),
                 ),
                 ("times", &times),
                 ("why", &col::<&str>(r, "Why")?),

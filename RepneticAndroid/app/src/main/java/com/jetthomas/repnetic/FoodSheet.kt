@@ -1,7 +1,6 @@
 package com.jetthomas.repnetic
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -131,7 +130,7 @@ fun FoodSheet(
         }
 
         Heading(if (onPick != null) stringResource(R.string.add_ingredient) else if (entry == null) stringResource(R.string.add_food_to, stringResource(meal.title)) else stringResource(R.string.edit_food), 22)
-        Column(Modifier.animateContentSize(tween(200)), Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.animateContentSize(), Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
                 FormBox(
                     stringResource(R.string.food), form.name, BoxKind.Words(100), form.nameCheck, Modifier.weight(1f),
@@ -157,7 +156,7 @@ fun FoodSheet(
         // Side by side, or under each other in the largest text sizes
         val macros = listOf(FoodForm.Box.Protein to R.string.protein_g, FoodForm.Box.Carbs to R.string.carbs_g, FoodForm.Box.Fat to R.string.fat_g)
         if (LocalDensity.current.fontScale > 1.4f) macros.forEach { (box, label) -> box(box, label) }
-        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { macros.forEach { (box, label) -> box(box, label, Modifier.weight(1f)) } }
+        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { macros.forEach { (box, label) -> box(box, label, Modifier.weight(1f).alignBoxes(this)) } }
 
         if (entry == null) {
             Row(Modifier.toggleable(keep, role = Role.Switch) { keep = it }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {

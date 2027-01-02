@@ -111,10 +111,10 @@ fun PlansSheet(onClose: () -> Unit) {
         }
     }) {
         SheetTitle(stringResource(R.string.plans), stringResource(R.string.plans_about))
-        Labelled(R.string.goal) { Segmented(training.goals.map { it.id to it.name }, goal) { goal = it } }
-        Labelled(R.string.days_a_week) { Segmented(training.days.map { it.id to it.name }, days) { days = it } }
-        if (splits.size > 1) Labelled(R.string.split) { Segmented(splits.map { it.id to it.name }, splitNow) { split = it } }
-        Labelled(R.string.equipment) { Segmented(training.equipment.map { it.id to it.name }, equipment) { equipment = it } }
+        Labelled(R.string.goal) { Segmented(training.goals.map { it.id to named(it.name) }, goal) { goal = it } }
+        Labelled(R.string.days_a_week) { Segmented(training.days.map { it.id to named(it.name) }, days) { days = it } }
+        if (splits.size > 1) Labelled(R.string.split) { Segmented(splits.map { it.id to named(it.name) }, splitNow) { split = it } }
+        Labelled(R.string.equipment) { Segmented(training.equipment.map { it.id to named(it.name) }, equipment) { equipment = it } }
         if (!isReady && error == null) Busy()
         routines.forEach { routine -> key(routine.clientId) { PlannedRows(routine, { swapping = Swapping(routine, it) }) { change(routine, it) } } }
         if (routines.size > left) Text(
@@ -169,9 +169,12 @@ private val suggestedFor = mapOf(
     "upper" to R.string.suggested_upper, "lower" to R.string.suggested_lower, "full body" to R.string.suggested_full,
 )
 
+// Whose routine it is, when a PT makes it for a client
+class ForClient(val first: String, val save: suspend (NewRoutine, Int?) -> Unit, val delete: suspend (Int) -> Unit)
+
 // Makes a routine, or changes one: a name, then exercises in order, each with its sets and what to aim for
 @Composable
-fun RoutineEditor(routine: Routine?, onClose: () -> Unit) {
+fun RoutineEditor(routine: Routine?, onClose: () -> Unit, client: ForClient? = null) {
     val member = LocalMember.current
     val workouts = member.workouts
     val unit = member.settings.unit
@@ -221,12 +224,12 @@ fun RoutineEditor(routine: Routine?, onClose: () -> Unit) {
                 tried = true
                 if (nameCheck.error == null && rows.all { it.isValid(unit) }) {
                     isEmpty = rows.isEmpty()
-                    if (!isEmpty) run(close) { workouts.saveRoutine(newRoutine(name, rows, unit, if (routine == null) clientId else null), routine?.id) }
+                    if (!isEmpty) run(close) { (client?.save ?: workouts::saveRoutine)(newRoutine(name, rows, unit, if (routine == null) clientId else null), routine?.id) }
                 }
             })
         }
     }) { close ->
-        SheetTitle(stringResource(if (routine == null) R.string.new_routine else R.string.edit_routine))
+        SheetTitle(if (routine != null) stringResource(R.string.edit_routine) else client?.let { stringResource(R.string.new_routine_for, it.first) } ?: stringResource(R.string.new_routine))
         FormBox(stringResource(R.string.name), name, BoxKind.Words(200), nameCheck, hint = stringResource(R.string.push_day), tried = tried) { name = it }
         if (rows.isNotEmpty()) ReorderList(reorder, rows.map { it.key }) {
             val isDragging = reorder.held != null
@@ -265,10 +268,10 @@ fun RoutineEditor(routine: Routine?, onClose: () -> Unit) {
         }
         if (routine != null) QuietButton(stringResource(R.string.delete_routine), Modifier.align(Alignment.CenterHorizontally), !saving) { deleting = true }
 
-        if (picking) ExercisePicker(stringResource(R.string.add_exercise), stringResource(R.string.add_to_routine), { picking = false }, onPick = ::add)
+        if (picking) ExercisePicker(stringResource(R.string.add_exercise), stringResource(R.string.add_to_routine), { picking = false }, sharedOnly = client != null, onPick = ::add)
         if (deleting && routine != null) Confirm(
-            stringResource(R.string.delete_named, routine.name), stringResource(R.string.delete_routine_body), stringResource(R.string.delete),
-            { run(close) { workouts.deleteRoutine(routine.id) } },
+            stringResource(R.string.delete_named, routine.name), client?.let { stringResource(R.string.delete_client_routine, it.first) } ?: stringResource(R.string.delete_routine_body),
+            stringResource(R.string.delete), { run(close) { (client?.delete ?: workouts::deleteRoutine)(routine.id) } },
         ) { deleting = false }
     }
 }

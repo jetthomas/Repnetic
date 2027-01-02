@@ -95,6 +95,9 @@ private extension String {
         let point = text.firstIndex(of: ",").map { text.replacingCharacters(in: $0...$0, with: ".") } ?? text
         return Double(point).flatMap { $0.isFinite ? $0 : nil }
     }
+
+    // For one that becomes an Int, which closes the app if it's too big
+    var smallNumber: Double? { number.flatMap { abs($0) < 1e9 ? $0 : nil } }
 }
 
 // MARK: Reading
@@ -320,7 +323,7 @@ struct CsvFile {
             key: ownKey(day, time, name), name: name, start: date("\(day) \(time)"), durationSec: duration(get("duration")), notes: get("workout notes").typed,
             exercise: get("exercise").typed, superset: get("superset").trimmed, isFirst: get("set").trimmed == "1", exerciseNotes: get("notes").typed, reps: get("reps").number,
             set: Row(
-                weight: get("weight (kg)").number ?? 0, reps: 0, type: SetType(rawValue: get("set type").fromCsvName), rir: get("rir").number.map { Int($0) },
+                weight: get("weight (kg)").number ?? 0, reps: 0, type: SetType(rawValue: get("set type").fromCsvName), rir: get("rir").smallNumber.map { Int($0) },
                 side: side.isEmpty ? nil : side, bodyWeightKg: get("body weight (kg)").number))
     }
 
@@ -341,11 +344,11 @@ struct CsvFile {
         return try Log(
             food: rows("Calories") { date, get in
                 DatedFood(date: date, meal: try need(Meal(rawValue: get("meal").fromCsvName)), food: Food(
-                    name: get("food").typed, kcal: try need(get("kcal").number), proteinG: try need(get("protein (g)").number),
+                    name: get("food").typed, kcal: try need(get("kcal").smallNumber), proteinG: try need(get("protein (g)").number),
                     carbsG: try need(get("carbs (g)").number), fatG: try need(get("fat (g)").number)))
             },
             bodyWeights: rows("Body weight") { date, get in WeighIn(date: date, kg: try need(get("weight (kg)").number)) },
-            water: rows("Water") { date, get in DayWater(date: date, ml: Int(try need(get("water (ml)").number))) },
+            water: rows("Water") { date, get in DayWater(date: date, ml: Int(try need(get("water (ml)").smallNumber))) },
             measurements: rows("Measurements") { date, get in
                 Tape(date: date, part: try need(Tape.Part(rawValue: get("body part").fromCsvName)), cm: try need(get("measurement (cm)").number))
             })
@@ -443,7 +446,7 @@ extension CsvFile.Workout {
         let title = name.clean(keepLines: false).cut(200)
         return SentWorkout(
             clientId: importId, name: title.isEmpty ? String(localized: "Imported workout") : title, date: start, notes: notes.clean(keepLines: true).cut(2000),
-            durationSec: durationSec.flatMap { $0 > 0 ? min(86400, Int($0.rounded())) : nil },
+            durationSec: durationSec.flatMap { $0 > 0 ? Int(min(86400, $0.rounded())) : nil },
             exercises: kept.indices.map { k in
                 with(kept[k].sent) { $0.supersetWithNext = !kept[k].superset.isEmpty && k + 1 < kept.count && kept[k + 1].superset == kept[k].superset }
             })

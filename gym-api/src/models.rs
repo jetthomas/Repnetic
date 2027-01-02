@@ -1,5 +1,6 @@
-use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+
+use crate::dates::{Day, Moment};
 
 #[derive(Deserialize)]
 pub struct Credentials {
@@ -17,7 +18,7 @@ pub struct Credentials {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BirthDateAnswer {
-    pub birth_date: NaiveDate,
+    pub birth_date: Day,
 }
 
 // PUT /account/language: one of FILES in text.rs
@@ -49,13 +50,13 @@ pub struct MarketingList {
 #[derive(Serialize)]
 pub struct MarketingAddress {
     pub email: String,
-    pub at: DateTime<Utc>,
+    pub at: Moment,
 }
 
 // The privacy policy a member read to its end and accepted: its Last updated date
 #[derive(Deserialize)]
 pub struct PrivacyAcceptance {
-    pub version: NaiveDate,
+    pub version: Day,
 }
 
 #[derive(Deserialize)]
@@ -79,8 +80,8 @@ pub struct ResetRequest {
 
 #[derive(Deserialize)]
 pub struct RangeQuery {
-    pub from: NaiveDate,
-    pub to: NaiveDate,
+    pub from: Day,
+    pub to: Day,
 }
 
 // A discount code an admin makes (discounts.rs). code: empty or missing = Stripe makes one up;
@@ -157,7 +158,7 @@ pub struct NewUser {
     #[serde(default)]
     pub captcha: Option<String>,
     // For the calorie target; saved to the member's health profile
-    pub birth_date: NaiveDate,
+    pub birth_date: Day,
     // The marketing emails box, ticked; absent from apps built before it
     #[serde(default)]
     pub marketing: bool,
@@ -172,7 +173,7 @@ pub struct LoginResponse {
     // So the frontend knows whether to offer "Turn on two-factor" after a page refresh
     pub two_factor: bool,
     // The previous sign-in and wrong passwords since; only set on a fresh sign-in
-    pub last_login: Option<DateTime<Utc>>,
+    pub last_login: Option<Moment>,
     pub failed_since: i32,
 }
 
@@ -308,7 +309,7 @@ pub struct NewWorkoutExercise {
 #[serde(rename_all = "camelCase")]
 pub struct NewWorkout {
     pub name: String,
-    pub date: DateTime<Utc>,
+    pub date: Moment,
     // "" = none. Left out (older apps) = none on a new workout, and on an edit the saved notes stay
     pub notes: Option<String>,
     // Made on the phone, so a save that is sent twice is stored once
@@ -343,7 +344,7 @@ pub struct Imported {
 pub struct Workout {
     pub id: i32,
     pub name: String,
-    pub date: DateTime<Utc>,
+    pub date: Moment,
     pub notes: Option<String>,
     pub duration_sec: Option<i32>,
     pub sets: i32,
@@ -528,10 +529,10 @@ pub struct UserSummary {
     pub is_you: bool, // the admin who asked, so the screen can mark their own row
     pub totp_enabled: bool,
     pub logins: i32,
-    pub last_login: Option<DateTime<Utc>>,
+    pub last_login: Option<Moment>,
     pub failed_last_7d: i32,
     pub workouts: i32,
-    pub created_at: Option<DateTime<Utc>>, // when they joined
+    pub created_at: Option<Moment>, // when they joined
 }
 
 #[derive(Deserialize)]
@@ -579,14 +580,14 @@ pub struct Profile {
     pub email: String,
     pub plus: bool,
     pub membership_status: Option<String>,
-    pub membership_ends_at: Option<DateTime<Utc>>,
+    pub membership_ends_at: Option<Moment>,
     pub avatar: Option<String>,
     // False for a member who joined with Apple or Google and hasn't chosen a password
     pub has_password: bool,
     // The sign-in services linked to the account: "apple", "google"
     pub logins: Vec<String>,
     // The privacy policy they last accepted (its Last updated date); the app asks again when it changes
-    pub privacy_accepted: Option<NaiveDate>,
+    pub privacy_accepted: Option<Day>,
     // False until they've given a date of birth, which the app then asks for
     pub age_checked: bool,
     // Whether they said yes to marketing emails
@@ -612,7 +613,7 @@ pub struct Notice {
     pub body: String,
     // Admin > Overview's "Posted"; announcements only
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub posted_at: Option<DateTime<Utc>>,
+    pub posted_at: Option<Moment>,
 }
 
 // POST /admin/announcement and /admin/upcoming
@@ -633,8 +634,8 @@ pub struct SeenNotice {
 #[serde(rename_all = "camelCase")]
 pub struct HealthProfile {
     pub goal: Option<String>,
-    pub birth_date: Option<NaiveDate>, // a date, not an age: an age goes stale
-    pub sex: Option<String>,           // None = prefer not to say
+    pub birth_date: Option<Day>, // a date, not an age: an age goes stale
+    pub sex: Option<String>,     // None = prefer not to say
     pub height_cm: Option<f64>,
     pub activity: Option<i32>,    // 1 (sedentary) to 5 (very active)
     pub kcal_target: Option<i32>, // the member's own number, used instead of the estimate
@@ -645,7 +646,7 @@ pub struct HealthProfile {
     pub fat_target_g: Option<i32>,
     pub weight_kg: Option<f64>, // read: their latest weight; write: logged against `today`
     #[serde(default, skip_serializing)]
-    pub today: Option<NaiveDate>, // the member's own date, which can differ from the server's
+    pub today: Option<Day>, // the member's own date, which can differ from the server's
     // Write: the targets the form was opened with, so an old form can't undo what their PT, or
     // another device, set since. None = an app from before it: saved as sent
     #[serde(default, skip_serializing)]
@@ -688,7 +689,7 @@ impl HealthProfile {
 
 #[derive(Deserialize)]
 pub struct DayQuery {
-    pub date: NaiveDate,
+    pub date: Day,
 }
 
 // GET /me/food/recent?meal=breakfast: only that meal's foods. Without it, every meal's
@@ -702,7 +703,7 @@ pub struct RecentFoodQuery {
 #[serde(rename_all = "camelCase")]
 pub struct ProgressPoint {
     // When the workout began (UTC); the app shows its day in the member's own time zone
-    pub at: DateTime<Utc>,
+    pub at: Moment,
     pub est_1rm_kg: f64,
     // Most reps in a set with no added weight, None with none: what a pull-up's chart draws
     pub reps: Option<i32>,
@@ -716,7 +717,7 @@ pub struct Record {
     pub name: String,
     pub equipment: Option<String>,
     // When the workout it was first done in began (UTC)
-    pub at: DateTime<Utc>,
+    pub at: Moment,
     // One of the two: the best estimated one-rep max or, when that set had no weight added (a
     // pull-up, a push-up), the most reps in a set like it
     pub est_1rm_kg: Option<f64>,
@@ -732,22 +733,22 @@ pub struct Record {
 pub struct HeaviestSet {
     pub weight_kg: f64, // on a bodyweight exercise, what was added
     pub reps: i32,
-    pub at: DateTime<Utc>,
+    pub at: Moment,
 }
 
 // GET /me/year: when the member's year starts and ends (the next one's start), on their own clock
 #[derive(Deserialize)]
 pub struct YearQuery {
-    pub from: DateTime<Utc>,
-    pub to: DateTime<Utc>,
+    pub from: Moment,
+    pub to: Moment,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct YearReview {
     // When each workout of the year began, and of those, each with a PR
-    pub workouts: Vec<DateTime<Utc>>,
-    pub records: Vec<DateTime<Utc>>,
+    pub workouts: Vec<Moment>,
+    pub records: Vec<Moment>,
     pub duration_sec: i64,
     pub volume_kg: f64,
     pub lifts: Vec<YearLift>,   // the 3 best, by estimated one-rep max
@@ -780,7 +781,7 @@ pub struct Insights {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WeekInsight {
-    pub week: NaiveDate, // its Monday
+    pub week: Day, // its Monday
     pub food_days: i32,
     pub workouts: i32,
     // Plus only. The averages are over the days with food, so None with no food as well
@@ -799,7 +800,7 @@ pub struct LiftWeeks {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewFood {
-    pub date: NaiveDate,
+    pub date: Day,
     pub meal: String,
     pub name: String,
     pub kcal: i32,
@@ -860,7 +861,7 @@ pub struct Export {
 
 #[derive(Serialize)]
 pub struct DatedFood {
-    pub date: NaiveDate,
+    pub date: Day,
     pub meal: String,
     #[serde(flatten)]
     pub food: Food,
@@ -869,14 +870,14 @@ pub struct DatedFood {
 // One weigh-in: read from GET /me/weights, sent to PUT /me/weights
 #[derive(Serialize, Deserialize)]
 pub struct BodyWeight {
-    pub date: NaiveDate,
+    pub date: Day,
     pub kg: f64,
 }
 
 // One day's water total: GET /me/water?date=…, PUT /me/water
 #[derive(Serialize, Deserialize)]
 pub struct Water {
-    pub date: NaiveDate,
+    pub date: Day,
     pub ml: i32,
 }
 
@@ -884,7 +885,7 @@ pub struct Water {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WaterChange {
-    pub date: NaiveDate,
+    pub date: Day,
     pub ml: i32,
     pub client_id: Option<String>, // as NewFood's
 }
@@ -892,7 +893,7 @@ pub struct WaterChange {
 // One body measurement: read from GET /me/measurements, sent to PUT /me/measurements
 #[derive(Serialize, Deserialize)]
 pub struct Measurement {
-    pub date: NaiveDate,
+    pub date: Day,
     pub part: String,
     pub cm: f64,
 }
@@ -900,7 +901,7 @@ pub struct Measurement {
 // POST /me/food/many: several foods into one meal at once (copying a day, logging a saved meal)
 #[derive(Deserialize)]
 pub struct NewFoods {
-    pub date: NaiveDate,
+    pub date: Day,
     pub meal: String,
     pub foods: Vec<Food>,
     #[serde(rename = "clientId")]
@@ -967,7 +968,7 @@ pub struct ClientLink {
     pub email: String,
     pub name: Option<String>,
     pub status: String, // "invited" or "active"
-    pub since: DateTime<Utc>,
+    pub since: Moment,
 }
 
 // The PT side of a link, as the member sees it
@@ -976,9 +977,9 @@ pub struct ClientLink {
 pub struct CoachLink {
     pub id: i32,
     pub name: String, // their name, or their email if they gave none
-    pub since: DateTime<Utc>,
+    pub since: Moment,
     // Only on `past`
-    pub ended_at: Option<DateTime<Utc>>,
+    pub ended_at: Option<Moment>,
     // The chat's newest message, if there is one
     pub last: Option<LastMessage>,
 }
@@ -988,7 +989,7 @@ pub struct CoachLink {
 pub struct LastMessage {
     pub mine: bool,
     pub text: String, // '' = deleted
-    pub sent_at: DateTime<Utc>,
+    pub sent_at: Moment,
 }
 
 // GET /me/coach
@@ -1009,8 +1010,8 @@ pub struct Message {
     pub mine: bool,
     pub text: String,
     pub send_id: String,
-    pub sent_at: DateTime<Utc>,
-    pub read_at: Option<DateTime<Utc>>,
+    pub sent_at: Moment,
+    pub read_at: Option<Moment>,
     pub edited: bool,
 }
 

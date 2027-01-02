@@ -145,7 +145,8 @@ private struct WeekRow: View {
     @Environment(Workouts.self) private var workouts
 
     var body: some View {
-        let trained = workouts.days ?? workouts.history.map { Set($0.map { Day.of($0.date) }) }, today = Day.today
+        let today = Day.today, all = workouts.days ?? workouts.history.map { Set($0.map { Day.of($0.date) }) }
+        let trained = workouts.fillsToday ? all?.subtracting([today]) : all // as it was, for a moment
         VStack(spacing: 14) {
             HStack {
                 Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide)).foregroundStyle(Color.quiet).archivo(14)
@@ -154,6 +155,7 @@ private struct WeekRow: View {
                     let weeks = Week.streak(trained)
                     Text(trained.isEmpty ? "No streak yet" : weeks == 0 ? "Start a new streak" : "\(weeks) week streak")
                         .archivo(14, weight: trained.isEmpty ? 400 : 700).foregroundStyle(trained.isEmpty ? Color.quiet : Color.ink)
+                        .contentTransition(.numericText(value: Double(weeks)))
                 } else {
                     Grey(width: 92, height: 17)
                 }
@@ -163,12 +165,17 @@ private struct WeekRow: View {
             }
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
+        .task(id: workouts.fillsToday) {
+            guard workouts.fillsToday else { return }
+            if Animation.move != nil { try? await Task.sleep(for: .seconds(0.45)) } // once Home is on screen
+            withAnimation(Animation.move.map { _ in .smooth(duration: 0.45) }) { workouts.fillsToday = false }
+        }
     }
 
     private func day(_ date: Date, _ trained: Set<String>?, _ today: String) -> some View {
         let day = Day.of(date), isToday = day == today, did = trained?.contains(day) == true, ahead = day > today
         return VStack(spacing: 8) {
-            Text(isToday ? String(localized: "Today") : date.formatted(.dateTime.weekday(.abbreviated)))
+            Text(isToday ? String(localized: "today-short", defaultValue: "Today") : date.formatted(.dateTime.weekday(.abbreviated)))
                 .archivo(13, weight: isToday ? 700 : 400).foregroundStyle(isToday ? Color.ink : Color.quiet).lineLimit(1).minimumScaleFactor(0.7)
             ZStack {
                 Circle().fill(trained == nil ? Color.muted : did ? Color.plateRed : isToday ? Color.ink : ahead ? Color.clear : Color.muted)
@@ -182,7 +189,7 @@ private struct WeekRow: View {
                     }
                 }
             }
-            .frame(width: 36, height: 36)
+            .frame(width: 36, height: 36).animation(nil, value: did).bounces(!isToday || !workouts.fillsToday)
         }
         .frame(maxWidth: .infinity).accessibilityElement().accessibilityLabel(Text(date, format: .dateTime.weekday(.wide)))
         .accessibilityValue(did ? "trained" : ahead ? "coming up" : isToday ? "today" : "no workout")
@@ -277,13 +284,18 @@ private struct NextUpWaiting: View {
 private struct InviteCard: View {
     let invite: Invite
     @Environment(Workouts.self) private var workouts
+    @Environment(Session.self) private var session
+    @Environment(Tabs.self) private var go
     @State private var saving = false
     @State private var message = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("\(invite.name) wants to be your PT").archivo(22, weight: 700, width: 75).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
-            Text("If you accept, they’ll see your workouts, food log and weigh-ins, and can change your routines and calorie targets. Your water, body measurements and profile photo stay private. You can end it at any time.")
+            // A PT's own PT is in Account
+            Text(session.account?.isCoach == true
+                ? "If you accept, they’ll see your workouts, food log and weigh-ins, and can change your routines and calorie targets. Your water, body measurements and profile photo stay private. You can end it at any time."
+                : "If you accept, they’ll see your workouts, food log and weigh-ins, and can change your routines and calorie targets. Your water, body measurements and profile photo stay private. You can end it at any time from the PT tab.")
                 .archivo(14).foregroundStyle(Color.quiet)
             if !message.isEmpty { Text(verbatim: message).archivo(14).foregroundStyle(Color.wrong) }
             HStack(spacing: 8) {
@@ -299,7 +311,15 @@ private struct InviteCard: View {
         saving = true
         message = ""
         Task {
-            do { try await workouts.answer(invite, accept: yes) } catch { message = error.localizedDescription }
+            do {
+                try await workouts.answer(invite, accept: yes)
+                if yes {
+                    session.coached(hasPt: true, pastPt: session.account?.pastPt == true)
+                    if session.account?.isCoach != true { go(.coach) }
+                }
+            } catch {
+                message = error.localizedDescription
+            }
             saving = false
         }
     }
@@ -341,7 +361,6 @@ private struct CaloriesCard: View {
     @Environment(Calories.self) private var calories
     @Environment(\.scenePhase) private var scenePhase
     @Environment(Tabs.self) private var go
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var today = Day.today
     @State private var failed = false
 
@@ -356,7 +375,7 @@ private struct CaloriesCard: View {
                 Text("Set a goal to see how much is left to eat each day.").archivo(14).foregroundStyle(Color.quiet).padding(.top, -10)
                 Button("Set up calories") { go(.calories) }.buttonStyle(MainButton(outline: true))
             } else if calories.hasProfile, calories.isLoaded(today) || !foods.isEmpty {
-                numbers(foods)
+                KcalNumbers(foods: foods, target: calories.target).fillsOnce(.home, when: !foods.isEmpty)
                 let meal = Meal.now()
                 Button("Add food to \(meal.name)") { add(meal) }.buttonStyle(MainButton(outline: true))
                 if calories.target == nil {
@@ -398,9 +417,16 @@ private struct CaloriesCard: View {
             return isAnswer(error)
         }
     }
+}
 
-    @ViewBuilder private func numbers(_ foods: [Food]) -> some View {
-        let eaten = foods.total(\.kcal), target = calories.target
+// What was eaten and what's left of the target, in rings. No target: only what was eaten
+struct KcalNumbers: View {
+    let foods: [Food]
+    let target: Targets?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let eaten = foods.total(\.kcal)
         let macros: [Macro] = [
             .init("Protein", foods.total(\.proteinG), target?.proteinG, .plateBlue), .init("Carbs", foods.total(\.carbsG), target?.carbsG, .plateYellow),
             .init("Fat", foods.total(\.fatG), target?.fatG, .plateGreen),
@@ -447,13 +473,14 @@ struct Macro {
 // One ring inside another, each as full as its goal
 struct MacroRings: View {
     let macros: [Macro]
+    @Environment(\.filled) private var filled
 
     var body: some View {
         ZStack {
             ForEach(macros.indices, id: \.self) { i in
                 let part = macros[i].goal.map { $0 == 0 ? 0 : min(1, macros[i].have / Double($0)) } ?? 0, inset = 5.5 + 12 * CGFloat(i)
                 Circle().inset(by: inset).stroke(Color.muted, lineWidth: 9)
-                if part > 0 { Circle().inset(by: inset).trim(from: 0, to: part).stroke(macros[i].colour, style: .init(lineWidth: 9, lineCap: .round)).rotationEffect(.degrees(-90)) }
+                if part > 0 { Circle().inset(by: inset).trim(from: 0, to: part * filled).stroke(macros[i].colour, style: .init(lineWidth: 9, lineCap: .round)).rotationEffect(.degrees(-90)).environment(\.layoutDirection, .leftToRight) }
             }
         }
         .frame(width: 124, height: 124).accessibilityHidden(true)
@@ -489,12 +516,9 @@ private struct WeekCard: View {
             if week.workouts > 0 {
                 BodyMap(shades: Dictionary(trained.map { ($0.muscle, Week.shade($0.sets)) }, uniquingKeysWith: max))
                     .accessibilityElement().accessibilityLabel("Sets for each muscle")
-                    .accessibilityValue(trained.map { "\($0.muscle) \(plain($0.sets))" }.joined(separator: ", "))
+                    .accessibilityValue(trained.map { "\(named($0.muscle)) \(plain($0.sets))" }.joined(separator: ", "))
                 Color.cardEdge.frame(height: 1)
-                Figures(list: [
-                    (String(localized: "Workouts"), String(week.workouts)), (String(localized: "Sets"), String(week.sets)),
-                    (String(localized: "Time"), week.seconds > 0 ? Week.length(week.seconds) : "–"),
-                ])
+                Figures(list: Week.figures(workouts.history ?? []))
             }
             NavigationLink("See progress", value: AppPage.progress(from: .home)).buttonStyle(MainButton(outline: true))
         }
@@ -555,7 +579,7 @@ struct BodyMap: View {
                     for mirrored in [false, true] { context.stroke(Self.path(shape, dx, mirrored), with: .color(.ink), style: .init(lineWidth: 1.6, lineJoin: .round)) }
                 }
                 if labels {
-                    let name = dx < 0 ? Text("Front") : Text("Back")
+                    let name = dx < 0 ? Text("Front") : Text(String(localized: "back-of-body", defaultValue: "Back"))
                     context.draw(name.font(Archivo.font(13, 500, 100, .large)).foregroundStyle(Color.quiet), at: CGPoint(x: dx + 100, y: 322))
                 }
             }
